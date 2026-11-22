@@ -410,8 +410,20 @@ def test_m5_structured_output_dynamic_fields():
 
     root = Path(__file__).resolve().parent.parent
 
-    # 1. Without feature mods: base schema only
+    # 1. Without axiom.world or feature mods: state_changes & feature fields are omitted (M5)
+    reg_no_world = KernelRegistry()
+    load_mod(root / "mods" / "axiom.turn", reg_no_world)
+    mod_ctx_no_world = ModContext("axiom.turn", reg_no_world)
+    schema_no_world = build_dynamic_tool_call_schema(mod_ctx_no_world)
+    assert "inventory_changes" not in schema_no_world
+    assert "modifiers" not in schema_no_world
+    assert "stat_events" not in schema_no_world
+    assert "elapsed_minutes" not in schema_no_world
+    assert "state_changes" not in schema_no_world
+
+    # 1b. With axiom.world loaded: state_changes & session_lore are included
     reg_base = KernelRegistry()
+    load_mod(root / "mods" / "axiom.world", reg_base)
     load_mod(root / "mods" / "axiom.turn", reg_base)
     mod_ctx_base = ModContext("axiom.turn", reg_base)
     schema_base = build_dynamic_tool_call_schema(mod_ctx_base)
@@ -420,6 +432,7 @@ def test_m5_structured_output_dynamic_fields():
     assert "stat_events" not in schema_base
     assert "elapsed_minutes" not in schema_base
     assert "state_changes" in schema_base
+    assert "session_lore" in schema_base
 
     # 2. With axiom.inventory loaded: inventory_changes is dynamically contributed
     reg_inv = KernelRegistry()

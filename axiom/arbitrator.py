@@ -165,6 +165,8 @@ class TurnContext:
     db_path: str = ""
     # Data root of the session (illustrations, vector memory...): None = app default.
     data_root: Any = None
+    #: Session's active VectorMemory instance (shared with axiom.rag so custom data_dir stays consistent).
+    vector_memory: Any = None
     #: Narrator hints queued by validators (rejected changes); staged as save data.
     correction_hints: list[str] = field(default_factory=list)
     #: Narration backend, session epoch and epoch reader, for post-commit jobs of mods.

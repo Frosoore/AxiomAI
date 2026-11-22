@@ -194,12 +194,47 @@ def _add_memory_sections(ctx: TurnContext, sections: list[dict[str, Any]]) -> No
     ]
 
 
+def _insert_after_lore(content: str, text: str) -> str:
+    """Insert ``text`` right after the Lore Book / World Lore block (M6).
+
+    Locates the first post-lore section header emitted by ``build_narrative_prompt``
+    and inserts before it; falls back to inserting before the ``~~~json`` schema
+    block when none of those headers are present.
+    """
+    post_lore_markers = (
+        "\n\nCHARACTER BACKGROUND:",
+        "\n\nSTORY SETUP",
+        "\n\nDEFINED STATS",
+        "\n\nCURRENT STATE:",
+        "\n\nLOCATION:",
+        "\n\nWORLD EVENTS TRIGGERED:",
+    )
+    earliest = -1
+    for marker in post_lore_markers:
+        idx = content.find(marker)
+        if idx != -1 and (earliest == -1 or idx < earliest):
+            earliest = idx
+    if earliest != -1:
+        return f"{content[:earliest].rstrip()}\n\n{text}{content[earliest:]}"
+    idx = content.find("~~~json")
+    if idx != -1:
+        prefix_idx = content.rfind("At the end of your response", 0, idx)
+        if prefix_idx == -1:
+            prefix_idx = content.rfind("You MUST end your response", 0, idx)
+        split_at = prefix_idx if prefix_idx != -1 else idx
+        return f"{content[:split_at].rstrip()}\n\n{text}\n\n{content[split_at:].lstrip()}"
+    return f"{content}\n\n{text}"
+
+
 def _apply_prompt_sections(ctx: TurnContext, sections: list[dict[str, Any]]) -> None:
     """Insert the other sections into the assembled messages."""
+    pre_history_offset = 1
     for sec in sections:
         pos, text = sec["position"], sec["text"]
         messages = ctx.prompt_messages
-        if pos in ("system", "after_system", "after_lore") and messages:
+        if pos == "after_lore" and messages:
+            messages[0]["content"] = _insert_after_lore(messages[0]["content"], text)
+        elif pos in ("system", "after_system") and messages:
             content = messages[0]["content"]
             # If the system prompt ends with the tool-call schema instruction (~~~json ... ~~~),
             # insert the section BEFORE the schema instruction block so the prompt keeps its intended structure.
@@ -215,7 +250,8 @@ def _apply_prompt_sections(ctx: TurnContext, sections: list[dict[str, Any]]) -> 
         elif pos == "before_system" and messages:
             messages[0]["content"] = f"{text}\n\n" + messages[0]["content"]
         elif pos == "pre_history" and messages:
-            messages.insert(1, {"role": "system", "content": text})
+            messages.insert(pre_history_offset, {"role": "system", "content": text})
+            pre_history_offset += 1
         elif pos == "post_history" and messages:
             user_idx = None
             for i in range(len(messages) - 1, -1, -1):
@@ -252,19 +288,24 @@ def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
     extra_rules: list[str] = []
 
     for mod_id, contrib in entries:
-        if isinstance(contrib, tuple) and len(contrib) == 2:
-            contributed_fields[contrib[0]] = 0
-        elif isinstance(contrib, dict):
-            if "name" in contrib:
-                fname = contrib["name"]
-                schema = contrib.get("schema", 0)
-                instr = contrib.get("instruction")
-                contributed_fields[fname] = schema
-                if instr and instr not in extra_rules:
-                    extra_rules.append(f"{fname.upper()}: {instr}")
-            else:
-                for fname in contrib:
-                    contributed_fields[fname] = 0
+        try:
+            if isinstance(contrib, tuple) and len(contrib) == 2:
+                contributed_fields[str(contrib[0])] = 0
+            elif isinstance(contrib, dict):
+                if "name" in contrib:
+                    fname = str(contrib["name"])
+                    schema = contrib.get("schema", 0)
+                    instr = contrib.get("instruction")
+                    contributed_fields[fname] = schema
+                    if instr:
+                        formatted = f"{fname.upper()}: {instr}"
+                        if formatted not in extra_rules:
+                            extra_rules.append(formatted)
+                else:
+                    for fname in contrib:
+                        contributed_fields[str(fname)] = 0
+        except Exception as err:
+            mod_ctx.report_fault(mod_id, "slot 'axiom.turn:output_fields' schema", err)
 
     rules = [
         "1. FACTIONS: Adjust dialogue based on entity 'Reputation' or 'Alliance'.",
@@ -374,6 +415,7 @@ def _execute_step_locked(step_context: KernelStepContext, mod_ctx: ModContext) -
         auto_commit=step_context.auto_commit,
         db_path=db_path,
         data_root=getattr(session, "_data_root", None),
+        vector_memory=step_context.vector_memory,
         llm=llm,
         time_llm=step_context.time_llm or llm,
         epoch=step_context.epoch,

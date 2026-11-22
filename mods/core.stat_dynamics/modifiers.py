@@ -113,34 +113,34 @@ class ModifierProcessor:
             sqlite3.Error: On any database failure.
         """
         with get_connection(self._db_path) as conn:
-            # Decrement all modifiers belonging to this save (TICKET-024: scoping
-            # par save_id, plus par State_Cache).
-            conn.execute(
-                """
-                UPDATE Active_Modifiers
-                SET minutes_remaining = minutes_remaining - ?
-                WHERE save_id = ?;
-                """,
-                (elapsed_minutes, save_id),
-            )
-
-            # Collect expired modifier IDs before deletion
+            # Collect & delete modifiers that will expire this tick BEFORE decrementing,
+            # otherwise subtracting elapsed_minutes > minutes_remaining violates
+            # CHECK(minutes_remaining >= 0) in SQLite.
             expired_rows = conn.execute(
                 """
                 SELECT modifier_id FROM Active_Modifiers
-                WHERE minutes_remaining <= 0 AND save_id = ?;
+                WHERE minutes_remaining <= ? AND save_id = ?;
                 """,
-                (save_id,),
+                (elapsed_minutes, save_id),
             ).fetchall()
             expired_ids: list[str] = [row[0] for row in expired_rows]
 
-            # Delete expired modifiers
             if expired_ids:
                 placeholders = ",".join("?" * len(expired_ids))
                 conn.execute(
                     f"DELETE FROM Active_Modifiers WHERE modifier_id IN ({placeholders});",
                     expired_ids,
                 )
+
+            # Decrement remaining active modifiers belonging to this save (TICKET-024).
+            conn.execute(
+                """
+                UPDATE Active_Modifiers
+                SET minutes_remaining = MAX(0, minutes_remaining - ?)
+                WHERE save_id = ?;
+                """,
+                (elapsed_minutes, save_id),
+            )
 
             conn.commit()
 

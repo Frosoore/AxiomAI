@@ -358,10 +358,11 @@ def run_mod_list(args: argparse.Namespace) -> int:
 def run_mod_enable(args: argparse.Namespace) -> int:
     """Handler for `axiom mods enable <mod_id>` command."""
     from axiom.config import load_config, save_config
+    from axiom.kernel.loader import set_mod_enabled
 
     mod_id = args.mod_id.strip()
     cfg = load_config()
-    cfg.mod_settings.setdefault(mod_id, {})["enabled"] = True
+    set_mod_enabled(cfg, mod_id, True)
     save_config(cfg)
     print(f"Mod '{mod_id}' enabled successfully.")
     return 0
@@ -370,10 +371,11 @@ def run_mod_enable(args: argparse.Namespace) -> int:
 def run_mod_disable(args: argparse.Namespace) -> int:
     """Handler for `axiom mods disable <mod_id>` command."""
     from axiom.config import load_config, save_config
+    from axiom.kernel.loader import set_mod_enabled
 
     mod_id = args.mod_id.strip()
     cfg = load_config()
-    cfg.mod_settings.setdefault(mod_id, {})["enabled"] = False
+    set_mod_enabled(cfg, mod_id, False)
     save_config(cfg)
     print(f"Mod '{mod_id}' disabled successfully.")
     return 0

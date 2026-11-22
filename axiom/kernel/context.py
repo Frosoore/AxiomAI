@@ -170,6 +170,8 @@ class ModContext:
         when it is set. On cleanup the stop event is set and the job is joined for
         `JOB_STOP_TIMEOUT` seconds; a job still running after that is abandoned (daemon).
         """
+        if self.cleaned_up or self._stop_event.is_set():
+            raise RuntimeError(f"Cannot spawn background job on cleaned-up ModContext for mod '{self.mod_id}'.")
         thread = threading.Thread(
             target=target,
             args=args,
@@ -233,6 +235,10 @@ class ModContext:
 
     def has_hook(self, hook_name: str) -> bool:
         return self._registry.has_hook(hook_name)
+
+    def is_mod_active(self, mod_id: str) -> bool:
+        """Return True if ``mod_id`` is currently active in this registry."""
+        return self._registry.is_mod_active(mod_id)
 
     # ------------------------------------------------------------------
     # Introspection

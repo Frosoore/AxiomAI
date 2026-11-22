@@ -85,13 +85,13 @@ class ConstantsSidebar(QWidget):
         self._time_scroll.setWidget(self._time_content)
 
         from axiom.config import load_config
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         cfg = self._config or load_config()
 
         self._tabs.addTab(self._stats_scroll, tr("stats"))
-        if is_mod_enabled("axiom.inventory", cfg):
+        if is_mod_usable("axiom.inventory", cfg):
             self._tabs.addTab(self._inv_scroll, tr("inventory"))
-        if is_mod_enabled("axiom.time", cfg):
+        if is_mod_usable("axiom.time", cfg):
             self._tabs.addTab(self._time_scroll, tr("timeline"))
 
         from .help_bridge import doc_tab
@@ -145,13 +145,13 @@ class ConstantsSidebar(QWidget):
     def update_mod_visibility(self, config=None) -> None:
         """Dynamically add or remove mod-dependent tabs based on active mods."""
         from axiom.config import load_config
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         from core.localization import tr
         if config is not None:
             self._config = config
         cfg = self._config or load_config()
 
-        inv_enabled = is_mod_enabled("axiom.inventory", cfg)
+        inv_enabled = is_mod_usable("axiom.inventory", cfg)
         inv_idx = self._tabs.indexOf(self._inv_scroll)
         if not inv_enabled and inv_idx != -1:
             self._tabs.removeTab(inv_idx)
@@ -160,7 +160,7 @@ class ConstantsSidebar(QWidget):
             insert_pos = stats_idx + 1 if stats_idx != -1 else 0
             self._tabs.insertTab(insert_pos, self._inv_scroll, tr("inventory"))
 
-        time_enabled = is_mod_enabled("axiom.time", cfg)
+        time_enabled = is_mod_usable("axiom.time", cfg)
         time_idx = self._tabs.indexOf(self._time_scroll)
         if not time_enabled and time_idx != -1:
             self._tabs.removeTab(time_idx)

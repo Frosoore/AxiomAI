@@ -28,12 +28,12 @@ from axiom.logger import logger
 
 
 def is_help_system_enabled(config: Any = None) -> bool:
-    """Return True if the axiom.help_system mod is enabled and loaded."""
+    """Return True if the axiom.help_system mod is enabled and usable in this process."""
     try:
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         from axiom.config import load_config
         cfg = config if config is not None else load_config()
-        return is_mod_enabled("axiom.help_system", cfg)
+        return is_mod_usable("axiom.help_system", cfg)
     except Exception:
         return False
 

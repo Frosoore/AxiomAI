@@ -29,6 +29,12 @@ def register_mod_root(mod_id: str, root: Path | str) -> None:
     install_mod_finder()
 
 
+def unregister_mod_root(mod_id: str) -> None:
+    """Remove a mod's registered import root (cleanup after a failed load)."""
+    with _LOCK:
+        _ROOTS.pop(mod_id, None)
+
+
 def get_mod_root(mod_id: str) -> Path | None:
     return _ROOTS.get(mod_id)
 

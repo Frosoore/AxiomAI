@@ -116,6 +116,21 @@ def get_rag_service() -> RagService:
 
 def build_rag_prompt_section(ctx: Any) -> dict[str, Any] | None:
     """Slot handler for axiom.turn:prompt_sections (priority 20, position system)."""
+    # Avoid double memory injection when living memory mode is active alongside
+    # the axiom.living_memory mod (which owns distilled recall in living mode).
+    try:
+        from axiom.config import load_config, memory_mode_is_living
+        from axiom.kernel.registry import get_active_registry
+        reg = get_active_registry()
+        if (
+            memory_mode_is_living(load_config())
+            and reg is not None
+            and reg.has_service("living_memory")
+        ):
+            return None
+    except Exception:
+        pass
+
     save_id = getattr(ctx, "save_id", "")
     query_text = getattr(ctx, "combined_intents_text", "")
     if not save_id or not query_text:
@@ -135,7 +150,7 @@ def build_rag_prompt_section(ctx: Any) -> dict[str, Any] | None:
                 svc.set_vector_memory(save_id, vm)
                 results = vm.query(save_id, query_text, k=3, max_turn_id=max_turn_id, exclude_chunk_type="lore")
             else:
-                results = svc.query(save_id, query_text, k=3, max_turn_id=max_turn_id)
+                results = svc.query(save_id, query_text, k=3, max_turn_id=max_turn_id, exclude_chunk_type="lore")
             rag_chunks = [
                 r["text"] if isinstance(r, dict) and "text" in r else str(r)
                 for r in results

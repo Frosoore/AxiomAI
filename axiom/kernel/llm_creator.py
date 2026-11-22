@@ -399,8 +399,8 @@ def apply_generated_mod(
         manifest = result.manifest
     else:
         static = validate_mod_static(src_dir)
-        if static.manifest is None:
-            raise ModTestsFailedError("\n".join(static.errors))
+        if static.manifest is None or static.errors:
+            raise ModTestsFailedError("\n".join(static.errors) or "Static validation failed.")
         manifest = static.manifest
 
     target_root = _resolve_target_mods_dir(target_mods_dir)
@@ -430,7 +430,8 @@ def apply_generated_mod(
     if enable_in_config:
         cfg = load_config()
         from axiom.config import save_config
-        cfg.mod_settings.setdefault(manifest.id, {})["enabled"] = True
+        from axiom.kernel.loader import set_mod_enabled
+        set_mod_enabled(cfg, manifest.id, True)
         save_config(cfg)
 
     logger.info("Applied generated mod '%s' to %s (axmod: %s)", manifest.id, dest_dir, axmod_path)

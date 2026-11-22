@@ -115,6 +115,7 @@ def unlock_patching() -> None:
         if _freeze_depth == 0:
             for mod_id in sorted(_SUSPENDED_MODS):
                 _remove_records(lambda r, m=mod_id: r.mod_id == m)
+            _SUSPENDED_MODS.clear()
 
 
 @contextmanager
@@ -271,15 +272,24 @@ def _underlying_function(owner: Any, attr: str, func: Any) -> types.FunctionType
     return raw
 
 
-def _install_fallback(target: str) -> None:
+def _install_fallback(target: str) -> str:
+    """Install a bytecode trampoline on ``target`` if needed and return its canonical key.
+
+    When ``target`` resolves to a function decorated with ``@patchable(canonical)``
+    (for instance patching ``"pkg.mod.fn"`` when the decorator used ``"pkg.mod:fn"``),
+    returns ``canonical`` so the patch record lands on the key the trampoline actually
+    dispatches on (P1).
+    """
     owner, attr, func = resolve_target(target)
     if getattr(func, "_is_patchable", False):
-        _PATCHABLE_TARGETS[target] = getattr(func, "_orig_func", func)
-        return
+        canonical = getattr(func, "_patchable_target", target)
+        _PATCHABLE_TARGETS[canonical] = getattr(func, "_orig_func", func)
+        return canonical
     fn = _underlying_function(owner, attr, func)
     if getattr(fn, "_is_patchable", False):
-        _PATCHABLE_TARGETS[target] = getattr(fn, "_orig_func", fn)
-        return
+        canonical = getattr(fn, "_patchable_target", target)
+        _PATCHABLE_TARGETS[canonical] = getattr(fn, "_orig_func", fn)
+        return canonical
     code = fn.__code__
     tramp = make_trampoline_code(target, code.co_freevars)
     cloned = types.FunctionType(code, fn.__globals__, fn.__name__, fn.__defaults__, fn.__closure__)
@@ -294,6 +304,7 @@ def _install_fallback(target: str) -> None:
     _ORIGINAL_FUNCS[target] = cloned
     _ORIGINAL_CODES[target] = code
     _APPLIED_FALLBACKS[target] = (owner, attr, fn)
+    return target
 
 
 def _restore_fallback(target: str) -> None:
@@ -332,9 +343,10 @@ def register_patch(
     if not callable(handler):
         raise PatchTargetError(f"Patch handler for '{target}' is not callable.")
 
+    canonical_target = target
     if target not in _PATCHABLE_TARGETS and target not in _ORIGINAL_FUNCS:
         try:
-            _install_fallback(target)
+            canonical_target = _install_fallback(target)
         except PatchTargetError:
             raise
         except Exception as err:
@@ -342,14 +354,14 @@ def register_patch(
 
     record = PatchRecord(
         mod_id=mod_id,
-        target_name=target,
+        target_name=canonical_target,
         patch_type=patch_type,
         handler=handler,
         priority=priority,
         seq=next(_SEQ),
     )
     _SUSPENDED_MODS.discard(mod_id)
-    _ACTIVE_PATCHES.setdefault(target, []).append(record)
+    _ACTIVE_PATCHES.setdefault(canonical_target, []).append(record)
     logger.debug(
         "Registered patch [%s] on '%s' from mod '%s' (priority %d)",
         patch_type.value,

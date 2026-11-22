@@ -488,7 +488,7 @@ class MainWindow(QMainWindow):
     def update_mod_visibility(self, config=None) -> None:
         """Update mod visibility across active views."""
         from axiom.config import load_config
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         cfg = config or load_config()
 
         if hasattr(self, "_tabletop_view") and hasattr(self._tabletop_view, "update_mod_visibility"):
@@ -500,7 +500,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_creator_view") and hasattr(self._creator_view, "update_mod_visibility"):
             self._creator_view.update_mod_visibility(cfg)
 
-        help_enabled = is_mod_enabled("axiom.help_system", cfg)
+        help_enabled = is_mod_usable("axiom.help_system", cfg)
         if hasattr(self, "_explain_action"):
             self._explain_action.setVisible(help_enabled)
             self._explain_action.setEnabled(help_enabled)
@@ -512,20 +512,20 @@ class MainWindow(QMainWindow):
             self._tour_action.setEnabled(help_enabled)
 
     def _open_mods_folder(self) -> None:
-        """Open the local mods directory in the system file explorer."""
-        from pathlib import Path
+        """Open the user mods directory in the system file explorer."""
         from PySide6.QtGui import QDesktopServices
         from PySide6.QtCore import QUrl
-        mods_dir = Path("mods").resolve()
+        from axiom.kernel.loader import get_user_mods_dir
+        mods_dir = get_user_mods_dir()
         mods_dir.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(mods_dir)))
 
     def _check_first_launch(self) -> None:
         """First launch: show the quick tour (TICKET-057, replaces the old
         welcome box — the tour's first steps cover the same ground)."""
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         from axiom.config import load_config
-        if not is_mod_enabled("axiom.help_system", load_config()):
+        if not is_mod_usable("axiom.help_system", load_config()):
             return
         from axiom.paths import SETTINGS_FILE
         if not SETTINGS_FILE.exists():

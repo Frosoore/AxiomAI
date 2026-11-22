@@ -82,7 +82,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | 0b | Fin de tour unique dans `Session` | ✅ | `_post_turn_pipeline` et `_maybe_auto_canonize` centralisés dans `Session` ; code métier désindenté hors du `except ImportError:` dans `main_web.py:356-495` [TICKET-121] ; `/api/session/inventory/move` compatible `dest_holder_kind`/`dest_holder_id` [TICKET-122] ; `POST /api/mods/toggle` implémenté | L'édition de mémoire vivante et le déplacement d'objets étaient 100% cassés en Web | Code désindenté et testé, suite `test_web_server.py` 50/50 passante | ✔ corrigé |
 | 0c | Un seul rewind + registre des données | ✅ | Registre déclaratif + `RewindTask` Qt unifié ; `fork_item_instances` isolé du futur ; `fork_observations` et `rollback_mental_models` nettoyés ; gestionnaires `storage.py` déclarés dans `axiom.rag` et `axiom.illustrations` ; `duplicate_save` appelle `execute_external_fork` sur saves séparées | Corruptions de données au fork (tour 0, mémoire vivante, saves séparées, ChromaDB/images quand mod décoché) | Suites de tests `test_saves_rewind_b1.py` et `test_ticket_104_and_exports.py` 100% passantes | ✔ corrigé |
 | 0d | Tour transactionnel + époques | ✅ | `TurnWriteBatch` atomique ; `_maybe_auto_canonize` vérifie `self.epoch` après l'appel LLM avant d'écrire ; normalisation des stats via `resolve_stat_key` dans `_apply_events_to_state_cache` ; `commit_all` inclus dans le `try/except` qui restaure `_turn_id` | Risque d'écritures asynchrones d'époques périmées et de doublons de casse dans `State_Cache` | Atomisme strict et protection d'époque garantis | ✔ corrigé |
-| 0e | Config/schéma ouverts | 🟡 | `mod_settings` préservé ✅ ; reste : section déclarative `[schema]` dans `mod.toml` (TICKET-113) | Les migrations déclaratives `[schema]` ne sont pas encore lues depuis `mod.toml` | Parser `[schema]` dans `manifest.py` | ⏳ à finaliser |
+| 0e | Config/schéma ouverts | 🟡 | `mod_settings` préservé ✅ et `apply_registered_mod_migrations` appelé **après** `get_kernel_registry()` dans `Session.__init__` ✅ (Lot 1, 2026-11-21) ; reste : section déclarative `[schema]` dans `mod.toml` (TICKET-113) | Les migrations déclaratives `[schema]` ne sont pas encore lues depuis `mod.toml` (seules les migrations programmatiques `ctx.register_migrations` le sont) | Parser `[schema]` dans `manifest.py` | ⏳ à finaliser |
 | 0f | Découpage du tour | ✅ | Une seule orchestration via `axiom.turn`, `gather_context` appelé une seule fois par tour | — | — | ✔ vérifié |
 
 ### Phase 1 — Noyau (déclaré ✅, réel = solide sur hooks/patches/KV, mais 6 bugs dans loader/resolver)
@@ -98,7 +98,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | K7 | Réversibilité / à chaud (D11, D-5) | ✅ | `LoadState.disable` cascade `STATE_NEXT_LAUNCH` pour les dépendants d'un mod non désactivable à chaud ; `MainWindow` utilise `get_kernel_registry()` ; `POST /api/mods/toggle` implémenté dans `main_web.py` | Décocher un mod non désactivable à chaud cassait immédiatement la session en cours | Désactivation différée propre et route web active | ✔ corrigé |
 | K8 | Mode sans échec | ✅ | Texte d'aide CLI `--safe-mode` corrigé dans `axiom/cli/main.py:61` ; recovery set officiel respecté | Message d'aide trompeur | Aide alignée sur la spec | ✔ corrigé |
 | K9 | Stockage par politiques (`ctx.store`, `versioned_kv`) | ✅ | `ModStore` (`axiom/kernel/kv_store.py`) complet en tour (`TurnWriteBatch`) et hors tour (`get_at`/`set_at`/`delete_at`), rewind/fork/cleanup intégrés (TICKET-115 résolu) | — | — | ✔ vérifié |
-| K10 | Modpack dans la save | 🟡 | `Save_Meta` (`modpack`) et `.axiomsave` (`modpack.json`) + vérification SHA-256 ✅ ; reste : afficher `session.modpack_warning` dans `axiom/cli/play.py` et initialiser le registre dans `get_active_modpack` | En CLI, le joueur n'est pas averti si le modpack de la save diffère | Afficher `session.modpack_warning` dans `axiom/cli/play.py` | ⏳ à finaliser |
+| K10 | Modpack dans la save | ✅ | `Save_Meta` (`modpack`) et `.axiomsave` (`modpack.json`) + vérification SHA-256 ✅ ; `session.modpack_warning` affiché dans `axiom/cli/play.py:346-352` ✅ ; `get_active_modpack` inclut les mods `STATE_NEXT_LAUNCH` encore actifs dans le processus (Lot 2) | Un mod en `STATE_NEXT_LAUNCH` disparaissait de l'empreinte enregistrée alors qu'il tournait encore | Empreinte fidèle aux mods réellement actifs | ✔ corrigé |
 | K11 | API publique des mods | ✅ | `ctx.get_slot`, `ctx.get_slot_entries`, `ctx.invoke_hook`, `ctx.report_fault`, `ctx.spawn_job` utilisés partout ; zéro accès `._registry` dans `mods/` (TICKET-110 résolu) | — | — | ✔ vérifié |
 | K12 | Le noyau connaît LLM/JDR (D1) | 🟡 | `TICKET-111` ouvert : `KernelStepContext` porte encore `llm`, `vector_memory`, `hero_entity_id` ; `llm_creator.py` est dans `axiom/kernel/` | Dette d'architecture D1 | Voir TICKET-111 | — (différé) |
 | K13 | Découverte des mods | ✅ | Dossier officiel relatif à l'installation + dossier utilisateur (`paths.get_mods_dir()`) ; plus de `dist/mods` | — | — | ✔ vérifié |
@@ -114,7 +114,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | M4 | Boucle de correction de l'Arbitre | ✅ | `correction_hint` persisté dans `Event_Log`, rembobiné au rewind, injecté au tour suivant | — | — | ✔ vérifié |
 | M5 | `output_fields` (sortie structurée) | ✅ | `build_dynamic_tool_call_schema` intègre `session_lore` et conditionne `state_changes` à l'état actif d'`axiom.world` | Le LLM omettait `session_lore` et recevait `state_changes` même sans `axiom.world` | Schéma dynamique précis et conditionnel | ✔ corrigé |
 | M6 | Sections de prompt | ✅ | `_apply_prompt_sections` cible le vrai message `user`, insère les sections `system` avant le bloc `~~~json`, et supporte `after_lore`/`pre_history`/`post_history` [TICKET-123] | Pollution du message système final et rejet des positions de prompt valides | `test_turn_pipeline_b2.py` 17/17 passant | ✔ corrigé |
-| M7 | UI en mods | ✅ | Pont [help_bridge.py](file:///home/frosoore/Projets/AxiomAI/mods/axiom.ui.qt/ui/help_bridge.py) créé, éliminant les 27 imports non protégés de `help_system` [TICKET-117] ; `is_mod_active` utilisé pour la visibilité ; repli par défaut `default=` sur `tr()` et clé `no_narrative_to_illustrate` ajoutée aux 10 fichiers de locales | Crash de l'UI Qt au lancement si `help_system` est absent | `test_ui_mods_and_cli.py` 9/9 passant | ✔ corrigé |
+| M7 | UI en mods | ✅ | Pont `mods/axiom.ui.qt/ui/help_bridge.py` créé (TICKET-117) ; `is_mod_usable` dans les 7 vues Qt, `axiom.help_system` et le SPA Web ; Qt `ModsDialog` doté du réordonnancement de priorité (`▲`/`▼`/Reset) et de l'affichage des conflits exclusifs (DOC §8) ; écran **Mod Manager** complet dans le Web (`#modal-mods`, `/api/mods/overview`, `/api/mods/order`, créateur IA) + corrections P0 Web (`submitTurn`, `populate`, `Creator Meta/Rules/Calendar`, `turn_id`, `TOML` save editor, `illustrate`, `is_active`) | Crashs Qt/Web, faux statuts UI, visibilité déconnectée du runtime et absence d'UI mods Web | `test_ui_mods_and_cli.py`, `test_audit_fixes_lot3.py` et `test_web_and_mods_ui.py` | ✔ corrigé |
 | M8 | `axiom.providers` | ✅ | Enregistrement des 5 drivers cloud (`claude`, `venice`, `fireworks`, `openai`, `openrouter`) dans `ProvidersService` [TICKET-125] | `test_connection` renvoyait toujours `True` et `list_models` `[]` pour les providers cloud | Drivers connectés et fonctionnels | ✔ corrigé |
 | M9 | `community.survival` | ✅ | Désactivé par défaut + dépendances déclarées | — | — | ✔ vérifié |
 
@@ -143,7 +143,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | S1 | Ordre de la feuille de route | ✅ | Marqué expérimental dans la doc | — | — | ✔ vérifié |
 | S2 | Licence | ✅ | Clause retirée de `NOTICE`, `docs/licensing_mods.md` marqué question ouverte | — | — | ✔ vérifié |
 | S3 | Catalogue | 🟡 | Client avec index local ou `--repo` ; `DEFAULT_STORE_INDEX_URL` pointe vers une URL GitHub non publiée (`store.py:27`) | — | — | — (gelé) |
-| S4 | Install | 🟡 | Installe dans `paths.get_mods_dir()` et vérifie l'ID du manifeste ✅ ; **mais** `zf.extractall(staging_extract)` (`store.py:290`) n'inspecte pas les chemins des membres du ZIP avant extraction (Zip Slip) | Une archive `.axmod` malveillante contenant `../` pourrait écrire hors de `staging_extract` | Valider chaque membre de `zf.namelist()` via `_safe_relative_path` avant `extractall` | ⏳ à corriger |
+| S4 | Install | ✅ | Installe dans `paths.get_mods_dir()`, vérifie l'ID du manifeste, protège contre le Zip Slip (`safe_extract_zip` dans `store.py` et `tester.py`), décompresse en staging avant remplacement atomique, et sélectionne la plus haute version SemVer (Lot 3, 2026-11-22) | Une archive `.axmod` malveillante (`../`) pouvait écrire hors destination ou écraser un mod avant échec | Validation stricte de chaque entrée ZIP + staging temporaire | ✔ corrigé |
 | S5 | PyPI 1.0.0 | ❌ | `export_engine.py` exclut `mods/`, mais sans `mods/`, `Session.take_turn()`, `resolve_llm_backend()` et `axiom play` crashent tous systématiquement | **Ne pas publier** en l'état | Fournir un repli minimal dans `axiom/` ou embarquer les mods essentiels (`minimal_chat`, `providers`, `cli`) | ⏳ à corriger |
 
 ---
@@ -156,8 +156,8 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | T2 | Tests dépendant de `dist/` | ✅ | Plus de dépendance à `dist/mods` | ✔ vérifié |
 | T3 | Test appelant un vrai Ollama | ✅ | Mocké | ✔ vérifié |
 | T4 | Test bloqué (Quick Tour modal) | ✅ | Corrigé | ✔ vérifié |
-| T5 | CI | ✅ | Découpée en lots dans `.github/workflows/tests.yml` | ✔ vérifié |
-| T6 | Chiffres de tests | 🟡 | Plusieurs tests (`test_golden_step.py`, `test_mod_store_and_packaging.py`) passaient sur des tables vides ou des vérifications superficielles | ⏳ renforcement en cours |
+| T5 | CI | ✅ | Découpée en 3 lots dans `.github/workflows/tests.yml` et `test.sh`, incluant `tests/test_ui_mods_and_cli.py` dans `QT_MULTIMEDIA_TESTS` (Lot 3) | ✔ corrigé |
+| T6 | Chiffres de tests | 🟡 | Suites dédiées Lots 1, 2 & 3 ajoutées (`test_audit_fixes_lot1_and_lot2.py`, `test_audit_fixes_lot3.py`) ; reste à combler 3 tables vides dans `test_golden_step.py` (`Snapshots`, `Session_Lore` au tour 8, `Items_Inventory`) et le contrôle positif du test d'époque | ⏳ partiel |
 | T7 | Commits | ⚠ | Règle pour la suite : un commit par étape, message explicite | — |
 | T8 | Windows | ✅ | `os.pathsep` utilisé, symlink `mods/axiom_ui_qt` supprimé | ✔ vérifié |
 
@@ -169,9 +169,9 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 |---|---|---|---|---|
 | DOC1 | Vision réécrite « FINALISÉE ET VALIDÉE » + §15/§16 « Grand bilan » | ✅ | `DOC.md` restauré à la version validée | ✔ vérifié |
 | DOC2 | Modèle de mod « canonique » (DOC, synthèse, README, guides) | ✅ | Exemple canonique fonctionnel et testé par `tests/test_canonical_mod_example.py` | ✔ vérifié |
-| DOC3 | Affirmations fausses | ⚠ | `README.md:55, 208-210, 247` affirme encore « zéro prompt codé en dur dans le noyau » et « 12 Official Extracted Mods » (il y en a 15 officiels + 1 communautaire) | ⏳ à corriger |
-| DOC4 | README | ⚠ | `README.md:117, 167, 174-181` cite encore `universes/StarterWorld.axiom` (inexistant), `--safe-mode # Play with third-party mods disabled` (faux), et 5 commandes inexistantes (`unpack`, `save-list`, `save-inspect`, `save-pack`, `save-unpack`) | ⏳ à corriger |
-| DOC5 | `ARCHITECTURE.md` | ❌ | Décrit encore `ui/` à la racine et `axiom/chronicler.py`, `axiom/time_system.py`, `axiom/modifiers.py` (supprimés) | ⏳ à corriger |
+| DOC3 | Affirmations fausses | ✅ | `README.md` aligné sur la réalité du code (architecture modulaire en cours, 15 mods officiels + 1 exemple communautaire, Web SPA sans écran Mod Manager UI pour l'instant, statut PyPI honnête) (Lot 3) | ✔ corrigé |
+| DOC4 | README | ✅ | `README.md` corrigé (`universes/Myria/`, `player_name=`, placement racine de `--safe-mode`, commandes CLI réellement existantes) (Lot 3) | ✔ corrigé |
+| DOC5 | `ARCHITECTURE.md` | ✅ | Mis à jour pour refléter `mods/`, `axiom/kernel/`, `axiom/storage_registry.py` et `main_web.py` (Lot 3) | ✔ corrigé |
 | DOC6 | `AXIOM_STATUS.md`, `Changelog.md` | ❌ | Non mis à jour | — |
 | DOC7 | Doublons `.en.md` | 🟡 | 6 fichiers `.en.md` | — (à questionner) |
 | DOC8 | Docs de phase de Frosoore | ⚠ | Ce document les remplace pour l'état | ✔ |
@@ -179,44 +179,16 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 
 ---
 
-## 9. Audit code-first « sans pitié » du 2026-10-16 — Récapitulatif des corrections à exécuter
+## 9. Audit code-first « sans pitié » (2026-10-16 → Lots 1–3 du 2026-11-21/22) — Suivi
 
-L'audit intégral du code source (ligne par ligne, au-delà des tests existants) a mis en évidence les **18 chantiers de correction** suivants pour que tout ce qui est annoncé comme fait soit réellement irréprochable dans le code :
+Les corrections issues de l'audit ligne par ligne ont été exécutées et vérifiées en trois lots documentés dans `maintenance/Mods/audit-fixes-lot{1,2,3}-*/` :
+- **Lot 1 (`audit-fixes-lot1-crashs-donnees`) ✅** : crashs `RulesEngine` (`stat_set`/`delta`/`target`), `ModifierProcessor.tick_modifiers` (`CHECK`), `CliPlayService.play_loop`, ordre migrations/`vector_memory`/`self._llm`/`logger` dans `Session`, invalidation cache BM25, `canonize` sous `guarded_write` + `origin_turn`, `mental_models` (`import sqlite3` + purge anachronismes), `fork_save_separated` + `Mod_KV`, `import json` Qt (`tabletop_view.py`) et chemins audio (`ambiance_manager.py`).
+- **Lot 2 (`audit-fixes-lot2-noyau-et-tour`) ✅** : `resolver.py` (optional version checks + virtual provides causes), `registry.py` (séparation ordre exclusif vs `plan.load_order`, re-check slot chain), `loader.py` (cascade `STATE_NEXT_LAUNCH` BFS, promotion immédiate `axiom.minimal_chat`, nettoyage `sys.modules`/`_ROOTS`, `set_mod_enabled`, `time_provider`, `STATE_NEXT_LAUNCH` dans `get_active_modpack`), `patcher.py` (alias `.`/`:`, clear `_SUSPENDED_MODS`), `minimal_chat` (`auto_commit`), `axiom.turn` (`after_lore`, `pre_history`, isolation `output_fields`, `mod_ctx.is_mod_active`), `axiom.providers` (`test_connection`, `resolve_llm_backend`), `axiom.rag` (dédoublonnage mode `living`), `axiom/regenerate.py` (registre + `_RegenCtx` + isolation).
+- **Lot 3 (`audit-fixes-lot3-securite-ui-ci-docs`) ✅** : protection Zip Slip + staging atomique + SemVer dans `store.py` et `tester.py` (+ restauration `_ACTIVE_REGISTRY`), `is_mod_usable` dans les 7 vues Qt + `help_system.py`, cohérence `ModsDialog`, HTTP 422 `/api/mods/apply`, isolation CI `test_ui_mods_and_cli.py`, nettoyage honnête de `ETAT_REEL.md`, `TODO.md`, `README.md`, `ARCHITECTURE.md`.
 
-1. **`main_web.py:356-495` & `1601-1602` (Bugs critiques Web)** :
-   - Désindenter le corps de `_handle_memory_fact_mutation`, `_handle_memory_belief_mutation` et `_handle_memory_model_mutation` (actuellement indentés *dans* `except ImportError:` après `return`, donc 100 % code mort !).
-   - Aligner `/api/session/inventory/move` (`dest_kind`/`dest_id` vs `dest_holder_kind`/`dest_holder_id` envoyé par `web/app.js:1079-1080`).
-   - Ajouter l'endpoint `POST /api/mods/toggle` pour permettre l'activation/désactivation de mods depuis l'UI Web.
-2. **`TICKET-117` & `M7` (`mods/axiom.ui.qt/ui/*`)** :
-   - Sécuriser les **27 imports directs** de `mods.axiom.help_system` dans `mods/axiom.ui.qt/ui/` (via un helper résilient dans `axiom.ui.qt` qui retourne des no-ops si `axiom.help_system` est absent ou inactif) pour que la suppression de `mods/axiom.help_system` ne fasse plus planter `MainWindow` dès la ligne 84.
-   - Remplacer `is_mod_enabled(mod_id, cfg)` par une vérification tenant compte du statut actif réel (`is_mod_active`) pour la visibilité des éléments UI des mods dans `main_window.py`, `tabletop_view.py`, `hub_view.py`, `creator_studio_view.py`, `constants_sidebar.py`, `settings_dialog.py`.
-   - Corriger `tr("no_narrative_to_illustrate", default=...)` et `tr("generating_image", default=...)` dans `tabletop_view.py:323, 339` + ajouter `no_narrative_to_illustrate` dans les 10 fichiers `core/locales/*.toml` (`TICKET-107`).
-   - Remplacer `bootstrap_all_mods()` par `get_kernel_registry()` dans `MainWindow.__init__` (`main_window.py:80-82`).
-3. **`K1/K2/K7` & `TICKET-118` (`axiom/kernel/loader.py`, `mods_dialog.py`, `mods_cmd.py`)** :
-   - Dans `LoadState.disable` (`loader.py:765-777`), quand un mod ne peut pas être désactivé à chaud (`not ctx.can_disable_hot` → `STATE_NEXT_LAUNCH`), **ne pas décharger à chaud (`now`) ses dépendants** : les marquer eux aussi `STATE_NEXT_LAUNCH` pour ne pas casser la session en cours.
-   - Dans `bootstrap_all_mods` (`loader.py:856-888`), si `axiom.turn` échoue au runtime dans `init()`, promouvoir et charger `axiom.minimal_chat` en secours.
-   - Dans `ModsDialog` (`mods_dialog.py:314, 414-416`), corriger l'affichage de statut pour les mods promus (`axiom.minimal_chat`) et le recovery set de `--safe-mode` (ne plus les afficher comme `○ Disabled (at next launch)`).
-   - Dans `resolver.py:99-104` et `loader.py:868`, propager la cause racine (`why_unavailable`) même quand la dépendance est déclarée via un identifiant virtuel (`provides`).
-4. **`K3` & `K4` (`axiom/kernel/loader.py`, `resolver.py`, `api.py`)** :
-   - Passer un ordre respectant `user_order` à `registry.set_mod_order` et `set_patch_mod_order` (`loader.py:837`) et dans `compute_exclusive_conflicts` pour qu'un mod dépendant puisse gagner un slot exclusif s'il précède sa dépendance dans `mod_order`.
-   - Vérifier `version_satisfies` sur les dépendances virtuelles (`provides`, `resolver.py:120-128`) et sur les dépendances `optional = true` lorsqu'elles sont actives (`resolver.py:114`).
-   - Corriger `_fallback_satisfies` sur `~=X` à 1 segment (`api.py:141-147`).
-   - Corriger le texte d'aide `--safe-mode` dans `axiom/cli/main.py:61`.
-5. **Saves, Fork, Rewind & Époques (`0c`, `0d`, `0e`, `TICKET-088`, `100`, `102`, `103`, `104`, `119`)** :
-   - `mods/axiom.inventory/storage.py:62-77` : dans `fork_item_instances`, quand `target_turn < _present_turn(conn, src_save_id)` et qu'aucun snapshot n'existe (ex. `target_turn == 0`), ne pas copier `Item_Instances` du présent.
-   - `mods/axiom.living_memory/storage.py:68-77, 85-127` & `mental_models.py` : dans `fork_observations`, exécuter `rollback_observations` avant de construire `obs_map` (ou purger de `obs_map` les observations supprimées) ; pour `Mental_Models`, conserver un historique des résumés par tour (comme `Observations.history`) ou purger le résumé anachronique lors d'un rewind/fork à un tour antérieur à `updated_turn_id`.
-   - `mods/axiom.rag` & `mods/axiom.illustrations` : déclarer les handlers `rewind`/`fork` dans `mod.toml` (`storage.py`) pour que ChromaDB et les PNG soient nettoyés/forkés même quand le mod est décoché ou hors bootstrap CLI ; corriger `RagService` pour respecter `paths.get_vector_dir()` dynamique (et enregistrer la `vector_memory` dans `Session.__init__`).
-   - `axiom/saves.py` / `axiom/savestore.py` : quand `fork_save` est appelé sur une save séparée (`save_<src_id>.db`), créer un fichier séparé `save_<new_id>.db` (et appeler `execute_external_fork` dans `duplicate_save`).
-   - `axiom/session.py:186, 409-412, 689-695` : appeler `apply_registered_mod_migrations` après `get_kernel_registry()` ; inclure `commit_all` dans le `try/except` qui restaure `_turn_id` ; vérifier `self.epoch` / `guarded_write` dans `_maybe_auto_canonize` **après** l'appel LLM avant d'écrire.
-   - `axiom/turn_batch.py:218` : éviter les doublons de casse lors du seeding depuis `Entity_Stats`.
-   - `axiom/storage_registry.py:200` & `loader.py:472` : réinitialiser `_ACTIVE_TIME_PROVIDER = None` dans `forget_declared_storage()` et reconnaître `time_provider` dans `declare_mod_storage`.
-   - `axiom/regenerate.py` : injecter les `prompt_sections` des mods actifs lors d'une régénération et supporter le mode `axiom.minimal_chat`.
-6. **Pipeline du Tour & Providers (`M3`, `M5`, `M6`, `M8`)** :
-   - `mods/axiom.turn/main.py:86, 191-264` : corriger `pos == "user"` (cibler le vrai message `"user"` et non `messages[-1]` qui est le `CRITICAL REMINDER` système), insérer les sections `"system"` avant le bloc `~~~json`, supporter `after_lore` / `pre_history` / `post_history`, ajouter `session_lore` au schéma dynamique et conditionner `state_changes` à `axiom.world`.
-   - `mods/axiom.minimal_chat/main.py:120` : commiter `batch` si `step_context.auto_commit` est vrai.
-   - `mods/axiom.providers/main.py` : enregistrer les drivers pour `claude`, `venice`, `fireworks`, `openai`, `openrouter` afin que `test_connection` et `list_models` fonctionnent réellement.
-   - `axiom/kernel/store.py:289-290` : valider les chemins des entrées ZIP avant `extractall` (protection Zip Slip).
-7. **Harnais Golden (`0a`, `tests/test_golden_step.py`) & Documentation (`README.md`, `ARCHITECTURE.md`)** :
-   - Corriger `tests/test_golden_step.py` pour utiliser `"modifiers"` et `"session_lore"`, peupler toutes les tables (`Facts`, `Observations`, `Mental_Models`, `Mod_KV`), tester le fork mi-partie *avant* `rewind(8)`, et fournir une 3e réponse au mock LLM dans `test_session_epoch_bump_and_stale_worker_discard`.
-   - Mettre à jour `README.md` et `ARCHITECTURE.md` pour supprimer les commandes/fichiers fictifs et refléter l'architecture réelle.
+**Ce qui reste réellement ouvert / différé (non masqué) :**
+1. **Architecture noyau neutre (`K12`, `C4`, `TICKET-111`)** : `arbitrator.py`, `prompts.py`, `schema.py`, `KernelStepContext` et `llm_creator.py` vivent encore dans `axiom/`.
+2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : ne pas publier tant que le mode headless sans dossier `mods/` ne dispose pas d'un repli minimal ou de mods de base embarqués.
+3. **Licence & Store distant (`S2`, `S3`)** : question juridique ouverte (`docs/licensing_mods.md`), pas de serveur de store déployé, pas de commande `uninstall`.
+4. **Fonctionnalités / UX restantes** : section déclarative `[schema]` dans `mod.toml` (`0e`, `TICKET-113`), harnais golden dans `axiom mod test` (`C3`), génération d'illustrations asynchrone via `ctx.spawn_job`, 3 tables encore vides dans `test_golden_step.py`, et décision humaine `D-6` (`maintenance/collab/`).
 

@@ -36,7 +36,15 @@ from PySide6.QtWidgets import (
 
 from axiom.cli.mods_cmd import discover_installed_mods
 from axiom.config import load_config, save_config
-from axiom.kernel.loader import disable_mod_hot, is_mod_active, is_mod_enabled
+from axiom.kernel.loader import (
+    disable_mod_hot,
+    get_user_mod_order,
+    is_mod_active,
+    is_mod_enabled,
+    is_safe_mode,
+    set_mod_enabled,
+    set_user_mod_order,
+)
 from axiom.kernel.manifest import ModManifest
 from core.localization import tr
 
@@ -83,6 +91,7 @@ class ModsDialog(QDialog):
         # State
         self._cfg = load_config()
         self._installed_mods: list[tuple[ModManifest, Path]] = []
+        self._exclusive_conflicts: list[tuple[str, list[str]]] = []
         self._current_manifest: ModManifest | None = None
         self._current_path: Path | None = None
 
@@ -138,10 +147,29 @@ class ModsDialog(QDialog):
         layout.addLayout(filter_bar)
         self._filter_mode = "all"
 
+        # Safe mode banner (shown only in --safe-mode)
+        self._safe_mode_banner = QLabel(f"🛡️ {tr('mods_safe_mode_banner')}")
+        self._safe_mode_banner.setWordWrap(True)
+        self._safe_mode_banner.setStyleSheet(
+            "background: #3b2e1e; color: #f9e2af; padding: 8px 12px; border-radius: 6px; font-weight: bold;"
+        )
+        self._safe_mode_banner.setVisible(is_safe_mode())
+        layout.addWidget(self._safe_mode_banner)
+
+        # Exclusive slot conflicts banner (DOC §8 — shown only when conflicts exist)
+        self._conflicts_banner = QLabel()
+        self._conflicts_banner.setWordWrap(True)
+        self._conflicts_banner.setTextFormat(Qt.RichText)
+        self._conflicts_banner.setStyleSheet(
+            "background: #3d2c2e; color: #fab387; padding: 8px 12px; border-radius: 6px;"
+        )
+        self._conflicts_banner.hide()
+        layout.addWidget(self._conflicts_banner)
+
         # Splitter: Left = Mods List, Right = Details Panel
         splitter = QSplitter(Qt.Horizontal)
 
-        # Left: List of mods
+        # Left: List of mods + Priority controls (DOC §8)
         left_widget = QWidget()
         left_layout = QVBoxLayout(left_widget)
         left_layout.setContentsMargins(0, 0, 0, 0)
@@ -151,6 +179,30 @@ class ModsDialog(QDialog):
         self._mod_list.setSelectionMode(QListWidget.SingleSelection)
         self._mod_list.currentItemChanged.connect(self._on_mod_selected)
         left_layout.addWidget(self._mod_list)
+
+        order_bar = QHBoxLayout()
+        order_bar.setSpacing(6)
+        order_lbl = QLabel(f"{tr('mods_priority_label')}:")
+        order_lbl.setStyleSheet("color: #a6adc8; font-size: 11px;")
+        order_lbl.setToolTip(tr("mods_priority_hint"))
+        order_bar.addWidget(order_lbl)
+
+        self._btn_move_up = QPushButton(f"▲ {tr('mods_priority_up')}")
+        self._btn_move_up.setToolTip(tr("mods_priority_hint"))
+        self._btn_move_up.clicked.connect(lambda: self._move_selected_mod(-1))
+        order_bar.addWidget(self._btn_move_up)
+
+        self._btn_move_down = QPushButton(f"▼ {tr('mods_priority_down')}")
+        self._btn_move_down.setToolTip(tr("mods_priority_hint"))
+        self._btn_move_down.clicked.connect(lambda: self._move_selected_mod(1))
+        order_bar.addWidget(self._btn_move_down)
+
+        self._btn_reset_order = QPushButton(f"↺ {tr('mods_priority_reset')}")
+        self._btn_reset_order.clicked.connect(self._reset_mod_order)
+        order_bar.addWidget(self._btn_reset_order)
+
+        order_bar.addStretch()
+        left_layout.addLayout(order_bar)
 
         splitter.addWidget(left_widget)
         splitter.setStretchFactor(0, 4)
@@ -292,9 +344,71 @@ class ModsDialog(QDialog):
         self._detail_layout.addWidget(self._content_widget)
         self._content_widget.hide()
 
+    def _ordered_installed_mods(self) -> list[tuple[ModManifest, Path]]:
+        """Return installed mods ordered by user priority (DOC §8), then alphabetically."""
+        user_order = get_user_mod_order(self._cfg)
+        rank = {mid: idx for idx, mid in enumerate(user_order)}
+        fallback = len(rank)
+        return sorted(
+            self._installed_mods,
+            key=lambda pair: (rank.get(pair[0].id, fallback), pair[0].id),
+        )
+
     def _load_mods(self) -> None:
         """Scan disk and populate the list widget."""
         self._installed_mods = discover_installed_mods()
+        self._apply_filter()
+
+    def _update_conflicts_banner(self) -> None:
+        if not self._exclusive_conflicts:
+            self._conflicts_banner.hide()
+            return
+        parts = []
+        for slot_name, mods_in_order in self._exclusive_conflicts:
+            winner = mods_in_order[0]
+            others = ", ".join(mods_in_order[1:])
+            parts.append(
+                f"<code>{slot_name}</code> → "
+                + tr("mods_conflicts_winner", winner=f"<b>{winner}</b>", others=others)
+            )
+        self._conflicts_banner.setText(
+            f"⚠️ <b>{tr('mods_conflicts_title')} :</b> " + " &nbsp;|&nbsp; ".join(parts)
+        )
+        self._conflicts_banner.show()
+
+    def _update_priority_buttons(self) -> None:
+        row = self._mod_list.currentRow()
+        count = self._mod_list.count()
+        self._btn_move_up.setEnabled(row > 0)
+        self._btn_move_down.setEnabled(0 <= row < count - 1)
+        self._btn_reset_order.setEnabled(bool(get_user_mod_order(self._cfg)))
+
+    def _move_selected_mod(self, delta: int) -> None:
+        """Move the currently selected mod up (-1) or down (+1) in user load priority."""
+        row = self._mod_list.currentRow()
+        target_row = row + delta
+        if row < 0 or target_row < 0 or target_row >= self._mod_list.count():
+            return
+        cur_item = self._mod_list.item(row)
+        nbr_item = self._mod_list.item(target_row)
+        if cur_item is None or nbr_item is None:
+            return
+        cur_id = cur_item.data(Qt.UserRole)[0].id
+        nbr_id = nbr_item.data(Qt.UserRole)[0].id
+
+        ordered_ids = [m.id for m, _p in self._ordered_installed_mods()]
+        i_cur = ordered_ids.index(cur_id)
+        i_nbr = ordered_ids.index(nbr_id)
+        ordered_ids[i_cur], ordered_ids[i_nbr] = ordered_ids[i_nbr], ordered_ids[i_cur]
+
+        set_user_mod_order(self._cfg, ordered_ids)
+        save_config(self._cfg)
+        self._apply_filter()
+
+    def _reset_mod_order(self) -> None:
+        """Clear custom user mod priority order back to alphabetical default."""
+        set_user_mod_order(self._cfg, [])
+        save_config(self._cfg)
         self._apply_filter()
 
     def _apply_filter(self) -> None:
@@ -304,15 +418,29 @@ class ModsDialog(QDialog):
 
         self._mod_list.clear()
 
-        total = len(self._installed_mods)
+        ordered_mods = self._ordered_installed_mods()
+        total = len(ordered_mods)
         enabled_count = 0
         disabled_count = 0
 
         item_to_reselect: QListWidgetItem | None = None
+        from axiom.kernel.loader import plan_modpack
+        plan = plan_modpack(installed=ordered_mods, config=self._cfg)
+        planned_statuses = plan.statuses
+        self._exclusive_conflicts = list(plan.exclusive_conflicts)
+        self._update_conflicts_banner()
+        self._safe_mode_banner.setVisible(is_safe_mode())
 
-        for manifest, path in self._installed_mods:
-            enabled = is_mod_enabled(manifest.id, self._cfg)
-            if enabled:
+        has_custom_order = bool(get_user_mod_order(self._cfg))
+
+        for idx, (manifest, path) in enumerate(ordered_mods, start=1):
+            enabled = is_mod_enabled(manifest.id, self._cfg, manifest)
+            active = is_mod_active(manifest.id)
+            state, _reason = self._status_for(
+                manifest.id, enabled, active, planned_statuses=planned_statuses
+            )
+            effectively_on = state in ("active", "next_launch_on")
+            if effectively_on:
                 enabled_count += 1
             else:
                 disabled_count += 1
@@ -334,17 +462,18 @@ class ModsDialog(QDialog):
                 continue
 
             # Match filter mode
-            if self._filter_mode == "enabled" and not enabled:
+            if self._filter_mode == "enabled" and not effectively_on:
                 continue
-            if self._filter_mode == "disabled" and enabled:
+            if self._filter_mode == "disabled" and effectively_on:
                 continue
 
-            status_symbol = "✔" if enabled else "✖"
-            item_text = f"{status_symbol} {mod_title} (v{manifest.version})\n   [{cat_icon} {cat_label}] {manifest.id}"
+            status_symbol = "✔" if effectively_on else "✖"
+            prio_prefix = f"#{idx} " if has_custom_order else ""
+            item_text = f"{prio_prefix}{status_symbol} {mod_title} (v{manifest.version})\n   [{cat_icon} {cat_label}] {manifest.id}"
             item = QListWidgetItem(item_text)
             item.setData(Qt.UserRole, (manifest, path))
 
-            if enabled:
+            if effectively_on:
                 item.setForeground(Qt.white)
             else:
                 item.setForeground(Qt.gray)
@@ -370,6 +499,7 @@ class ModsDialog(QDialog):
         else:
             self._empty_label.show()
             self._content_widget.hide()
+        self._update_priority_buttons()
 
     def _set_filter_mode(self, mode: str) -> None:
         self._filter_mode = mode
@@ -394,8 +524,15 @@ class ModsDialog(QDialog):
         self._empty_label.hide()
         self._content_widget.show()
         self._render_mod_details(manifest, path)
+        self._update_priority_buttons()
 
-    def _status_for(self, mod_id: str, enabled: bool, active: bool) -> tuple[str, str]:
+    def _status_for(
+        self,
+        mod_id: str,
+        enabled: bool,
+        active: bool,
+        planned_statuses: dict[str, Any] | None = None,
+    ) -> tuple[str, str]:
         """Displayed state and reason: the real status of this process, and for a change
         not applied yet, the plan of the next launch (D13: never "enabled" for a mod
         that will not load)."""
@@ -418,13 +555,15 @@ class ModsDialog(QDialog):
         # Enabled but not running: will it load at next launch, and if not, why?
         if current is not None and current.state not in (STATE_DISABLED, STATE_ENABLED, STATE_ACTIVE):
             return "not_loaded", current.reason
-        planned = plan_modpack(config=self._cfg).statuses.get(mod_id)
+        if planned_statuses is None:
+            planned_statuses = plan_modpack(config=self._cfg).statuses
+        planned = planned_statuses.get(mod_id)
         if planned is not None and planned.state != STATE_ENABLED:
             return "not_loaded", planned.reason
         return "next_launch_on", ""
 
     def _render_mod_details(self, manifest: ModManifest, path: Path) -> None:
-        enabled = is_mod_enabled(manifest.id, self._cfg)
+        enabled = is_mod_enabled(manifest.id, self._cfg, manifest)
         active = is_mod_active(manifest.id)
         cat_label, cat_icon = categorize_mod(manifest)
         mod_title = manifest.localized_name()
@@ -433,8 +572,11 @@ class ModsDialog(QDialog):
         # Title
         self._title_lbl.setText(f"{cat_icon} {mod_title}")
 
+        state, reason = self._status_for(manifest.id, enabled, active)
+        currently_on = state != "next_launch_off" and (enabled or state == "active")
+
         # Toggle button
-        if enabled:
+        if currently_on:
             self._toggle_btn.setText(tr("mods_btn_disable"))
             self._toggle_btn.setStyleSheet("background: #f38ba8; color: #11111b; font-weight: bold; border-radius: 4px; padding: 6px;")
         else:
@@ -445,8 +587,6 @@ class ModsDialog(QDialog):
         self._badge_id.setText(f"ID: {manifest.id}")
         self._badge_version.setText(f"v{manifest.version}")
         self._badge_category.setText(f"{cat_icon} {cat_label}")
-
-        state, reason = self._status_for(manifest.id, enabled, active)
         badge_styles = {
             "active": ("#1e3a2f", "#a6e3a1"),
             "next_launch_on": ("#2b3d35", "#a6e3a1"),
@@ -520,6 +660,27 @@ class ModsDialog(QDialog):
             py_formatted = ", ".join(f"<code>{p}</code>" for p in manifest.python_requires)
             changes_html.append(f"<b>{tr('mods_meta_python_deps')} :</b> {py_formatted}")
 
+        # 7. Exclusive slot conflicts involving this mod (DOC §8)
+        mod_conflict_lines = []
+        for slot_name, contenders in self._exclusive_conflicts:
+            if manifest.id not in contenders:
+                continue
+            winner = contenders[0]
+            if winner == manifest.id:
+                others = ", ".join(f"<code>{m}</code>" for m in contenders[1:])
+                mod_conflict_lines.append(
+                    "🏆 " + tr("mods_conflict_slot_winner", slot=f"<code>{slot_name}</code>", others=others)
+                )
+            else:
+                mod_conflict_lines.append(
+                    "⚠️ " + tr("mods_conflict_slot_overridden", slot=f"<code>{slot_name}</code>", winner=f"<code>{winner}</code>")
+                )
+        if mod_conflict_lines:
+            changes_html.append(
+                f"<b>{tr('mods_conflicts_title')} :</b><br>&nbsp;&nbsp;"
+                + "<br>&nbsp;&nbsp;".join(mod_conflict_lines)
+            )
+
         self._changes_lbl.setText("<br><br>".join(changes_html))
 
         # Location metadata
@@ -542,8 +703,10 @@ class ModsDialog(QDialog):
             return
 
         mod_id = self._current_manifest.id
-        current_state = is_mod_enabled(mod_id, self._cfg)
-        new_state = not current_state
+        current_enabled = is_mod_enabled(mod_id, self._cfg, self._current_manifest)
+        current_state, _ = self._status_for(mod_id, current_enabled, is_mod_active(mod_id))
+        currently_on = current_state != "next_launch_off" and (current_enabled or current_state == "active")
+        new_state = not currently_on
 
         if mod_id == "axiom.ui.qt" and not new_state:
             reply = QMessageBox.question(
@@ -560,7 +723,7 @@ class ModsDialog(QDialog):
             if reply != QMessageBox.Yes:
                 return
 
-            self._cfg.mod_settings.setdefault(mod_id, {})["enabled"] = False
+            set_mod_enabled(self._cfg, mod_id, False)
             save_config(self._cfg)
             from PySide6.QtWidgets import QApplication
 
@@ -571,15 +734,21 @@ class ModsDialog(QDialog):
                 self.close()
             return
 
-        self._cfg.mod_settings.setdefault(mod_id, {})["enabled"] = new_state
+        set_mod_enabled(self._cfg, mod_id, new_state)
         save_config(self._cfg)
 
         if not new_state:
             from axiom.kernel.loader import get_load_state
             state = get_load_state()
             dependents = state.dependents_of(mod_id) if state is not None else []
-            disable_mod_hot(mod_id)
-            if dependents:
+            outcome = disable_mod_hot(mod_id)
+            if outcome == "next_launch":
+                QMessageBox.information(
+                    self,
+                    tr("mods_manager_title"),
+                    tr("mods_restart_required_notice"),
+                )
+            elif dependents:
                 # D13 / §1.4: the mods that depend on it go down with it, and we say so.
                 QMessageBox.information(
                     self,

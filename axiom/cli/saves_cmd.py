@@ -225,7 +225,8 @@ def add_save_fork_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_save_fork(args: argparse.Namespace) -> int:
-    from axiom.saves import fork_save, SaveError
+    from axiom.saves import SaveError
+    from axiom.savestore import fork_save_separated
 
     universe_db, db = _resolve_save(args.universe, args.save_id)
     if universe_db is None:
@@ -235,8 +236,11 @@ def run_save_fork(args: argparse.Namespace) -> int:
         print(f"Save {args.save_id} not found in this universe.", file=sys.stderr)
         return 2
     try:
-        save_id = fork_save(db, args.save_id, at_turn=args.turn,
-                            at_minute=args.minute, player_name=args.name)
+        fork_info = fork_save_separated(
+            db, args.save_id, at_turn=args.turn,
+            at_minute=args.minute, player_name=args.name,
+        )
+        save_id = fork_info["save_id"]
     except SaveError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

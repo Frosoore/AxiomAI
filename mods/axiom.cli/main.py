@@ -27,10 +27,11 @@ class CliPlayService:
         """Execute text-adventure game loop."""
         import sys
         from axiom.cli.play import play_loop
-        r = reader if reader is not None else sys.stdin.readline
+        r = reader if reader is not None else input
         w = writer if writer is not None else sys.stdout
         ew = error_writer if error_writer is not None else sys.stderr
-        return play_loop(session, read_line=r, out=w, err=ew)
+        play_loop(session, read=r, out=w, err=ew)
+        return 0
 
 
 def init(ctx: ModContext) -> None:

@@ -111,8 +111,16 @@ class AmbianceManager(QObject):
 
     def _pick_random_file(self, tag: str) -> Path | None:
         """Find a random audio file in assets/audio/<tag>/."""
-        audio_dir = Path(__file__).parent.parent / "assets" / "audio" / tag
-        if not audio_dir.exists() or not audio_dir.is_dir():
+        # File lives at mods/axiom.ui.qt/ui/ambiance_manager.py -> repo root is parents[3].
+        resolved = Path(__file__).resolve()
+        candidates = []
+        if len(resolved.parents) > 3:
+            candidates.append(resolved.parents[3] / "assets" / "audio" / tag)
+        candidates.append(resolved.parent.parent / "assets" / "audio" / tag)
+        candidates.append(Path.cwd() / "assets" / "audio" / tag)
+
+        audio_dir = next((d for d in candidates if d.exists() and d.is_dir()), None)
+        if audio_dir is None:
             return None
 
         files = list(audio_dir.glob("*.mp3")) + list(audio_dir.glob("*.ogg")) + list(audio_dir.glob("*.wav"))

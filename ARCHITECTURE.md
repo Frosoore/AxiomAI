@@ -32,15 +32,37 @@ Vérifier qu'on n'a rien cassé :
 ## Les couches
 
 ```
-axiom/        ← LE MOTEUR. Headless, zéro Qt. Toute la logique de jeu/LLM/DB.
-                Réutilisable par n'importe quel frontend (GUI, CLI, serveur, notebook).
-ui/           ← L'INTERFACE Qt. Widgets, dialogues, vues, style. Présentation uniquement.
-workers/      ← Le PONT threading Qt. QThread/QRunnable qui exécutent la logique du
-                moteur hors du thread principal et relaient la progression en signaux Qt.
-core/         ← Reliquat applicatif : st_parser.py (parsing carte SillyTavern),
-                multiplayer_queue.py (encore couplé Qt). NON-moteur.
-database/     ← backup_manager.py (sauvegardes auto). NON-moteur.
-main.py       ← Point d'entrée GUI.
+axiom/                ← LE MOTEUR & NOYAU. Headless, zéro Qt, zéro import `mods.`.
+  ├── kernel/         ← Chargeur de mods, résolveur DAG, registre hooks/slots/services,
+  │                     ModContext, patcher `@patchable`, KV store (`Mod_KV`), store/testeur.
+  ├── storage_registry.py ← Registre déclaratif unique des tables & gestionnaires externes
+  │                     (rewind, fork, cleanup, export).
+  ├── session.py      ← Orchestration de session, `TurnWriteBatch`, époques de session.
+  ├── arbitrator.py   ← Primitives cœur d'arbitrage et de contexte (orchestrées par `axiom.turn`).
+  └── ...             ← Backends LLM, SQLite/Event Sourcing, Universe-as-Code, CLI.
+mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).
+  ├── axiom.world/          ← Règles (`RulesEngine`), entités et stats.
+  ├── axiom.turn/           ← Pipeline de tour (slots `prompt_sections`, `output_fields`, `llm_backend`).
+  ├── axiom.minimal_chat/   ← Pipeline de secours minimal (`--safe-mode` / tout décoché).
+  ├── core.stat_dynamics/   ← Modificateurs temporels et évolution passive des stats.
+  ├── axiom.time/           ← Temps causal, calendrier, Timeline, Chronicler.
+  ├── axiom.inventory/      ← Inventaire et conteneurs imbriqués.
+  ├── axiom.rag/            ← Mémoire vectorielle locale (ChromaDB + BM25).
+  ├── axiom.living_memory/  ← Faits, observations, modèles mentaux.
+  ├── axiom.providers/      ← Pilotes LLM (Ollama/Universal + 6 providers cloud).
+  ├── axiom.illustrations/  ← Génération d'illustrations (SD/ComfyUI/Gemini).
+  ├── axiom.ui.qt/ui/       ← Interface Qt6/PySide6 (vues, dialogues, ModsDialog, style).
+  ├── axiom.ui.web/         ← Mod pont pour l'interface Web.
+  ├── axiom.cli/            ← Mod pont pour `axiom play`.
+  ├── axiom.help_system/    ← Infobulles, F1 « Expliquer cette page », annuaire d'aide.
+  ├── axiom.sillytavern/    ← Import de cartes SillyTavern.
+  └── community.survival/   ← Mod d'exemple communautaire (désactivé par défaut).
+workers/              ← Le PONT threading Qt. QThread/QRunnable qui exécutent la logique du
+                        moteur hors du thread principal et relaient la progression en signaux Qt.
+core/                 ← Utilitaires applicatifs partagés (localization `core/locales/*.toml`,
+                        clés bêta, univers embarqués). NON-moteur.
+web/ + main_web.py    ← Serveur HTTP local & SPA Web.
+main.py               ← Point d'entrée GUI Qt (démarre via `axiom.ui.qt`).
 ```
 
 Le moteur s'utilise **sans Qt** via l'API publique `Session` :
@@ -146,31 +168,29 @@ le moteur depuis le Pilier 5) a été **supprimé** le 2026-06-10 (feu vert util
 
 ## Carte des emplacements (ancien → actuel)
 
-Les anciens modules `core/`, `database/`, `llm_engine/` du moteur ont été **supprimés** : tout est
-sous `axiom/`. Si tu cherches un module moteur :
+Les anciens modules monolithiques ont été déplacés dans `axiom/` ou extraits en mods sous `mods/` :
 
-| Tu cherches…            | C'est maintenant…              |
-|-------------------------|--------------------------------|
-| `core.arbitrator`       | `axiom.arbitrator`             |
-| `core.chronicler`       | `axiom.chronicler`             |
-| `core.rules_engine`     | `axiom.rules`                  |
-| `core.time_system`      | `axiom.time_system`            |
-| `core.config`           | `axiom.config`                 |
-| `core.paths`            | `axiom.paths`                  |
-| `core.logger`           | `axiom.logger`                 |
-| `core.localization`     | `axiom.localization`           |
-| `database.schema`       | `axiom.schema`                 |
-| `database.event_sourcing` | `axiom.events`               |
-| `database.checkpoint`   | `axiom.checkpoint`             |
-| `database.modifier_processor` | `axiom.modifiers`        |
-| `database.presets`      | `axiom.presets`                |
-| `llm_engine.base`       | `axiom.backends.base`          |
-| `llm_engine.gemini_client` | `axiom.backends.gemini`     |
-| `llm_engine.ollama_client` | `axiom.backends.ollama`     |
-| `llm_engine.universal_client` | `axiom.backends.universal` |
-| `llm_engine.vector_memory` | `axiom.memory`              |
-| `llm_engine.prompt_builder` | `axiom.prompts`            |
-| `workers.db_helpers`    | `axiom.db_helpers`             |
+| Tu cherches…            | C'est maintenant…                                    |
+|-------------------------|------------------------------------------------------|
+| `ui/*`                  | `mods/axiom.ui.qt/ui/*`                              |
+| `core.arbitrator`       | `axiom.arbitrator` + orchestration `mods/axiom.turn` |
+| `core.chronicler`       | `mods/axiom.time/chronicler.py`                      |
+| `core.rules_engine`     | `mods/axiom.world/main.py` (`RulesEngine`)           |
+| `core.time_system`      | `mods/axiom.time/time_system.py`                     |
+| `core.config`           | `axiom.config`                                       |
+| `core.paths`            | `axiom.paths`                                        |
+| `core.logger`           | `axiom.logger`                                       |
+| `core.localization`     | `core.localization` (+ locales dans `mods/*/locales`)|
+| `database.schema`       | `axiom.schema` + `axiom.storage_registry`            |
+| `database.event_sourcing` | `axiom.events`                                     |
+| `database.checkpoint`   | `axiom.checkpoint`                                   |
+| `database.modifier_processor` | `mods/core.stat_dynamics/modifiers.py`         |
+| `database.presets`      | `axiom.presets`                                      |
+| `llm_engine.base`       | `axiom.backends.base`                                |
+| `llm_engine.*_client`   | `axiom.backends.*` + `mods/axiom.providers`          |
+| `llm_engine.vector_memory` | `axiom.memory` + `mods/axiom.rag`                 |
+| `llm_engine.prompt_builder` | `axiom.prompts`                                  |
+| `workers.db_helpers`    | `axiom.db_helpers`                                   |
 
 ---
 

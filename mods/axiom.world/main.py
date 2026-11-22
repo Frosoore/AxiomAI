@@ -265,37 +265,61 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None) -> None:
                 triggered_actions = engine.evaluate(entity_id, stats)
 
                 for action in triggered_actions:
-                    sig = f"{entity_id}_{action.get('type')}_{action.get('stat')}_{action.get('value')}"
+                    act_type = action.get("type", "")
+                    raw_target = action.get("target")
+                    target_eid = (
+                        str(raw_target)
+                        if raw_target and str(raw_target) != "*"
+                        else entity_id
+                    )
+                    if act_type == "stat_change":
+                        act_val = action.get("delta") if "delta" in action else action.get("value")
+                    else:
+                        act_val = action.get("value")
+                    sig = f"{target_eid}_{act_type}_{action.get('stat')}_{action.get('event')}_{act_val}"
                     if sig in seen_signatures:
                         continue
                     seen_signatures.add(sig)
 
+                    if act_type == "trigger_event":
+                        if write_batch is not None:
+                            write_batch.events.append((save_id, turn_id, "rule_trigger", target_eid, action))
+                        ctx.triggered_rules.append(action)
+                        continue
+
                     stat_key = action.get("stat")
+                    if not stat_key:
+                        if write_batch is not None:
+                            write_batch.events.append((save_id, turn_id, "rule_trigger", target_eid, action))
+                        ctx.triggered_rules.append(action)
+                        continue
+
                     payload = {
-                        "entity_id": entity_id,
+                        "entity_id": target_eid,
                         "stat_key": stat_key,
                         "source_rule": action.get("rule_id"),
                     }
-                    if action["type"] == "stat_change":
-                        payload["delta"] = action.get("value")
+                    if act_type == "stat_change":
+                        delta_val = act_val if act_val is not None else 0
+                        payload["delta"] = delta_val
                         event_type = "stat_change"
                         try:
-                            curr = float(all_stats.get(entity_id, {}).get(stat_key, 0))
-                            nxt = curr + float(action.get("value", 0))
-                            all_stats.setdefault(entity_id, {})[stat_key] = fmt_num(nxt)
+                            curr = float(all_stats.get(target_eid, {}).get(stat_key, 0))
+                            nxt = curr + float(delta_val)
+                            all_stats.setdefault(target_eid, {})[stat_key] = fmt_num(nxt)
                         except (ValueError, TypeError):
                             pass
                     else:
-                        payload["value"] = action.get("value")
+                        payload["value"] = act_val
                         event_type = "stat_set"
-                        all_stats.setdefault(entity_id, {})[stat_key] = str(action.get("value"))
+                        all_stats.setdefault(target_eid, {})[stat_key] = str(act_val)
 
                     if write_batch is not None:
-                        write_batch.events.append((save_id, turn_id, event_type, entity_id, payload))
-                        write_batch.events.append((save_id, turn_id, "rule_trigger", entity_id, action))
+                        write_batch.events.append((save_id, turn_id, event_type, target_eid, payload))
+                        write_batch.events.append((save_id, turn_id, "rule_trigger", target_eid, action))
 
                     ctx.triggered_rules.append(action)
-                    new_mutations.add(entity_id)
+                    new_mutations.add(target_eid)
 
             if not new_mutations:
                 break

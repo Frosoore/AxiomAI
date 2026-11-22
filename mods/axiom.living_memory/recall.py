@@ -88,8 +88,12 @@ def relevant_mental_models(db_path: str, save_id: str, max_turn_id: int, on_scen
         summary = (m.summary or "").strip()
         return f"{label}: {summary}" if label else summary
 
+    models = [
+        m for m in get_mental_models(db_path, save_id, max_turn_id=max_turn_id)
+        if not m.stale and (m.summary or "").strip()
+    ]
     return _pick(
-        get_mental_models(db_path, save_id, max_turn_id=max_turn_id),
+        models,
         limit, on_scene,
         key=lambda m: (m.summary or "").strip(),
         about_scene=lambda m, names: (m.subject or "").strip().lower() in names,

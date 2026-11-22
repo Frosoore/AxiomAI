@@ -501,6 +501,7 @@ class VectorMemory:
         stale_ids = existing.get("ids", []) or []
         if stale_ids:
             self._collection.delete(ids=stale_ids)
+            self._bm25_cache.clear()
 
         count = 0
         for entry in entries:
@@ -534,6 +535,7 @@ class VectorMemory:
         ids_to_delete: list[str] = result["ids"]
         if ids_to_delete:
             self._collection.delete(ids=ids_to_delete)
+            self._bm25_cache.clear()
 
         return len(ids_to_delete)
 
@@ -615,6 +617,7 @@ class VectorMemory:
         ids_to_delete: list[str] = result["ids"]
         if ids_to_delete:
             self._collection.delete(ids=ids_to_delete)
+            self._bm25_cache.clear()
         
         if new_text and new_text.strip():
             self.embed_chunk(save_id, turn_id, new_text, chunk_type, chunk_index=0)

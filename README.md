@@ -40,7 +40,7 @@ No cloud servers required. No telemetry or data collection. Absolute player sove
 Axiom AI provides three first-class, fully decoupled interfaces powered by the same underlying headless engine:
 
 1. **Native Desktop GUI (PySide6 / Qt6):** Complete rich experience with sound, dark mode, custom glassmorphic wallpapers, in-game image generation, and the Creator Studio.
-2. **Modern Web Interface (SPA):** Local browser-based interface (`main_web.py`) with responsive Tabletop player view, Studio editor, and Mod Manager.
+2. **Modern Web Interface (SPA):** Local browser-based interface (`main_web.py`) with responsive Tabletop player view, Creator Studio editor, and built-in Mods Manager (enable/disable, load priority, slot conflict overview, AI Mod Creator).
 3. **Interactive Terminal CLI (`axiom play`):** Lightweight terminal text-adventure for headless servers, SSH sessions, and purist players.
 
 ---
@@ -52,7 +52,7 @@ Traditionally, AI-driven narrative games suffer from "hallucinations" where the 
 - **Local-First:** Engineered for privacy and local inference. Your universes, saves, embeddings, and stories never leave your machine.
 - **Event Sourcing & Perfect Rewind:** Every action is recorded as an immutable event in SQLite. Rewind any playthrough to any previous turn with bit-for-bit state reconstruction.
 - **World Simulation:** An autonomous **Chronicler** simulates off-screen factions, locations, and NPCs using diegetic in-game minutes, ensuring the world lives independently of the player.
-- **Extensible Micro-Kernel:** The core (`axiomai-engine 1.0.0`) contains zero hardcoded RPG rules. Mechanics, turn pipeline, memory, AI drivers, and UIs are modular **mods** (`.axmod`).
+- **Extensible Modding Architecture:** Core engine (`axiom/`) with a plugin kernel (`axiom/kernel/`). Mechanics, turn orchestration, memory, AI drivers, and UIs are packaged as modular **mods** (`.axmod`), while core arbitration and prompt primitives remain in `axiom/`.
 
 ---
 
@@ -114,7 +114,7 @@ python main_web.py
 #### Option C: Interactive Terminal CLI
 ```bash
 # Run directly with the virtualenv:
-.venv/bin/axiom play universes/StarterWorld.axiom
+.venv/bin/axiom play universes/Myria/
 ```
 
 ### 3. Configure Your AI Backend
@@ -149,7 +149,7 @@ from axiom.db_helpers import create_new_save
 llm = build_llm_from_config(load_config())
 
 # 2. Create or open a session
-save_id = create_new_save("MyUniverse.db", hero_name="Alice", difficulty="Normal")
+save_id = create_new_save("MyUniverse.db", player_name="Alice", difficulty="Normal")
 session = axiom.Session("MyUniverse.db", save_id, llm=llm)
 
 # 3. Play a narrative turn with deterministic arbitration
@@ -163,25 +163,28 @@ The engine provides a complete CLI tool suite (`axiom` or `python -m axiom.cli`)
 
 ```bash
 # === PLAYING ===
-axiom play <universe.db>               # Interactive terminal text-adventure
-axiom play <universe.db> --safe-mode   # Play with third-party mods disabled
+axiom play <universe>                  # Interactive terminal text-adventure (.db, .axiom, or source dir)
+axiom --safe-mode play <universe>      # Recovery mode (essential official UI, providers & minimal chat only)
 
 # === UNIVERSE-AS-CODE ===
 axiom compile <source_dir>/ [-o out.db]# Compile plain text (TOML/MD) into .db cache
 axiom decompile <universe.db> <dir>    # Decompile .db universe into versionable text
 axiom dev <source_dir>/                # Live hot-reload watcher during universe authoring
 axiom pack <source_dir>/ -o world.axiom# Pack source tree into portable .axiom archive
-axiom unpack world.axiom -d <dir>      # Unpack archive into source tree
+axiom import world.axiom [-d <dir>]    # Import a .axiom archive into a playable source tree
 
 # === SAVES MANAGEMENT ===
-axiom save-list <universe.db>          # List all playthroughs and metadata
-axiom save-inspect <universe.db> <id>  # Inspect turn events and state cache
+axiom save-show <universe.db> <id>     # Inspect a save's state at a given turn
+axiom save-export <universe.db> <id>   # Export save state to editable save_state.toml
+axiom save-import <universe.db> <toml> # Create a save from save_state.toml
+axiom save-fork <universe.db> <id>     # Fork a save at a chosen turn
 axiom save-edit <universe.db> <id>     # Edit save metadata or character sheet
 axiom save-pack <universe.db> <id>     # Export save into portable .axiomsave file
 axiom save-unpack <save.axiomsave> <db># Import portable save into a universe
 
-# === AI-ASSISTED UNIVERSE POPULATION ===
+# === AI-ASSISTED UNIVERSE POPULATION & TESTING ===
 axiom populate <source_dir>/           # Generate lore, entities, and rules with an LLM
+axiom test                             # Run built-in test harness / golden step runner
 
 # === MODS MANAGEMENT & STORE ===
 axiom mods list                        # List installed mods, activation status, and API
@@ -203,11 +206,11 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with sand
 
 ---
 
-## Extensible Micro-Kernel & Modding System (`.axmod`)
+## Extensible Modding Architecture (`.axmod`)
 
-> **EN:** Axiom AI features an extensible micro-kernel (`axiomai-engine 1.0.0`). The core contains zero hardcoded tabletop RPG rules, no hardcoded prompts, and no undeclared heavy dependencies. Gameplay mechanics, world entities, turn arbitration, memory, inference providers, and user interfaces are packaged as modular **mods** (`.axmod`).
+> **EN:** Axiom AI is built around an extensible plugin kernel (`axiom/kernel/`). Gameplay features, world rules, turn orchestration, memory, inference providers, and user interfaces are packaged as modular **mods** (`.axmod`) that can be enabled or disabled independently, while core arbitration and prompt primitives remain in `axiom/`.
 >
-> **FR :** Axiom AI repose sur un micro-noyau extensible (`axiomai-engine 1.0.0`). Le cœur ne contient aucune règle métier JDR en dur, aucun prompt figé et aucune dépendance lourde non déclarée. Les mécaniques de jeu, entités du monde, arbitrage de tour, mémoire, fournisseurs d'IA et interfaces sont packagés sous forme de **mods** modulaires (`.axmod`).
+> **FR :** Axiom AI repose sur un noyau de plugins extensible (`axiom/kernel/`). Les mécaniques de jeu, règles du monde, orchestration de tour, mémoire, fournisseurs d'IA et interfaces sont packagés sous forme de **mods** modulaires (`.axmod`) activables/désactivables individuellement, tandis que les primitives cœur d'arbitrage et de prompts résident encore dans `axiom/`.
 
 ### System Topology / Cartographie du Système
 
@@ -244,22 +247,27 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with sand
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### The 12 Official Extracted Mods / Les 12 Mods Officiels Extraits
+### The 15 Official Mods (+ 1 Community Example) / Les 15 Mods Officiels (+ 1 Exemple Communautaire)
 
 | Mod ID | Role & Responsibility / Rôle & Responsabilité | Key Anchor Points / Points d'ancrage | Persistence / Persistance |
 | --- | --- | --- | --- |
 | **`axiom.world`** | Entities, base stats, RulesEngine, locations / Entités, stats, règles et lieux | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types` | `versioned_kv` |
 | **`axiom.turn`** | Narrative pipeline & tool-calls / Pipeline narratif & tool-calls | Hook `execute_step` ; Slots `prompt_sections`, `output_fields`, `llm_backend` | `events` (`Event_Log`) |
+| **`axiom.minimal_chat`** | Minimal fallback chat pipeline (safe mode / all-off) / Pipeline de secours minimal | Hook `execute_step` ; Slot `llm_backend` | `events` (`Event_Log`) |
 | **`core.stat_dynamics`** | Passive stat evolution, fatigue decay / Décroissance des jauges | Hooks `arbitrate_stats`, `after_step` | `step_keyed_table` (`Modifier_Snapshots`) |
 | **`axiom.time`** | Diegetic clock & Chronicler / Horloge causale & Chronicler | Hook `after_step` ; Service `time` ; Slot `output_fields` | `step_keyed_table` (`Timeline`, `Scheduled_Events`) |
 | **`axiom.inventory`** | Nested container item tree / Arborescence de conteneurs | Service `inventory` ; Slot `output_fields` (`inventory_changes`) | `step_keyed_table` (`Inventory_Snapshots`) |
-| **`axiom.rag`** | Local semantic memory (ChromaDB) / Mémoire vectorielle locale | Hook `after_step` ; Slot `prompt_sections` ; Service `rag` | `custom` (vector rollback) |
-| **`axiom.living_memory`** | Symbolic facts & mental models / Faits symboliques & modèles mentaux | Hook `after_step` ; Service `living_memory` | `step_keyed_table` (`Facts`, `Observations`) |
-| **`axiom.providers`** | Inference drivers (Gemini, Ollama, OpenAI) / Pilotes d'inférence LLM | Slot `axiom.turn:llm_backend` ; Slot ouvert `axiom.providers:drivers` | Stateless / Aucune |
-| **`axiom.illustrations`** | Scene illustrations (SD/ComfyUI) / Génération d'images par tour | Hook `after_step` ; Service `illustrations` | `custom` (PNG cleanup on rewind) |
+| **`axiom.rag`** | Local semantic memory (ChromaDB) / Mémoire vectorielle locale | Hook `after_step` ; Slot `prompt_sections` ; Service `rag` | `custom` (vector rollback/fork) |
+| **`axiom.living_memory`** | Symbolic facts & mental models / Faits symboliques & modèles mentaux | Hook `after_step` ; Service `living_memory` | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
+| **`axiom.providers`** | Inference drivers (Gemini, Ollama, OpenAI, Claude, Venice, Fireworks, OpenRouter) / Pilotes d'inférence LLM | Slot `axiom.turn:llm_backend` ; Slot ouvert `axiom.providers:drivers` | Stateless / Aucune |
+| **`axiom.illustrations`** | Scene illustrations (SD/ComfyUI/Gemini) / Génération d'images par tour | Hook `after_step` ; Service `illustrations` | `custom` (PNG cleanup/fork) |
 | **`axiom.ui.web`** | Web SPA & local HTTP server / Serveur HTTP & interface Web SPA | Service `web_ui` ; Slots ouverts `side_panel`, `settings_tab` | Aucune |
 | **`axiom.ui.qt`** | Native desktop GUI (PySide6) / Interface graphique native PySide6 | Service `qt_ui` ; Slots ouverts `sidebar_widget`, `settings_tab` | Aucune |
 | **`axiom.cli`** | Interactive terminal game / Jeu textuel dans le terminal (`axiom play`) | Service `cli_play` | Aucune |
+| **`axiom.help_system`** | In-app tooltips, Explain This Page & Doc Directory / Infobulles et aide intégrée | Service `help_system` | Aucune |
+| **`axiom.sillytavern`** | SillyTavern character card importer / Import de cartes SillyTavern | Service `sillytavern` | Aucune |
+
+*Included example mod (disabled by default):* **`community.survival`** — demonstrates custom survival mechanics built on the public mod API.
 
 ### Mod Authoring & Tooling / Création de Mods
 
@@ -306,10 +314,10 @@ def init(ctx: ModContext) -> None:
 
 ### Compliance & Robustness Guarantees / Garanties de Robustesse
 
-- **100% Green Test Suite:** 1,135 tests passing cleanly across the entire codebase.
-- **Golden Step Harness:** Strict zero-diff on 10 consecutive turns, rewind to $T-2$, timeline fork, and `.axiomsave` bit-for-bit reimport.
-- **Headless PyPI Purity:** Zero leak from `axiomai-engine 1.0.0` towards `ui/`, `workers/`, `web/`, or `mods/`.
-- **Fail-Safe Startup:** Native `--safe-mode` flag available across all interfaces to neutralize faulty third-party mods immediately.
+- **Isolated CI Test Batches:** Automated test suites in `.github/workflows/tests.yml` (`tests/` main batch, Qt Multimedia batch, and `mods/*/tests` batch) with autouse config/data isolation.
+- **Golden Step Harness:** Deterministic multi-turn simulation, rewind, timeline fork, and `.axiomsave` reimport verification (`tests/test_golden_step.py`).
+- **Core ↔ Mod Decoupling:** `axiom/` never imports `mods.`, `ui/`, or `workers/` (verified by `tests/test_mods_decoupling_and_effectivity.py`). *(Note: standalone PyPI packaging of `axiomai-engine` without the `mods/` directory is still in progress).*
+- **Fail-Safe Startup:** Native `--safe-mode` flag across launchers (`python main.py --safe-mode`, `python main_web.py --safe-mode`, `axiom --safe-mode play ...`) loads only the essential official recovery set (interfaces, providers, and `axiom.minimal_chat`).
 
 Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en Français](docs/guides/mods.md)** | **[Architecture Synthesis](maintenance/Mods/SYNTHESIS_ARCHITECTURE.en.md)**.
 

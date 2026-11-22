@@ -206,12 +206,19 @@ def test_mod(mod_path: Path | str) -> ModTestResult:
                 manifest=None,
                 errors=[f"Unsupported mod file extension: {path.name} (expected .axmod)"],
             )
-        # Unpack archive into temporary directory for structural and pytest inspection
+        # Unpack archive into temporary directory with Zip Slip protection
+        from axiom.kernel.store import StoreError, safe_extract_zip
+
         temp_dir = tempfile.TemporaryDirectory()
         try:
-            with zipfile.ZipFile(path, "r") as zf:
-                zf.extractall(temp_dir.name)
-            target_dir = Path(temp_dir.name)
+            try:
+                target_dir = safe_extract_zip(path, temp_dir.name)
+            except (StoreError, zipfile.BadZipFile) as err:
+                return ModTestResult(
+                    passed=False,
+                    manifest=None,
+                    errors=[str(err)],
+                )
             return _test_mod_directory(target_dir, is_archive=True, original_path=path)
         finally:
             temp_dir.cleanup()
@@ -238,6 +245,9 @@ def _test_mod_directory(
     # 4. Runtime load & init check
     main_py = target_dir / "main.py"
     if main_py.is_file():
+        from axiom.kernel.registry import get_active_registry, set_active_registry
+
+        prev_registry = get_active_registry()
         registry = KernelRegistry()
         ctx = ModContext(manifest, registry)
         module_name = f"test_load_mod_{manifest.id.replace('.', '_')}"
@@ -261,6 +271,7 @@ def _test_mod_directory(
             ctx.cleanup()
             for name in [n for n in sys.modules if n == module_name or n.startswith(module_name + ".")]:
                 sys.modules.pop(name, None)
+            set_active_registry(prev_registry)
 
     # 5. Execute test suite if tests/ directory exists
     tests_dir = target_dir / "tests"

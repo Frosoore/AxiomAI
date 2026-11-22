@@ -70,16 +70,190 @@ TURN_BUSY_LOCK = threading.Lock()
 # never trust staged_dir/src_dir/universe_db sent by the client (apply mirrors
 # a tree with orphan purge + rmtree → arbitrary file deletion otherwise).
 LAST_CANONIZE_PREVIEW: dict = {}
+LAST_CANONIZE_LOCK = threading.Lock()
 
 # Define static directories
 PROJECT_ROOT = Path(__file__).resolve().parent
 WEB_DIR = PROJECT_ROOT / "web"
-ASSETS_BASE_DIR = Path.home() / "AxiomAI" / "assets"
+_DEFAULT_ASSETS_BASE_DIR = Path.home() / "AxiomAI" / "assets"
+ASSETS_BASE_DIR = _DEFAULT_ASSETS_BASE_DIR
 # Repo-bundled ambiance tracks (opt-in: the app ships with none), mirrors
 # ui/ambiance_manager.py::_pick_random_file's `assets/audio/<tag>/` layout.
 AUDIO_ASSETS_DIR = PROJECT_ROOT / "assets" / "audio"
 
 _AUDIO_CONTENT_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav"}
+_IMAGE_CONTENT_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
+_MAX_JSON_BODY_BYTES = 20 * 1024 * 1024
+
+
+def _get_assets_base_dir() -> Path:
+    """Resolve assets directory dynamically (honoring AXIOM_DATA_DIR & test monkeypatches)."""
+    if ASSETS_BASE_DIR != _DEFAULT_ASSETS_BASE_DIR:
+        return Path(ASSETS_BASE_DIR)
+    from axiom import paths as axiom_paths
+    return axiom_paths._data_root() / "assets"
+
+
+def _ensure_universe_db(uni_path: str | Path) -> Path:
+    """Resolve a universe path (folder or .db), compiling fresh folder universes on demand."""
+    p = Path(uni_path)
+    if p.is_dir():
+        cached = p / ".axiom-cache" / "universe.db"
+        if not cached.exists() and (p / "universe.toml").is_file():
+            from axiom.dev import ensure_compiled
+            return ensure_compiled(p)
+        return cached
+    return p
+
+
+def _categorize_mod_web(manifest) -> tuple[str, str]:
+    """Headless category label & icon for a mod manifest (mirrors Qt ModsDialog)."""
+    provides = manifest.ordering.provides
+    mid = manifest.id.lower()
+    if "world" in mid or "world_model" in provides:
+        return (tr("category_world_model"), "🌍")
+    if "turn" in mid or "turn_pipeline" in provides:
+        return (tr("category_turn_pipeline"), "🔄")
+    if "time" in mid or "time" in provides:
+        return (tr("category_time"), "⏳")
+    if "inventory" in mid or "inventory" in provides:
+        return (tr("category_inventory"), "🎒")
+    if "rag" in mid or "living_memory" in mid or "memory" in mid:
+        return (tr("category_memory"), "🧠")
+    if "providers" in mid or "driver" in mid or "llm" in mid:
+        return (tr("category_providers"), "🤖")
+    if "illustrations" in mid or "images" in mid or "art" in mid:
+        return (tr("category_illustrations"), "🎨")
+    if "ui" in mid or "cli" in mid:
+        return (tr("category_ui"), "🖥️")
+    if "stat_dynamics" in mid or "dynamics" in mid or "stats" in provides:
+        return (tr("category_mechanics"), "⚙️")
+    if manifest.contributes.patches:
+        return (tr("category_patches"), "⚡")
+    if "data" in provides or "storage" in provides:
+        return (tr("category_data"), "📦")
+    return (tr("category_extension"), "🧩")
+
+
+def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
+    """Build complete runtime & planning overview of installed mods for Web Mod Manager."""
+    from axiom.cli.mods_cmd import discover_installed_mods
+    from axiom.kernel.loader import (
+        STATE_ACTIVE,
+        STATE_DISABLED,
+        STATE_ENABLED,
+        STATE_NEXT_LAUNCH,
+        get_load_state,
+        get_mod_status,
+        get_user_mod_order,
+        is_enabled_by_default,
+        is_mod_active,
+        is_mod_enabled,
+        is_mod_usable,
+        is_safe_mode,
+        plan_modpack,
+    )
+
+    if cfg is None:
+        cfg = load_config()
+
+    installed = discover_installed_mods()
+    user_order = get_user_mod_order(cfg)
+    rank = {mid: i for i, mid in enumerate(user_order)}
+    fallback = len(rank)
+    ordered = sorted(installed, key=lambda pair: (rank.get(pair[0].id, fallback), pair[0].id))
+
+    plan = plan_modpack(installed=ordered, config=cfg)
+    load_state = get_load_state()
+    excl_conflicts = [
+        {"slot": slot_name, "winner": contenders[0], "contenders": list(contenders)}
+        for slot_name, contenders in plan.exclusive_conflicts
+    ]
+
+    mods_out = []
+    for idx, (manifest, m_path) in enumerate(ordered, start=1):
+        mid = manifest.id
+        enabled = is_mod_enabled(mid, cfg, manifest)
+        active = is_mod_active(mid)
+        usable = is_mod_usable(mid, cfg)
+        current = get_mod_status(mid)
+        planned = plan.statuses.get(mid)
+
+        if current is not None and current.state == STATE_NEXT_LAUNCH:
+            ui_state, reason = "next_launch_off", current.reason
+        elif active or (current is not None and current.state == STATE_ACTIVE):
+            ui_state, reason = "active", (current.reason if current else "")
+        elif not enabled:
+            ui_state, reason = "disabled", (planned.reason if planned else "")
+        elif current is not None and current.state not in (STATE_DISABLED, STATE_ENABLED, STATE_ACTIVE):
+            ui_state, reason = "not_loaded", current.reason
+        elif planned is not None and planned.state != STATE_ENABLED:
+            ui_state, reason = "not_loaded", planned.reason
+        else:
+            ui_state, reason = "next_launch_on", ""
+
+        cat_label, cat_icon = _categorize_mod_web(manifest)
+        mod_conflicts = []
+        for c in excl_conflicts:
+            if mid in c["contenders"]:
+                if c["winner"] == mid:
+                    mod_conflicts.append({
+                        "slot": c["slot"],
+                        "role": "winner",
+                        "winner": c["winner"],
+                        "others": [m for m in c["contenders"] if m != mid],
+                    })
+                else:
+                    mod_conflicts.append({
+                        "slot": c["slot"],
+                        "role": "overridden",
+                        "winner": c["winner"],
+                        "others": [m for m in c["contenders"] if m != mid],
+                    })
+
+        dependents = load_state.dependents_of(mid) if load_state is not None else []
+        mods_out.append({
+            "id": mid,
+            "version": manifest.version,
+            "name": manifest.localized_name(),
+            "description": manifest.localized_description(),
+            "author": manifest.author or "",
+            "enabled": enabled,
+            "enabled_by_default": is_enabled_by_default(manifest),
+            "active": active,
+            "usable": usable,
+            "status": ui_state,
+            "runtime_state": current.state if current is not None else (planned.state if planned else STATE_DISABLED),
+            "reason": reason,
+            "priority": idx,
+            "path": str(m_path),
+            "is_archive": bool(m_path.is_file() and m_path.suffix == ".axmod"),
+            "axiom_api": manifest.axiom_api,
+            "category": cat_label,
+            "category_icon": cat_icon,
+            "provides": list(manifest.ordering.provides),
+            "hooks": list(manifest.contributes.hooks),
+            "slots": list(manifest.contributes.slots),
+            "patches": list(manifest.contributes.patches),
+            "provides_slots": list(manifest.provides_slots.keys()),
+            "dependencies": {k: str(v) for k, v in manifest.dependencies.items()},
+            "python_requires": list(manifest.python_requires),
+            "dependents": list(dependents),
+            "conflicts": mod_conflicts,
+        })
+
+    return {
+        "safe_mode": is_safe_mode(),
+        "user_order": list(user_order),
+        "exclusive_conflicts": excl_conflicts,
+        "mods": mods_out,
+    }
 
 
 def pick_ambiance_track(tag: str) -> str | None:
@@ -204,21 +378,23 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
         elif path == "/app.js":
             self.serve_file(WEB_DIR / "app.js", "application/javascript")
         elif path.startswith("/assets/"):
-            # Serve game assets (illustrations, etc.) from ~/AxiomAI/assets/
-            rel_path = path[len("/assets/"):]
-            target_file = ASSETS_BASE_DIR / rel_path
+            # Serve game assets (illustrations, etc.) from dynamic data root / assets
+            rel_path = urllib.parse.unquote(path[len("/assets/"):])
+            assets_root = _get_assets_base_dir()
+            target_file = assets_root / rel_path
             # Resolve to prevent directory traversal
             try:
                 target_file = target_file.resolve()
-                if target_file.is_file() and target_file.is_relative_to(ASSETS_BASE_DIR.resolve()):
-                    self.serve_file(target_file, "image/png")
+                content_type = _IMAGE_CONTENT_TYPES.get(target_file.suffix.lower(), "application/octet-stream")
+                if target_file.is_file() and target_file.is_relative_to(assets_root.resolve()):
+                    self.serve_file(target_file, content_type)
                 else:
                     self.send_error_json(404, "Asset not found")
             except Exception:
                 self.send_error_json(404, "Asset error")
         elif path.startswith("/audio/"):
             # Serve repo-bundled ambiance tracks from assets/audio/<tag>/<file>.
-            rel_path = path[len("/audio/"):]
+            rel_path = urllib.parse.unquote(path[len("/audio/"):])
             target_file = AUDIO_ASSETS_DIR / rel_path
             try:
                 target_file = target_file.resolve()
@@ -252,7 +428,14 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.handle_api_upload(path, fields, files)
                 return
 
-            content_length = int(self.headers.get("Content-Length", 0))
+            try:
+                content_length = int(self.headers.get("Content-Length", 0) or 0)
+            except ValueError:
+                self.send_error_json(400, "Invalid Content-Length header")
+                return
+            if content_length < 0 or content_length > _MAX_JSON_BODY_BYTES:
+                self.send_error_json(413, "Request payload too large")
+                return
             body = self.rfile.read(content_length).decode("utf-8") if content_length > 0 else ""
 
             payload = {}
@@ -300,10 +483,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
     def send_download(self, file_path: Path, filename: str, content_type: str = "application/octet-stream"):
         data = Path(file_path).read_bytes()
+        safe_filename = Path(filename).name.replace('"', "_").replace("\r", "").replace("\n", "")
         self.send_response(200)
         self.send_cors_headers()
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Disposition", f'attachment; filename="{safe_filename}"')
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -521,22 +705,30 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/mods":
             try:
-                from axiom.cli.mods_cmd import discover_installed_mods
-                from axiom.kernel.loader import is_mod_enabled
-                cfg = load_config()
-                installed = discover_installed_mods()
-                res = []
-                for manifest, m_path in installed:
-                    res.append({
-                        "id": manifest.id,
-                        "version": manifest.version,
-                        "name": manifest.localized_name(),
-                        "description": manifest.localized_description(),
-                        "enabled": is_mod_enabled(manifest.id, cfg),
-                        "path": str(m_path),
-                        "axiom_api": manifest.axiom_api,
-                    })
-                self.send_json(res)
+                overview = _build_mods_overview(load_config())
+                self.send_json(overview["mods"])
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+
+        elif path == "/api/mods/overview":
+            try:
+                self.send_json(_build_mods_overview(load_config()))
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+
+        elif path == "/api/mods/patches":
+            try:
+                from axiom.kernel.patcher import get_active_patches
+                patches = [
+                    {
+                        "mod_id": p.mod_id,
+                        "target": p.target,
+                        "kind": p.kind,
+                        "priority": p.priority,
+                    }
+                    for p in get_active_patches()
+                ]
+                self.send_json({"patches": patches})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
@@ -601,10 +793,13 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 universes = []
                 for p in UNIVERSES_DIR.glob("*"):
                     if p.suffix == ".db" or (p.is_dir() and not p.name.startswith(".")):
-                        # Load saves
+                        # Load saves (compile fresh folder universes on demand)
                         db_path = p
                         if p.is_dir():
-                            db_path = p / ".axiom-cache" / "universe.db"
+                            try:
+                                db_path = _ensure_universe_db(p)
+                            except Exception:
+                                db_path = p / ".axiom-cache" / "universe.db"
                         
                         saves = []
                         uni_name = p.stem
@@ -616,6 +811,13 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                                 # separate ~/AxiomAI/saves/<universe>/ files + legacy
                                 # rows still embedded in the universe db.
                                 saves = list_saves(str(db_path))
+                                for s in saves:
+                                    if "turn_id" not in s or s["turn_id"] is None:
+                                        sdb = s.get("db_path") or str(db_path)
+                                        try:
+                                            s["turn_id"] = get_max_turn_id(sdb, s["save_id"])
+                                        except Exception:
+                                            s["turn_id"] = 0
                                 # Fetch meta info
                                 with get_connection(str(db_path)) as conn:
                                     row = conn.execute("SELECT value FROM Universe_Meta WHERE key='universe_name';").fetchone()
@@ -644,9 +846,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing 'universe' parameter")
                 return
             
-            db_path = Path(uni_path)
-            if db_path.is_dir():
-                db_path = db_path / ".axiom-cache" / "universe.db"
+            db_path = _ensure_universe_db(uni_path)
 
             if not db_path.exists():
                 self.send_json({"questions": []})
@@ -1212,9 +1412,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 # Save config. The mods' settings are owned by the server (mods page,
                 # mod settings tabs, Canon auto...): the browser's copy may be stale,
                 # never let it overwrite them.
-                payload = dict(payload)
-                payload["mod_settings"] = load_config().mod_settings
-                cfg = AppConfig(**payload)
+                import dataclasses
+                valid_fields = {f.name for f in dataclasses.fields(AppConfig)}
+                filtered = {k: v for k, v in payload.items() if k in valid_fields}
+                filtered["mod_settings"] = load_config().mod_settings
+                cfg = AppConfig(**filtered)
                 save_config(cfg)
 
                 # Re-load translations in case language changed
@@ -1297,10 +1499,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/universes/import-st":
-            from axiom.kernel.loader import is_mod_enabled
+            from axiom.kernel.loader import is_mod_usable
             cfg = load_config()
-            if not is_mod_enabled("axiom.sillytavern", cfg):
-                self.send_error_json(403, "SillyTavern importer mod (axiom.sillytavern) is disabled in configuration.")
+            if not is_mod_usable("axiom.sillytavern", cfg):
+                self.send_error_json(403, "SillyTavern importer mod (axiom.sillytavern) is disabled or unavailable.")
                 return
             st_path = payload.get("path", "").strip()
             if not st_path or not Path(st_path).exists():
@@ -1459,11 +1661,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing universe_path")
                 return
 
-            db_path = Path(uni_path)
-            if db_path.is_dir():
-                db_path = db_path / ".axiom-cache" / "universe.db"
-
             try:
+                db_path = _ensure_universe_db(uni_path)
                 info = create_save(
                     str(db_path),
                     player_name,
@@ -1524,9 +1723,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 # Fired_Scheduled_Events (with fired_turn_id), Timeline and
                 # Items_Inventory, and rebuilds/snapshots the state cache
                 # (TICKET-034/075/086 fixes this reimplementation was missing).
-                from axiom.saves import fork_save
+                from axiom.savestore import fork_save_separated
                 play_db = resolve_save_db(str(db_path), save_id) or str(db_path)  # module-level import
-                new_save_id = fork_save(play_db, save_id, at_turn=int(turn_id), player_name=name)
+                fork_info = fork_save_separated(play_db, save_id, at_turn=int(turn_id), player_name=name)
+                new_save_id = fork_info["save_id"]
 
                 self.send_json({"status": "success", "new_save_id": new_save_id})
             except Exception as exc:
@@ -1629,12 +1829,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path or not save_id:
                 self.send_error_json(400, "Missing parameters")
                 return
-            
-            db_path = Path(uni_path)
-            if db_path.is_dir():
-                db_path = db_path / ".axiom-cache" / "universe.db"
 
             try:
+                db_path = _ensure_universe_db(uni_path)
                 # Resolve separate save DBs (and resync definition if the
                 # universe source changed) — same as Qt's prepare_save_for_play.
                 play_db = prepare_save_for_play(str(db_path), save_id)
@@ -1791,6 +1988,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not text:
                 self.send_error_json(400, "No narrative to canonize")
                 return
+            llm = None
             try:
                 from axiom.canonize import canonize_story
                 from axiom.backends.base import GenerationCancelled
@@ -1799,16 +1997,22 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     llm.cancel_event = TURN_CANCEL
                     TURN_CANCEL.clear()
                 info = canonize_story(
-                    ACTIVE_SESSION._db_path, text, preview=bool(preview), llm=None
+                    ACTIVE_SESSION._db_path,
+                    text,
+                    preview=bool(preview),
+                    llm=None,
+                    origin_turn=int(getattr(ACTIVE_SESSION, "_turn_id", 0) or 0),
+                    save_id=ACTIVE_SESSION._save_id,
                 )
-                LAST_CANONIZE_PREVIEW.clear()
-                if info.get("staged_dir"):
-                    LAST_CANONIZE_PREVIEW.update(
-                        staged_dir=info.get("staged_dir"),
-                        src_dir=info.get("src_dir") or "",
-                        universe_db=info.get("universe_db") or "",
-                        save_db=ACTIVE_SESSION._db_path,
-                    )
+                with LAST_CANONIZE_LOCK:
+                    LAST_CANONIZE_PREVIEW.clear()
+                    if info.get("staged_dir"):
+                        LAST_CANONIZE_PREVIEW.update(
+                            staged_dir=info.get("staged_dir"),
+                            src_dir=info.get("src_dir") or "",
+                            universe_db=info.get("universe_db") or "",
+                            save_db=ACTIVE_SESSION._db_path,
+                        )
                 diffs = info.get("diffs") or []
                 diff_text = "\n\n".join(
                     d.get("diff", "") if isinstance(d, dict) else str(d) for d in diffs
@@ -1831,6 +2035,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(422, str(exc))
             except Exception as exc:
                 self.send_error_json(500, str(exc))
+            finally:
+                if llm is not None:
+                    llm.cancel_event = None
 
         elif path == "/api/session/canonize/apply":
             if not ACTIVE_SESSION:
@@ -1851,6 +2058,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                         entities=entities or [],
                         lore=lore or [],
                         scope=scope,
+                        origin_turn=int(getattr(ACTIVE_SESSION, "_turn_id", 0) or 0),
+                        save_id=ACTIVE_SESSION._save_id,
                     )
                     self.send_json({"status": "success", "applied": True, "counts": counts, "scope": counts.get("scope", scope)})
                 except ValueError as exc:
@@ -1860,7 +2069,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             # Paths come ONLY from the server-side preview of this session;
             # any staged_dir/src_dir/universe_db in the payload is ignored.
-            staged = dict(LAST_CANONIZE_PREVIEW)
+            with LAST_CANONIZE_LOCK:
+                staged = dict(LAST_CANONIZE_PREVIEW)
             staged_dir = staged.get("staged_dir") or ""
             src_dir = staged.get("src_dir") or ""
             universe_db = staged.get("universe_db") or ""
@@ -1870,7 +2080,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             try:
                 from axiom.canonize import apply_canonize_preview
-                LAST_CANONIZE_PREVIEW.clear()
+                with LAST_CANONIZE_LOCK:
+                    LAST_CANONIZE_PREVIEW.clear()
                 apply_canonize_preview(
                     staged_dir, src_dir, universe_db, save_db=ACTIVE_SESSION._db_path
                 )
@@ -2012,7 +2223,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             event_type = payload.get("event_type", "")
             turn_id = payload.get("turn_id")
             new_text = (payload.get("new_text") or "").strip()
-            if turn_id is None or not new_text or event_type not in ("user_input", "narrative_text"):
+            if turn_id is None or not new_text or event_type not in ("user_input", "hero_intent", "narrative_text"):
                 self.send_error_json(400, "Missing/invalid parameters")
                 return
             try:
@@ -2023,12 +2234,18 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                         # ui/tabletop_view.py::_on_edit_message_requested.
                         ACTIVE_SESSION.rewind(turn_id - 1)
                         res = ACTIVE_SESSION.take_turn(
-                            new_text, verbosity_level=resolve_session_verbosity()
+                            new_text,
+                            player_id=resolve_player_entity_id(ACTIVE_SESSION),
+                            verbosity_level=resolve_session_verbosity(),
+                        )
+                        snapshot = ACTIVE_SESSION.get_state_snapshot(include_history=True, last_result=res)
+                    elif event_type == "hero_intent":
+                        from axiom.events import EventSourcer
+                        events = EventSourcer(ACTIVE_SESSION._db_path)
+                        events.update_event_payload(
+                            ACTIVE_SESSION._save_id, turn_id, "hero_intent", {"text": new_text}
                         )
                         snapshot = build_session_snapshot()
-                        snapshot["narrative_text"] = res.narrative_text
-                        snapshot["image_path"] = res.image_path.name if res.image_path else None
-                        snapshot["game_state_tag"] = getattr(res, "game_state_tag", "exploration")
                     else:
                         from axiom.events import EventSourcer
                         events = EventSourcer(ACTIVE_SESSION._db_path)
@@ -2068,6 +2285,75 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                         snapshot = build_session_snapshot()
 
                 self.send_json(snapshot)
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+
+        elif path == "/api/session/illustrate":
+            if not ACTIVE_SESSION:
+                self.send_error_json(400, "No active session loaded")
+                return
+            from axiom.kernel.loader import is_mod_usable
+            cfg = load_config()
+            if not is_mod_usable("axiom.illustrations", cfg):
+                self.send_error_json(409, "Illustrations mod (axiom.illustrations) is disabled or unavailable.")
+                return
+            reg = getattr(ACTIVE_SESSION, "kernel_registry", None)
+            illus_svc = reg.get_service("illustrations") if reg is not None else None
+            if illus_svc is None:
+                self.send_error_json(409, "Illustrations service is not loaded.")
+                return
+            try:
+                req_turn = payload.get("turn_id")
+                narrative = (payload.get("narrative") or "").strip()
+                target_turn_id = int(req_turn) if req_turn is not None else int(getattr(ACTIVE_SESSION, "_turn_id", 0) or 0)
+                if not narrative:
+                    with get_connection(ACTIVE_SESSION._db_path) as conn:
+                        if req_turn is not None:
+                            row = conn.execute(
+                                "SELECT turn_id, payload FROM Event_Log "
+                                "WHERE save_id = ? AND turn_id = ? AND event_type = 'narrative_text' "
+                                "ORDER BY event_id DESC LIMIT 1;",
+                                (ACTIVE_SESSION._save_id, target_turn_id),
+                            ).fetchone()
+                        else:
+                            row = conn.execute(
+                                "SELECT turn_id, payload FROM Event_Log "
+                                "WHERE save_id = ? AND event_type = 'narrative_text' "
+                                "ORDER BY event_id DESC LIMIT 1;",
+                                (ACTIVE_SESSION._save_id,),
+                            ).fetchone()
+                    if row:
+                        target_turn_id = int(row["turn_id"])
+                        p = json.loads(row["payload"])
+                        if isinstance(p, dict) and isinstance(p.get("variants"), list) and p["variants"]:
+                            idx = min(int(p.get("active") or 0), len(p["variants"]) - 1)
+                            narrative = str(p["variants"][idx] or "").strip()
+                        elif isinstance(p, dict):
+                            narrative = str(p.get("text") or "").strip()
+                        else:
+                            narrative = str(p or "").strip()
+                if not narrative:
+                    self.send_error_json(400, tr("no_narrative_to_illustrate", default="No scene to illustrate."))
+                    return
+                from axiom import paths as axiom_paths
+                illus_svc.remember_root(ACTIVE_SESSION._save_id, axiom_paths._data_root())
+                img_path = illus_svc.generate_turn_image(
+                    save_id=ACTIVE_SESSION._save_id,
+                    turn_id=target_turn_id,
+                    narrative_text=narrative,
+                    cfg=cfg,
+                    llm=getattr(ACTIVE_SESSION, "_llm", None),
+                    force=True,
+                )
+                if not img_path:
+                    self.send_error_json(502, "Image generation returned no image (check backend settings).")
+                    return
+                self.send_json({
+                    "status": "success",
+                    "turn_id": target_turn_id,
+                    "image_path": Path(img_path).name,
+                    "url": f"/assets/{ACTIVE_SESSION._save_id}/{Path(img_path).name}",
+                })
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
@@ -2182,8 +2468,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     conn.execute("DELETE FROM Entity_Stats;")
                     for ent in payload.get("entities", []):
                         ensure_entity_type(conn, ent.get("entity_type") or "npc")
-                        conn.execute("INSERT INTO Entities (entity_id, entity_type, name, description) VALUES (?, ?, ?, ?);",
-                                     (ent["entity_id"], ent["entity_type"], ent["name"], ent["description"]))
+                        is_active = 1 if ent.get("is_active", True) else 0
+                        conn.execute(
+                            "INSERT INTO Entities (entity_id, entity_type, name, description, is_active) VALUES (?, ?, ?, ?, ?);",
+                            (ent["entity_id"], ent["entity_type"], ent["name"], ent["description"], is_active),
+                        )
                         for sk, sv in ent.get("stats", {}).items():
                             conn.execute("INSERT INTO Entity_Stats (entity_id, stat_key, stat_value) VALUES (?, ?, ?);",
                                          (ent["entity_id"], sk, str(sv)))
@@ -2283,9 +2572,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing parameters")
                 return
 
-            db_path = Path(uni_path)
-            if db_path.is_dir():
-                db_path = db_path / ".axiom-cache" / "universe.db"
+            db_path = _ensure_universe_db(uni_path)
+            is_folder = Path(uni_path).is_dir()
 
             try:
                 cfg = load_config()
@@ -2295,28 +2583,37 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 # Build target functions
                 llm = resolve_llm_backend(cfg)
                 
-                # In order to support preview/diff, we can populate to a temporary DB copy,
-                # generate diff vs original, and apply if requested.
+                # Support preview/diff on both folder universes and flat .db files
                 temp_db = str(db_path)
                 if preview:
-                    # Copy to temp file
                     import shutil
-                    temp_db = str(Path(uni_path) / ".axiom-cache" / "temp_populate.db")
-                    shutil.copyfile(str(db_path), temp_db)
+                    temp_path = (
+                        Path(uni_path) / ".axiom-cache" / "temp_populate.db"
+                        if is_folder
+                        else Path(str(db_path) + ".temp_populate.db")
+                    )
+                    temp_path.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(str(db_path), str(temp_path))
+                    temp_db = str(temp_path)
 
-                # Generate content
+                pop_mode = "custom" if (prompt or "").strip() else "auto"
+                custom_text = (prompt or "").strip() or None
+                ran = 0
                 for t in targets:
                     func = POPULATE_TARGETS.get(t)
                     if func:
-                        func(temp_db, text=prompt, llm=llm)
+                        func(temp_db, mode=pop_mode, custom_text=custom_text, llm=llm)
+                        ran += 1
+                if ran == 0:
+                    self.send_error_json(400, f"No valid populate targets in {targets!r}")
+                    return
 
                 if preview:
-                    # Decompile temp populate to see diff
-                    diff_text = "Proposed edits loaded in temporary schema. Click Apply to overwrite."
+                    diff_text = f"Proposed edits for {', '.join(targets)} staged in temporary schema. Click Apply to commit."
                     self.send_json({"status": "success", "diff": diff_text})
                 else:
                     # Save and decompile if folder
-                    if Path(uni_path).is_dir():
+                    if is_folder:
                         from axiom.decompile import decompile_universe
                         decompile_universe(str(db_path), uni_path)
                     self.send_json({"status": "success"})
@@ -2329,14 +2626,19 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing parameters")
                 return
             try:
-                temp_db = Path(uni_path) / ".axiom-cache" / "temp_populate.db"
-                db_path = Path(uni_path) / ".axiom-cache" / "universe.db"
+                is_folder = Path(uni_path).is_dir()
+                db_path = (Path(uni_path) / ".axiom-cache" / "universe.db") if is_folder else Path(uni_path)
+                temp_db = (
+                    (Path(uni_path) / ".axiom-cache" / "temp_populate.db")
+                    if is_folder
+                    else Path(str(db_path) + ".temp_populate.db")
+                )
                 if temp_db.exists():
                     import shutil
                     shutil.copyfile(str(temp_db), str(db_path))
                     temp_db.unlink()
                     
-                    if Path(uni_path).is_dir():
+                    if is_folder:
                         from axiom.decompile import decompile_universe
                         decompile_universe(str(db_path), uni_path)
                         
@@ -2435,14 +2737,22 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not staged_dir:
                 self.send_error_json(400, "Missing 'staged_dir' in request payload")
                 return
+            import tempfile as _tf
+            resolved_staged = Path(staged_dir).resolve()
+            tmp_root = Path(_tf.gettempdir()).resolve()
+            if not resolved_staged.is_dir() or not resolved_staged.is_relative_to(tmp_root):
+                self.send_error_json(403, "staged_dir must be an existing temporary staging directory")
+                return
             try:
-                from axiom.kernel.llm_creator import apply_generated_mod
-                installed_path, axmod_path = apply_generated_mod(staged_dir)
+                from axiom.kernel.llm_creator import ModTestsFailedError, apply_generated_mod
+                installed_path, axmod_path = apply_generated_mod(str(resolved_staged))
                 self.send_json({
                     "status": "success",
                     "installed_path": str(installed_path),
                     "axmod_path": str(axmod_path) if axmod_path else None,
                 })
+            except ModTestsFailedError as exc:
+                self.send_error_json(422, f"Mod validation/tests failed: {exc}")
             except Exception as exc:
                 self.send_error_json(500, f"Failed to apply generated mod: {exc}")
 
@@ -2452,24 +2762,52 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing 'mod_id' in request payload")
                 return
             try:
-                from axiom.kernel.loader import disable_mod_hot, is_mod_enabled
+                from axiom.cli.mods_cmd import discover_installed_mods
+                from axiom.kernel.loader import (
+                    disable_mod_hot,
+                    get_load_state,
+                    is_mod_enabled,
+                    set_mod_enabled,
+                )
                 cfg = load_config()
-                current_enabled = is_mod_enabled(mod_id, cfg)
+                manifest_map = {m.id: m for m, _ in discover_installed_mods()}
+                manifest = manifest_map.get(mod_id)
+                current_enabled = is_mod_enabled(mod_id, cfg, manifest)
                 desired = payload.get("enabled")
                 new_state = (not current_enabled) if desired is None else bool(desired)
-                cfg.mod_settings.setdefault(mod_id, {})["enabled"] = new_state
+                set_mod_enabled(cfg, mod_id, new_state)
                 save_config(cfg)
                 hot_result = "persisted"
+                dependents: list[str] = []
                 if not new_state:
+                    state = get_load_state()
+                    dependents = list(state.dependents_of(mod_id)) if state is not None else []
                     hot_result = disable_mod_hot(mod_id)
                 self.send_json({
                     "status": "success",
                     "mod_id": mod_id,
                     "enabled": new_state,
                     "hot_result": hot_result,
+                    "dependents": dependents,
                 })
             except Exception as exc:
                 self.send_error_json(500, f"Failed to toggle mod: {exc}")
+
+        elif path == "/api/mods/order":
+            order = payload.get("order")
+            if not isinstance(order, list) or not all(isinstance(x, str) for x in order):
+                self.send_error_json(400, "'order' must be a list of mod ID strings")
+                return
+            try:
+                from axiom.kernel.loader import set_user_mod_order
+                cfg = load_config()
+                set_user_mod_order(cfg, order)
+                save_config(cfg)
+                overview = _build_mods_overview(cfg)
+                overview["status"] = "success"
+                self.send_json(overview)
+            except Exception as exc:
+                self.send_error_json(500, f"Failed to update mod order: {exc}")
 
         elif path == "/api/store/install":
             mod_id = payload.get("mod_id", "").strip()
@@ -2562,10 +2900,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 shutil.rmtree(tmp.parent, ignore_errors=True)
 
         elif path == "/api/universes/import-st":
-            from axiom.kernel.loader import is_mod_enabled
+            from axiom.kernel.loader import is_mod_usable
             cfg = load_config()
-            if not is_mod_enabled("axiom.sillytavern", cfg):
-                self.send_error_json(403, "SillyTavern importer mod (axiom.sillytavern) is disabled in configuration.")
+            if not is_mod_usable("axiom.sillytavern", cfg):
+                self.send_error_json(403, "SillyTavern importer mod (axiom.sillytavern) is disabled or unavailable.")
                 return
             try:
                 tmp = _write_upload("file", (".png", ".json", ".webp"))
@@ -2607,7 +2945,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
         if not target.exists():
             self.send_error_json(400, "Universe path does not exist")
             return
-        tmp = Path(tempfile.mkstemp(suffix=".axiom")[1])
+        fd, tmp_name = tempfile.mkstemp(suffix=".axiom")
+        os.close(fd)
+        tmp = Path(tmp_name)
         try:
             if target.is_dir():
                 pack_universe(target, tmp)
@@ -2630,7 +2970,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
         db_path = Path(uni_path)
         if db_path.is_dir():
             db_path = db_path / ".axiom-cache" / "universe.db"
-        tmp = Path(tempfile.mkstemp(suffix=".axiomsave")[1])
+        fd, tmp_name = tempfile.mkstemp(suffix=".axiomsave")
+        os.close(fd)
+        tmp = Path(tmp_name)
         try:
             pack_save(str(db_path), save_id, tmp)
             self.send_download(tmp, f"{save_id[:8]}.axiomsave")

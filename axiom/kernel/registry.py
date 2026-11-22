@@ -84,6 +84,8 @@ class KernelRegistry:
         self._critical_hooks: set[str] = set(DEFAULT_CRITICAL_HOOKS)
         # mod_id -> rank in the load order (user order under constraints, §8)
         self._mod_rank: dict[str, int] = {}
+        # mod_id -> rank for EXCLUSIVE slot winners (user priority before dependency order)
+        self._exclusive_rank: dict[str, int] = {}
         # Set by the loader (axiom.kernel.loader.ModLoadState) after a bootstrap.
         self.load_state: Any = None
 
@@ -99,14 +101,19 @@ class KernelRegistry:
     # ------------------------------------------------------------------
 
     def set_mod_order(self, order: list[str]) -> None:
-        """Record the load order; it orders slot contributions and picks exclusive winners."""
+        """Record the constrained load order; orders hooks, chains, collect slots (and exclusive fallback)."""
         self._mod_rank = {mod_id: i for i, mod_id in enumerate(order)}
 
-    def _ordered(self, entries: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
-        if not self._mod_rank:
+    def set_exclusive_order(self, order: list[str]) -> None:
+        """Record the user-preferred priority order for EXCLUSIVE slot winners (K3, §8)."""
+        self._exclusive_rank = {mod_id: i for i, mod_id in enumerate(order)}
+
+    def _ordered(self, entries: list[tuple[str, Any]], *, exclusive: bool = False) -> list[tuple[str, Any]]:
+        ranks = self._exclusive_rank if (exclusive and self._exclusive_rank) else self._mod_rank
+        if not ranks:
             return list(entries)
-        default = len(self._mod_rank)
-        return sorted(entries, key=lambda e: self._mod_rank.get(e[0], default))
+        default = len(ranks)
+        return sorted(entries, key=lambda e: ranks.get(e[0], default))
 
     def attach_context(self, ctx: Any) -> None:
         """Called by ModContext: lets the registry disable the mod properly on a fault."""
@@ -123,9 +130,15 @@ class KernelRegistry:
         return dict(self._faulted)
 
     def is_mod_active(self, mod_id: str) -> bool:
-        """True if the mod has an attached context and is not faulted."""
-        from axiom.kernel.loader import is_mod_active
-        return is_mod_active(mod_id, self)
+        """True if the mod is active in the load state, or has a live attached context."""
+        if self.load_state is not None:
+            return bool(self.load_state.is_active(mod_id))
+        ctx = self._contexts.get(mod_id)
+        return (
+            ctx is not None
+            and mod_id not in self._faulted
+            and not getattr(ctx, "cleaned_up", False)
+        )
 
     def declare_critical_hook(self, hook_name: str) -> None:
         """Declare a hook whose exceptions propagate to the caller (no isolation, no disabling)."""
@@ -295,8 +308,16 @@ class KernelRegistry:
             ]
 
     def _live_contributions(self, slot_name: str) -> list[tuple[str, Any]]:
+        is_excl = self.get_slot_rule(slot_name) == SlotRule.EXCLUSIVE
         return self._ordered(
-            [(mid, c) for mid, c in self._slot_contributions.get(slot_name, []) if mid not in self._faulted]
+            [(mid, c) for mid, c in self._slot_contributions.get(slot_name, []) if mid not in self._faulted],
+            exclusive=is_excl,
+        )
+
+    def _still_in_slot(self, slot_name: str, mod_id: str, contribution: Any) -> bool:
+        return any(
+            m == mod_id and c is contribution
+            for m, c in self._slot_contributions.get(slot_name, [])
         )
 
     def get_slot(self, slot_name: str) -> Any:
@@ -340,7 +361,7 @@ class KernelRegistry:
         """Run a pipeline of CHAIN contributions on initial_value with exception isolation."""
         val = initial_value
         for mid, func in self._live_contributions(slot_name):
-            if mid in self._faulted or not callable(func):
+            if mid in self._faulted or not callable(func) or not self._still_in_slot(slot_name, mid, func):
                 continue
             try:
                 val = func(val, *args, **kwargs)

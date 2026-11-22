@@ -50,7 +50,7 @@ from axiom.config import (
     GLOBAL_DB_FILE,
     load_config,
 )
-from axiom.kernel.loader import is_mod_enabled
+from axiom.kernel.loader import is_mod_usable
 from core.localization import tr, SUPPORTED_LANGUAGES
 from .widgets.persona_editor import PersonaEditorWidget
 from workers.connection_test_worker import ConnectionTestWorker
@@ -206,7 +206,7 @@ class SettingsDialog(QDialog):
         self._tabs = QTabWidget()
 
         # ---- 1 & 2. Mod-contributed LLM & Cloud tabs (axiom.providers) ----
-        if is_mod_enabled("axiom.providers", self._config):
+        if is_mod_usable("axiom.providers", self._config):
             self._setup_providers_tabs()
         else:
             self._univ_widget = None
@@ -268,13 +268,13 @@ class SettingsDialog(QDialog):
         doc_tab(self._tabs, self._tabs.indexOf(self._persona_editor), "settings.tab_personas")
 
         # ---- 5. Image Generation tab (axiom.illustrations) ----
-        if is_mod_enabled("axiom.illustrations", self._config):
+        if is_mod_usable("axiom.illustrations", self._config):
             self._setup_image_tab()
         else:
             self._image_widget = None
 
         # ---- 6. Memory tab (axiom.living_memory) ----
-        if is_mod_enabled("axiom.living_memory", self._config):
+        if is_mod_usable("axiom.living_memory", self._config):
             self._setup_memory_tab()
         else:
             self._memory_widget = None
@@ -866,7 +866,7 @@ class SettingsDialog(QDialog):
             self._config = config
 
         # Providers tabs
-        if is_mod_enabled("axiom.providers", self._config):
+        if is_mod_usable("axiom.providers", self._config):
             if not hasattr(self, "_univ_widget") or self._univ_widget is None:
                 self._setup_providers_tabs()
         else:
@@ -883,7 +883,7 @@ class SettingsDialog(QDialog):
 
         # Illustrations tab
         img_idx = self._tabs.indexOf(self._image_widget) if hasattr(self, "_image_widget") and self._image_widget else -1
-        if is_mod_enabled("axiom.illustrations", self._config):
+        if is_mod_usable("axiom.illustrations", self._config):
             if img_idx == -1:
                 self._setup_image_tab()
         else:
@@ -893,7 +893,7 @@ class SettingsDialog(QDialog):
 
         # Memory tab
         mem_idx = self._tabs.indexOf(self._memory_widget) if hasattr(self, "_memory_widget") and self._memory_widget else -1
-        if is_mod_enabled("axiom.living_memory", self._config):
+        if is_mod_usable("axiom.living_memory", self._config):
             if mem_idx == -1:
                 self._setup_memory_tab()
         else:
@@ -1026,7 +1026,7 @@ class SettingsDialog(QDialog):
         self._config = config
 
         # Providers fields
-        if is_mod_enabled("axiom.providers", config) and hasattr(self, "_univ_url") and hasattr(self, "_cloud_provider_combo"):
+        if is_mod_usable("axiom.providers", config) and hasattr(self, "_univ_url") and hasattr(self, "_cloud_provider_combo"):
             self._univ_url.setText(config.universal_base_url)
             self._univ_key.setText(config.universal_api_key)
             self._univ_model.setText(config.universal_model)
@@ -1088,7 +1088,7 @@ class SettingsDialog(QDialog):
             self._lang_combo.setCurrentIndex(idx)
 
         # Image settings
-        if is_mod_enabled("axiom.illustrations", config) and hasattr(self, "_image_widget") and self._image_widget is not None and hasattr(self, "_image_enabled_cb"):
+        if is_mod_usable("axiom.illustrations", config) and hasattr(self, "_image_widget") and self._image_widget is not None and hasattr(self, "_image_enabled_cb"):
             self._image_enabled_cb.setChecked(config.image_generation_enabled)
             idx = self._image_backend_combo.findData(config.image_backend)
             if idx >= 0:
@@ -1103,7 +1103,7 @@ class SettingsDialog(QDialog):
             self._image_workflow.setText(config.image_comfyui_workflow)
 
         # Memory settings
-        if is_mod_enabled("axiom.living_memory", config) and hasattr(self, "_memory_widget") and self._memory_widget is not None and hasattr(self, "_memory_mode_combo"):
+        if is_mod_usable("axiom.living_memory", config) and hasattr(self, "_memory_widget") and self._memory_widget is not None and hasattr(self, "_memory_mode_combo"):
             mem_idx = self._memory_mode_combo.findData(
                 "living" if memory_mode_is_living(config) else "lite"
             )
@@ -1145,7 +1145,7 @@ class SettingsDialog(QDialog):
 
         # Providers settings (axiom.providers)
         if (
-            is_mod_enabled("axiom.providers", self._config)
+            is_mod_usable("axiom.providers", self._config)
             and hasattr(self, "_cloud_provider_combo")
             and hasattr(self, "_univ_url")
         ):
@@ -1208,7 +1208,7 @@ class SettingsDialog(QDialog):
 
         # Image settings (axiom.illustrations)
         if (
-            is_mod_enabled("axiom.illustrations", self._config)
+            is_mod_usable("axiom.illustrations", self._config)
             and hasattr(self, "_image_widget")
             and self._image_widget is not None
             and hasattr(self, "_image_enabled_cb")
@@ -1241,7 +1241,7 @@ class SettingsDialog(QDialog):
 
         # Memory settings (axiom.living_memory)
         if (
-            is_mod_enabled("axiom.living_memory", self._config)
+            is_mod_usable("axiom.living_memory", self._config)
             and hasattr(self, "_memory_widget")
             and self._memory_widget is not None
             and hasattr(self, "_memory_mode_combo")

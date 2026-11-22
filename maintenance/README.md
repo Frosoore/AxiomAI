@@ -218,5 +218,9 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `audit-and-fix-mods-decoupling` | ✅ | Encapsulation stricte et détachement total du noyau sur l'ensemble des mods officiels (TICKET-106) |
 | `verification-and-functional-audit` | ✅ | Vérification de la déconnexion complète du core, absence de code remanant et audit d'effectivité fonctionnelle de chaque mod |
 | `audit-reel-2026-10-03` | ✅ audit (corrections en attente) | Vérification dans le code de tout ce qui est déclaré fait (lots A/B/C + vague non commitée) : lots A/C/B1/B2 tiennent ; « lot E » inversé (code remis dans le noyau), `[storage]`/`ctx.store` bogués, régression d'isolation (M6), suite 1 216 ✅ / 1 ❌ |
+| `audit-fixes-lot1-crashs-donnees` | ✅ | Lot 1 de corrections post-audit code-first (2026-11-21) : crashs règles/modificateurs/CLI/session, BM25/RAG, canonize atomique, mental_models, fork séparé, Qt JSON/audio |
+| `audit-fixes-lot2-noyau-et-tour` | ✅ | Lot 2 de corrections post-audit code-first (2026-11-22) : resolver/loader/registry/context/patcher, `minimal_chat` auto_commit, `axiom.turn`, `providers`, RAG/living, `regenerate.py` + suite de tests |
+| `audit-fixes-lot3-securite-ui-ci-docs` | ✅ | Lot 3 de corrections post-audit code-first (2026-11-22) : protection Zip Slip store/testeur, SemVer, `is_mod_usable` UI Qt/help_system, `ModsDialog`, HTTP 422 Web, CI TICKET-067, documentation honnête |
+| `mods-ui-web-and-qt-order` | ✅ | Ordre de priorité & conflits exclusifs dans Qt `ModsDialog`, écran Mod Manager dans le Web SPA, et audit/fix/complétion complète du mode Web |
 
 

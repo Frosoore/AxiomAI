@@ -41,6 +41,7 @@ jobs:
         tests/test_mods_dialog_ui.py
         tests/test_settings_dialog.py
         tests/test_sillytavern_mod.py
+        tests/test_ui_mods_and_cli.py
     steps:
       - uses: actions/checkout@v4
 

@@ -24,6 +24,12 @@
         </div>
       </div>
       <div class="menu-item dropdown">
+        <span>Mods</span>
+        <div class="dropdown-content">
+          <button id="btn-menu-mods" data-tr="menu_manage_mods">Manage Mods…</button>
+        </div>
+      </div>
+      <div class="menu-item dropdown">
         <span data-tr="menu_help">Help</span>
         <div class="dropdown-content">
           <button id="btn-menu-explain" data-tr="menu_explain_page">Explain Page</button>
@@ -169,6 +175,7 @@
                 <input type="checkbox" id="chat-canon-auto" data-doc="tabletop.canon_auto">
                 <span data-tr="canon_auto">Canon auto</span>
               </label>
+              <button id="btn-illustrate-scene" class="btn-secondary btn-sm" data-tr="illustrate_scene" title="Generate scene illustration">Illustrate</button>
               <button id="btn-canonize" class="btn-secondary btn-sm" data-tr="canonize_btn" data-doc="tabletop.canonize">Canonize</button>
               <button id="btn-open-memory" class="btn-secondary btn-sm" data-tr="memory_browser_btn" data-doc="tabletop.memory">Memory</button>
               <button id="btn-tabletop-rewind" class="btn-secondary btn-sm" data-tr="rewind" data-doc="tabletop.rewind">Rewind</button>
@@ -765,10 +772,10 @@
               <input type="number" id="setting-chronicler" min="5" max="100000" step="5">
             </div>
             <div class="form-group">
-              <label><input type="checkbox" id="setting-doc-tooltips" data-tr="show_doc_tooltips"> Show documentation tooltips</label>
+              <label><input type="checkbox" id="setting-doc-tooltips"> <span data-tr="show_doc_tooltips">Show documentation tooltips</span></label>
             </div>
             <div class="form-group">
-              <label><input type="checkbox" id="setting-trim-sentences" data-tr="trim_sentences"> Trim unfinished sentences</label>
+              <label><input type="checkbox" id="setting-trim-sentences"> <span data-tr="trim_sentences">Trim unfinished sentences</span></label>
             </div>
             <div class="form-group">
               <label data-tr="wallpaper_placeholder">Custom wallpaper (path or URL):</label>
@@ -951,16 +958,16 @@
               <input type="text" id="setting-memory-model" data-tr-placeholder="memory_fact_model_placeholder" placeholder="default (game model)">
             </div>
             <div class="form-group">
-              <label><input type="checkbox" id="setting-memory-beliefs" data-tr="memory_beliefs_label"> Evolving beliefs</label>
+              <label><input type="checkbox" id="setting-memory-beliefs"> <span data-tr="memory_beliefs_label">Evolving beliefs</span></label>
             </div>
             <div class="form-group">
-              <label><input type="checkbox" id="setting-memory-mental-models" data-tr="memory_mental_models_label"> Living profiles (mental models)</label>
+              <label><input type="checkbox" id="setting-memory-mental-models"> <span data-tr="memory_mental_models_label">Living profiles (mental models)</span></label>
             </div>
             <div class="form-group">
-              <label><input type="checkbox" id="setting-memory-reranker" data-tr="memory_reranker_label"> Neural reranker</label>
+              <label><input type="checkbox" id="setting-memory-reranker"> <span data-tr="memory_reranker_label">Neural reranker</span></label>
             </div>
             <div class="form-group">
-              <label><input type="checkbox" id="setting-memory-prompt-cache" data-tr="memory_prompt_cache_label"> Gemini prompt cache</label>
+              <label><input type="checkbox" id="setting-memory-prompt-cache"> <span data-tr="memory_prompt_cache_label">Gemini prompt cache</span></label>
             </div>
             <div class="form-group">
               <button type="button" id="settings-extract-now-btn" class="btn-primary" data-tr="extract_now">Extract now</button>
@@ -1345,6 +1352,96 @@
     <div class="modal-box modal-lg" style="background: transparent; box-shadow: none; padding: 0;">
       <button class="modal-close" style="position:absolute; top:12px; right:12px;">&times;</button>
       <img id="lightbox-image" alt="Illustration" style="max-width:100%; max-height:80vh; display:block; margin:0 auto; border-radius: var(--border-radius);">
+    </div>
+  </div>
+
+  <!-- Overlay: Mods Manager -->
+  <div id="modal-mods" class="modal-overlay">
+    <div class="modal-box modal-lg mods-modal-box">
+      <div class="modal-header">
+        <h2 data-tr="mods_manager_title">Mods Manager</h2>
+        <button class="modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <nav class="settings-tabs" id="mods-modal-tabs">
+          <button type="button" class="settings-tab-btn active" data-mods-tab="installed" data-tr="mods_tab_installed">Installed</button>
+          <button type="button" class="settings-tab-btn" data-mods-tab="generate" data-tr="mods_tab_generate">AI Mod Creator</button>
+        </nav>
+
+        <!-- Tab 1: Installed Mods -->
+        <div id="mods-panel-installed" class="mods-tab-panel">
+          <div id="mods-safe-mode-banner" class="mods-banner mods-banner-warn hidden"></div>
+          <div id="mods-conflicts-banner" class="mods-banner mods-banner-conflict hidden"></div>
+
+          <div class="mods-toolbar">
+            <div class="mods-filters">
+              <button type="button" id="mods-filter-all" class="btn-secondary btn-sm active">All (0)</button>
+              <button type="button" id="mods-filter-enabled" class="btn-secondary btn-sm">Enabled (0)</button>
+              <button type="button" id="mods-filter-disabled" class="btn-secondary btn-sm">Disabled (0)</button>
+            </div>
+            <input type="text" id="mods-search-input" data-tr-placeholder="mods_search_placeholder" placeholder="Search mods by name, ID or category…">
+          </div>
+
+          <div class="mods-split">
+            <div class="mods-list-col">
+              <div id="mods-list" class="mods-list"></div>
+              <div class="mods-order-bar">
+                <span class="save-meta" data-tr="mods_priority_label">Priority</span>
+                <button type="button" id="mods-move-up-btn" class="btn-secondary btn-sm" title="Move Up">▲</button>
+                <button type="button" id="mods-move-down-btn" class="btn-secondary btn-sm" title="Move Down">▼</button>
+                <button type="button" id="mods-reset-order-btn" class="btn-secondary btn-sm" data-tr="mods_priority_reset">Reset Order</button>
+              </div>
+              <div id="mods-summary" class="save-meta" style="margin-top:4px;"></div>
+            </div>
+
+            <div class="mods-detail-col">
+              <div id="mods-detail-empty" class="save-meta" style="padding:32px; text-align:center;" data-tr="mods_select_hint">
+                Select a mod from the list to view its details and configuration.
+              </div>
+              <div id="mods-detail-content" class="hidden">
+                <div class="mods-detail-header">
+                  <h3 id="mods-detail-title"></h3>
+                  <button type="button" id="mods-toggle-btn" class="btn-primary"></button>
+                </div>
+                <div id="mods-detail-badges" class="mods-badges"></div>
+                <div id="mods-detail-notice" class="mods-banner mods-banner-warn hidden"></div>
+                <div class="mods-detail-box">
+                  <div class="mods-detail-box-title">Description</div>
+                  <p id="mods-detail-desc"></p>
+                </div>
+                <div class="mods-detail-box">
+                  <div class="mods-detail-box-title" data-tr="mods_changes_title">What This Mod Modifies</div>
+                  <div id="mods-detail-changes"></div>
+                </div>
+                <div class="mods-detail-box mods-detail-meta">
+                  <div id="mods-detail-meta"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: AI Mod Creator -->
+        <div id="mods-panel-generate" class="mods-tab-panel hidden">
+          <p class="hint">Describe the mechanic or extension you want. The AI generates a sandboxed mod and validates it before you confirm installation.</p>
+          <div class="form-group">
+            <label>Mod instruction</label>
+            <textarea id="mod-gen-prompt" rows="4" placeholder="E.g. Add a thirst mechanic that rises when exploring deserts..."></textarea>
+          </div>
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <button type="button" id="mod-gen-btn" class="btn-primary">Generate Mod</button>
+            <button type="button" id="mod-gen-apply-btn" class="btn-primary hidden">Install Mod</button>
+          </div>
+          <div id="mod-gen-status" class="save-meta" style="margin-bottom:8px;"></div>
+          <div id="mod-gen-preview" class="hidden">
+            <div id="mod-gen-manifest" class="mods-detail-box"></div>
+            <pre id="mod-gen-diffs" class="mods-diff-box"></pre>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary modal-close" data-tr="close">Close</button>
+      </div>
     </div>
   </div>
 

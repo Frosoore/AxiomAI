@@ -65,6 +65,69 @@ def calculate_sha256(file_path: Path | str) -> str:
     return h.hexdigest()
 
 
+def _version_sort_key(version_str: str) -> tuple[Any, ...]:
+    """Comparable sort key for SemVer strings (falls back to numeric tuples)."""
+    try:
+        from packaging.version import Version
+        return (1, Version(version_str))
+    except Exception:
+        parts: list[int] = []
+        for token in str(version_str).lstrip("vV").split("."):
+            digits = ""
+            for ch in token:
+                if ch.isdigit():
+                    digits += ch
+                else:
+                    break
+            parts.append(int(digits) if digits else 0)
+        return (0, tuple(parts), str(version_str))
+
+
+def safe_extract_zip(archive_path: Path | str, dest_dir: Path | str) -> Path:
+    """Safely extract a .axmod/.zip archive into ``dest_dir``, rejecting Zip Slip.
+
+    Refuses absolute paths, Windows drive letters, ``..`` traversal, symlinks,
+    and any member whose resolved path escapes ``dest_dir``.
+    If the archive wraps all files in a single top-level directory containing
+    ``mod.toml``, returns that inner directory; otherwise returns ``dest_dir``.
+    """
+    dest = Path(dest_dir).resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive_path, "r") as zf:
+        for info in zf.infolist():
+            member = info.filename
+            norm = member.replace("\\", "/")
+            if (
+                "\x00" in norm
+                or norm.startswith("/")
+                or (len(norm) >= 2 and norm[1] == ":")
+            ):
+                raise StoreError(f"Unsafe path in archive '{archive_path}': {member!r}")
+            parts = Path(norm).parts
+            if any(part == ".." for part in parts):
+                raise StoreError(
+                    f"Path traversal ('..') detected in archive '{archive_path}': {member!r}"
+                )
+            unix_mode = (info.external_attr >> 16) & 0o170000
+            if unix_mode == 0o120000:
+                raise StoreError(f"Symlink entry refused in archive '{archive_path}': {member!r}")
+            target = (dest / norm).resolve()
+            try:
+                target.relative_to(dest)
+            except ValueError as err:
+                raise StoreError(
+                    f"Archive member '{member}' escapes destination directory."
+                ) from err
+        zf.extractall(dest)
+
+    if (dest / "mod.toml").is_file():
+        return dest
+    subdirs = [p for p in dest.iterdir() if p.is_dir() and not p.name.startswith("__")]
+    if len(subdirs) == 1 and (subdirs[0] / "mod.toml").is_file():
+        return subdirs[0]
+    return dest
+
+
 def get_default_store_cache_path() -> Path:
     """Return cache file location for remote store index."""
     env_cache = os.environ.get("AXIOM_STORE_CACHE_PATH")
@@ -237,8 +300,8 @@ def install_mod_from_store(
             raise StoreError(f"Version '{version}' for mod '{mod_id}' not found.")
         target_entry = matched[0]
     else:
-        # Pick latest
-        target_entry = candidates[0]
+        # Pick highest SemVer version available
+        target_entry = max(candidates, key=lambda e: _version_sort_key(e.version))
 
     with tempfile.TemporaryDirectory() as tmp_d:
         temp_axmod = Path(tmp_d) / f"{target_entry.id}.axmod"
@@ -273,22 +336,24 @@ def install_mod_from_store(
             for w in missing_py:
                 logger.warning("[PythonDeps] %s", w)
 
-        # 4. Unpack into target destination
+        # 4. Safely unpack into staging first (Zip Slip protection), then replace target_dir
+        staging_extract = Path(tmp_d) / "staging_extract"
+        extracted_root = safe_extract_zip(temp_axmod, staging_extract)
+
         if dest_dir is None:
             from axiom.kernel.loader import get_user_mods_dir
             dest_dir = get_user_mods_dir()
         target_dir = Path(dest_dir).resolve() / manifest.id
+        target_dir.parent.mkdir(parents=True, exist_ok=True)
         if target_dir.exists():
             shutil.rmtree(target_dir)
-        target_dir.mkdir(parents=True, exist_ok=True)
-
-        with zipfile.ZipFile(temp_axmod, "r") as zf:
-            zf.extractall(target_dir)
+        shutil.copytree(extracted_root, target_dir)
 
     # 5. Enable in configuration
     if enable:
+        from axiom.kernel.loader import set_mod_enabled
         cfg = load_config()
-        cfg.mod_settings.setdefault(manifest.id, {})["enabled"] = True
+        set_mod_enabled(cfg, manifest.id, True)
         save_config(cfg)
 
     logger.info("Successfully installed mod '%s' (v%s) to %s", manifest.id, manifest.version, target_dir)

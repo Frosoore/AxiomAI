@@ -94,8 +94,21 @@ def resolve_llm_backend(
         try:
             if model_override is None:
                 backend = registry.get_slot("axiom.turn:llm_backend")
+                # If axiom.turn wasn't loaded (e.g. minimal_chat / safe mode), the slot
+                # wasn't declared EXCLUSIVE and get_slot returns a list of candidates.
+                if isinstance(backend, list):
+                    backend = backend[0] if backend else None
                 if callable(backend):
-                    backend = backend()
+                    if cfg is not None:
+                        try:
+                            backend = backend(config=cfg)
+                        except TypeError:
+                            try:
+                                backend = backend(cfg)
+                            except TypeError:
+                                backend = backend()
+                    else:
+                        backend = backend()
                 if backend:
                     return backend
             providers = registry.get_service("providers")
@@ -181,13 +194,6 @@ class Session:
             logger.exception(
                 "Schema migrate failed opening %s; session continues", self._db_path
             )
-        try:
-            from axiom.storage_registry import apply_registered_mod_migrations
-            apply_registered_mod_migrations(self._db_path)
-        except Exception:
-            logger.exception(
-                "Mod migrations failed opening %s; session continues", self._db_path
-            )
         self._llm = llm
         # Timekeeper backend: an explicit one wins; otherwise build it from the
         # configured "Time Model" (local model if Ollama, gemini_model if Gemini),
@@ -234,6 +240,16 @@ class Session:
         self._kernel_registry = kernel_registry
         self.config = _active_cfg
 
+        # Run mod schema migrations AFTER the modpack is bootstrapped so mods
+        # have registered their migrations in the storage registry (0e).
+        try:
+            from axiom.storage_registry import apply_registered_mod_migrations
+            apply_registered_mod_migrations(self._db_path)
+        except Exception:
+            logger.exception(
+                "Mod migrations failed opening %s; session continues", self._db_path
+            )
+
         # The save records its modpack; opening it with another one warns (DOC §10.3, D15).
         self.modpack_compatibility: dict[str, Any] = {"compatible": True}
         self.modpack_warning: str = ""
@@ -264,8 +280,8 @@ class Session:
         if self._time_llm is None and self._llm is not None:
             self._time_llm = self._resolve_time_llm(self._llm)
 
+        rag_svc = self._kernel_registry.get_service("rag") if self._kernel_registry else None
         if vector_memory is None:
-            rag_svc = self._kernel_registry.get_service("rag")
             if rag_svc is not None and hasattr(rag_svc, "get_vector_memory"):
                 try:
                     vector_memory = rag_svc.get_vector_memory(save_id, base_dir=vector_base)
@@ -277,11 +293,16 @@ class Session:
                 except Exception:
                     vector_memory = None
         self._vector_memory = vector_memory
+        if self._vector_memory is not None and rag_svc is not None and hasattr(rag_svc, "set_vector_memory"):
+            try:
+                rag_svc.set_vector_memory(save_id, self._vector_memory)
+            except Exception:
+                logger.debug("Could not register session vector_memory with rag service", exc_info=True)
 
         try:
             stat_svc = self._kernel_registry.get_service("stat_dynamics") if self._kernel_registry else None
             if stat_svc and hasattr(stat_svc, "ensure_stat_dynamics"):
-                stat_svc.ensure_stat_dynamics(self._db_path, llm)
+                stat_svc.ensure_stat_dynamics(self._db_path, self._llm)
         except Exception:
             logger.debug("stat dynamics classify-on-start skipped", exc_info=True)
         self._events = EventSourcer(self._db_path)
@@ -436,7 +457,6 @@ class Session:
             try:
                 self._events.take_snapshot(self._save_id, self._turn_id)
             except Exception as snap_err:
-                from axiom import logger
                 logger.warning(f"Periodic snapshot failed at turn {self._turn_id}: {snap_err}")
 
         # Centralized post-turn pipeline (metadata, living memory, ambiance)
@@ -625,6 +645,7 @@ class Session:
             verbosity_level=verbosity_level,
             player_id=player_id,
             on_token=on_token,
+            registry=self._kernel_registry,
         )
 
     def _read_state_cache(self) -> dict[str, dict[str, str]]:
@@ -730,6 +751,9 @@ class Session:
             _CANON_BUSY.add(key)
         epoch = self.epoch
         db_path = self._db_path
+        save_id = self._save_id
+        turn_id = self._turn_id
+        epoch_manager = self._epoch_manager
 
         def _job() -> None:
             try:
@@ -737,7 +761,14 @@ class Session:
                     return
                 from axiom.canonize import canonize_story
                 info = canonize_story(
-                    db_path, narrative, preview=False, epoch_guard=lambda: self.epoch == epoch
+                    db_path,
+                    narrative,
+                    preview=False,
+                    epoch_guard=lambda: self.epoch == epoch,
+                    guarded_write=epoch_manager.guarded_write,
+                    expected_epoch=epoch,
+                    origin_turn=turn_id,
+                    save_id=save_id,
                 )
                 if self.epoch != epoch or info.get("aborted"):
                     logger.info("Auto-canonize discarded: epoch changed (%s -> %s)", epoch, self.epoch)

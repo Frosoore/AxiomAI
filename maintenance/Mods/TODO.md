@@ -35,7 +35,7 @@
 - [x] 0c. Rewind unique + registre (`axiom/storage_registry.py`, `axiom/checkpoint.py`) [TICKET-088, 100, 103, 120 partiel]
 - [x] 0d. Tour transactionnel + époques (`axiom/turn_batch.py`, `axiom/session.py`) : normalisation des stats via `resolve_stat_key` dans `_apply_events_to_state_cache` ; `commit_all` inclus dans le bloc `try/except` protégeant `_turn_id`
 - [~] 0e. Config/schéma ouverts (`axiom/session.py`, `axiom/kernel/manifest.py`) [TICKET-113] :
-  - [ ] Appeler `apply_registered_mod_migrations` **après** `get_kernel_registry()` dans `Session.__init__` (`axiom/session.py:186` vs `228`) et dans `savestore.create_save`
+  - [x] Appeler `apply_registered_mod_migrations` **après** `get_kernel_registry()` dans `Session.__init__` (Lot 1, 2026-11-21)
   - [ ] Parser la section déclarative `[schema]` dans `axiom/kernel/manifest.py` (TICKET-113)
 - [x] 0f. Découpage du tour — orchestration unique via `axiom.turn`, `gather_context` appelé une seule fois
 
@@ -49,8 +49,7 @@
 - [x] Hooks — appelés, isolation par mod fautif [K5, K6] (nettoyage de `sys.modules` sur échec d'`exec_module`)
 - [x] `ModContext`, désactivation à chaud & bootstrap unique [K7, K11] : `MainWindow` utilise `get_kernel_registry()` ; route `POST /api/mods/toggle` implémentée dans `main_web.py`
 - [x] Stockage par politiques (`ctx.store`, table noyau `Mod_KV`, `[storage]` lu) [K9, TICKET-115]
-- [~] Modpack enregistré dans la save et les exports (`.axiomsave` / `modpack.json`) [K10] :
-  - [ ] Afficher `session.modpack_warning` dans `axiom/cli/play.py` et initialiser le registre dans `get_active_modpack()`
+- [x] Modpack enregistré dans la save et les exports (`.axiomsave` / `modpack.json`) [K10] : `session.modpack_warning` affiché dans `axiom/cli/play.py`, `STATE_NEXT_LAUNCH` inclus dans `get_active_modpack()` (Lot 2)
 - [x] Mode sans échec [K8] : texte d'aide `--safe-mode` corrigé dans `axiom/cli/main.py:61`
 - [x] CLI `axiom mods` utilisable sans UI [K13, K14]
 - [x] `pluggy` évalué et écarté
@@ -63,9 +62,10 @@
 - [x] `axiom.time`, `axiom.inventory`, `axiom.rag`, `axiom.living_memory`, `axiom.illustrations`, `core.stat_dynamics` — décochables un par un
 - [x] `axiom.providers` effectif (slot `axiom.turn:llm_backend`) [M8, TICKET-125] : 5 drivers cloud enregistrés (`claude`, `venice`, `fireworks`, `openai`, `openrouter`) dans `ProvidersService`
 - [x] UI en mods [M7, TICKET-107, TICKET-117] :
-  - [x] **TICKET-117** : Élimination des 27 imports non protégés de `help_system` via [help_bridge.py](file:///home/frosoore/Projets/AxiomAI/mods/axiom.ui.qt/ui/help_bridge.py)
-  - [x] Utilisation systématique de `is_mod_active` pour la visibilité UI
+  - [x] **TICKET-117** : Élimination des 27 imports non protégés de `help_system` via `mods/axiom.ui.qt/ui/help_bridge.py`
+  - [x] Utilisation de `is_mod_usable` (runtime + config) dans les 7 vues Qt et `axiom.help_system`, et cohérence `ModsDialog` (Lot 3)
   - [x] Repli par défaut `default=` sur `tr()` et ajout de `no_narrative_to_illustrate` dans les 10 fichiers de locales
+  - [x] Écran Web Mod Manager (`web/index.html`, `web/app.js`, `main_web.py`) + UI d'ordre de priorité & conflits exclusifs dans Qt `ModsDialog` + corrections mode Web (`mods-ui-web-and-qt-order`)
 - [x] Mod « chat minimal » `axiom.minimal_chat` (installation « tout décoché ») [M3] : respect de `step_context.auto_commit`
 - [x] Emplacements du tour (`output_fields` & `prompt_sections`) [M5, M6, TICKET-123] :
   - [x] `_apply_prompt_sections` cible le vrai message user, insère system avant le bloc `~~~json`, supporte `after_lore`/`pre_history`/`post_history`
@@ -90,13 +90,14 @@
 ## Phase 5 — Store, dépendances, licence, distribution (gelée)
 - [x] Vérification déclarative `[python].requires`, sans installeur (D-7)
 - [~] Client de store (recherche/installation, SHA-256) [S3, S4] :
-  - [ ] Valider les membres de l'archive `.axmod` contre le Path Traversal (Zip Slip) avant `zf.extractall` dans `axiom/kernel/store.py:290`
+  - [x] Protection Zip Slip + staging atomique + sélection SemVer dans `axiom/kernel/store.py` et `axiom/kernel/tester.py` (Lot 3)
+  - [ ] Catalogue distant publié + commande `uninstall` (gelé jusqu'à publication du store)
 - [ ] Licence des mods — **question ouverte** (avis juridique requis ; clause retirée de `NOTICE`) [S2]
 - [~] Paquet PyPI « noyau seul » fonctionnel (`export_engine.py`) [S5] :
   - [ ] Fournir un repli minimal dans `axiom/` (ou inclure les mods de base) pour que `Session.take_turn()` et `resolve_llm_backend()` fonctionnent hors du repo
 
 ## Documentation [DOC1–DOC9]
 - [x] Exemple de mod canonique fonctionnel et testé (`tests/test_canonical_mod_example.py`) [DOC2]
-- [ ] Corriger `README.md` (retirer `StarterWorld.axiom`, les 5 commandes CLI fictives, l'ancien texte `--safe-mode`, le « 12 Official Extracted Mods ») [DOC3, DOC4]
-- [ ] Mettre à jour `ARCHITECTURE.md` pour refléter l'architecture actuelle (`mods/`, `axiom/kernel/`, registre de stockage) [DOC5]
+- [x] Corriger `README.md` (`universes/Myria/`, `player_name=`, placement `--safe-mode`, commandes CLI réelles, 15 mods officiels + 1 exemple, statut Web/PyPI honnête) [DOC3, DOC4] (Lot 3)
+- [x] Mettre à jour `ARCHITECTURE.md` pour refléter l'architecture actuelle (`mods/`, `axiom/kernel/`, registre de stockage, `main_web.py`) [DOC5] (Lot 3)
 

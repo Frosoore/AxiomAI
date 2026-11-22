@@ -219,14 +219,14 @@ class HubView(QWidget):
     def update_mod_visibility(self, config=None) -> None:
         """Update visibility of mod-dependent UI elements in HubView."""
         from axiom.config import load_config
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
 
         cfg = config if config is not None else load_config()
-        st_enabled = is_mod_enabled("axiom.sillytavern", cfg)
+        st_enabled = is_mod_usable("axiom.sillytavern", cfg)
         if hasattr(self, "_import_st_btn") and self._import_st_btn is not None:
             self._import_st_btn.setVisible(st_enabled)
 
-        help_enabled = is_mod_enabled("axiom.help_system", cfg)
+        help_enabled = is_mod_usable("axiom.help_system", cfg)
         if hasattr(self, "_help_btn") and self._help_btn is not None:
             self._help_btn.setVisible(help_enabled)
 
@@ -238,10 +238,10 @@ class HubView(QWidget):
     def _on_import_st_clicked(self) -> None:
         """Open a file dialog and start ImportExportWorker in import_st mode."""
         from axiom.config import load_config
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
 
         cfg = load_config()
-        if not is_mod_enabled("axiom.sillytavern", cfg):
+        if not is_mod_usable("axiom.sillytavern", cfg):
             QMessageBox.warning(
                 self,
                 tr("warning") if "warning" in tr("ready") else "Warning",

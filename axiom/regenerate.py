@@ -11,9 +11,8 @@ Zero Qt dependency. Streaming is surfaced through the `on_token` callback.
 from __future__ import annotations
 
 import json
-from typing import Callable
-
 import re
+from typing import Any, Callable
 
 from axiom.backends.base import LLMBackend
 from axiom.prompts import (
@@ -86,6 +85,7 @@ def regenerate_variant(
     verbosity_level: str = DEFAULT_VERBOSITY_LEVEL,
     player_id: str = "player_1",
     on_token: Callable[[str], None] | None = None,
+    registry: Any | None = None,
 ) -> str:
     """Generate an alternative variant of turn `turn_id` and record it.
 
@@ -94,9 +94,14 @@ def regenerate_variant(
     """
     llm_history = history_to_messages(history)
 
-    from axiom.kernel.loader import get_kernel_registry
-    registry = get_kernel_registry()
-    is_minimal = registry is not None and registry.is_mod_active("axiom.minimal_chat") and not registry.is_mod_active("axiom.turn")
+    if registry is None:
+        from axiom.kernel.loader import get_kernel_registry
+        registry = get_kernel_registry()
+    is_minimal = (
+        registry is not None
+        and registry.is_mod_active("axiom.minimal_chat")
+        and not registry.is_mod_active("axiom.turn")
+    )
 
     if is_minimal:
         prompt = [
@@ -105,41 +110,109 @@ def regenerate_variant(
             {"role": "user", "content": user_message},
         ]
     else:
+        rag_lines: list[str] = []
+        extra_sections: list[dict[str, Any]] = []
+        if registry is not None:
+            class _RegenCtx:
+                pass
+
+            dctx = _RegenCtx()
+            dctx.db_path = db_path
+            dctx.save_id = save_id
+            dctx.turn_id = turn_id
+            dctx.step_id = turn_id
+            dctx.history = list(llm_history)
+            dctx.combined_intents_text = user_message
+            dctx.local_character_names = []
+            dctx.rag_chunks = []
+            dctx.memory_lines = []
+
+            for mod_id, contrib in registry.get_slot_entries("axiom.turn:prompt_sections"):
+                try:
+                    raw = contrib(dctx) if callable(contrib) else contrib
+                    if raw is None:
+                        continue
+                    if isinstance(raw, str):
+                        sec = {"position": "system", "text": raw, "order": 100, "depth": 0}
+                    elif isinstance(raw, dict):
+                        txt = raw.get("text") or raw.get("content") or ""
+                        if not txt:
+                            continue
+                        sec = {
+                            "position": str(raw.get("position", "system")).lower(),
+                            "text": str(txt),
+                            "order": int(raw.get("order", raw.get("priority", 100))),
+                            "depth": int(raw.get("depth", 0)),
+                        }
+                    elif isinstance(raw, (tuple, list)) and len(raw) >= 2:
+                        if len(raw) == 2:
+                            sec = {"position": str(raw[0]).lower(), "text": str(raw[1]), "order": 100, "depth": 0}
+                        elif len(raw) == 3:
+                            sec = {"position": str(raw[0]).lower(), "depth": int(raw[1]), "text": str(raw[2]), "order": 100}
+                        else:
+                            sec = {
+                                "position": str(raw[1]).lower(),
+                                "depth": int(raw[2]),
+                                "text": str(raw[3]),
+                                "order": int(raw[4]) if len(raw) >= 5 else 100,
+                            }
+                    else:
+                        continue
+                    if sec["text"].strip():
+                        if sec["position"] in ("rag", "context"):
+                            rag_lines.extend(ln for ln in sec["text"].splitlines() if ln.strip())
+                        else:
+                            extra_sections.append(sec)
+                except Exception as err:
+                    if hasattr(registry, "report_fault"):
+                        registry.report_fault(mod_id, "slot 'axiom.turn:prompt_sections' (regenerate)", err)
+
         prompt = build_narrative_prompt(
             universe_system_prompt=system_prompt,
             entity_stats_block="",  # pas de stats : on ne réévalue pas les règles
-            rag_chunks=[],
+            rag_chunks=rag_lines,
             history=llm_history,
             intents={player_id: user_message},
             verbosity_level=verbosity_level,
         )
 
-        if registry is not None:
-            try:
-                for _mod_id, section_fn in registry.get_slot_entries("axiom.turn:prompt_sections"):
-                    if callable(section_fn):
-                        class _DummyCtx:
-                            pass
-                        dctx = _DummyCtx()
-                        dctx.save_id = save_id
-                        dctx.turn_id = turn_id
-                        dctx.combined_intents_text = user_message
-                        res = section_fn(dctx)
-                        if isinstance(res, dict) and res.get("text"):
-                            pos = res.get("position", "system")
-                            txt = res["text"]
-                            if pos in ("system", "after_system") and prompt:
-                                prompt[0]["content"] += f"\n\n{txt}"
-                            elif pos == "before_system" and prompt:
-                                prompt[0]["content"] = f"{txt}\n\n" + prompt[0]["content"]
-                            elif pos == "user" and len(prompt) > 1:
-                                prompt[-1]["content"] += f"\n\n{txt}"
-            except Exception:
-                pass
+        # Apply non-RAG prompt sections BEFORE replacing NARRATIVE_TOOL_CALL_SCHEMA
+        # so system/after_lore insertions land before the variant instruction block.
+        extra_sections.sort(key=lambda s: (s["order"], s["depth"]))
+        pre_history_offset = 1
+        for sec in extra_sections:
+            pos, txt = sec["position"], sec["text"]
+            if pos in ("system", "after_system", "after_lore") and prompt:
+                content = prompt[0]["content"]
+                idx = content.find("~~~json")
+                if idx != -1:
+                    prefix_idx = content.rfind("At the end of your response", 0, idx)
+                    if prefix_idx == -1:
+                        prefix_idx = content.rfind("You MUST end your response", 0, idx)
+                    split_at = prefix_idx if prefix_idx != -1 else idx
+                    prompt[0]["content"] = f"{content[:split_at].rstrip()}\n\n{txt}\n\n{content[split_at:].lstrip()}"
+                else:
+                    prompt[0]["content"] += f"\n\n{txt}"
+            elif pos == "before_system" and prompt:
+                prompt[0]["content"] = f"{txt}\n\n" + prompt[0]["content"]
+            elif pos == "pre_history" and prompt:
+                prompt.insert(pre_history_offset, {"role": "system", "content": txt})
+                pre_history_offset += 1
+            elif pos == "post_history" and prompt:
+                user_idx = next((i for i in range(len(prompt) - 1, -1, -1) if prompt[i].get("role") == "user"), len(prompt))
+                prompt.insert(user_idx, {"role": "system", "content": txt})
+            elif pos == "user" and len(prompt) > 1:
+                target_msg = next((m for m in reversed(prompt) if m.get("role") == "user"), None)
+                if target_msg is not None:
+                    target_msg["content"] += f"\n\n{txt}"
+                else:
+                    prompt[-1]["content"] += f"\n\n{txt}"
+            elif pos == "in_chat" and prompt:
+                index = max(1, len(prompt) - max(0, sec["depth"]))
+                prompt.insert(index, {"role": "system", "content": txt})
 
         # Pas de tool-call sur une régénération : on ne veut que du texte. On retire
         # la vraie consigne JSON du prompt de tour (TICKET-104).
-        import re
         for msg in prompt:
             if msg["role"] == "system":
                 if NARRATIVE_TOOL_CALL_SCHEMA in msg["content"]:

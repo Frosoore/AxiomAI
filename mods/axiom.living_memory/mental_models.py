@@ -31,6 +31,7 @@ There is at most one model per ``(save_id, subject)`` — refresh is an UPSERT.
 from __future__ import annotations
 
 import json
+import sqlite3
 from dataclasses import dataclass, field
 
 from axiom.schema import ensure_mental_models_table, get_connection
@@ -284,8 +285,11 @@ def rollback_mental_models(conn, save_id: str, target_turn_id: int) -> dict[str,
         "DELETE FROM Mental_Models WHERE save_id = ? AND created_turn_id > ?;",
         (save_id, target_turn_id),
     ).rowcount or 0
+    # Clear anachronistic future summary text when rewinding before the model's
+    # last refresh, and flag stale so the next consolidation regenerates it cleanly
+    # from the rewound beliefs.
     updated = conn.execute(
-        "UPDATE Mental_Models SET stale = 1, updated_turn_id = ? "
+        "UPDATE Mental_Models SET summary = '', stale = 1, updated_turn_id = ? "
         "WHERE save_id = ? AND updated_turn_id > ?;",
         (target_turn_id, save_id, target_turn_id),
     ).rowcount or 0

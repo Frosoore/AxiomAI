@@ -13,6 +13,7 @@ handles signal routing and UI state management.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 from PySide6.QtCore import Qt, Signal, Slot, QUrl, QTimer
@@ -286,10 +287,10 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot()
     def _on_generate_image_clicked(self) -> None:
         """Trigger an illustration generation for the current scene."""
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         from axiom.config import load_config
         cfg = getattr(self, "_config", None) or load_config()
-        if not is_mod_enabled("axiom.illustrations", cfg):
+        if not is_mod_usable("axiom.illustrations", cfg):
             return
         if not self._save_id:
             return
@@ -386,25 +387,25 @@ class TabletopView(HardcoreMixin, QWidget):
     def update_mod_visibility(self, config=None) -> None:
         """Dynamically update visibility of UI elements based on active mods."""
         from axiom.config import load_config
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         cfg = config or load_config()
 
-        time_enabled = is_mod_enabled("axiom.time", cfg)
+        time_enabled = is_mod_usable("axiom.time", cfg)
         if hasattr(self, "_time_label"):
             self._time_label.setVisible(time_enabled)
         if hasattr(self, "_left_sep2"):
             self._left_sep2.setVisible(time_enabled)
 
-        memory_enabled = is_mod_enabled("axiom.living_memory", cfg) or is_mod_enabled("axiom.rag", cfg)
+        memory_enabled = is_mod_usable("axiom.living_memory", cfg) or is_mod_usable("axiom.rag", cfg)
         if hasattr(self, "_memory_btn"):
             self._memory_btn.setVisible(memory_enabled)
 
-        illus_enabled = is_mod_enabled("axiom.illustrations", cfg)
+        illus_enabled = is_mod_usable("axiom.illustrations", cfg)
         if hasattr(self, "_image_btn"):
             self._image_btn.setVisible(illus_enabled)
             self._image_btn.setEnabled(illus_enabled)
 
-        help_enabled = is_mod_enabled("axiom.help_system", cfg)
+        help_enabled = is_mod_usable("axiom.help_system", cfg)
         if hasattr(self, "_help_btn"):
             self._help_btn.setVisible(help_enabled)
 
@@ -909,10 +910,10 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot(str)
     def _on_turn_status(self, message: str) -> None:
         """Show the 'generating illustration…' vignette during image generation."""
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         from axiom.config import load_config
         cfg = getattr(self, "_config", None) or load_config()
-        if not is_mod_enabled("axiom.illustrations", cfg):
+        if not is_mod_usable("axiom.illustrations", cfg):
             return
         from axiom.session import IMAGE_GEN_STATUS
         if message == IMAGE_GEN_STATUS:
@@ -948,10 +949,10 @@ class TabletopView(HardcoreMixin, QWidget):
         })
         
         # Show generated image if available
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
         from axiom.config import load_config
         cfg = getattr(self, "_config", None) or load_config()
-        if is_mod_enabled("axiom.illustrations", cfg):
+        if is_mod_usable("axiom.illustrations", cfg):
             image_path = getattr(result, "image_path", None)
             if image_path:
                 self._chat.append_image(image_path)

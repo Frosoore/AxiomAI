@@ -60,6 +60,7 @@ def resolve_load_order(
     user_order: list[str] | None = None,
     unavailable: Mapping[str, str] | None = None,
     kernel_api: int = KERNEL_API,
+    unavailable_manifests: Mapping[str, ModManifest] | None = None,
 ) -> ResolutionReport:
     """Resolve load order for the given set of candidate manifests.
 
@@ -72,12 +73,16 @@ def resolve_load_order(
             the user, missing Python package...) -> reason, used to explain why a
             dependent is set aside.
         kernel_api: API version of the running kernel.
+        unavailable_manifests: Optional manifests of unavailable mods so virtual
+            ``provides`` names can propagate the root cause of their providers.
 
     Returns:
         ResolutionReport with the load order and every set-aside mod with its reason.
     """
     report = ResolutionReport()
     unavailable = dict(unavailable or {})
+    all_known_manifests: dict[str, ModManifest] = dict(unavailable_manifests or {})
+    all_known_manifests.update(manifests)
     rank = _rank_key(user_order)
     active: dict[str, ModManifest] = {}
 
@@ -101,6 +106,17 @@ def resolve_load_order(
             return report.disabled_mods[name]
         if name in unavailable:
             return unavailable[name]
+        # Propagate root cause for virtual `provides` dependencies (K2).
+        provider_causes: list[str] = []
+        for mid in sorted(all_known_manifests, key=rank):
+            m = all_known_manifests[mid]
+            if name not in m.ordering.provides:
+                continue
+            cause = report.disabled_mods.get(mid) or unavailable.get(mid)
+            if cause:
+                provider_causes.append(f"'{mid}': {cause}")
+        if provider_causes:
+            return "; ".join(provider_causes)
         return None
 
     def prune_dependencies() -> None:
@@ -111,10 +127,10 @@ def resolve_load_order(
                 m = active[mod_id]
                 reason = None
                 for dep_name, dep in m.dependencies.items():
-                    if dep.optional:
-                        continue
                     providers = providers_of(dep_name)
                     if not providers:
+                        if dep.optional:
+                            continue
                         cause = why_unavailable(dep_name)
                         if cause:
                             reason = f"Required dependency '{dep_name}' is not loaded: {cause}"
@@ -127,8 +143,9 @@ def resolve_load_order(
                     )
                     if not compatible:
                         prov_desc = [f"'{p}' v{active[p].version}" for p in providers if p in active]
+                        dep_kind = "Optional dependency" if dep.optional else "Dependency"
                         reason = (
-                            f"Dependency '{dep_name}' (provided by {', '.join(prov_desc) or 'none'}) "
+                            f"{dep_kind} '{dep_name}' (provided by {', '.join(prov_desc) or 'none'}) "
                             f"does not satisfy '{dep.version_spec}'"
                         )
                         break

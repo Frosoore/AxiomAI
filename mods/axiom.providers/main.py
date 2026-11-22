@@ -103,15 +103,18 @@ class ProvidersService:
         return build_llm_from_config(cfg, model_override=model_override)
 
     def test_connection(self, driver_name: str, config: AppConfig | None = None) -> bool:
-        """Test connectivity of a given driver."""
+        """Test connectivity of a given driver (M8)."""
         try:
             cfg = config or load_config()
             driver = self.get_driver(driver_name)
-            if driver:
-                backend = driver(cfg, None)
-                if hasattr(backend, "test_connection") and callable(backend.test_connection):
-                    return bool(backend.test_connection())
-            return True
+            if driver is None:
+                return False
+            backend = driver(cfg, None)
+            if hasattr(backend, "test_connection") and callable(backend.test_connection):
+                return bool(backend.test_connection())
+            if hasattr(backend, "is_available") and callable(backend.is_available):
+                return bool(backend.is_available())
+            return False
         except Exception as exc:
             logger.debug("[axiom.providers] Connectivity test failed for '%s': %s", driver_name, exc)
             return False
@@ -149,13 +152,13 @@ def resolve_llm_backend(step_ctx: Any = None) -> LLMBackend:
 
 def make_cloud_driver(provider_name: str) -> Callable[[AppConfig, str | None], LLMBackend]:
     def _driver(cfg: AppConfig, model_override: str | None = None) -> LLMBackend:
+        import dataclasses
         from axiom.config import build_llm_from_config
-        old_backend = getattr(cfg, "llm_backend", "")
-        try:
-            object.__setattr__(cfg, "llm_backend", provider_name)
-            return build_llm_from_config(cfg, model_override=model_override)
-        finally:
-            object.__setattr__(cfg, "llm_backend", old_backend)
+        if dataclasses.is_dataclass(cfg):
+            effective_cfg = dataclasses.replace(cfg, llm_backend=provider_name)
+        else:
+            effective_cfg = cfg
+        return build_llm_from_config(effective_cfg, model_override=model_override)
     return _driver
 
 
@@ -185,8 +188,18 @@ def init(ctx: ModContext) -> None:
     # 3. Register service
     ctx.register_service("providers", svc)
 
-    # 4. Contribute to axiom.turn:llm_backend (bound to this instance's service)
-    ctx.contribute_slot("axiom.turn:llm_backend", lambda step_ctx=None: svc.get_backend())
+    # 4. Contribute to axiom.turn:llm_backend (bound to this instance's service;
+    #    accepts an AppConfig either as step_ctx or keyword `config`).
+    def _slot_backend(step_ctx: Any = None, *, config: AppConfig | None = None) -> LLMBackend:
+        cfg_arg = config
+        if cfg_arg is None and isinstance(step_ctx, AppConfig):
+            cfg_arg = step_ctx
+        elif cfg_arg is None and step_ctx is not None:
+            session_obj = getattr(step_ctx, "session", None)
+            cfg_arg = getattr(session_obj, "config", None)
+        return svc.get_backend(config=cfg_arg)
+
+    ctx.contribute_slot("axiom.turn:llm_backend", _slot_backend)
 
     # 5. Register settings tab contributions
     try:

@@ -181,10 +181,10 @@ class SetupView(QWidget):
     def update_mod_visibility(self, config=None) -> None:
         """Update visibility of mod-dependent UI elements in SetupView."""
         from axiom.config import load_config
-        from axiom.kernel.loader import is_mod_enabled
+        from axiom.kernel.loader import is_mod_usable
 
         cfg = config or load_config()
-        help_enabled = is_mod_enabled("axiom.help_system", cfg)
+        help_enabled = is_mod_usable("axiom.help_system", cfg)
         if hasattr(self, "_help_btn") and self._help_btn is not None:
             self._help_btn.setVisible(help_enabled)
 

@@ -37,15 +37,21 @@ class WebUIService:
     def _entries(self, slot: str) -> list[tuple[str, dict[str, Any]]]:
         if self._ctx is None:
             return []
-        out = []
+        out: list[tuple[str, dict[str, Any], int]] = []
         for mod_id, contrib in self._ctx.get_slot_entries(slot):
             if not isinstance(contrib, dict) or not contrib.get("id"):
                 self._ctx.report_fault(mod_id, f"slot '{slot}'", ValueError(
                     f"expected a dict with an 'id', got {contrib!r}"))
                 continue
-            out.append((mod_id, contrib))
-        out.sort(key=lambda e: int(e[1].get("order", 0) or 0))
-        return out
+            try:
+                order_val = int(contrib.get("order", 0) or 0)
+            except (TypeError, ValueError) as err:
+                self._ctx.report_fault(mod_id, f"slot '{slot}'", ValueError(
+                    f"invalid 'order' value {contrib.get('order')!r}: {err}"))
+                continue
+            out.append((mod_id, contrib, order_val))
+        out.sort(key=lambda e: e[2])
+        return [(mod_id, contrib) for mod_id, contrib, _ in out]
 
     def _call(self, mod_id: str, slot: str, func: Any, *args: Any) -> tuple[bool, Any]:
         try:
@@ -123,7 +129,10 @@ class WebUIService:
                     continue
                 v = values[f["key"]]
                 if f["type"] == "number":
-                    v = float(v) if "." in str(v) else int(v)
+                    if v is None or str(v).strip() == "":
+                        v = None
+                    else:
+                        v = float(v) if "." in str(v) else int(v)
                 elif f["type"] == "bool":
                     v = bool(v)
                 else:

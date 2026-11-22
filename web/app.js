@@ -59,12 +59,20 @@ const STATE = {
   ambianceTag: null,
   ambianceVolume: 0.5,
   ambianceFadeTimer: null,
+
+  // Mods Manager state (server-truth runtime + priority order)
+  modsOverview: null,
+  modsById: {},
+  modsFilterMode: 'all',
+  selectedModId: null,
+  generatedModStagedDir: null,
 };
 
 // ── Application Initialization ──
 document.addEventListener('DOMContentLoaded', async () => {
   await loadTranslations();
   await loadConfig();
+  await refreshModsOverview();
   await loadPersonas();
   setupUIEventListeners();
   setupModalHandlers();
@@ -73,9 +81,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupSidebarMiniTabs();
   setupSetupLobby();
   await refreshHub();
-  updateHelpSystemVisibility();
+  applyWebModVisibility();
   if (!localStorage.getItem('axiom_tour_seen')) {
-    if (isModEnabled('axiom.help_system')) {
+    if (isModUsable('axiom.help_system')) {
       localStorage.setItem('axiom_tour_seen', '1');
       openQuickTour(0);
     }
@@ -139,11 +147,10 @@ function fillCloudFieldsToForm() {
 
 function applyWallpaper(path) {
   if (path) {
-    const url = path.startsWith('data:') || path.startsWith('http') || path.startsWith('blob:')
+    const url = path.startsWith('data:') || path.startsWith('http') || path.startsWith('blob:') || path.startsWith('/')
       ? path
       : `file://${path}`;
-    // Local file:// rarely loads in the browser; treat as CSS url anyway.
-    document.body.style.backgroundImage = `linear-gradient(rgba(17,17,27,0.82), rgba(17,17,27,0.88)), url("${path.replace(/"/g, '\\"')}")`;
+    document.body.style.backgroundImage = `linear-gradient(rgba(17,17,27,0.82), rgba(17,17,27,0.88)), url("${url.replace(/"/g, '\\"')}")`;
     document.body.style.backgroundSize = 'cover';
     document.body.style.backgroundPosition = 'center';
     document.body.style.backgroundAttachment = 'fixed';
@@ -333,7 +340,8 @@ async function saveConfig() {
       await loadConfig();
       if (!isAudioEnabled()) stopAmbiance();
       closeAllModals();
-      updateHelpSystemVisibility();
+      await refreshModsOverview();
+      applyWebModVisibility();
       showStatus('Settings saved successfully.');
     } else {
       alert('Error saving settings.');
@@ -464,19 +472,8 @@ async function refreshHub() {
   } catch (err) {
     console.error('Failed to load universes:', err);
   }
-  try {
-    const modsRes = await fetch('/api/mods');
-    if (modsRes.ok) {
-      const modsList = await modsRes.json();
-      const stMod = modsList.find(m => m.id === 'axiom.sillytavern');
-      const stBtn = document.getElementById('hub-import-st-btn');
-      if (stBtn) {
-        stBtn.style.display = (stMod && !stMod.enabled) ? 'none' : '';
-      }
-    }
-  } catch (e) {
-    // Non-blocking
-  }
+  await refreshModsOverview();
+  applyWebModVisibility();
 }
 
 function renderUniverseGrid() {
@@ -1071,7 +1068,7 @@ function renderInvNodes(nodes, parent, names) {
         const dest = prompt('Move to holder (entity:id, location:id, or instance:id)', '');
         if (!dest) return;
         const parts = dest.split(':');
-        await fetch('/api/session/inventory/move', {
+        const res = await fetch('/api/session/inventory/move', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1080,6 +1077,10 @@ function renderInvNodes(nodes, parent, names) {
             dest_holder_id: parts.slice(1).join(':')
           })
         });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          alert(errData.error || 'Failed to move item.');
+        }
         refreshInventory();
       };
     }
@@ -1268,10 +1269,11 @@ function setGenerating(on, statusMsg) {
   const sendBtn = document.getElementById('chat-send-btn');
   if (cancelBtn) cancelBtn.classList.toggle('hidden', !on);
   if (sendBtn) sendBtn.disabled = !!on;
-  if (statusMsg) showStatus(statusMsg);
   if (!on) {
     STATE.streamAbort = null;
-    showStatus('Ready.');
+    showStatus(statusMsg || 'Ready.');
+  } else if (statusMsg) {
+    showStatus(statusMsg);
   }
 }
 
@@ -1346,9 +1348,12 @@ async function streamSessionTurn(body) {
       if (event === 'status' && data.message) showStatus(data.message);
       else if (event === 'token') {
         liveText += data.text || '';
+        const visibleText = liveText
+          .replace(/~~~json[\s\S]*?(~~~|$)/g, '')
+          .replace(/```json[\s\S]*?(```|$)/g, '');
         const bubble = ensureLiveBubble();
         const textDiv = bubble.querySelector('.bubble-text');
-        if (textDiv) textDiv.textContent = liveText;
+        if (textDiv) textDiv.textContent = visibleText;
         const chatHistory = document.getElementById('chat-history');
         if (chatHistory) chatHistory.scrollTop = chatHistory.scrollHeight;
       } else if (event === 'done') {
@@ -1361,7 +1366,13 @@ async function streamSessionTurn(body) {
     });
   }
 
-  if (streamError) throw new Error(streamError);
+  if (streamError) {
+    if (liveBubble) liveBubble.remove();
+    throw new Error(streamError);
+  }
+  if (!doneSnapshot && liveBubble) {
+    liveBubble.remove();
+  }
   return doneSnapshot;
 }
 
@@ -1428,7 +1439,7 @@ async function submitTurn(overrideText, displayText) {
   inputEl.value = '';
   appendBubble('player', displayText || text, {});
   setGenerating(true, displayText === 'Continue' ? 'Continuing…' : 'Consulting Arbitrator...');
-  if (STATE.config && STATE.config.image_generation_enabled) {
+  if (isModUsable('axiom.illustrations') && STATE.config && STATE.config.image_generation_enabled) {
     showImagePlaceholder();
   }
   try {
@@ -1440,11 +1451,15 @@ async function submitTurn(overrideText, displayText) {
       await refreshTabletopState();
       reportRejectedChanges(result);
       if (result.hardcore_death) await handleHardcoreDeath();
+    } else {
+      rebuildChatFromHistory({ animateLastNarrative: false });
     }
   } catch (err) {
     console.error(err);
     appendBubble('system', err.message || 'Connection error resolving turn.', {});
   } finally {
+    const ph = document.getElementById('image-placeholder-bubble');
+    if (ph) ph.remove();
     setGenerating(false);
   }
 }
@@ -1537,7 +1552,7 @@ function appendBubble(role, text, opts = {}) {
   const cleanText = (text || '').replace(/~~~json[\s\S]*?~~~/g, '').replace(/```json[\s\S]*?```/g, '').trim();
 
   const finishBubble = () => {
-    if (opts.imgCandidate && STATE.activeSession) {
+    if (opts.imgCandidate && STATE.activeSession && isModUsable('axiom.illustrations')) {
       const img = document.createElement('img');
       img.className = 'chat-illustration';
       img.alt = 'Turn illustration';
@@ -1778,8 +1793,11 @@ async function submitMessageEdit() {
       })
     });
     if (res.ok) {
-      applySessionUpdate(await res.json());
+      const updated = await res.json();
+      applySessionUpdate(updated);
+      if (updated.game_state_tag) updateAmbiance(updated.game_state_tag);
       await refreshTabletopState();
+      if (updated.hardcore_death) await handleHardcoreDeath();
       showStatus('Message updated.');
     } else {
       const err = await res.json();
@@ -1940,13 +1958,14 @@ async function openCreatorStudio(universePath) {
 
 function fillCreatorMeta() {
   const meta = STATE.creatorData.metadata || {};
-  document.getElementById('meta-name').value = meta.name || '';
-  document.getElementById('meta-description').value = meta.description || '';
+  document.getElementById('meta-name').value = meta.universe_name || meta.name || '';
+  document.getElementById('meta-description').value = meta.universe_description || meta.description || '';
   document.getElementById('meta-system-prompt').value = meta.system_prompt || '';
   document.getElementById('meta-global-lore').value = meta.global_lore || '';
   document.getElementById('meta-first-message').value = meta.first_message || '';
   document.getElementById('meta-tension').value = meta.world_tension_level || 0.5;
-  document.getElementById('meta-companion-enabled').checked = meta.companion_enabled || false;
+  const rawComp = meta.companion_mode_enabled !== undefined ? meta.companion_mode_enabled : meta.companion_enabled;
+  document.getElementById('meta-companion-enabled').checked = (rawComp === true || rawComp === 1 || rawComp === '1' || rawComp === 'true');
   document.getElementById('meta-companion-hero-id').value = meta.companion_hero_id || 'hero';
 }
 
@@ -2582,35 +2601,55 @@ function fillCreatorRules() {
   if (!STATE.creatorActiveRuleId) return;
 
   const rule = rules.find(r => r.rule_id === STATE.creatorActiveRuleId);
-  
+  if (!rule) return;
+
+  // Normalize engine canonical conditions format: { operator: "AND", clauses: [...] }
+  if (Array.isArray(rule.conditions)) {
+    rule.conditions = {
+      operator: 'AND',
+      clauses: rule.conditions.map(c => ({
+        stat: c.stat || '',
+        comparator: c.comparator || c.operator || '==',
+        value: c.value !== undefined ? c.value : ''
+      }))
+    };
+  } else if (!rule.conditions || typeof rule.conditions !== 'object') {
+    rule.conditions = { operator: 'AND', clauses: [] };
+  }
+  if (!Array.isArray(rule.conditions.clauses)) {
+    rule.conditions.clauses = [];
+  }
+
   // Fill conditions
-  const conditions = rule.conditions || [];
+  const conditions = rule.conditions.clauses;
   conditions.forEach((cond, cIdx) => {
+    const cmp = cond.comparator || cond.operator || '==';
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>${statSelectHtml(cond.stat || '', cIdx)}</td>
       <td>
-        <select data-key="operator" data-idx="${cIdx}">
-          <option value="==" ${cond.operator === '==' ? 'selected' : ''}>==</option>
-          <option value="!=" ${cond.operator === '!=' ? 'selected' : ''}>!=</option>
-          <option value="<=" ${cond.operator === '<=' ? 'selected' : ''}>&lt;=</option>
-          <option value=">=" ${cond.operator === '>=' ? 'selected' : ''}>&gt;=</option>
-          <option value="<" ${cond.operator === '<' ? 'selected' : ''}>&lt;</option>
-          <option value=">" ${cond.operator === '>' ? 'selected' : ''}>&gt;</option>
+        <select data-key="comparator" data-idx="${cIdx}">
+          <option value="==" ${cmp === '==' ? 'selected' : ''}>==</option>
+          <option value="!=" ${cmp === '!=' ? 'selected' : ''}>!=</option>
+          <option value="<=" ${cmp === '<=' ? 'selected' : ''}>&lt;=</option>
+          <option value=">=" ${cmp === '>=' ? 'selected' : ''}>&gt;=</option>
+          <option value="<" ${cmp === '<' ? 'selected' : ''}>&lt;</option>
+          <option value=">" ${cmp === '>' ? 'selected' : ''}>&gt;</option>
         </select>
       </td>
-      <td><input type="text" value="${escapeHtml(cond.value || '')}" data-key="value" data-idx="${cIdx}"></td>
+      <td><input type="text" value="${escapeHtml(cond.value !== undefined ? cond.value : '')}" data-key="value" data-idx="${cIdx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
     tr.querySelector('.btn-table-del').onclick = () => {
-      rule.conditions.splice(cIdx, 1);
+      rule.conditions.clauses.splice(cIdx, 1);
       fillCreatorRules();
     };
     tr.querySelectorAll('input, select').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
-        rule.conditions[idx][key] = e.target.value;
+        rule.conditions.clauses[idx][key] = e.target.value;
+        if (key === 'comparator') delete rule.conditions.clauses[idx].operator;
       };
     });
     condTable.appendChild(tr);
@@ -2619,6 +2658,11 @@ function fillCreatorRules() {
   // Fill actions
   const actions = rule.actions || [];
   actions.forEach((act, aIdx) => {
+    const displayVal = act.type === 'trigger_event'
+      ? (act.event !== undefined ? act.event : (act.value || ''))
+      : (act.type === 'stat_change'
+          ? (act.delta !== undefined ? act.delta : (act.value || ''))
+          : (act.value !== undefined ? act.value : (act.delta || '')));
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>
@@ -2630,7 +2674,7 @@ function fillCreatorRules() {
         </select>
       </td>
       <td>${statSelectHtml(act.stat || '', aIdx)}</td>
-      <td><input type="text" value="${escapeHtml(act.value || act.delta || '')}" data-key="value" data-idx="${aIdx}"></td>
+      <td><input type="text" value="${escapeHtml(displayVal)}" data-key="value" data-idx="${aIdx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
     tr.querySelector('.btn-table-del').onclick = () => {
@@ -2642,16 +2686,32 @@ function fillCreatorRules() {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
         const val = e.target.value;
+        const targetAct = rule.actions[idx];
         if (key === 'value') {
-          if (rule.actions[idx].type === 'stat_change') {
-            rule.actions[idx].delta = parseFloat(val) || 0;
-            delete rule.actions[idx].value;
+          if (targetAct.type === 'stat_change') {
+            targetAct.delta = parseFloat(val) || 0;
+            delete targetAct.value;
+            delete targetAct.event;
+          } else if (targetAct.type === 'trigger_event') {
+            targetAct.event = val;
+            delete targetAct.value;
+            delete targetAct.delta;
           } else {
-            rule.actions[idx].value = val;
-            delete rule.actions[idx].delta;
+            targetAct.value = val;
+            delete targetAct.delta;
+            delete targetAct.event;
           }
         } else {
-          rule.actions[idx][key] = val;
+          targetAct[key] = val;
+          if (key === 'type') {
+            const cur = targetAct.event ?? targetAct.delta ?? targetAct.value ?? '';
+            delete targetAct.event;
+            delete targetAct.delta;
+            delete targetAct.value;
+            if (val === 'trigger_event') targetAct.event = String(cur);
+            else if (val === 'stat_change') targetAct.delta = parseFloat(cur) || 0;
+            else targetAct.value = String(cur);
+          }
         }
       };
     });
@@ -2909,18 +2969,19 @@ async function saveCreatorChanges() {
   if (!STATE.creatorData) return;
   showStatus('Saving universe changes...');
   
-  // Sync metadata edits
-  const meta = STATE.creatorData.metadata || {};
-  meta.name = document.getElementById('meta-name').value;
-  meta.description = document.getElementById('meta-description').value;
+  // Sync metadata edits (canonical engine keys)
+  if (!STATE.creatorData.metadata) STATE.creatorData.metadata = {};
+  const meta = STATE.creatorData.metadata;
+  meta.universe_name = document.getElementById('meta-name').value;
+  meta.universe_description = document.getElementById('meta-description').value;
   meta.system_prompt = document.getElementById('meta-system-prompt').value;
   meta.global_lore = document.getElementById('meta-global-lore').value;
   meta.first_message = document.getElementById('meta-first-message').value;
   meta.world_tension_level = parseFloat(document.getElementById('meta-tension').value) || 0.5;
-  meta.companion_enabled = document.getElementById('meta-companion-enabled').checked;
+  meta.companion_mode_enabled = document.getElementById('meta-companion-enabled').checked ? '1' : '0';
   meta.companion_hero_id = document.getElementById('meta-companion-hero-id').value;
 
-  // Sync Calendar
+  // Sync Calendar (assign back so new calendar_config rows are persisted)
   const cal = STATE.creatorData.calendar || {};
   const calInt = (id, dflt) => {
     const v = parseInt(document.getElementById(id).value, 10);
@@ -2932,6 +2993,7 @@ async function saveCreatorChanges() {
   cal.start_hour = calInt('cal-start-hour', 0);
   cal.start_minute = calInt('cal-start-minute', 0);
   cal.month_names = document.getElementById('cal-months').value.split(',').map(s => s.trim()).filter(Boolean);
+  STATE.creatorData.calendar = cal;
 
   try {
     const res = await fetch(`/api/creator/save?universe=${encodeURIComponent(STATE.selectedUniversePath)}`, {
@@ -3055,7 +3117,19 @@ function setupCanvasMapHandlers() {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Delete' && STATE.selectedMapNodeId) {
+    const creatorView = document.getElementById('view-creator');
+    const isCreatorActive = creatorView && creatorView.classList.contains('active');
+    if (isCreatorActive && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveCreatorChanges();
+      return;
+    }
+    if (e.key === 'Delete' && STATE.selectedMapNodeId && isCreatorActive) {
+      const mapTab = document.getElementById('studio-tab-map');
+      const tag = (e.target && e.target.tagName) || '';
+      if (!mapTab || !mapTab.classList.contains('active') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        return;
+      }
       // Delete selected location
       const idx = STATE.mapNodes.findIndex(n => n.id === STATE.selectedMapNodeId);
       if (idx !== -1) {
@@ -3214,7 +3288,14 @@ function setupUIEventListeners() {
   document.getElementById('btn-menu-settings').onclick = () => {
     openModal('modal-settings');
     loadModSettingsTabs();
+    refreshUniverseParamsPanel();
+    applyWebModVisibility();
   };
+  const modsMenuBtn = document.getElementById('btn-menu-mods');
+  if (modsMenuBtn) modsMenuBtn.onclick = () => openModsManager();
+  setupModsManagerListeners();
+  const illustrateBtn = document.getElementById('btn-illustrate-scene');
+  if (illustrateBtn) illustrateBtn.onclick = () => illustrateCurrentScene();
   document.getElementById('btn-menu-diag').onclick = () => openModal('modal-diagnostics');
   document.getElementById('btn-menu-about').onclick = () => {
     document.getElementById('about-content').innerHTML = tr('about_text');
@@ -3237,7 +3318,7 @@ function setupUIEventListeners() {
     if (STATE.tourStepIndex < TOUR_STEPS.length - 1) {
       openQuickTour(STATE.tourStepIndex + 1);
     } else {
-      closeModal('modal-tour');
+      closeAllModals();
     }
   };
   document.getElementById('btn-menu-hub').onclick = () => showScreen('view-hub');
@@ -3341,9 +3422,17 @@ function setupUIEventListeners() {
     wallpaperFile.onchange = () => {
       const file = wallpaperFile.files && wallpaperFile.files[0];
       if (!file) return;
-      const url = URL.createObjectURL(file);
-      document.getElementById('setting-wallpaper').value = url;
-      applyWallpaper(url);
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Wallpaper image must be under 5 MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        document.getElementById('setting-wallpaper').value = dataUrl;
+        applyWallpaper(dataUrl);
+      };
+      reader.readAsDataURL(file);
     };
   }
 
@@ -3530,7 +3619,7 @@ function setupUIEventListeners() {
   document.getElementById('setup-back-btn').onclick = () => showScreen('view-hub');
 
   // Tabletop Controls
-  document.getElementById('chat-send-btn').onclick = submitTurn;
+  document.getElementById('chat-send-btn').onclick = () => submitTurn();
   document.getElementById('chat-input').onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -3552,7 +3641,7 @@ function setupUIEventListeners() {
         body: JSON.stringify({ target_turn_id: turn })
       });
       if (res.ok) {
-        STATE.activeSession = await res.json();
+        STATE.activeSession = Object.assign({}, STATE.activeSession, await res.json());
         rebuildChatFromHistory();
         await refreshTabletopState();
         showStatus('Rewind completed.');
@@ -3668,7 +3757,13 @@ function setupUIEventListeners() {
     const priority = parseInt(document.getElementById('rules-new-priority').value) || 0;
     const target = document.getElementById('rules-new-target').value.trim() || '*';
     if (!id) return;
-    STATE.creatorData.rules.push({ rule_id: id, priority, target_entity: target, conditions: [], actions: [] });
+    STATE.creatorData.rules.push({
+      rule_id: id,
+      priority,
+      target_entity: target,
+      conditions: { operator: 'AND', clauses: [] },
+      actions: []
+    });
     fillCreatorRules();
     document.getElementById('rules-new-id').value = '';
   };
@@ -3696,8 +3791,12 @@ function setupUIEventListeners() {
     if (!STATE.creatorActiveRuleId) return;
     const rules = STATE.creatorData.rules || [];
     const rule = rules.find(r => r.rule_id === STATE.creatorActiveRuleId);
-    if (!rule.conditions) rule.conditions = [];
-    rule.conditions.push({ stat: '', operator: '==', value: '' });
+    if (!rule) return;
+    if (!rule.conditions || Array.isArray(rule.conditions)) {
+      rule.conditions = { operator: 'AND', clauses: Array.isArray(rule.conditions) ? rule.conditions : [] };
+    }
+    if (!Array.isArray(rule.conditions.clauses)) rule.conditions.clauses = [];
+    rule.conditions.clauses.push({ stat: '', comparator: '==', value: '' });
     fillCreatorRules();
   };
 
@@ -3705,8 +3804,9 @@ function setupUIEventListeners() {
     if (!STATE.creatorActiveRuleId) return;
     const rules = STATE.creatorData.rules || [];
     const rule = rules.find(r => r.rule_id === STATE.creatorActiveRuleId);
+    if (!rule) return;
     if (!rule.actions) rule.actions = [];
-    rule.actions.push({ type: 'stat_change', stat: '', value: '' });
+    rule.actions.push({ type: 'stat_change', stat: '', delta: 0 });
     fillCreatorRules();
   };
 
@@ -3905,11 +4005,13 @@ function setupUIEventListeners() {
 }
 
 function updateCalendarPreview() {
-  const mph = parseInt(document.getElementById('cal-mph').value) || 60;
-  const hpd = parseInt(document.getElementById('cal-hpd').value) || 24;
-  const startDay = parseInt(document.getElementById('cal-start-day').value) || 1;
-  const startHour = parseInt(document.getElementById('cal-start-hour').value) || 8;
-  const startMinute = parseInt(document.getElementById('cal-start-minute').value) || 0;
+  const mph = parseInt(document.getElementById('cal-mph').value, 10) || 60;
+  const hpd = parseInt(document.getElementById('cal-hpd').value, 10) || 24;
+  const startDay = parseInt(document.getElementById('cal-start-day').value, 10) || 1;
+  const parsedHour = parseInt(document.getElementById('cal-start-hour').value, 10);
+  const startHour = isNaN(parsedHour) ? 8 : parsedHour;
+  const parsedMin = parseInt(document.getElementById('cal-start-minute').value, 10);
+  const startMinute = isNaN(parsedMin) ? 0 : parsedMin;
   const monthsStr = document.getElementById('cal-months').value;
   const months = monthsStr.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -4001,14 +4103,89 @@ async function triggerPopulateTargets(targets, previewOnly) {
 }
 
 function isModEnabled(modId) {
+  if (STATE.modsById && STATE.modsById[modId]) {
+    return !!STATE.modsById[modId].enabled;
+  }
   if (!STATE.config || !STATE.config.mod_settings) return true;
   const modConf = STATE.config.mod_settings[modId];
   if (modConf && typeof modConf === 'object' && modConf.enabled === false) return false;
   return true;
 }
 
+function isModUsable(modId) {
+  if (STATE.modsById && Object.keys(STATE.modsById).length > 0) {
+    const info = STATE.modsById[modId];
+    return !!(info && info.usable);
+  }
+  return isModEnabled(modId);
+}
+
+function _setVisible(elOrSelector, visible) {
+  const el = typeof elOrSelector === 'string' ? document.querySelector(elOrSelector) : elOrSelector;
+  if (el) el.style.display = visible ? '' : 'none';
+}
+
+function applyWebModVisibility() {
+  updateHelpSystemVisibility();
+
+  // Hub SillyTavern button
+  _setVisible('#hub-import-st-btn', isModUsable('axiom.sillytavern'));
+
+  // Tabletop controls
+  const illusUsable = isModUsable('axiom.illustrations');
+  _setVisible('#btn-illustrate-scene', illusUsable);
+
+  const timeUsable = isModUsable('axiom.time');
+  _setVisible('#chat-clock-label', timeUsable);
+  _setVisible('#timeline-clock', timeUsable);
+  _setVisible('.sidebar-mini-tabs [data-panel="tabletop-timeline-list"]', timeUsable);
+  if (!timeUsable) {
+    const tlPanel = document.getElementById('tabletop-timeline-list');
+    if (tlPanel) tlPanel.classList.add('hidden');
+  }
+
+  const invUsable = isModUsable('axiom.inventory');
+  _setVisible('.sidebar-mini-tabs [data-panel="tabletop-inventory-list"]', invUsable);
+  _setVisible('#edit-save-tabs [data-save-tab="inventory"]', invUsable);
+  if (!invUsable) {
+    const invPanel = document.getElementById('tabletop-inventory-list');
+    if (invPanel) invPanel.classList.add('hidden');
+  }
+
+  const livingUsable = isModUsable('axiom.living_memory');
+  const ragUsable = isModUsable('axiom.rag');
+  _setVisible('#btn-open-memory', livingUsable || ragUsable);
+
+  const turnUsable = isModUsable('axiom.turn');
+  _setVisible('#btn-canonize', turnUsable);
+  const canonLbl = document.querySelector('.canon-auto-label');
+  if (canonLbl) canonLbl.style.display = turnUsable ? '' : 'none';
+
+  // Settings modal tabs & controls
+  const providersUsable = isModUsable('axiom.providers');
+  _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-llm"]', providersUsable);
+  _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-cloud"]', providersUsable);
+  _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-image"]', illusUsable);
+  _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-memory"]', livingUsable);
+  const ragInput = document.getElementById('setting-rag-chunks');
+  if (ragInput && ragInput.closest('.form-group')) {
+    ragInput.closest('.form-group').style.display = ragUsable ? '' : 'none';
+  }
+  const chronInput = document.getElementById('setting-chronicler');
+  if (chronInput && chronInput.closest('.form-group')) {
+    chronInput.closest('.form-group').style.display = timeUsable ? '' : 'none';
+  }
+
+  // Creator Studio & Save Editor mod-gated controls
+  const dynUsable = isModUsable('core.stat_dynamics');
+  _setVisible('#stats-infer-btn', dynUsable);
+  _setVisible('#edit-stat-reclassify-btn', dynUsable);
+  _setVisible('#edit-save-tabs [data-save-tab="modifiers"]', dynUsable);
+  _setVisible('#studio-tabs [data-studio-tab="events"]', timeUsable);
+}
+
 function updateHelpSystemVisibility() {
-  const helpEnabled = isModEnabled('axiom.help_system');
+  const helpEnabled = isModUsable('axiom.help_system');
   ['btn-menu-explain', 'btn-menu-help-directory', 'btn-menu-tour'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = helpEnabled ? '' : 'none';
@@ -4017,7 +4194,7 @@ function updateHelpSystemVisibility() {
 }
 
 function applyDocTooltips() {
-  const helpEnabled = isModEnabled('axiom.help_system');
+  const helpEnabled = isModUsable('axiom.help_system');
   const on = helpEnabled && STATE.config && STATE.config.doc_tooltips_enabled !== false;
   document.querySelectorAll('[data-doc]').forEach(el => {
     const ref = el.getAttribute('data-doc') || '';
@@ -4147,7 +4324,7 @@ async function memoryMutate(path, body) {
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  if (!res.ok || data.disabled || data.error) {
     alert(data.error || 'Memory update failed');
     return null;
   }
@@ -4344,7 +4521,7 @@ async function applyCheckpointRewind() {
       body: JSON.stringify({ target_turn_id: turn })
     });
     if (res.ok) {
-      STATE.activeSession = await res.json();
+      STATE.activeSession = Object.assign({}, STATE.activeSession, await res.json());
       rebuildChatFromHistory();
       await refreshTabletopState();
       closeAllModals();
@@ -4819,6 +4996,31 @@ async function editSave(universePath, saveId, dbPath) {
 async function submitSaveEdit() {
   showStatus('Applying save state edits...');
   try {
+    const tomlPanel = document.getElementById('edit-save-panel-toml');
+    const isTomlTab = tomlPanel && !tomlPanel.classList.contains('hidden');
+    if (isTomlTab) {
+      const editedToml = document.getElementById('edit-save-toml-textarea').value;
+      const res = await fetch('/api/saves/edit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          universe_path: STATE.editingSaveUniversePath,
+          save_id: STATE.editingSaveId,
+          original_toml: STATE.editingSaveOriginalToml || '',
+          edited_toml: editedToml
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        closeAllModals();
+        await refreshHub();
+        showStatus(data.status === 'no_change' ? 'No TOML changes detected.' : `Save edited (turn ${data.turn}).`);
+      } else {
+        alert(`Failed to apply TOML save edits: ${data.error || res.statusText}`);
+      }
+      return;
+    }
+
     const st = STATE.editingSaveState || {};
     const entities = {};
     (st.entities || []).forEach(e => { entities[e.entity_id] = e.stats || {}; });
@@ -5040,7 +5242,7 @@ function openQuickTour(stepIndex = 0) {
 }
 
 function getCurrentHelpPage() {
-  const visible = document.querySelector('.screen-view:not(.hidden)');
+  const visible = document.querySelector('.screen-view.active');
   if (!visible) return 'hub';
   const id = visible.id;
   if (id === 'view-hub') return 'hub';
@@ -5254,5 +5456,501 @@ function updateMultiplayerLobby() {
     });
   } else {
     queuedContainer.classList.add('hidden');
+  }
+}
+
+
+// ── On-demand Scene Illustration (Tabletop) ──
+async function illustrateCurrentScene() {
+  if (!STATE.activeSession) return;
+  if (!isModUsable('axiom.illustrations')) return;
+  const btn = document.getElementById('btn-illustrate-scene');
+  if (btn) btn.disabled = true;
+  showImagePlaceholder();
+  showStatus(tr('generating_image') || 'Generating illustration…');
+  try {
+    const res = await fetch('/api/session/illustrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.url) {
+      rebuildChatFromHistory({ animateLastNarrative: false });
+      showStatus(tr('ready') || 'Ready.');
+    } else {
+      alert(data.error || 'Failed to generate illustration.');
+      showStatus('Ready.');
+    }
+  } catch (err) {
+    console.error(err);
+    alert('Network error generating illustration.');
+    showStatus('Ready.');
+  } finally {
+    const ph = document.getElementById('image-placeholder-bubble');
+    if (ph) ph.remove();
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ── Web Mods Manager (Installed + Load Order + Conflicts + AI Creator) ──
+async function refreshModsOverview() {
+  try {
+    const res = await fetch('/api/mods/overview');
+    if (!res.ok) return null;
+    const data = await res.json();
+    STATE.modsOverview = data;
+    STATE.modsById = {};
+    (data.mods || []).forEach(m => { STATE.modsById[m.id] = m; });
+    return data;
+  } catch (err) {
+    console.error('Failed to load mods overview:', err);
+    return null;
+  }
+}
+
+function setupModsManagerListeners() {
+  const tabs = document.querySelectorAll('#mods-modal-tabs [data-mods-tab]');
+  tabs.forEach(btn => {
+    btn.onclick = () => {
+      const target = btn.getAttribute('data-mods-tab');
+      tabs.forEach(b => b.classList.toggle('active', b === btn));
+      const pInst = document.getElementById('mods-panel-installed');
+      const pGen = document.getElementById('mods-panel-generate');
+      if (pInst) pInst.classList.toggle('hidden', target !== 'installed');
+      if (pGen) pGen.classList.toggle('hidden', target !== 'generate');
+    };
+  });
+
+  const searchEl = document.getElementById('mods-search-input');
+  if (searchEl) searchEl.oninput = () => renderModsManager();
+
+  ['all', 'enabled', 'disabled'].forEach(mode => {
+    const btn = document.getElementById(`mods-filter-${mode}`);
+    if (btn) {
+      btn.onclick = () => {
+        STATE.modsFilterMode = mode;
+        renderModsManager();
+      };
+    }
+  });
+
+  const upBtn = document.getElementById('mods-move-up-btn');
+  const downBtn = document.getElementById('mods-move-down-btn');
+  const resetBtn = document.getElementById('mods-reset-order-btn');
+  const toggleBtn = document.getElementById('mods-toggle-btn');
+  if (upBtn) upBtn.onclick = () => moveModPriority(-1);
+  if (downBtn) downBtn.onclick = () => moveModPriority(1);
+  if (resetBtn) resetBtn.onclick = () => resetModPriority();
+  if (toggleBtn) toggleBtn.onclick = () => toggleSelectedMod();
+
+  const genBtn = document.getElementById('mod-gen-btn');
+  const applyBtn = document.getElementById('mod-gen-apply-btn');
+  if (genBtn) genBtn.onclick = () => generateModFromWeb();
+  if (applyBtn) applyBtn.onclick = () => applyGeneratedModFromWeb();
+}
+
+async function openModsManager() {
+  await refreshModsOverview();
+  STATE.modsFilterMode = 'all';
+  const searchEl = document.getElementById('mods-search-input');
+  if (searchEl) searchEl.value = '';
+  renderModsManager();
+  openModal('modal-mods');
+}
+
+function _isModEffectivelyOn(m) {
+  return m.status === 'active' || m.status === 'next_launch_on';
+}
+
+function renderModsManager() {
+  const overview = STATE.modsOverview;
+  if (!overview) return;
+  const mods = overview.mods || [];
+  const query = ((document.getElementById('mods-search-input') || {}).value || '').trim().toLowerCase();
+
+  // Safe mode banner
+  const safeBanner = document.getElementById('mods-safe-mode-banner');
+  if (safeBanner) {
+    if (overview.safe_mode) {
+      safeBanner.textContent = `🛡️ ${tr('mods_safe_mode_banner')}`;
+      safeBanner.classList.remove('hidden');
+    } else {
+      safeBanner.classList.add('hidden');
+    }
+  }
+
+  // Exclusive slot conflicts banner
+  const conflictsBanner = document.getElementById('mods-conflicts-banner');
+  if (conflictsBanner) {
+    const conflicts = overview.exclusive_conflicts || [];
+    if (conflicts.length > 0) {
+      const parts = conflicts.map(c => {
+        const others = (c.contenders || []).slice(1).join(', ');
+        return `<code>${escapeHtml(c.slot)}</code> → ${escapeHtml(tr('mods_conflicts_winner', { winner: c.winner, others }))}`;
+      });
+      conflictsBanner.innerHTML = `⚠️ <strong>${escapeHtml(tr('mods_conflicts_title'))}:</strong> ${parts.join(' &nbsp;|&nbsp; ')}`;
+      conflictsBanner.classList.remove('hidden');
+    } else {
+      conflictsBanner.classList.add('hidden');
+    }
+  }
+
+  let enabledCount = 0;
+  let disabledCount = 0;
+  const filtered = [];
+  mods.forEach(m => {
+    const on = _isModEffectivelyOn(m);
+    if (on) enabledCount++; else disabledCount++;
+    const matchesQuery = !query
+      || m.id.toLowerCase().includes(query)
+      || (m.name || '').toLowerCase().includes(query)
+      || (m.description || '').toLowerCase().includes(query)
+      || (m.category || '').toLowerCase().includes(query);
+    if (!matchesQuery) return;
+    if (STATE.modsFilterMode === 'enabled' && !on) return;
+    if (STATE.modsFilterMode === 'disabled' && on) return;
+    filtered.push(m);
+  });
+
+  const btnAll = document.getElementById('mods-filter-all');
+  const btnEn = document.getElementById('mods-filter-enabled');
+  const btnDis = document.getElementById('mods-filter-disabled');
+  if (btnAll) { btnAll.textContent = tr('mods_filter_all', { count: mods.length }); btnAll.classList.toggle('active', STATE.modsFilterMode === 'all'); }
+  if (btnEn) { btnEn.textContent = tr('mods_filter_enabled', { count: enabledCount }); btnEn.classList.toggle('active', STATE.modsFilterMode === 'enabled'); }
+  if (btnDis) { btnDis.textContent = tr('mods_filter_disabled', { count: disabledCount }); btnDis.classList.toggle('active', STATE.modsFilterMode === 'disabled'); }
+
+  const summary = document.getElementById('mods-summary');
+  if (summary) {
+    summary.textContent = `${mods.length} mod(s) • ${enabledCount} ${tr('mods_status_enabled').toLowerCase()} • ${disabledCount} ${tr('mods_status_disabled').toLowerCase()}`;
+  }
+
+  const listEl = document.getElementById('mods-list');
+  if (!listEl) return;
+  listEl.innerHTML = '';
+
+  const hasCustomOrder = Array.isArray(overview.user_order) && overview.user_order.length > 0;
+  let selectedFound = false;
+
+  filtered.forEach(m => {
+    const on = _isModEffectivelyOn(m);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mods-list-item' + (on ? '' : ' disabled-item') + (STATE.selectedModId === m.id ? ' selected' : '');
+    if (STATE.selectedModId === m.id) selectedFound = true;
+    const prio = hasCustomOrder ? `#${m.priority} ` : '';
+    const sym = on ? '✔' : '✖';
+    btn.innerHTML = `
+      <div><strong>${escapeHtml(prio)}${sym} ${escapeHtml(m.name)}</strong> <span class="save-meta">(v${escapeHtml(m.version)})</span></div>
+      <div class="mods-list-item-sub">[${escapeHtml(m.category_icon || '🧩')} ${escapeHtml(m.category || '')}] ${escapeHtml(m.id)}</div>
+    `;
+    btn.onclick = () => {
+      STATE.selectedModId = m.id;
+      renderModsManager();
+    };
+    listEl.appendChild(btn);
+  });
+
+  if (!selectedFound && filtered.length > 0) {
+    STATE.selectedModId = filtered[0].id;
+    const firstBtn = listEl.querySelector('.mods-list-item');
+    if (firstBtn) firstBtn.classList.add('selected');
+  } else if (filtered.length === 0) {
+    STATE.selectedModId = null;
+  }
+
+  // Priority buttons state
+  const visIdx = filtered.findIndex(m => m.id === STATE.selectedModId);
+  const upBtn = document.getElementById('mods-move-up-btn');
+  const downBtn = document.getElementById('mods-move-down-btn');
+  const resetBtn = document.getElementById('mods-reset-order-btn');
+  if (upBtn) upBtn.disabled = visIdx <= 0;
+  if (downBtn) downBtn.disabled = visIdx < 0 || visIdx >= filtered.length - 1;
+  if (resetBtn) resetBtn.disabled = !hasCustomOrder;
+
+  renderModDetails(STATE.selectedModId ? STATE.modsById[STATE.selectedModId] : null);
+}
+
+function renderModDetails(m) {
+  const emptyEl = document.getElementById('mods-detail-empty');
+  const contentEl = document.getElementById('mods-detail-content');
+  if (!m) {
+    if (emptyEl) emptyEl.classList.remove('hidden');
+    if (contentEl) contentEl.classList.add('hidden');
+    return;
+  }
+  if (emptyEl) emptyEl.classList.add('hidden');
+  if (contentEl) contentEl.classList.remove('hidden');
+
+  document.getElementById('mods-detail-title').textContent = `${m.category_icon || '🧩'} ${m.name}`;
+
+  const currentlyOn = m.status !== 'next_launch_off' && (m.enabled || m.status === 'active');
+  const toggleBtn = document.getElementById('mods-toggle-btn');
+  toggleBtn.textContent = currentlyOn ? tr('mods_btn_disable') : tr('mods_btn_enable');
+  toggleBtn.className = currentlyOn ? 'btn-danger' : 'btn-primary';
+
+  let statusText = `○ ${tr('mods_status_disabled')}`;
+  let statusCls = 'off';
+  let noticeText = '';
+  if (m.status === 'active') {
+    statusText = `● ${tr('mods_status_enabled')}`;
+    statusCls = 'ok';
+  } else if (m.status === 'next_launch_on') {
+    statusText = `● ${tr('mods_status_enabled')} (${tr('mods_next_launch')})`;
+    statusCls = 'ok';
+    noticeText = `ℹ️ ${tr('mods_enable_restart_notice')}`;
+  } else if (m.status === 'next_launch_off') {
+    statusText = `○ ${tr('mods_status_disabled')} (${tr('mods_next_launch')})`;
+    statusCls = 'warn';
+    noticeText = `⚠️ ${tr('mods_restart_required_notice')}`;
+  } else if (m.status === 'not_loaded') {
+    statusText = `✕ ${tr('mods_status_not_loaded')}`;
+    statusCls = 'warn';
+    noticeText = `⚠️ ${tr('mods_not_loaded_notice', { reason: m.reason || '' })}`;
+  }
+
+  document.getElementById('mods-detail-badges').innerHTML = `
+    <span class="mods-badge">ID: ${escapeHtml(m.id)}</span>
+    <span class="mods-badge">v${escapeHtml(m.version)}</span>
+    <span class="mods-badge ${statusCls}">${escapeHtml(statusText)}</span>
+    <span class="mods-badge">${escapeHtml(m.category_icon || '🧩')} ${escapeHtml(m.category || '')}</span>
+    <span class="mods-badge">#${escapeHtml(m.priority)}</span>
+  `;
+
+  const noticeEl = document.getElementById('mods-detail-notice');
+  if (noticeText) {
+    noticeEl.textContent = noticeText;
+    noticeEl.classList.remove('hidden');
+  } else {
+    noticeEl.classList.add('hidden');
+  }
+
+  document.getElementById('mods-detail-desc').textContent = (m.description || '').trim() || tr('mods_no_description');
+
+  const lines = [];
+  lines.push(`<strong>${escapeHtml(tr('mods_meta_provides'))}:</strong> <code>${escapeHtml((m.provides || []).join(', ') || '—')}</code>`);
+  if ((m.hooks || []).length) {
+    lines.push(`<strong>${escapeHtml(tr('mods_meta_hooks_subscribed'))}:</strong> ${m.hooks.map(h => `<code>${escapeHtml(h)}</code>`).join(', ')}`);
+  }
+  if ((m.slots || []).length) {
+    lines.push(`<strong>${escapeHtml(tr('mods_meta_slots_contributed'))}:</strong> ${m.slots.map(s => `<code>${escapeHtml(s)}</code>`).join(', ')}`);
+  }
+  if ((m.provides_slots || []).length) {
+    lines.push(`<strong>${escapeHtml(tr('mods_meta_slots_provided'))}:</strong> ${m.provides_slots.map(s => `<code>${escapeHtml(s)}</code>`).join(', ')}`);
+  }
+  if ((m.patches || []).length) {
+    lines.push(`<strong>${escapeHtml(tr('mods_meta_patches'))}:</strong> ${m.patches.map(p => `<code>${escapeHtml(p)}</code>`).join(', ')}`);
+  }
+  const deps = Object.keys(m.dependencies || {});
+  if (deps.length) {
+    lines.push(`<strong>${escapeHtml(tr('mods_meta_dependencies'))}:</strong> ${deps.map(d => `<code>${escapeHtml(d)}</code>`).join(', ')}`);
+  }
+  if ((m.python_requires || []).length) {
+    lines.push(`<strong>${escapeHtml(tr('mods_meta_python_deps'))}:</strong> ${m.python_requires.map(p => `<code>${escapeHtml(p)}</code>`).join(', ')}`);
+  }
+  if ((m.conflicts || []).length) {
+    const cLines = m.conflicts.map(c => c.role === 'winner'
+      ? `🏆 ${escapeHtml(tr('mods_conflict_slot_winner', { slot: c.slot, others: (c.others || []).join(', ') }))}`
+      : `⚠️ ${escapeHtml(tr('mods_conflict_slot_overridden', { slot: c.slot, winner: c.winner }))}`);
+    lines.push(`<strong>${escapeHtml(tr('mods_conflicts_title'))}:</strong><br>${cLines.join('<br>')}`);
+  }
+  document.getElementById('mods-detail-changes').innerHTML = lines.join('<br>');
+
+  const typeStr = m.is_archive ? tr('mods_type_archive') : tr('mods_type_directory');
+  const authorStr = m.author || tr('mods_author_unknown');
+  const apiStr = m.axiom_api === 1 ? `v1 (${tr('mods_api_compatible')})` : `v${m.axiom_api}`;
+  document.getElementById('mods-detail-meta').innerHTML = `
+    <strong>${escapeHtml(tr('mods_meta_type'))}:</strong> ${escapeHtml(typeStr)} &nbsp;•&nbsp;
+    <strong>${escapeHtml(tr('mods_meta_author'))}:</strong> ${escapeHtml(authorStr)} &nbsp;•&nbsp;
+    <strong>${escapeHtml(tr('mods_meta_api_compat'))}:</strong> ${escapeHtml(apiStr)}<br>
+    <strong>${escapeHtml(tr('mods_meta_location'))}:</strong> <code>${escapeHtml(m.path)}</code>
+  `;
+}
+
+async function toggleSelectedMod() {
+  if (!STATE.selectedModId) return;
+  const m = STATE.modsById[STATE.selectedModId];
+  if (!m) return;
+  const currentlyOn = m.status !== 'next_launch_off' && (m.enabled || m.status === 'active');
+  const newState = !currentlyOn;
+
+  if (m.id === 'axiom.ui.web' && !newState) {
+    const ok = confirm(
+      `Disabling '${m.name}' (${m.id}) will prevent the Web interface from starting on next launch.\n\nRe-enable later with:\n  axiom mods enable axiom.ui.web\n\nContinue?`
+    );
+    if (!ok) return;
+  }
+
+  try {
+    const res = await fetch('/api/mods/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mod_id: m.id, enabled: newState })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      alert(data.error || 'Failed to toggle mod.');
+      return;
+    }
+    if (!newState) {
+      if (data.hot_result === 'next_launch') {
+        alert(tr('mods_restart_required_notice'));
+      } else if (Array.isArray(data.dependents) && data.dependents.length > 0) {
+        alert(tr('mods_dependents_disabled', { mod_id: m.id, dependents: data.dependents.join(', ') }));
+      }
+    }
+    await loadConfig();
+    await refreshModsOverview();
+    applyWebModVisibility();
+    renderModsManager();
+    showStatus(`${m.id}: ${newState ? tr('mods_status_enabled') : tr('mods_status_disabled')}.`);
+  } catch (err) {
+    console.error(err);
+    alert('Network error toggling mod.');
+  }
+}
+
+async function moveModPriority(delta) {
+  if (!STATE.modsOverview || !STATE.selectedModId) return;
+  const mods = STATE.modsOverview.mods || [];
+  const query = ((document.getElementById('mods-search-input') || {}).value || '').trim().toLowerCase();
+  const visible = mods.filter(m => {
+    const on = _isModEffectivelyOn(m);
+    const mq = !query || m.id.toLowerCase().includes(query) || (m.name || '').toLowerCase().includes(query);
+    if (!mq) return false;
+    if (STATE.modsFilterMode === 'enabled' && !on) return false;
+    if (STATE.modsFilterMode === 'disabled' && on) return false;
+    return true;
+  });
+  const visIdx = visible.findIndex(m => m.id === STATE.selectedModId);
+  const targetVisIdx = visIdx + delta;
+  if (visIdx < 0 || targetVisIdx < 0 || targetVisIdx >= visible.length) return;
+
+  const fullOrder = mods.map(m => m.id);
+  const iA = fullOrder.indexOf(visible[visIdx].id);
+  const iB = fullOrder.indexOf(visible[targetVisIdx].id);
+  [fullOrder[iA], fullOrder[iB]] = [fullOrder[iB], fullOrder[iA]];
+
+  try {
+    const res = await fetch('/api/mods/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order: fullOrder })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      STATE.modsOverview = data;
+      STATE.modsById = {};
+      (data.mods || []).forEach(m => { STATE.modsById[m.id] = m; });
+      renderModsManager();
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function resetModPriority() {
+  try {
+    const res = await fetch('/api/mods/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order: [] })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      STATE.modsOverview = data;
+      STATE.modsById = {};
+      (data.mods || []).forEach(m => { STATE.modsById[m.id] = m; });
+      renderModsManager();
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function generateModFromWeb() {
+  const promptEl = document.getElementById('mod-gen-prompt');
+  const statusEl = document.getElementById('mod-gen-status');
+  const previewEl = document.getElementById('mod-gen-preview');
+  const applyBtn = document.getElementById('mod-gen-apply-btn');
+  const genBtn = document.getElementById('mod-gen-btn');
+  const prompt = (promptEl && promptEl.value || '').trim();
+  if (!prompt) {
+    alert('Please describe the mod you want to generate.');
+    return;
+  }
+  if (genBtn) genBtn.disabled = true;
+  if (applyBtn) applyBtn.classList.add('hidden');
+  if (previewEl) previewEl.classList.add('hidden');
+  STATE.generatedModStagedDir = null;
+  if (statusEl) statusEl.textContent = 'Generating mod with AI and running static/unit checks…';
+
+  try {
+    const res = await fetch('/api/mods/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = `Error: ${data.error || res.statusText}`;
+      return;
+    }
+    STATE.generatedModStagedDir = data.staged_dir;
+    const m = data.manifest || {};
+    document.getElementById('mod-gen-manifest').innerHTML = `
+      <strong>${escapeHtml(m.name || data.mod_id)}</strong> (<code>${escapeHtml(data.mod_id)}</code> v${escapeHtml(m.version || '0.1.0')})<br>
+      <span>${escapeHtml(m.description || '')}</span><br>
+      <span class="mods-badge ${data.tests_passed ? 'ok' : 'off'}" style="margin-top:6px;display:inline-block;">
+        ${data.tests_passed ? '✔ Validation passed' : '✕ Validation failed'}
+      </span>
+      ${data.error_report ? `<pre style="margin-top:6px;color:var(--red);white-space:pre-wrap;">${escapeHtml(data.error_report)}</pre>` : ''}
+    `;
+    const diffs = data.file_diffs || {};
+    const diffText = typeof diffs === 'object'
+      ? Object.entries(diffs).map(([f, d]) => `=== ${f} ===\n${d}`).join('\n\n')
+      : String(diffs);
+    document.getElementById('mod-gen-diffs').textContent = diffText;
+    if (previewEl) previewEl.classList.remove('hidden');
+    if (applyBtn && data.tests_passed) applyBtn.classList.remove('hidden');
+    if (statusEl) statusEl.textContent = data.tests_passed
+      ? 'Review the generated files below, then click Install Mod.'
+      : 'Generated mod has validation errors (cannot install automatically).';
+  } catch (err) {
+    console.error(err);
+    if (statusEl) statusEl.textContent = 'Network error generating mod.';
+  } finally {
+    if (genBtn) genBtn.disabled = false;
+  }
+}
+
+async function applyGeneratedModFromWeb() {
+  if (!STATE.generatedModStagedDir) return;
+  const statusEl = document.getElementById('mod-gen-status');
+  const applyBtn = document.getElementById('mod-gen-apply-btn');
+  if (applyBtn) applyBtn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Installing mod…';
+  try {
+    const res = await fetch('/api/mods/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ staged_dir: STATE.generatedModStagedDir })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      alert(data.error || 'Failed to install generated mod.');
+      if (statusEl) statusEl.textContent = `Install failed: ${data.error || ''}`;
+      return;
+    }
+    STATE.generatedModStagedDir = null;
+    if (applyBtn) applyBtn.classList.add('hidden');
+    if (statusEl) statusEl.textContent = `Installed to ${data.installed_path}. Restart the server to load the new mod.`;
+    await refreshModsOverview();
+    renderModsManager();
+  } catch (err) {
+    console.error(err);
+    alert('Network error installing mod.');
+  } finally {
+    if (applyBtn) applyBtn.disabled = false;
   }
 }

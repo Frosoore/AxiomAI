@@ -392,20 +392,45 @@ def resolve_save_db(universe_db: str | Path, save_id: str) -> str | None:
 
 
 def find_save_db(save_id: str) -> str | None:
-    """Find ``save_<id>.db`` under the saves root when listing missed it."""
+    """Find ``save_<id>.db`` under the saves root when listing missed it.
+
+    Falls back to scanning separated ``*.db`` files in case an in-place
+    ``fork_save`` created an additional save row inside an existing file.
+    """
     sid = (save_id or "").strip()
     if not sid:
         return None
     from axiom.paths import get_saves_dir
 
-    exact = get_saves_dir() / f"save_{sid}.db"
+    saves_dir = get_saves_dir()
+    exact = saves_dir / f"save_{sid}.db"
     if exact.is_file():
         return str(exact)
     try:
-        matches = list(get_saves_dir().glob(f"*/save_{sid}.db"))
+        matches = list(saves_dir.glob(f"*/save_{sid}.db"))
     except OSError:
         return None
-    return str(matches[0]) if matches else None
+    if matches:
+        return str(matches[0])
+
+    # Fallback: scan separated save databases for a matching Saves row.
+    try:
+        candidates = list(saves_dir.glob("*.db")) + list(saves_dir.glob("*/*.db"))
+    except OSError:
+        return None
+    for db_file in sorted(candidates):
+        if not db_file.is_file():
+            continue
+        try:
+            with closing(sqlite3.connect(str(db_file))) as conn:
+                row = conn.execute(
+                    "SELECT 1 FROM Saves WHERE save_id = ? LIMIT 1;", (sid,)
+                ).fetchone()
+                if row is not None:
+                    return str(db_file)
+        except sqlite3.Error:
+            continue
+    return None
 
 
 def rename_save(universe_db: str | Path, save_id: str, new_name: str) -> bool:
@@ -858,6 +883,78 @@ def _reassign_save_id(db: Path, old_id: str, new_id: str) -> None:
 # Duplication (« save manuelle » : point de branche au présent)
 # ---------------------------------------------------------------------------
 
+def _purge_mod_kv_for_save(conn: sqlite3.Connection, save_id: str, *, keep_only: bool = False) -> None:
+    """Delete Mod_KV rows for deleted save(s) (Mod_KV has no FK CASCADE on Saves)."""
+    try:
+        if keep_only:
+            conn.execute("DELETE FROM Mod_KV WHERE save_id != ?;", (save_id,))
+        else:
+            conn.execute("DELETE FROM Mod_KV WHERE save_id = ?;", (save_id,))
+    except sqlite3.OperationalError:
+        pass  # Mod_KV table may not exist yet on older saves
+
+
+def fork_save_separated(
+    db_path: str | Path,
+    save_id: str,
+    *,
+    at_turn: int | None = None,
+    at_minute: int | None = None,
+    player_name: str | None = None,
+) -> dict:
+    """Fork a separated save into its own ``save_<new_id>.db`` file ("one save = one file").
+
+    Copies the source database to a temporary sibling container, performs the
+    registry-driven fork inside that container (so the source DB is never mutated),
+    removes the source save rows (including ``Mod_KV``) from the new file, and
+    finalizes it as ``save_<new_id>.db``.
+
+    For legacy embedded databases, delegates to ``fork_save`` in place.
+
+    Returns:
+        A dict with keys ``save_id`` and ``db_path``.
+    """
+    import shutil
+    from axiom.saves import fork_save
+
+    src_path = Path(db_path)
+    if not is_separated_save_db(src_path):
+        new_id = fork_save(
+            str(src_path),
+            save_id,
+            at_turn=at_turn,
+            at_minute=at_minute,
+            player_name=player_name,
+        )
+        return {"save_id": new_id, "db_path": str(src_path)}
+
+    # Flush WAL so the copied file contains the complete source state.
+    with closing(sqlite3.connect(str(src_path))) as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+
+    tmp = src_path.parent / f"save_tmp_{uuid.uuid4().hex}.db"
+    shutil.copyfile(src_path, tmp)
+    try:
+        new_id = fork_save(
+            str(tmp),
+            save_id,
+            at_turn=at_turn,
+            at_minute=at_minute,
+            player_name=player_name,
+        )
+        with closing(sqlite3.connect(str(tmp))) as conn:
+            conn.execute("PRAGMA foreign_keys=ON;")
+            conn.execute("DELETE FROM Saves WHERE save_id != ?;", (new_id,))
+            _purge_mod_kv_for_save(conn, new_id, keep_only=True)
+            conn.commit()
+        final_db = finalize_save_container(tmp, new_id)
+        record_save_modpack(final_db)
+    except BaseException:
+        _remove_db_files(tmp)
+        raise
+    return {"save_id": new_id, "db_path": str(final_db)}
+
+
 def duplicate_save(
     universe_db: str | Path,
     save_id: str,
@@ -906,6 +1003,7 @@ def duplicate_save(
         # Si le fichier portait d'autres saves (forks CLI dans le même fichier),
         # la copie ne garde que la partie dupliquée.
         conn.execute("DELETE FROM Saves WHERE save_id != ?;", (new_id,))
+        _purge_mod_kv_for_save(conn, new_id, keep_only=True)
         from datetime import timezone
         now_str = datetime.now(timezone.utc).isoformat()
         conn.execute(
@@ -919,15 +1017,20 @@ def duplicate_save(
     final_db = finalize_save_container(tmp, new_id)
     cur_turn = 0
     try:
-        with sqlite3.connect(str(final_db)) as c:
-            row = c.execute("SELECT COALESCE(MAX(turn_id), 0) FROM Event_Log WHERE save_id = ?;", (new_id,)).fetchone()
+        with closing(sqlite3.connect(str(final_db))) as c:
+            row = c.execute(
+                "SELECT COALESCE(MAX(turn_id), 0) FROM Event_Log WHERE save_id = ?;",
+                (new_id,),
+            ).fetchone()
             if row and row[0] is not None:
                 cur_turn = int(row[0])
-    except Exception:
-        pass
-    from axiom.storage_registry import execute_external_fork
+    except Exception as exc:
+        from axiom.logger import logger
+        logger.warning("duplicate_save: failed to read max turn_id for %s: %s", new_id, exc)
+    from axiom.storage_registry import execute_external_fork, find_storage_spec
     execute_external_fork(save_id, new_id, cur_turn)
-    copy_save_assets(save_id, new_id)
+    if find_storage_spec("assets") is None:
+        copy_save_assets(save_id, new_id)
     return {"save_id": new_id, "db_path": str(final_db)}
 
 
@@ -947,6 +1050,7 @@ def delete_save(universe_db: str | Path, save_id: str) -> bool:
     with closing(sqlite3.connect(db_path)) as conn:
         conn.execute("PRAGMA foreign_keys=ON;")
         conn.execute("DELETE FROM Saves WHERE save_id = ?;", (save_id,))
+        _purge_mod_kv_for_save(conn, save_id, keep_only=False)
         conn.commit()
         remaining = conn.execute("SELECT COUNT(*) FROM Saves;").fetchone()[0]
     if remaining == 0 and is_separated_save_db(db_path):

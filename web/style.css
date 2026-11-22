@@ -1467,7 +1467,7 @@ textarea {
 .memory-row-meta {
   margin-top: 4px;
   font-size: 12px;
-  color: var(--subtext0);
+  color: var(--subtext);
 }
 
 .modal-header {
@@ -1746,3 +1746,112 @@ textarea {
 /* Contributions of mods (axiom.ui.web:side_panel / action_button) */
 .mod-side-panel-text { white-space: pre-wrap; padding: 6px 8px; font-size: 13px; }
 .mod-action-buttons { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+
+/* Web Mods Manager Modal */
+.mods-modal-box { width: min(980px, 96vw); max-height: 90vh; display: flex; flex-direction: column; }
+.mods-modal-box .modal-body { overflow-y: auto; flex: 1; }
+.mods-banner {
+  padding: 8px 12px;
+  border-radius: var(--border-radius);
+  font-size: 13px;
+  margin-bottom: 10px;
+  line-height: 1.45;
+}
+.mods-banner-warn { background: rgba(249, 226, 175, 0.14); color: var(--yellow); border: 1px solid rgba(249, 226, 175, 0.3); }
+.mods-banner-conflict { background: rgba(250, 179, 135, 0.14); color: var(--peach); border: 1px solid rgba(250, 179, 135, 0.3); }
+.mods-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.mods-filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.mods-filters .btn-secondary.active { background: var(--blue); color: var(--crust); border-color: var(--blue); font-weight: 600; }
+#mods-search-input {
+  min-width: 240px;
+  flex: 1;
+  max-width: 340px;
+  background: var(--crust);
+  color: var(--text);
+  border: 1px solid var(--surface0);
+  border-radius: var(--border-radius);
+  padding: 6px 10px;
+}
+.mods-split { display: grid; grid-template-columns: 320px 1fr; gap: 14px; min-height: 400px; }
+@media (max-width: 780px) { .mods-split { grid-template-columns: 1fr; } }
+.mods-list-col { display: flex; flex-direction: column; }
+.mods-list {
+  flex: 1;
+  max-height: 410px;
+  overflow-y: auto;
+  background: var(--crust);
+  border: 1px solid var(--surface0);
+  border-radius: var(--border-radius);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mods-list-item {
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mods-list-item:hover { background: var(--surface0); }
+.mods-list-item.selected { background: var(--surface1); border-color: var(--blue); }
+.mods-list-item.disabled-item { color: var(--subtext); }
+.mods-list-item-sub { font-size: 11px; color: var(--subtext); font-family: var(--font-mono); }
+.mods-order-bar { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.mods-detail-col {
+  background: var(--crust);
+  border: 1px solid var(--surface0);
+  border-radius: var(--border-radius);
+  padding: 14px;
+  max-height: 470px;
+  overflow-y: auto;
+}
+.mods-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.mods-detail-header h3 { margin: 0; font-size: 17px; }
+.mods-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.mods-badge {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--surface0);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+.mods-badge.ok { background: rgba(166, 227, 161, 0.18); color: var(--green); font-weight: 600; }
+.mods-badge.warn { background: rgba(249, 226, 175, 0.18); color: var(--yellow); font-weight: 600; }
+.mods-badge.off { background: rgba(243, 139, 168, 0.18); color: var(--red); font-weight: 600; }
+.mods-detail-box {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--surface0);
+  border-radius: var(--border-radius);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mods-detail-box-title { font-weight: 600; color: var(--blue); margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+.mods-detail-meta { font-size: 12px; color: var(--subtext); }
+.mods-diff-box {
+  background: var(--crust);
+  border: 1px solid var(--surface0);
+  border-radius: var(--border-radius);
+  padding: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
