@@ -26,21 +26,26 @@ from axiom.logger import logger
 _EXCLUDED_PARTS = {"__pycache__", ".pytest_cache", ".git", ".DS_Store"}
 
 
-def get_mod_tree_mtime(mod_dir: Path) -> float:
-    """Return the maximum modification timestamp among relevant files in mod_dir."""
-    max_mtime = 0.0
+def get_mod_tree_signature(mod_dir: Path) -> tuple[tuple[str, float], ...]:
+    """Return sorted (relative_path, mtime) pairs so edits, additions, AND deletions trigger reload."""
+    entries: list[tuple[str, float]] = []
     for p in mod_dir.rglob("*"):
         if not p.is_file():
             continue
         if any(part in _EXCLUDED_PARTS for part in p.parts):
             continue
         try:
-            m = p.stat().st_mtime
-            if m > max_mtime:
-                max_mtime = m
+            entries.append((p.relative_to(mod_dir).as_posix(), p.stat().st_mtime))
         except OSError:
             pass
-    return max_mtime
+    entries.sort()
+    return tuple(entries)
+
+
+def get_mod_tree_mtime(mod_dir: Path) -> float:
+    """Return the maximum modification timestamp among relevant files in mod_dir."""
+    sig = get_mod_tree_signature(mod_dir)
+    return max((m for _, m in sig), default=0.0)
 
 
 def reload_mod_instance(
@@ -63,7 +68,13 @@ def reload_mod_instance(
     if not manifest_file.is_file():
         raise ManifestError(f"Missing mod.toml in {mod_dir}")
 
-    manifest = parse_manifest_file(manifest_file)
+    from axiom.kernel.api import KERNEL_API
+    from axiom.kernel.manifest import load_manifest_from_dir
+    manifest = load_manifest_from_dir(mod_dir)
+    if manifest.axiom_api != KERNEL_API:
+        raise ManifestError(
+            f"Mod '{manifest.id}' requires axiom_api={manifest.axiom_api}; kernel provides {KERNEL_API}."
+        )
 
     new_ctx = ModContext(manifest, registry, config)
 
@@ -87,15 +98,21 @@ def reload_mod_instance(
             module_name, main_py, submodule_search_locations=[str(mod_dir)]
         )
         if spec is None or spec.loader is None:
+            new_ctx.cleanup()
             raise ImportError(f"Failed to create spec for {main_py}")
         # Drop stale submodules so edited helper files are reloaded too.
         pkg_prefix = f"mods.{manifest.id}"
-        for name in [
-            n for n in sys.modules
-            if n == module_name or n.startswith(module_name + ".")
-            or n == pkg_prefix or n.startswith(pkg_prefix + ".")
-        ]:
-            sys.modules.pop(name, None)
+        pkg_underscored = f"mods.{manifest.id.replace('.', '_')}"
+        def _purge_mod_sys_modules() -> None:
+            for name in [
+                n for n in sys.modules
+                if n == module_name or n.startswith(module_name + ".")
+                or n == pkg_prefix or n.startswith(pkg_prefix + ".")
+                or n == pkg_underscored or n.startswith(pkg_underscored + ".")
+            ]:
+                sys.modules.pop(name, None)
+
+        _purge_mod_sys_modules()
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
         try:
@@ -104,6 +121,7 @@ def reload_mod_instance(
                 module.init(new_ctx)
         except BaseException:
             new_ctx.cleanup()  # a broken edit must not leave half a mod registered
+            _purge_mod_sys_modules()
             raise
 
     logger.info("[ModDev] Reloaded mod %s successfully.", manifest.id)
@@ -116,6 +134,8 @@ def poll_mod_once(
     current_ctx: ModContext | None,
     registry: KernelRegistry,
     config: AppConfig | None = None,
+    *,
+    last_signature: tuple[tuple[str, float], ...] | None = None,
 ) -> tuple[float, bool, ModContext | None]:
     """Check if mod files changed, and reload if so.
 
@@ -123,9 +143,13 @@ def poll_mod_once(
         (new_mtime, reloaded_bool, updated_context)
     """
     path = Path(mod_dir).resolve()
-    current_mtime = get_mod_tree_mtime(path)
+    current_sig = get_mod_tree_signature(path)
+    current_mtime = max((m for _, m in current_sig), default=0.0)
 
-    if current_mtime <= last_mtime and last_mtime > 0:
+    if last_signature is not None:
+        if current_sig == last_signature:
+            return last_mtime, False, current_ctx
+    elif current_mtime <= last_mtime and last_mtime > 0:
         return last_mtime, False, current_ctx
 
     try:
@@ -162,38 +186,45 @@ def watch_mod(
     config = load_config()
     current_ctx: ModContext | None = None
     last_mtime: float = 0.0
+    last_sig: tuple[tuple[str, float], ...] | None = None
     first = True
 
     on_event(f"[ModDev] Watching mod directory: {path}")
 
-    while True:
-        if should_stop is not None and should_stop():
-            if current_ctx is not None:
-                current_ctx.cleanup()
-            return
+    try:
+        while True:
+            if should_stop is not None and should_stop():
+                return
 
-        try:
-            new_mtime, reloaded, updated_ctx = poll_mod_once(
-                path,
-                last_mtime,
-                current_ctx,
-                registry,
-                config,
-            )
-            if reloaded:
-                current_ctx = updated_ctx
-                last_mtime = new_mtime
-                mod_id = current_ctx.mod_id if current_ctx else "unknown"
-                if first:
-                    on_event(f"[ModDev] Initialized mod '{mod_id}' successfully.")
-                else:
-                    on_event(f"[ModDev] Reloaded mod {mod_id} successfully.")
-        except Exception as err:
-            # Advance last_mtime & clear cleaned-up context so watch_mod awaits a real edit
-            # instead of spam-looping every interval (M4).
-            current_ctx = None
-            last_mtime = get_mod_tree_mtime(path)
-            on_event(f"[ModDev] Error (awaiting fix): {err}")
+            try:
+                cur_sig = get_mod_tree_signature(path)
+                new_mtime, reloaded, updated_ctx = poll_mod_once(
+                    path,
+                    last_mtime,
+                    current_ctx,
+                    registry,
+                    config,
+                    last_signature=last_sig,
+                )
+                if reloaded:
+                    current_ctx = updated_ctx
+                    last_mtime = new_mtime
+                    last_sig = cur_sig
+                    mod_id = current_ctx.mod_id if current_ctx else "unknown"
+                    if first:
+                        on_event(f"[ModDev] Initialized mod '{mod_id}' successfully.")
+                    else:
+                        on_event(f"[ModDev] Reloaded mod {mod_id} successfully.")
+            except Exception as err:
+                # Advance signature/mtime & clear cleaned-up context so watch_mod awaits a real edit
+                # instead of spam-looping every interval (M4).
+                current_ctx = None
+                last_sig = get_mod_tree_signature(path)
+                last_mtime = max((m for _, m in last_sig), default=0.0)
+                on_event(f"[ModDev] Error (awaiting fix): {err}")
 
-        first = False
-        time.sleep(interval)
+            first = False
+            time.sleep(interval)
+    finally:
+        if current_ctx is not None:
+            current_ctx.cleanup()

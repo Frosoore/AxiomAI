@@ -589,7 +589,9 @@ def compile_universe(
                     pass
             compile_context = {
                 "src_tree": src_dir,
+                "target_dir": src_dir,
                 "conn": conn,
+                "db_conn": conn,
                 "universe_toml": universe_toml,
             }
             kernel_registry.execute_hook("axiom.universe:compile", compile_context)

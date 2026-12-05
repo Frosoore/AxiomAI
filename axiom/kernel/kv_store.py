@@ -170,23 +170,25 @@ class ModStore:
         at_step: int | None = None,
     ) -> Any:
         """Latest value (``at_step=None``) or the value valid at step ``at_step``."""
-        from axiom.schema import ensure_mod_kv_table, get_connection
+        from axiom.schema import get_connection
 
-        with get_connection(db_path) as conn:
-            ensure_mod_kv_table(conn)
-            if at_step is None:
-                row = conn.execute(
-                    "SELECT value FROM Mod_KV "
-                    "WHERE save_id = ? AND mod_id = ? AND key = ? AND to_step IS NULL;",
-                    (save_id, self.mod_id, key),
-                ).fetchone()
-            else:
-                row = conn.execute(
-                    "SELECT value FROM Mod_KV "
-                    "WHERE save_id = ? AND mod_id = ? AND key = ? "
-                    "AND from_step <= ? AND (to_step IS NULL OR to_step > ?);",
-                    (save_id, self.mod_id, key, at_step, at_step),
-                ).fetchone()
+        try:
+            with get_connection(db_path) as conn:
+                if at_step is None:
+                    row = conn.execute(
+                        "SELECT value FROM Mod_KV "
+                        "WHERE save_id = ? AND mod_id = ? AND key = ? AND to_step IS NULL;",
+                        (save_id, self.mod_id, key),
+                    ).fetchone()
+                else:
+                    row = conn.execute(
+                        "SELECT value FROM Mod_KV "
+                        "WHERE save_id = ? AND mod_id = ? AND key = ? "
+                        "AND from_step <= ? AND (to_step IS NULL OR to_step > ?);",
+                        (save_id, self.mod_id, key, at_step, at_step),
+                    ).fetchone()
+        except sqlite3.OperationalError:
+            return default
         return _decode(row[0] if row else None, default)
 
     def set_at(self, db_path: str, save_id: str, key: str, value: Any, *, step: int) -> None:
@@ -199,23 +201,25 @@ class ModStore:
 
     def list_keys(self, db_path: str, save_id: str, *, at_step: int | None = None) -> list[str]:
         """Keys of this mod that have a value (now, or at step ``at_step``)."""
-        from axiom.schema import ensure_mod_kv_table, get_connection
+        from axiom.schema import get_connection
 
-        with get_connection(db_path) as conn:
-            ensure_mod_kv_table(conn)
-            if at_step is None:
-                rows = conn.execute(
-                    "SELECT key FROM Mod_KV "
-                    "WHERE save_id = ? AND mod_id = ? AND to_step IS NULL ORDER BY key;",
-                    (save_id, self.mod_id),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT DISTINCT key FROM Mod_KV "
-                    "WHERE save_id = ? AND mod_id = ? "
-                    "AND from_step <= ? AND (to_step IS NULL OR to_step > ?) ORDER BY key;",
-                    (save_id, self.mod_id, at_step, at_step),
-                ).fetchall()
+        try:
+            with get_connection(db_path) as conn:
+                if at_step is None:
+                    rows = conn.execute(
+                        "SELECT key FROM Mod_KV "
+                        "WHERE save_id = ? AND mod_id = ? AND to_step IS NULL ORDER BY key;",
+                        (save_id, self.mod_id),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT DISTINCT key FROM Mod_KV "
+                        "WHERE save_id = ? AND mod_id = ? "
+                        "AND from_step <= ? AND (to_step IS NULL OR to_step > ?) ORDER BY key;",
+                        (save_id, self.mod_id, at_step, at_step),
+                    ).fetchall()
+        except sqlite3.OperationalError:
+            return []
         return [r[0] for r in rows]
 
     def _write_now(self, db_path: str, save_id: str, key: str, value_json: str | None, step: int) -> None:
@@ -223,4 +227,7 @@ class ModStore:
 
         with get_connection(db_path) as conn:  # commits (or rolls back) on exit
             ensure_mod_kv_table(conn)
+            # Serialize concurrent out-of-turn writers so SELECT + INSERT cannot collide on PK.
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE;")
             _kv_write(conn, save_id, self.mod_id, key, value_json, step)

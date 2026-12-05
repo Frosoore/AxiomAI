@@ -129,7 +129,7 @@ def validate_mod_static(target_dir: Path | str) -> ModTestResult:
 
     own_slots = frozenset(manifest.provides_slots)
     for hook_name in manifest.contributes.hooks:
-        msg = check_extension_point(hook_name, "hook", own_slots)
+        msg = check_extension_point(hook_name, "hook", frozenset())
         if msg:
             errors.append(f"mod.toml [contributes].hooks: {msg}")
     for slot_name in manifest.contributes.slots:
@@ -150,7 +150,7 @@ def validate_mod_static(target_dir: Path | str) -> ModTestResult:
         if "tests" in py_file.relative_to(target_dir).parts:
             continue
         for kind, name, line in _scan_extension_point_calls(py_file):
-            msg = check_extension_point(name, kind, own_slots)
+            msg = check_extension_point(name, kind, own_slots if kind == "slot" else frozenset())
             if msg:
                 errors.append(f"'{rel}' line {line}: {msg}")
 
@@ -257,14 +257,18 @@ def _test_mod_directory(
         from axiom.kernel.importer import _ROOTS, register_mod_root, unregister_mod_root
         from axiom.kernel.registry import SlotRule, get_active_registry, set_active_registry
 
-        prev_registry = get_active_registry()
         prev_root = _ROOTS.get(manifest.id)
-        registry = KernelRegistry()
+        prev_registry = get_active_registry()
+        # Do not clobber the global active registry while testing a candidate mod.
+        registry = KernelRegistry(activate=False)
         ctx = ModContext(manifest, registry)
         module_name = f"test_load_mod_{manifest.id.replace('.', '_').replace('-', '_')}"
         mod_pkg_prefix = f"mods.{manifest.id}"
+        mod_pkg_underscored = f"mods.{manifest.id.replace('.', '_')}"
         preexisting_mod_pkgs = {
-            n for n in sys.modules if n == mod_pkg_prefix or n.startswith(mod_pkg_prefix + ".")
+            n for n in sys.modules
+            if n == mod_pkg_prefix or n.startswith(mod_pkg_prefix + ".")
+            or n == mod_pkg_underscored or n.startswith(mod_pkg_underscored + ".")
         }
 
         register_mod_root(manifest.id, target_dir)
@@ -296,7 +300,10 @@ def _test_mod_directory(
                 sys.modules.pop(name, None)
             for name in [
                 n for n in sys.modules
-                if (n == mod_pkg_prefix or n.startswith(mod_pkg_prefix + ".")) and n not in preexisting_mod_pkgs
+                if (
+                    n == mod_pkg_prefix or n.startswith(mod_pkg_prefix + ".")
+                    or n == mod_pkg_underscored or n.startswith(mod_pkg_underscored + ".")
+                ) and n not in preexisting_mod_pkgs
             ]:
                 sys.modules.pop(name, None)
             if prev_root is not None:

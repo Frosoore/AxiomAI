@@ -68,7 +68,7 @@ Traditionally, AI-driven narrative games suffer from "hallucinations" where the 
   - *Living Memory:* Structured facts, observations, and entity mental models.
 - **AI Inference:**
   - *Local:* [Ollama](https://ollama.com) / Universal OpenAI-compatible HTTP endpoints (LM Studio, llama.cpp, vLLM).
-  - *Cloud:* Google Gemini (native SDK, optional).
+  - *Cloud:* Google Gemini, Anthropic Claude, OpenAI, Venice, Fireworks, OpenRouter (optional).
   - *Illustrations:* Stable Diffusion WebUI / ComfyUI / Gemini Image generation (optional).
 
 ---
@@ -190,7 +190,7 @@ axiom test                             # Run built-in test harness / golden step
 axiom mods list                        # List installed mods, activation status, and API
 axiom mods enable <mod_id>             # Enable a mod in user configuration
 axiom mods disable <mod_id>            # Disable a mod in user configuration
-axiom mods search <query> [--tag <tag>]# Search the remote/local mod Store index
+axiom mods search <query>              # Search the remote/local mod Store index
 axiom mods install <mod_id>            # Download & verify SHA-256 integrity of mod
 axiom mods update                      # Update installed mods to latest store version
 axiom mods patches                     # Inspect declared bytecode and function patches
@@ -283,9 +283,9 @@ axiom mod dev mods/myauthor.myfeature/
 axiom mod test mods/myauthor.myfeature/
 axiom mod pack mods/myauthor.myfeature/
 
-# 4. Search & install from a store index (--repo-url or AXIOM_STORE_INDEX_URL)
-axiom mods search "survival" --repo-url https://example.org/axiom-mods/index.json
-axiom mods install community.survival --repo-url https://example.org/axiom-mods/index.json
+# 4. Search & install from a store index (--repo)
+axiom mods search "survival" --repo https://example.org/axiom-mods/index.json
+axiom mods install community.survival --repo https://example.org/axiom-mods/index.json
 ```
 
 ### Canonical `main.py` Template / Modèle Canonique `main.py`
@@ -305,7 +305,7 @@ def init(ctx: ModContext) -> None:
     ctx.contribute_slot("axiom.turn:output_fields", {
         "name": "thirst_level",
         "schema": 0,
-        "description": "Updated thirst level (0-100).",
+        "instruction": "Updated thirst level (0-100).",
         "handler": handle_output,
     })
 
@@ -337,7 +337,7 @@ Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en
 - **Portable Worlds & Saves:** Export/import whole universes as `.axiom` archives and individual playthroughs as `.axiomsave` files. Saves live in their own files: duplicate, fork, rename, hand-edit, or share them freely.
 - **Game Modes:** *Normal*, *Hardcore* (character death triggers permanent file deletion and memory wipe) and *Companion* (an AI-driven Hero plays alongside you, with its own decision model and enriched narrative context).
 - **Causal Time:** A *Timekeeper* model estimates how much in-game time each action takes; the world clock, custom calendars and the Chronicler's "World Turns" all run on in-game minutes. Long journeys make the world move on without you.
-- **AI Illustrations (optional):** Each turn can be illustrated via a local Stable Diffusion WebUI or ComfyUI backend; images follow their save through duplication, export, and rewind.
+- **AI Illustrations (optional):** Each turn can be illustrated via a local Stable Diffusion WebUI, ComfyUI, or Google Gemini Image backend; images follow their save through duplication, export, and rewind.
 - **Spreadsheet Studio:** Powerful universe creator with bulk-editing, keyboard navigation, a Files tab over the source tree, and AI-assisted population: targeted generation with a diff preview before anything is written, plus in-game "canonization" of story events into universe lore.
 - **Hybrid Memory (RAG + Living Memory):** Local semantic search via ChromaDB + Sentence-Transformers combined with lexical BM25 and structured facts/observations for deep, long-term consistency.
 - **Resilient Free-Tier Usage:** Automatic retry with countdown on LLM quota errors (429), request-rate throttling, fallback model, and cancellable generations. Large AI population jobs resume where they stopped.

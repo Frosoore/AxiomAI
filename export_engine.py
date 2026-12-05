@@ -47,8 +47,8 @@ _VERSION_RE = re.compile(r'^__version__\s*=\s*"(\d+)\.(\d+)\.(\d+)"[ \t]*$', re.
 # Imports interdits dans le moteur (= dépendances vers l'app Qt, l'interface web ou les mods de jeu).
 _FORBIDDEN_IMPORT_RE = re.compile(
     r"(?:^\s*(?:from|import)\s+(PySide6|PyQt[456]?|ui|workers|core|database|mods|web)\b"
-    r"|(?:import_module|__import__)\(\s*['\"](?:mods|core|database|ui|web|workers)(?:\.|['\"]))",
-    re.MULTILINE,
+    r"|(?:import_module|__import__)\s*\(\s*['\"](?:PySide6|PyQt[456]?|mods|core|database|ui|web|workers)(?:\.|['\"]))",
+    re.MULTILINE | re.DOTALL,
 )
 
 _README_TEMPLATE = """\
@@ -71,6 +71,8 @@ pip install axiomai-engine
 ```
 
 ## Quick start
+
+> **Important (modular architecture note):** `axiomai-engine` packages the headless micro-kernel (`axiom/`) alone. To run full narrative turns via `Session.take_turn(...)`, you must also provide a turn pipeline and provider implementation — either by loading the official `mods/` bundle from the Axiom AI repository (`axiom.turn` / `axiom.minimal_chat` + `axiom.providers`) or by registering your own `axiom.kernel:execute_step` hook and `LLMBackend` instance.
 
 ```python
 import axiom

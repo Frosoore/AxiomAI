@@ -111,7 +111,7 @@ def distil_narrative_to_memory(
             lambda: insert_facts(db_path, save_id, turn_id, facts),
         )
         if new_ids is _STALE:
-            return empty
+            return {**empty, "_stale": True}
         stored_count = len(new_ids)
         beliefs_touched = 0
         models_refreshed = 0
@@ -168,10 +168,17 @@ def distil_turns_to_memory(
     batch = list(turn_texts)[-max_turns:]
     all_new_facts = []
     last_turn = batch[-1][0]
+    stale_hit = False
     for tid, text in batch:
         text = (text or "").strip()
         if not text:
             continue
+        # Stop immediately before spending more LLM calls if epoch already bumped.
+        if epoch is not None:
+            curr_ep = epoch_checker() if epoch_checker is not None else get_session_epoch_manager(save_id).current
+            if curr_ep != epoch:
+                stale_hit = True
+                break
         try:
             result = distil_narrative_to_memory(
                 llm,
@@ -189,6 +196,9 @@ def distil_turns_to_memory(
                 epoch=epoch,
                 epoch_checker=epoch_checker,
             )
+            if result.get("_stale"):
+                stale_hit = True
+                break
             totals["facts_stored"] += int(result.get("facts_stored", 0) or 0)
             last_turn = int(tid)
         except Exception:
@@ -196,7 +206,7 @@ def distil_turns_to_memory(
                 raise
             continue
 
-    if consolidate_beliefs and totals["facts_stored"] > 0:
+    if consolidate_beliefs and not stale_hit and totals["facts_stored"] > 0:
         try:
 
             # Consolidate only the freshly written window (recent facts).
@@ -353,6 +363,8 @@ def _refresh_models(llm, db_path, save_id, turn_id, actions, mission, *, epoch: 
             written += 1
         return written
     except Exception:
+        if raise_on_error:
+            raise
         return 0
 
 
@@ -638,11 +650,6 @@ class LivingMemoryAccumulator:
         from axiom.epoch import get_session_epoch_manager
         captured_epoch = get_session_epoch_manager(save_id).current
 
-        with self._lock:
-            pending = list(self._pending.get(save_id, []))
-            self._pending[save_id] = []
-            self._counters[save_id] = 0
-
         if cfg is None:
             from axiom.config import load_config
             cfg = load_config()
@@ -661,16 +668,6 @@ class LivingMemoryAccumulator:
                 "facts_stored": 0,
             }
 
-        turn_pairs: list[tuple[int, str]] = []
-        if force_catchup:
-            after = last_fact_turn(db_path, save_id)
-            turn_pairs = recent_narratives_since(
-                db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
-            )
-            turn_pairs = turn_pairs[-8:]
-        if not turn_pairs and pending:
-            turn_pairs = [(turn_id, "\n\n".join(pending))]
-
         override = resolve_memory_fact_model(cfg)
         if llm is None:
             try:
@@ -685,43 +682,69 @@ class LivingMemoryAccumulator:
                         "facts_stored": 0,
                     }
 
-        if turn_pairs:
-            result = distil_turns_to_memory(
-                llm,
-                db_path,
-                save_id,
-                turn_pairs,
-                consolidate_beliefs=memory_beliefs_active(cfg),
-                refresh_mental_models=memory_mental_models_active(cfg),
-                raise_on_error=True,
-                max_turns=8,
-                epoch=captured_epoch,
-            )
-        elif force_catchup and memory_beliefs_active(cfg):
-            existing_beliefs = get_observations(db_path, save_id, max_turn_id=turn_id)
-            if existing_beliefs:
+        with self._lock:
+            if save_id in self._busy:
+                return {
+                    "status": "skipped",
+                    "error": "A memory distillation job is already running for this save.",
+                    "facts_stored": 0,
+                }
+            self._busy.add(save_id)
+            pending = list(self._pending.get(save_id, []))
+            self._pending[save_id] = []
+            self._counters[save_id] = 0
+
+        try:
+            turn_pairs: list[tuple[int, str]] = []
+            if force_catchup:
+                after = last_fact_turn(db_path, save_id)
+                turn_pairs = recent_narratives_since(
+                    db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
+                )
+                turn_pairs = turn_pairs[-8:]
+            if not turn_pairs and pending:
+                turn_pairs = [(turn_id, "\n\n".join(pending))]
+
+            if turn_pairs:
+                result = distil_turns_to_memory(
+                    llm,
+                    db_path,
+                    save_id,
+                    turn_pairs,
+                    consolidate_beliefs=memory_beliefs_active(cfg),
+                    refresh_mental_models=memory_mental_models_active(cfg),
+                    raise_on_error=True,
+                    max_turns=8,
+                    epoch=captured_epoch,
+                )
+            elif force_catchup and memory_beliefs_active(cfg):
+                existing_beliefs = get_observations(db_path, save_id, max_turn_id=turn_id)
+                if existing_beliefs:
+                    return {
+                        "status": "ok",
+                        "facts_stored": 0,
+                        "beliefs_touched": 0,
+                        "models_refreshed": 0,
+                        "message": "Nothing new to distil (facts and beliefs already up to date).",
+                    }
+                result = consolidate_facts_to_beliefs(
+                    llm,
+                    db_path,
+                    save_id,
+                    turn_id,
+                    refresh_mental_models=memory_mental_models_active(cfg),
+                    raise_on_error=True,
+                    epoch=captured_epoch,
+                )
+            else:
                 return {
                     "status": "ok",
                     "facts_stored": 0,
-                    "beliefs_touched": 0,
-                    "models_refreshed": 0,
-                    "message": "Nothing new to distil (facts and beliefs already up to date).",
+                    "message": "Nothing new to distil.",
                 }
-            result = consolidate_facts_to_beliefs(
-                llm,
-                db_path,
-                save_id,
-                turn_id,
-                refresh_mental_models=memory_mental_models_active(cfg),
-                raise_on_error=True,
-                epoch=captured_epoch,
-            )
-        else:
-            return {
-                "status": "ok",
-                "facts_stored": 0,
-                "message": "Nothing new to distil.",
-            }
+        finally:
+            with self._lock:
+                self._busy.discard(save_id)
 
         if isinstance(result, dict):
             n_facts = int(result.get("facts_stored", 0) or 0)

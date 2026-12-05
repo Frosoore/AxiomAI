@@ -247,6 +247,7 @@ class Session:
                 kernel_registry = get_kernel_registry(_active_cfg)
         self._kernel_registry = kernel_registry
         self.config = _active_cfg
+        self._explicit_config = cfg is not None
 
         # Run mod schema migrations AFTER the modpack is bootstrapped so mods
         # have registered their migrations in the storage registry (0e).
@@ -575,7 +576,19 @@ class Session:
         self._epoch_manager.bump()
         self._turn_id = get_max_turn_id(self._db_path, save_id)
         self._entity_names = None
+        self._entities = None
+        self._last_lore_hits = []
+        self._last_game_state_tag = ""
         self._intent_pool.clear()
+        try:
+            with get_connection(self._db_path) as conn:
+                row = conn.execute(
+                    "SELECT difficulty FROM Saves WHERE save_id = ?;", (save_id,)
+                ).fetchone()
+                if row and row[0]:
+                    self._mode = str(row[0])
+        except Exception:
+            pass
         rag_svc = self._kernel_registry.get_service("rag") if self._kernel_registry else None
         if rag_svc is not None and hasattr(rag_svc, "get_vector_memory"):
             vector_base = (
@@ -599,7 +612,7 @@ class Session:
                     logger.debug("Could not rebind vector_memory on Session.load", exc_info=True)
 
     def fork(self, player_name: str | None = None, at_turn: int | None = None, **kwargs) -> str:
-        """Fork save at current or specified turn into a new save.
+        """Fork save at current or specified turn (or minute) into a new save.
 
         The source save is only read: its epoch is not bumped (a background job of
         the source stays valid). The new save starts with its own epoch.
@@ -607,7 +620,13 @@ class Session:
         `fork_save_separated`."""
         from axiom.saves import fork_save
         from axiom.savestore import fork_save_separated, is_separated_save_db
-        target_turn = at_turn if at_turn is not None else self._turn_id
+        at_minute = kwargs.pop("at_minute", None)
+        if at_turn is not None and at_minute is not None:
+            target_turn = at_turn
+        elif at_minute is not None:
+            target_turn = None
+        else:
+            target_turn = at_turn if at_turn is not None else self._turn_id
         name = player_name or kwargs.pop("new_save_name", None)
         with paths.session_data_root(self._injected_data_root):
             if is_separated_save_db(self._db_path) and not kwargs:
@@ -615,6 +634,7 @@ class Session:
                     self._db_path,
                     self._save_id,
                     at_turn=target_turn,
+                    at_minute=at_minute,
                     player_name=name,
                 )
                 return str(info["save_id"])
@@ -622,6 +642,7 @@ class Session:
                 self._db_path,
                 self._save_id,
                 at_turn=target_turn,
+                at_minute=at_minute,
                 player_name=name,
                 **kwargs,
             )
@@ -670,7 +691,7 @@ class Session:
 
         from axiom.regenerate import regenerate_variant
 
-        return regenerate_variant(
+        text = regenerate_variant(
             self._llm,
             self._db_path,
             self._save_id,
@@ -686,7 +707,14 @@ class Session:
             player_id=player_id,
             on_token=on_token,
             registry=self._kernel_registry,
+            config=cfg,
         )
+        if self._vector_memory is not None and hasattr(self._vector_memory, "update_turn_narrative"):
+            try:
+                self._vector_memory.update_turn_narrative(self._save_id, turn_id, text)
+            except Exception as exc:
+                logger.debug("Could not update vector_memory after regenerate_variant: %s", exc)
+        return text
 
     def _read_state_cache(self) -> dict[str, dict[str, str]]:
         """Read materialised stats straight from State_Cache (no rebuild).
@@ -775,8 +803,11 @@ class Session:
         Returns True when a job was started."""
         try:
             from axiom.config import load_config
-            active_cfg = getattr(self, "config", None)
-            if not get_auto_canonize(active_cfg) and not get_auto_canonize(load_config()):
+            if getattr(self, "_explicit_config", False):
+                cfg_to_check = getattr(self, "config", None)
+            else:
+                cfg_to_check = load_config()
+            if not get_auto_canonize(cfg_to_check):
                 return False
         except Exception:
             return False
@@ -956,8 +987,9 @@ class Session:
         if player_loc:
             from axiom.db_helpers import get_spatial_context
             spatial = get_spatial_context(self._db_path, player_loc)
-            if spatial and "connections" in spatial:
-                for n in spatial["connections"]:
+            raw_neighbors = (spatial.get("neighbors") or spatial.get("connections")) if spatial else None
+            if raw_neighbors:
+                for n in raw_neighbors:
                     neighbors.append({
                         "location_id": n["location_id"],
                         "name": n["name"],
@@ -1172,7 +1204,10 @@ class Session:
                     if isinstance(payload, dict):
                         if "variants" in payload:
                             variants = payload.get("variants") or [""]
-                            assistant_content = variants[payload.get("active", 0)]
+                            idx = payload.get("active", 0)
+                            if not isinstance(idx, int) or idx < 0 or idx >= len(variants):
+                                idx = 0
+                            assistant_content = variants[idx]
                         else:
                             assistant_content = payload.get("text", "")
                     else:
@@ -1180,11 +1215,23 @@ class Session:
             
             if user_parts:
                 if len(user_parts) == 1:
-                    # Solo action (whatever the actor's name): keep the raw text,
-                    # the grouped format is only for genuinely simultaneous ticks.
-                    single_ev = next(e for e in turn_events if e["event_type"] in ("user_input", "hero_intent"))
-                    raw_text = single_ev["payload"].get("text", "") if isinstance(single_ev["payload"], dict) else str(single_ev["payload"])
-                    user_content = raw_text
+                    # Solo action (whatever the actor's name): keep the raw text of the
+                    # non-empty event; grouped format is only for simultaneous ticks.
+                    single_ev = next(
+                        (
+                            e for e in turn_events
+                            if e["event_type"] in ("user_input", "hero_intent")
+                            and (
+                                (e["payload"].get("text", "") if isinstance(e["payload"], dict) else str(e["payload"]))
+                            )
+                        ),
+                        None,
+                    )
+                    if single_ev is not None:
+                        raw_text = single_ev["payload"].get("text", "") if isinstance(single_ev["payload"], dict) else str(single_ev["payload"])
+                        user_content = raw_text
+                    else:
+                        user_content = user_parts[0]
                 else:
                     user_content = "[SIMULTANEOUS ACTIONS FOR THIS TICK]\n" + "\n".join(user_parts)
                 

@@ -334,9 +334,11 @@ def test_web_api_store_endpoints(tmp_path: Path) -> None:
     assert len(items) == 1
     assert items[0]["id"] == "community.testpack"
 
-    # 2. POST /api/store/install
+    # 2. POST /api/store/install — confined destination under user mods dir succeeds (200)
+    from axiom.paths import get_mods_dir
+
     sent_data.clear()
-    installed_target = tmp_path / "web_installed_mods"
+    installed_target = get_mods_dir() / "web_installed_mods"
     handler.handle_api_post(
         "/api/store/install",
         {
@@ -349,3 +351,17 @@ def test_web_api_store_endpoints(tmp_path: Path) -> None:
     code2, resp2 = sent_data[0]
     assert code2 == 200
     assert resp2["status"] == "success"
+
+    # 3. POST /api/store/install — destination outside user mods dir is rejected (403)
+    sent_data.clear()
+    handler.handle_api_post(
+        "/api/store/install",
+        {
+            "mod_id": "community.testpack",
+            "repo": str(index_file),
+            "dest": str(tmp_path / "outside_mods_dir"),
+        },
+    )
+    assert len(sent_data) == 1
+    code3, _ = sent_data[0]
+    assert code3 == 403

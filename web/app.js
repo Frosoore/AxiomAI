@@ -4157,7 +4157,7 @@ function applyWebModVisibility() {
 
   const livingUsable = isModUsable('axiom.living_memory');
   const ragUsable = isModUsable('axiom.rag');
-  _setVisible('#btn-open-memory', livingUsable || ragUsable);
+  _setVisible('#btn-open-memory', livingUsable);
 
   const turnUsable = isModUsable('axiom.turn');
   _setVisible('#btn-canonize', turnUsable);
@@ -5897,7 +5897,7 @@ async function generateModFromWeb() {
   if (applyBtn) applyBtn.classList.add('hidden');
   if (previewEl) previewEl.classList.add('hidden');
   STATE.generatedModStagedDir = null;
-  if (statusEl) statusEl.textContent = 'Generating mod with AI and running static/unit checks…';
+  if (statusEl) statusEl.textContent = 'Generating mod with AI and running static validation (no code executed yet)…';
 
   try {
     const res = await fetch('/api/mods/generate', {

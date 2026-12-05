@@ -100,5 +100,5 @@
 - [x] Exemple de mod canonique fonctionnel et testé (`tests/test_canonical_mod_example.py`) [DOC2]
 - [x] Corriger `README.md` (`universes/Myria/`, `player_name=`, placement `--safe-mode`, commandes CLI réelles, 15 mods officiels + 1 exemple, lien FR `docs/guides/mods.fr.md`, `bash test.sh`, statut Web/PyPI honnête) [DOC3, DOC4] (Lots 3 & 7)
 - [x] Mettre à jour `ARCHITECTURE.md` pour refléter l'architecture actuelle (`mods/axiom.ui.qt/ui/`, `resolve_llm_backend`, `axiom/kernel/`, registre de stockage, `main_web.py`, statut PyPI S5) [DOC5] (Lots 3 & 7)
-- [x] Aligner `docs/guides/mods{,.en,.fr}.md`, `AXIOM_STATUS.md`, `ETAT_REEL.md`, `TODO.md` et `maintenance/README.md` sur la réalité du code + suite de non-régression `tests/test_audit_fixes_lot4_to_lot6.py` (Lot 7)
+- [x] Aligner `docs/guides/mods{,.en,.fr}.md`, `AXIOM_STATUS.md`, `ETAT_REEL.md`, `TODO.md`, `PENDING.md` et `maintenance/README.md` sur la réalité du code + suites de non-régression `tests/test_audit_fixes_lot4_to_lot6.py` et `tests/test_audit_fixes_lot8_to_lot10.py` (Lots 7–11)
 

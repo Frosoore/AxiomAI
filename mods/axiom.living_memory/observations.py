@@ -335,7 +335,7 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
     """
     ensure_observations_table(conn)
     rows = conn.execute(
-        "SELECT observation_id, sources, created_turn_id, updated_turn_id "
+        "SELECT observation_id, sources, history, created_turn_id, updated_turn_id "
         "FROM Observations WHERE save_id = ?;",
         (save_id,),
     ).fetchall()
@@ -352,8 +352,14 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
             continue
         sources = _normalise_sources(_loads_list(row["sources"]))
         live = [s for s in sources if s["turn_id"] <= target_turn_id]
+        raw_history = _loads_list(row["history"])
+        live_history = [
+            h for h in raw_history
+            if not (isinstance(h, dict) and isinstance(h.get("turn"), (int, float)) and int(h["turn"]) > target_turn_id)
+        ]
         clamp_needed = int(row["updated_turn_id"]) > target_turn_id
-        if len(live) == len(sources) and not clamp_needed:
+        history_trimmed = len(live_history) != len(raw_history)
+        if len(live) == len(sources) and not clamp_needed and not history_trimmed:
             continue  # untouched by this rewind
         if not live:
             # No surviving source despite created <= target (defensive): drop it.
@@ -364,9 +370,15 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
             continue
         new_updated = min(int(row["updated_turn_id"]), target_turn_id)
         conn.execute(
-            "UPDATE Observations SET sources = ?, proof_count = ?, "
+            "UPDATE Observations SET sources = ?, history = ?, proof_count = ?, "
             "updated_turn_id = ?, stale = 1 WHERE observation_id = ?;",
-            (json.dumps(live, ensure_ascii=False), len(live), new_updated, obs_id),
+            (
+                json.dumps(live, ensure_ascii=False),
+                json.dumps(live_history, ensure_ascii=False),
+                len(live),
+                new_updated,
+                obs_id,
+            ),
         )
         updated += 1
     return {"deleted": deleted, "updated": updated}

@@ -726,6 +726,12 @@ def _extract_archive(path: Path, manifest: ModManifest) -> Path:
                 raise ModLoadError(f"Unsafe path '{info.filename}' in archive {path}")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(zf.read(info.filename))
+        # Normalize case-variant MOD.TOML -> mod.toml on case-sensitive filesystems
+        if not (tmp / "mod.toml").is_file():
+            for child in tmp.iterdir():
+                if child.is_file() and child.name.lower() == "mod.toml":
+                    child.rename(tmp / "mod.toml")
+                    break
     try:
         tmp.rename(dest)
     except OSError as err:
@@ -827,8 +833,15 @@ class ModLoadState:
     # -- changes -------------------------------------------------------
     def _on_fault(self, mod_id: str, reason: str) -> None:
         st = self.statuses.get(mod_id)
+        provides_turn = bool(
+            st and st.manifest and ("turn_pipeline" in st.manifest.ordering.provides or mod_id == "turn_pipeline")
+        )
         if st is not None:
             st.state, st.reason = STATE_FAULTED, reason
+        # Promote axiom.minimal_chat BEFORE cascading forced disable so UI mods
+        # depending on abstract `turn_pipeline` stay alive when axiom.turn faults.
+        if provides_turn and mod_id != "axiom.minimal_chat" and not _dependency_loaded(self, "turn_pipeline"):
+            self._try_promote_minimal_chat()
         for dep in self.dependents_of(mod_id):
             # The faulted dependency is already purged: force cleanup of its dependents
             # so no broken mod keeps running without a required dependency (K5/C3).
@@ -839,7 +852,7 @@ class ModLoadState:
                 _force_hot=True,
             )
 
-    def _can_cascade_hot(self, root_mod_id: str) -> bool:
+    def _can_cascade_hot(self, root_mod_id: str, *, skip_turn_dependents: bool = False) -> bool:
         """True if root_mod_id and every transitive dependent can be disabled hot (D-5)."""
         queue = [root_mod_id]
         visited: set[str] = set()
@@ -851,7 +864,18 @@ class ModLoadState:
             cur_ctx = self.contexts.get(cur)
             if cur_ctx is not None and not cur_ctx.can_disable_hot:
                 return False
-            queue.extend(self.dependents_of(cur))
+            for dep in self.dependents_of(cur):
+                if skip_turn_dependents and cur == root_mod_id:
+                    dep_st = self.statuses.get(dep)
+                    if dep_st and dep_st.manifest:
+                        req_names = {
+                            d for d, spec in dep_st.manifest.dependencies.items() if not spec.optional
+                        }
+                        # If dep only depends on abstract `turn_pipeline` (not directly on root_mod_id),
+                        # minimal_chat promotion will keep it alive — no cascade needed.
+                        if "turn_pipeline" in req_names and root_mod_id not in req_names:
+                            continue
+                queue.append(dep)
         return True
 
     def _try_promote_minimal_chat(self) -> bool:
@@ -908,11 +932,21 @@ class ModLoadState:
             st.manifest and ("turn_pipeline" in st.manifest.ordering.provides or mod_id == "turn_pipeline")
         )
 
+        can_promote_minimal_chat = (
+            allow_fb
+            and provides_turn
+            and not is_safe_mode()
+            and not _is_explicitly_disabled("axiom.minimal_chat", getattr(self, "config", None))
+            and "axiom.minimal_chat" in self.statuses
+            and self.statuses["axiom.minimal_chat"].path is not None
+        )
+
         # Decide hot vs next_launch BEFORE mutating anything: if a transitive dependent
         # cannot be disabled hot, defer the whole sub-graph to next_launch so a running
         # raw_code/patch child never loses its required parent mid-session (C3).
         needs_next_launch = not _force_hot and (
-            not ctx.can_disable_hot or (cascade and not self._can_cascade_hot(mod_id))
+            not ctx.can_disable_hot
+            or (cascade and not self._can_cascade_hot(mod_id, skip_turn_dependents=can_promote_minimal_chat))
         )
         if needs_next_launch:
             st.state = STATE_NEXT_LAUNCH
@@ -965,6 +999,48 @@ class ModLoadState:
             self._try_promote_minimal_chat()
 
         return outcome
+
+    def cancel_next_launch(self, mod_id: str, config: AppConfig | None = None) -> bool:
+        """Undo a pending next-launch disable when the user re-enables a still-running mod.
+
+        Also restores dependents that were only flagged STATE_NEXT_LAUNCH because of it
+        (provided those dependents are enabled in config and have all required deps active).
+        """
+        st = self.statuses.get(mod_id)
+        if st is None or st.state != STATE_NEXT_LAUNCH or mod_id not in self.contexts:
+            return False
+        st.state = STATE_ACTIVE
+        st.reason = ""
+        # Restore dependents that were cascaded to STATE_NEXT_LAUNCH when mod_id was disabled.
+        queue = list(self.dependents_of(mod_id))
+        visited: set[str] = {mod_id}
+        while queue:
+            dep = queue.pop(0)
+            if dep in visited:
+                continue
+            visited.add(dep)
+            dep_st = self.statuses.get(dep)
+            if (
+                dep_st is None
+                or dep_st.state != STATE_NEXT_LAUNCH
+                or dep not in self.contexts
+            ):
+                continue
+            if config is not None and not is_mod_enabled_in_config(dep, config, dep_st.manifest):
+                continue
+            # Ensure all required dependencies of `dep` are now STATE_ACTIVE.
+            if dep_st.manifest is not None:
+                all_reqs_active = all(
+                    _dependency_loaded(self, req_name, req_spec.version_spec)
+                    for req_name, req_spec in dep_st.manifest.dependencies.items()
+                    if not req_spec.optional
+                )
+                if not all_reqs_active:
+                    continue
+            dep_st.state = STATE_ACTIVE
+            dep_st.reason = ""
+            queue.extend(self.dependents_of(dep))
+        return True
 
 
 _PATCH_FAULT_LISTENER: Any = None
@@ -1135,7 +1211,7 @@ def bootstrap_all_mods(
         failed_dep = next(
             (
                 d for d, dep in manifest.dependencies.items()
-                if not dep.optional and not _dependency_loaded(state, d)
+                if not dep.optional and not _dependency_loaded(state, d, dep.version_spec)
             ),
             None,
         )
@@ -1168,16 +1244,28 @@ def bootstrap_all_mods(
     # Post-bootstrap fallback check (in case no turn_pipeline mod was in plan.load_order at all)
     _promote_minimal_chat_fallback()
 
+    # Finalize registry & patch ordering against the complete final load_order so
+    # mid-loop minimal_chat promotion never leaves later mods unranked.
+    if state.load_order:
+        registry.set_mod_order(state.load_order)
+        if hasattr(registry, "set_exclusive_order"):
+            registry.set_exclusive_order(_compute_effective_order(state.load_order, user_order))
+        from axiom.kernel.patcher import set_patch_mod_order
+        set_patch_mod_order(state.load_order)
+
     return registry
 
 
-def _dependency_loaded(state: ModLoadState, dep_name: str) -> bool:
+def _dependency_loaded(state: ModLoadState, dep_name: str, version_spec: str = "*") -> bool:
+    from axiom.kernel.api import version_satisfies
+
     for mod_id in state.load_order:
         st = state.statuses[mod_id]
-        if st.state != STATE_ACTIVE:
+        if st.state != STATE_ACTIVE or st.manifest is None:
             continue
         if mod_id == dep_name or dep_name in st.manifest.ordering.provides:
-            return True
+            if not version_spec or version_spec == "*" or version_satisfies(st.manifest.version, version_spec):
+                return True
     return False
 
 
@@ -1281,6 +1369,18 @@ def disable_mod_hot(
     if state is None:
         return "not_loaded"
     return state.disable(mod_id, reason)
+
+
+def cancel_disable_next_launch(
+    mod_id: str,
+    config: AppConfig | None = None,
+    registry: KernelRegistry | None = None,
+) -> bool:
+    """Restore a mod from STATE_NEXT_LAUNCH back to STATE_ACTIVE when re-enabled."""
+    state = get_load_state(registry)
+    if state is None:
+        return False
+    return state.cancel_next_launch(mod_id, config=config)
 
 
 def mod_content_hash(path: Path | str) -> str:

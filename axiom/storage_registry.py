@@ -217,8 +217,9 @@ def mark_mod_storage_ready() -> None:
 def reset_mod_storage() -> None:
     """Declare the installed mods' storage again at next use (tests, mods folder changed)."""
     global _MOD_STORAGE_READY, _ACTIVE_TIME_PROVIDER
-    _MOD_STORAGE_READY = False
-    _ACTIVE_TIME_PROVIDER = None
+    with _REGISTRY_LOCK:
+        _MOD_STORAGE_READY = False
+        _ACTIVE_TIME_PROVIDER = None
 
 
 # ---------------------------------------------------------------------------
@@ -309,7 +310,8 @@ def execute_rewind(
         ensure_modifier_snapshots_table,
     )
 
-    ensure_fired_event_turn_column(conn)
+    if _table_exists(conn, "Fired_Scheduled_Events"):
+        ensure_fired_event_turn_column(conn)
     ensure_facts_table(conn)
     ensure_modifier_snapshots_table(conn)
     ensure_inventory_snapshots_table(conn)
@@ -369,13 +371,14 @@ def get_time_provider() -> Any | None:
     """Return the active time storage provider, resolving it from registered storage if needed."""
     global _ACTIVE_TIME_PROVIDER
     _ensure_mod_storage()
-    if _ACTIVE_TIME_PROVIDER is not None:
-        return _ACTIVE_TIME_PROVIDER
-    for spec in _specs():
-        if spec.time_provider is not None:
-            tp = spec.time_provider
-            _ACTIVE_TIME_PROVIDER = tp() if isinstance(tp, type) else tp
+    with _REGISTRY_LOCK:
+        if _ACTIVE_TIME_PROVIDER is not None:
             return _ACTIVE_TIME_PROVIDER
+        for spec in CORE_STORAGE_REGISTRY:
+            if spec.time_provider is not None:
+                tp = spec.time_provider
+                _ACTIVE_TIME_PROVIDER = tp() if isinstance(tp, type) else tp
+                return _ACTIVE_TIME_PROVIDER
     return None
 
 
@@ -519,7 +522,8 @@ def execute_fork(
         ensure_inventory_snapshots_table,
         ensure_modifier_snapshots_table,
     )
-    ensure_fired_event_turn_column(conn)
+    if _table_exists(conn, "Fired_Scheduled_Events"):
+        ensure_fired_event_turn_column(conn)
     ensure_facts_table(conn)
     ensure_modifier_snapshots_table(conn)
     ensure_inventory_snapshots_table(conn)
@@ -607,10 +611,13 @@ def register_custom_storage(
 def unregister_storage(spec: TableStorageSpec) -> bool:
     """Remove exactly this registration (a newer one with the same name is kept);
     the registration it had replaced, if any, comes back."""
+    global _ACTIVE_TIME_PROVIDER
     with _REGISTRY_LOCK:
         previous = _SHADOWED.pop(id(spec), None)
         for i, s in enumerate(CORE_STORAGE_REGISTRY):
             if s is spec:
+                if spec.time_provider is not None:
+                    _ACTIVE_TIME_PROVIDER = None
                 if previous is not None:
                     CORE_STORAGE_REGISTRY[i] = previous
                 else:

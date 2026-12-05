@@ -290,47 +290,68 @@ def test_mods_dialog_promoted_mod_consistency():
 
 
 def test_web_apply_returns_422_on_mod_tests_failed(tmp_path):
-    """main_web.py /api/mods/apply actually returns HTTP 422 (not 500) on ModTestsFailedError."""
+    """main_web.py /api/mods/apply returns real HTTP 422 over ThreadingHTTPServer when mod tests fail."""
+    import json
+    import socket
+    import threading
+    import time
+    import urllib.error
+    import urllib.request
+    import axiom.paths
     import main_web
-    import axiom.kernel.llm_creator as lc
-    from axiom.kernel.llm_creator import ModTestsFailedError
+    from axiom.kernel.llm_creator import get_default_staged_mods_dir
 
-    staged = tmp_path / "failing_mod"
-    staged.mkdir()
-    (staged / "mod.toml").write_text(
-        '[mod]\nid = "community.fail422"\nname = "Fail422"\nversion = "1.0.0"\n'
-        'entry = "main.py"\nauthor = "Test"\n',
-        encoding="utf-8",
-    )
-    (staged / "main.py").write_text("def init(ctx):\n    pass\n", encoding="utf-8")
-
-    captured: dict = {}
-
-    class _FakeHandler:
-        def send_json(self, data, status=200):
-            captured["status"] = status
-            captured["data"] = data
-
-        def send_error_json(self, status, msg):
-            captured["status"] = status
-            captured["error"] = msg
-
-    orig_apply = lc.apply_generated_mod
-
-    def _boom(*args, **kwargs):
-        raise ModTestsFailedError("unit tests failed")
-
-    lc.apply_generated_mod = _boom
+    axiom.paths.configure(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
     try:
-        main_web.AxiomWebHandler.handle_api_post(
-            _FakeHandler(),
-            "/api/mods/apply",
-            {"staged_dir": str(staged)},
+        staged = get_default_staged_mods_dir() / "community.fail422"
+        staged.mkdir(parents=True, exist_ok=True)
+        (staged / "mod.toml").write_text(
+            '[mod]\nid = "community.fail422"\nname = "Fail422"\nversion = "1.0.0"\n'
+            'axiom_api = 1\nentry = "main.py"\nauthor = "Test"\n',
+            encoding="utf-8",
         )
-    finally:
-        lc.apply_generated_mod = orig_apply
+        # Broken init() causes run_mod_tests -> ModTestsFailedError -> HTTP 422
+        (staged / "main.py").write_text(
+            "def init(ctx):\n    raise RuntimeError('intentional failure for 422 test')\n",
+            encoding="utf-8",
+        )
 
-    assert captured.get("status") == 422, f"Expected HTTP 422, got {captured}"
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+
+        server = main_web.ThreadingHTTPServer(("127.0.0.1", port), main_web.AxiomWebHandler)
+        th = threading.Thread(target=server.serve_forever, daemon=True)
+        th.start()
+        time.sleep(0.05)
+        try:
+            url = f"http://127.0.0.1:{port}/api/mods/apply"
+            body = json.dumps({"staged_dir": str(staged)}).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=body,
+                method="POST",
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": f"http://127.0.0.1:{port}",
+                },
+            )
+            status = None
+            resp_body = ""
+            try:
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    status = resp.status
+                    resp_body = resp.read().decode("utf-8")
+            except urllib.error.HTTPError as err:
+                status = err.code
+                resp_body = err.read().decode("utf-8", errors="replace")
+            assert status == 422, f"Expected real HTTP 422, got {status}: {resp_body}"
+        finally:
+            server.shutdown()
+            server.server_close()
+            th.join(timeout=3)
+    finally:
+        axiom.paths.reset()
 
 
 def test_ci_isolates_ui_mods_and_cli():
@@ -424,10 +445,17 @@ if __name__ == "__main__":
         test_ci_isolates_ui_mods_and_cli,
         test_docs_clean_and_accurate,
     ]
+    import inspect
+
     passed = 0
     for fn in tests:
         try:
-            fn()
+            sig = inspect.signature(fn)
+            if "tmp_path" in sig.parameters:
+                with tempfile.TemporaryDirectory() as td:
+                    fn(Path(td))
+            else:
+                fn()
             print(f"PASS: {fn.__name__}")
             passed += 1
         except Exception as exc:

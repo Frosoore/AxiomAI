@@ -135,8 +135,13 @@ def test_rag_service_and_storage_rollback(tmp_path: Path):
 
     # Rollback turn 2
     deleted = rag_svc.rollback(save_id, target_turn_id=1)
-    # At least turn 2 chunk should be rolled back (if embedding runtime is active)
-    assert deleted >= 0
+    assert isinstance(deleted, int) and deleted >= 0
+    # If embedding runtime is active, turn 2 must actually be removed and not retrievable.
+    vm = rag_svc.get_vector_memory(save_id)
+    if vm is not None and getattr(vm, "is_available", False):
+        assert deleted >= 1, "Expected turn 2 chunk to be rolled back when embedding runtime is active"
+        results = vm.query_relevant_chunks(save_id, "cloaked stranger tavern", n_results=5, max_turn_id=2)
+        assert all(getattr(r, "turn_id", 0) <= 1 for r in results)
 
 
 def test_living_memory_service_and_epoch_guard(tmp_path: Path):
@@ -158,6 +163,10 @@ def test_living_memory_service_and_epoch_guard(tmp_path: Path):
         ensure_facts_table(conn)
         ensure_observations_table(conn)
         ensure_mental_models_table(conn)
+        conn.execute(
+            "INSERT INTO Saves (save_id, player_name, difficulty, last_updated) "
+            "VALUES ('save_1', 'Hero', 'Normal', '2026-01-01T00:00:00Z');"
+        )
         conn.commit()
 
     # Verify service queries on empty db
@@ -165,19 +174,67 @@ def test_living_memory_service_and_epoch_guard(tmp_path: Path):
     assert lm_svc.get_observations(db_file, "save_1", 1) == []
     assert lm_svc.get_models(db_file, "save_1", 1) == []
 
-    # Test epoch guard: captured_epoch=1, but epoch_checker returns 2
-    current_epoch = 2
-    res = lm_svc.record_turn(
+    # Configure real living mode with a scripted LLM so the epoch guard is genuinely exercised
+    from axiom.config import AppConfig, save_config
+    from axiom.backends.base import LLMBackend, LLMResponse
+    from mods.axiom.living_memory.living_memory import distil_turns_to_memory
+
+    cfg = AppConfig()
+    cfg.memory_mode = "living"
+    save_config(cfg)
+
+    class _ScriptedExtractLLM(LLMBackend):
+        def __init__(self):
+            self.calls = 0
+
+        def is_available(self) -> bool:
+            return True
+
+        def complete(self, messages, **_kw) -> LLMResponse:
+            self.calls += 1
+            return LLMResponse(
+                narrative_text=(
+                    '{"facts": [{"type": "experience", "who": "hero", '
+                    '"what": "found a legendary sword", "when": "", "where": "ruins", '
+                    '"why": "", "entities": ["hero"], '
+                    '"statement": "The player found a legendary sword in the ruins."}]}'
+                )
+            )
+
+        def generate_text(self, messages, temperature=0.2, max_tokens=500, **_kw):
+            return self.complete(messages).narrative_text
+
+        def stream_tokens(self, messages, **_kw):
+            yield self.complete(messages).narrative_text
+
+    fake_llm = _ScriptedExtractLLM()
+
+    # 1. Matching epoch -> facts MUST actually be extracted and persisted
+    res_ok = distil_turns_to_memory(
+        fake_llm,
         db_file,
         "save_1",
-        1,
-        "The player found a legendary sword in the ruins.",
+        [(1, "The player found a legendary sword in the ruins.")],
         epoch=1,
-        epoch_checker=lambda: current_epoch,
+        epoch_checker=lambda: 1,
     )
-    # Because epoch changed (1 != 2), write must be discarded or skipped
-    facts = lm_svc.get_facts(db_file, "save_1", 1)
-    assert len(facts) == 0
+    assert res_ok["facts_stored"] >= 1, f"Expected facts stored on matching epoch, got {res_ok}"
+    assert len(lm_svc.get_facts(db_file, "save_1", 1)) >= 1
+
+    # 2. Stale epoch (1 != 2) -> extraction MUST be aborted/discarded without writing turn 2 facts
+    calls_before_stale = fake_llm.calls
+    res_stale = distil_turns_to_memory(
+        fake_llm,
+        db_file,
+        "save_1",
+        [(2, "The player betrayed the guild.")],
+        epoch=1,
+        epoch_checker=lambda: 2,
+    )
+    assert res_stale["facts_stored"] == 0, f"Expected 0 facts stored on stale epoch, got {res_stale}"
+    assert fake_llm.calls == calls_before_stale, "Stale epoch must abort before calling the LLM"
+    turn2_facts = [f for f in lm_svc.get_facts(db_file, "save_1", 2) if getattr(f, "turn_id", None) == 2]
+    assert len(turn2_facts) == 0
 
 
 def test_independent_deactivation(test_env):

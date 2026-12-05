@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
+from typing import Any
 import zipfile
 
 from axiom.kernel.manifest import ManifestError, ModManifest, parse_manifest_file
@@ -565,7 +566,7 @@ def run_mods_search(args: argparse.Namespace) -> int:
 
     try:
         results = search_store(args.query, repo_url=args.repo)
-    except StoreError as err:
+    except Exception as err:
         print(f"Error querying store: {err}", file=sys.stderr)
         return 1
 
@@ -610,11 +611,13 @@ def run_mods_install(args: argparse.Namespace) -> int:
 
 def run_mods_update(args: argparse.Namespace) -> int:
     """Handler for `axiom mods update [<mod_id>]` command."""
+    from axiom.config import load_config
+    from axiom.kernel.loader import get_official_mods_dir, is_mod_enabled_in_config
     from axiom.kernel.store import StoreError, _version_sort_key, fetch_store_index, install_mod_from_store
 
     try:
         remote_entries = fetch_store_index(repo_url=args.repo, refresh=True)
-    except StoreError as err:
+    except Exception as err:
         print(f"Error fetching store index: {err}", file=sys.stderr)
         return 1
 
@@ -624,6 +627,8 @@ def run_mods_update(args: argparse.Namespace) -> int:
         if prev is None or _version_sort_key(entry.version) > _version_sort_key(prev.version):
             store_map[entry.id] = entry
     installed = discover_installed_mods()
+    official_root = get_official_mods_dir().resolve()
+    cfg = load_config()
 
     mods_to_check = installed
     if args.mod_id:
@@ -633,22 +638,34 @@ def run_mods_update(args: argparse.Namespace) -> int:
             return 1
 
     updates_found = 0
-    for manifest, _ in mods_to_check:
+    for manifest, mod_path in mods_to_check:
         if manifest.id not in store_map:
             continue
         remote = store_map[manifest.id]
-        is_newer = False
-        try:
-            from packaging.version import Version
-            is_newer = Version(remote.version) > Version(manifest.version)
-        except Exception:
-            is_newer = remote.version != manifest.version
+        is_newer = _version_sort_key(remote.version) > _version_sort_key(manifest.version)
 
         if is_newer:
+            # Official shipped mods take precedence over user_mods_dir in discover_mods;
+            # installing a copy into user_mods_dir would be shadowed permanently.
+            try:
+                if Path(mod_path).resolve().is_relative_to(official_root):
+                    print(
+                        f"Skipping official shipped mod '{manifest.id}' (v{manifest.version} -> v{remote.version}): "
+                        "update Axiom AI to upgrade bundled official mods."
+                    )
+                    continue
+            except OSError:
+                pass
             updates_found += 1
+            was_enabled = is_mod_enabled_in_config(manifest.id, cfg, manifest)
             print(f"Update available for '{manifest.id}': v{manifest.version} -> v{remote.version}")
             try:
-                install_mod_from_store(manifest.id, version=remote.version, repo_url=args.repo, enable=True)
+                install_mod_from_store(
+                    manifest.id,
+                    version=remote.version,
+                    repo_url=args.repo,
+                    enable=was_enabled,
+                )
                 print(f"  -> Upgraded '{manifest.id}' to v{remote.version}")
             except Exception as exc:
                 print(f"  -> Failed to upgrade '{manifest.id}': {exc}", file=sys.stderr)

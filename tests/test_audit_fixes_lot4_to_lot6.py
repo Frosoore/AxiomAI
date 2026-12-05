@@ -68,12 +68,15 @@ def test_lot4_archive_manifest_picks_shallowest_and_rejects_symlinks(tmp_path: P
         zi.external_attr = (stat.S_IFLNK | 0o777) << 16
         zf.writestr(zi, "/etc/passwd")
 
-    failed = False
+    from axiom.kernel.loader import ModLoadError
+    from axiom.kernel.manifest import load_manifest_from_archive
+
+    sym_manifest = load_manifest_from_archive(sym_axmod)
     try:
-        _extract_archive(sym_axmod, tmp_path / "extract_out")
-    except Exception:
-        failed = True
-    assert failed, "Expected _extract_archive to reject ZIP symlink"
+        _extract_archive(sym_axmod, sym_manifest)
+        raise AssertionError("Expected _extract_archive to reject ZIP symlink with ModLoadError")
+    except ModLoadError as exc:
+        assert "symlink" in str(exc).lower(), f"Expected symlink error message, got: {exc}"
 
 
 def test_lot4_slot_rule_ownership_protection():
@@ -528,7 +531,7 @@ def test_lot6_web_apply_convert_and_store_confinement(tmp_path: Path):
         assert captured.get("status") == 200, f"Expected 200 on /api/creator/convert, got {captured}"
 
         # 3. /api/mods/apply must accept a directory under get_default_staged_mods_dir()
-        staged = get_default_staged_mods_dir() / "mod_ok"
+        staged = get_default_staged_mods_dir() / "community.staged_ok"
         staged.mkdir(parents=True, exist_ok=True)
         (staged / "mod.toml").write_text(
             '[mod]\nid = "community.staged_ok"\nname = "Staged"\nversion = "1.0.0"\n'

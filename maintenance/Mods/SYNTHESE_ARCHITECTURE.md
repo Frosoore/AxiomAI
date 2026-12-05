@@ -109,19 +109,32 @@ from axiom.kernel.context import ModContext
 def init(ctx: ModContext) -> None:
     # 1. Contribuer au prompt du tour
     def inject_prompt(step_ctx):
-        return ("system", 50, "Règle spéciale : Le joueur a soif.")
+        return {
+            "position": "system",
+            "depth": 50,
+            "text": "Règle spéciale : Le joueur a soif.",
+        }
     ctx.contribute_slot("axiom.turn:prompt_sections", inject_prompt)
 
     # 2. Intercepter les sorties LLM
     def handle_output(data, turn_ctx):
         # Application atomique dans le TurnWriteBatch
-        turn_ctx.write_batch.stage_event("soif_update", {"valeur": 10})
-    ctx.contribute_slot("axiom.turn:output_fields", {"soif_level": handle_output})
+        turn_ctx.write_batch.stage_event("soif_update", {"valeur": data})
+    ctx.contribute_slot(
+        "axiom.turn:output_fields",
+        {
+            "name": "soif_level",
+            "schema": 0,
+            "instruction": "Niveau de soif actualisé du joueur (0-100).",
+            "handler": handle_output,
+        },
+    )
 
     # 3. Patch chirurgical réversible si nécessaire (D11)
     def patch_prompt(orig_fn, *args, **kwargs):
         messages = orig_fn(*args, **kwargs)
-        messages[0]["content"] += "\n(Scorching Desert)"
+        if messages:
+            messages[0]["content"] += "\n(Scorching Desert)"
         return messages
     ctx.patch("axiom.prompts:build_narrative_prompt", "around", patch_prompt)
 ```

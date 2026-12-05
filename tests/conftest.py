@@ -12,6 +12,7 @@ from axiom import paths as _axiom_paths
 _REAL_CONFIG_DIR = _axiom_paths.get_app_config_dir()
 _REAL_DATA_DIR = _axiom_paths.get_app_data_dir()
 _REAL_CACHE_DIR = _axiom_paths.get_app_cache_dir()
+_REAL_HF_HOME = os.environ.get("HF_HOME") or str(Path.home() / ".cache" / "huggingface")
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 _PROJECT_PACKAGES = {"axiom", "core", "mods", "workers", "ui", "database", "main", "main_web"}
@@ -55,6 +56,7 @@ def _guard_state() -> dict:
     return {
         "config": _snapshot(_REAL_CONFIG_DIR, depth=3),
         "data": _snapshot(_REAL_DATA_DIR, depth=2),
+        "cache": _snapshot(_REAL_CACHE_DIR, depth=2),
         "repo mods/": _listing(_REPO_ROOT / "mods"),
         "repo dist/mods/": _listing(_REPO_ROOT / "dist" / "mods"),
     }
@@ -149,6 +151,12 @@ def isolated_axiom_data_dir(tmp_path, tmp_path_factory, monkeypatch):
 
     monkeypatch.setenv("AXIOM_CONFIG_DIR", str(cfg_dir))
     monkeypatch.setenv("AXIOM_DATA_DIR", str(data_dir))
+    # Preserve HuggingFace model cache path before isolating HOME / XDG_* for subprocesses.
+    if not os.environ.get("HF_HOME"):
+        monkeypatch.setenv("HF_HOME", _REAL_HF_HOME)
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(fake_home / ".config"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(fake_home / ".cache"))
     monkeypatch.setattr(pathlib.Path, "home", classmethod(lambda cls: cls(fake_home)))
 
     real_map = [(_REAL_CONFIG_DIR, cfg_dir), (_REAL_CACHE_DIR, cache_dir), (_REAL_DATA_DIR, data_dir)]

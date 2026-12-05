@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from PySide6.QtCore import Slot, Qt, QUrl
 from PySide6.QtGui import QAction
-from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,

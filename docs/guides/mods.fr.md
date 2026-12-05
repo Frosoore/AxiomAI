@@ -23,7 +23,7 @@ Le système de mods repose sur trois principes directeurs :
 ```
                      ┌──────────────────────────────────────────────┐
                      │          Store / Index JSON (opt-in)         │
-                     │   (axiom mods search / install --repo-url)   │
+                     │      (axiom mods search / install --repo)     │
                      └──────────────────────┬───────────────────────┘
                                             │ Hash SHA-256
                                             ▼
@@ -62,7 +62,7 @@ Le système de mods repose sur trois principes directeurs :
 | --- | --- | --- | --- |
 | **`axiom.world`** | Entités, statistiques de base, évaluation RulesEngine et graphe de lieux. | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types`. | `events` (`Event_Log` / `State_Cache`) |
 | **`axiom.turn`** | Pipeline narratif complet, boucle de correction, canonisation et routage des tool-calls. | Hook `execute_step` ; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`. | `events` (`Event_Log`) |
-| **`axiom.minimal_chat`** | Pipeline de secours chat léger (**désactivé par défaut**, promu automatiquement si `axiom.turn` est coupé ou en erreur). | Service `turn_pipeline`. | Aucune |
+| **`axiom.minimal_chat`** | Pipeline de secours chat léger (**désactivé par défaut**, promu automatiquement si `axiom.turn` est coupé ou en erreur). | Hook `axiom.kernel:execute_step`. | Aucune |
 | **`core.stat_dynamics`** | Modificateurs temporaires de stats, décroissance temporelle et dynamique repos/fatigue. | Hooks `gather_context`, `arbitrate_stats`, `after_step`. | `step_keyed_table` (`Modifier_Snapshots`) |
 | **`axiom.time`** | Horloge diégétique, Timekeeper, Timeline, événements programmés et Chronicler hors-champ. | Hook `after_step` ; Service `time` ; Slot `output_fields` (`elapsed_minutes`). | `step_keyed_table` (`Timeline`, `Fired_Scheduled_Events`) |
 | **`axiom.inventory`** | Arborescence d'objets et conteneurs imbriqués (profondeur max 5). | Service `inventory` ; Slot `output_fields` (`inventory_changes`). | `step_keyed_table` (`Inventory_Snapshots`) |
@@ -74,7 +74,7 @@ Le système de mods repose sur trois principes directeurs :
 | **`axiom.ui.qt`** | Interface graphique desktop native PySide6. | Service `qt_ui` ; Slots ouverts `sidebar_widget`, `settings_tab`. | Aucune |
 | **`axiom.cli`** | Aventure textuelle interactive dans le terminal (`axiom play`). | Service `cli_play`. | Aucune |
 | **`axiom.help_system`** | Fenêtres d'aide intégrée, infobulles et raccourci F1 (compatible headless sans PySide6). | Service `help_system` ; Slot `axiom.help_system:contributions`. | Aucune |
-| **`axiom.sillytavern`** | Importateur de fiches personnages SillyTavern (`.png` / `.json`). | Service `sillytavern_importer`. | Aucune |
+| **`axiom.sillytavern`** | Importateur de fiches personnages SillyTavern (`.png` / `.json`). | Service `sillytavern`. | Aucune |
 | **`community.survival`** *(exemple, désactivé par défaut)* | Mod communautaire de référence ajoutant directives de survie et événements de fatigue. | Slot `axiom.turn:prompt_sections` ; Hooks `gather_context`, `after_step`. | `events` (`Event_Log`) |
 
 ---
@@ -126,7 +126,7 @@ def init(ctx: ModContext) -> None:
         {
             "name": "soif_level",
             "schema": 0,
-            "description": "Niveau de soif actualisé du joueur (0-100).",
+            "instruction": "Niveau de soif actualisé du joueur (0-100).",
             "handler": handle_soif,
         },
     )
@@ -159,13 +159,13 @@ axiom mods list
 axiom mods enable community.survival
 axiom mods disable community.survival
 
-# Rechercher ou installer depuis un index JSON de Store (--repo-url ou AXIOM_STORE_INDEX_URL ;
+# Rechercher ou installer depuis un index JSON de Store (--repo ;
 # aucun store communautaire hébergé par défaut n'est encore publié)
-axiom mods search "survival" --repo-url https://example.org/axiom-mods/index.json
-axiom mods install community.survival --repo-url https://example.org/axiom-mods/index.json
+axiom mods search "survival" --repo https://example.org/axiom-mods/index.json
+axiom mods install community.survival --repo https://example.org/axiom-mods/index.json
 
 # Mettre à jour les mods installés (choisit la plus haute SemVer compatible axiom_api)
-axiom mods update --repo-url https://example.org/axiom-mods/index.json
+axiom mods update --repo https://example.org/axiom-mods/index.json
 
 # Lancer en mode sans échec (--safe-mode se place AVANT la sous-commande)
 axiom --safe-mode play universes/Myria

@@ -435,7 +435,9 @@ def apply_correction(
     except (sqlite3.Error, KeyError) as exc:
         raise SaveError(f"Correction failed (invalid reference?): {exc}") from exc
 
-    sourcer.rebuild_state_cache(save_id)
+    # force_full=True: manual_edit events may land at a turn that already has a
+    # snapshot (e.g. turn 0 of an imported save, or turns 25/50/75...).
+    sourcer.rebuild_state_cache(save_id, force_full=True)
     return turn_id
 
 

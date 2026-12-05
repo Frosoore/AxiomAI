@@ -76,10 +76,20 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
         }
 
         entities = []
-        for row in conn.execute(
-            "SELECT entity_id, entity_type, name, description, is_active "
-            "FROM Entities ORDER BY entity_id;"
-        ):
+        # Export definition-origin entities only (TICKET-089: never leak runtime player
+        # entities or auto-canonized NPCs into definition-only .axiom archives).
+        try:
+            ent_rows = conn.execute(
+                "SELECT entity_id, entity_type, name, description, is_active "
+                "FROM Entities WHERE COALESCE(origin, 'definition') = 'definition' "
+                "ORDER BY entity_id;"
+            ).fetchall()
+        except sqlite3.OperationalError:
+            ent_rows = conn.execute(
+                "SELECT entity_id, entity_type, name, description, is_active "
+                "FROM Entities ORDER BY entity_id;"
+            ).fetchall()
+        for row in ent_rows:
             stats = {
                 r["stat_key"]: r["stat_value"]
                 for r in conn.execute(
@@ -192,12 +202,20 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
                 "FROM Story_Setup ORDER BY setup_id;"
             )
         ]
-        items = [
-            dict(r) for r in conn.execute(
-                "SELECT item_id, name, description, category, weight, rarity "
-                "FROM Item_Definitions ORDER BY item_id;"
-            )
-        ]
+        try:
+            items = [
+                dict(r) for r in conn.execute(
+                    "SELECT item_id, name, description, category, weight, rarity, is_container, capacity "
+                    "FROM Item_Definitions ORDER BY item_id;"
+                )
+            ]
+        except sqlite3.OperationalError:
+            items = [
+                dict(r) for r in conn.execute(
+                    "SELECT item_id, name, description, category, weight, rarity "
+                    "FROM Item_Definitions ORDER BY item_id;"
+                )
+            ]
 
     return {
         "meta": meta,
@@ -476,6 +494,10 @@ def decompile_universe(
         doc["category"] = it["category"]
         doc["weight"] = it["weight"]
         doc["rarity"] = it["rarity"]
+        if it.get("is_container"):
+            doc["is_container"] = True
+        if it.get("capacity") is not None:
+            doc["capacity"] = it["capacity"]
         _write_toml(out / "items" / f"{item_names.claim(it['item_id'])}.toml", doc)
 
     # .gitignore : le cache compilé n'est jamais versionné.
@@ -485,11 +507,13 @@ def decompile_universe(
         from axiom.kernel.registry import get_active_registry
         kernel_registry = get_active_registry()
     if kernel_registry is not None:
-        import sqlite3
-        with sqlite3.connect(str(db_path)) as db_conn:
+        from contextlib import closing
+        with closing(sqlite3.connect(str(db_path))) as db_conn:
             decompile_context = {
                 "db_conn": db_conn,
+                "conn": db_conn,
                 "target_dir": out,
+                "src_tree": out,
             }
             kernel_registry.execute_hook("axiom.universe:decompile", decompile_context)
 

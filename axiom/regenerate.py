@@ -96,6 +96,7 @@ def regenerate_variant(
     player_id: str = "player_1",
     on_token: Callable[[str], None] | None = None,
     registry: Any | None = None,
+    config: Any | None = None,
 ) -> str:
     """Generate an alternative variant of turn `turn_id` and record it.
 
@@ -105,8 +106,15 @@ def regenerate_variant(
     llm_history = history_to_messages(history)
 
     if registry is None:
-        from axiom.kernel.loader import get_kernel_registry
-        registry = get_kernel_registry()
+        from axiom.kernel.registry import get_active_registry
+        registry = get_active_registry()
+        if registry is None:
+            from axiom.kernel.loader import get_kernel_registry
+            registry = get_kernel_registry()
+    if config is None:
+        from axiom.config import load_config
+        config = load_config()
+
     is_minimal = (
         registry is not None
         and registry.is_mod_active("axiom.minimal_chat")
@@ -155,7 +163,7 @@ def regenerate_variant(
                     if raw is None:
                         continue
                     if isinstance(raw, str):
-                        sec = {"position": "system", "text": raw, "order": 100, "depth": 0}
+                        sec = {"position": "system", "text": raw, "order": 0, "depth": 0}
                     elif isinstance(raw, dict):
                         txt = raw.get("text") or raw.get("content") or ""
                         if not txt:
@@ -163,20 +171,20 @@ def regenerate_variant(
                         sec = {
                             "position": str(raw.get("position", "system")).lower(),
                             "text": str(txt),
-                            "order": int(raw.get("order", raw.get("priority", 100))),
+                            "order": int(raw.get("order", raw.get("priority", 0))),
                             "depth": int(raw.get("depth", 0)),
                         }
                     elif isinstance(raw, (tuple, list)) and len(raw) >= 2:
                         if len(raw) == 2:
-                            sec = {"position": str(raw[0]).lower(), "text": str(raw[1]), "order": 100, "depth": 0}
+                            sec = {"position": str(raw[0]).lower(), "text": str(raw[1]), "order": 0, "depth": 0}
                         elif len(raw) == 3:
-                            sec = {"position": str(raw[0]).lower(), "depth": int(raw[1]), "text": str(raw[2]), "order": 100}
+                            sec = {"position": str(raw[0]).lower(), "depth": int(raw[1]), "text": str(raw[2]), "order": 0}
                         else:
                             sec = {
                                 "position": str(raw[1]).lower(),
                                 "depth": int(raw[2]),
                                 "text": str(raw[3]),
-                                "order": int(raw[4]) if len(raw) >= 5 else 100,
+                                "order": int(raw[4]) if len(raw) >= 5 else 0,
                             }
                     else:
                         continue
@@ -196,10 +204,26 @@ def regenerate_variant(
             history=llm_history,
             intents={player_id: user_message},
             verbosity_level=verbosity_level,
+            basic_prompt=getattr(config, "basic_prompt", "") or "",
+            negative_prompt=getattr(config, "negative_prompt", "") or "",
         )
 
-        # Apply non-RAG prompt sections BEFORE replacing NARRATIVE_TOOL_CALL_SCHEMA
-        # so system/after_lore insertions land before the variant instruction block.
+        # Strip the base prompt's JSON tool-call schema BEFORE injecting mod sections
+        # so mod-contributed prompt sections containing `~~~json` are never clobbered.
+        for msg in prompt:
+            if msg["role"] == "system":
+                if NARRATIVE_TOOL_CALL_SCHEMA in msg["content"]:
+                    msg["content"] = msg["content"].replace(
+                        NARRATIVE_TOOL_CALL_SCHEMA, _VARIANT_INSTRUCTION
+                    )
+                if "You MUST end your response with a JSON block" in msg["content"]:
+                    msg["content"] = msg["content"].replace(
+                        "You MUST end your response with a JSON block", _VARIANT_INSTRUCTION
+                    )
+                if "~~~json" in msg["content"]:
+                    msg["content"] = re.sub(r"~~~json.*?~~~", _VARIANT_INSTRUCTION, msg["content"], flags=re.DOTALL)
+
+        # Apply non-RAG prompt sections in the same order as axiom.turn.
         extra_sections.sort(key=lambda s: (s["order"], s["depth"]))
         pre_history_offset = 1
         for sec in extra_sections:
@@ -222,24 +246,16 @@ def regenerate_variant(
                 if earliest != -1:
                     prompt[0]["content"] = f"{content[:earliest].rstrip()}\n\n{txt}{content[earliest:]}"
                 else:
-                    idx = content.find("~~~json")
+                    idx = content.find(_VARIANT_INSTRUCTION)
                     if idx != -1:
-                        prefix_idx = content.rfind("At the end of your response", 0, idx)
-                        if prefix_idx == -1:
-                            prefix_idx = content.rfind("You MUST end your response", 0, idx)
-                        split_at = prefix_idx if prefix_idx != -1 else idx
-                        prompt[0]["content"] = f"{content[:split_at].rstrip()}\n\n{txt}\n\n{content[split_at:].lstrip()}"
+                        prompt[0]["content"] = f"{content[:idx].rstrip()}\n\n{txt}\n\n{content[idx:].lstrip()}"
                     else:
                         prompt[0]["content"] += f"\n\n{txt}"
             elif pos in ("system", "after_system") and prompt:
                 content = prompt[0]["content"]
-                idx = content.find("~~~json")
+                idx = content.find(_VARIANT_INSTRUCTION)
                 if idx != -1:
-                    prefix_idx = content.rfind("At the end of your response", 0, idx)
-                    if prefix_idx == -1:
-                        prefix_idx = content.rfind("You MUST end your response", 0, idx)
-                    split_at = prefix_idx if prefix_idx != -1 else idx
-                    prompt[0]["content"] = f"{content[:split_at].rstrip()}\n\n{txt}\n\n{content[split_at:].lstrip()}"
+                    prompt[0]["content"] = f"{content[:idx].rstrip()}\n\n{txt}\n\n{content[idx:].lstrip()}"
                 else:
                     prompt[0]["content"] += f"\n\n{txt}"
             elif pos == "before_system" and prompt:
@@ -260,21 +276,6 @@ def regenerate_variant(
                 index = max(1, len(prompt) - max(0, sec["depth"]))
                 prompt.insert(index, {"role": "system", "content": txt})
 
-        # Pas de tool-call sur une régénération : on ne veut que du texte. On retire
-        # la vraie consigne JSON du prompt de tour (TICKET-104).
-        for msg in prompt:
-            if msg["role"] == "system":
-                if NARRATIVE_TOOL_CALL_SCHEMA in msg["content"]:
-                    msg["content"] = msg["content"].replace(
-                        NARRATIVE_TOOL_CALL_SCHEMA, _VARIANT_INSTRUCTION
-                    )
-                if "You MUST end your response with a JSON block" in msg["content"]:
-                    msg["content"] = msg["content"].replace(
-                        "You MUST end your response with a JSON block", _VARIANT_INSTRUCTION
-                    )
-                if "~~~json" in msg["content"]:
-                    msg["content"] = re.sub(r"~~~json.*?~~~", _VARIANT_INSTRUCTION, msg["content"], flags=re.DOTALL)
-
     stops = ["\nUser:", "\nPlayer:", "\n[User]", "<|eot_id|>",
              f"\n{player_id}:", f"\n[{player_id}]"]
     max_tokens = _VERBOSITY_TO_TOKENS.get(
@@ -291,10 +292,22 @@ def regenerate_variant(
 
     call_kwargs = _filter_kwargs(llm.stream_tokens, extra_kwargs)
 
-    # Suppress any trailing ~~~json / ```json fence during live streaming too (M-3).
-    fence_markers = ("~~~", "```")
+    # Suppress any trailing ~~~json / ```json (or ~~~) fence during live streaming
+    # by matching the earliest JSON fence marker without cutting off non-JSON markdown prose.
+    _json_fence_re = re.compile(r"(?:~~~(?:\s*json)?|```\s*json)", re.IGNORECASE)
+    _keep_tail = 8
     stream_buf = ""
     in_fence = False
+
+    def _emit_token(chunk: str) -> None:
+        if on_token is None or not chunk:
+            return
+        if registry is not None and hasattr(registry, "apply_slot_chain"):
+            filtered = registry.apply_slot_chain("axiom.turn:stream_filter", chunk)
+            if isinstance(filtered, str):
+                chunk = filtered
+        if chunk:
+            on_token(chunk)
 
     for token in llm.stream_tokens(
         prompt,
@@ -308,26 +321,27 @@ def regenerate_variant(
         if on_token is None or in_fence:
             continue
         stream_buf += token
-        for marker in fence_markers:
-            idx = stream_buf.find(marker)
-            if idx != -1:
-                if idx > 0:
-                    on_token(stream_buf[:idx])
-                stream_buf = ""
-                in_fence = True
-                break
-        if not in_fence and len(stream_buf) > 3:
-            emit = stream_buf[:-3]
-            stream_buf = stream_buf[-3:]
-            if emit:
-                on_token(emit)
+        m_fence = _json_fence_re.search(stream_buf)
+        if m_fence is not None:
+            if m_fence.start() > 0:
+                _emit_token(stream_buf[:m_fence.start()])
+            stream_buf = ""
+            in_fence = True
+        elif len(stream_buf) > _keep_tail:
+            emit = stream_buf[:-_keep_tail]
+            stream_buf = stream_buf[-_keep_tail:]
+            _emit_token(emit)
 
     if on_token is not None and not in_fence and stream_buf:
-        on_token(stream_buf)
+        _emit_token(stream_buf)
 
     # Garde-fou : un modèle qui émet quand même un bloc JSON ne doit pas le
     # stocker dans la variante (il s'afficherait et repartirait dans l'historique).
     narrative_text = strip_json_block(narrative_text)
+    if registry is not None and hasattr(registry, "apply_slot_chain"):
+        filtered_final = registry.apply_slot_chain("axiom.turn:final_text_filter", narrative_text)
+        if isinstance(filtered_final, str):
+            narrative_text = filtered_final
     append_variant(db_path, save_id, turn_id, narrative_text)
     return narrative_text
 

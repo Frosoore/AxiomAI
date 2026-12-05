@@ -115,11 +115,16 @@ def refresh_definition(
                         pass
                 refresh_context = {
                     "src_tree": src_dir,
+                    "target_dir": src_dir,
                     "conn": conn,
+                    "db_conn": conn,
                     "universe_toml": universe_toml,
                 }
                 kernel_registry.execute_hook("axiom.universe:refresh_definition", refresh_context)
             conn.commit()
+        except sqlite3.IntegrityError as exc:
+            conn.rollback()
+            raise CompileError(f"{src_dir.name}: invalid reference in source ({exc})") from exc
         except BaseException:
             conn.rollback()
             raise
@@ -193,9 +198,13 @@ def _sync_definition(
         "VALUES (?, ?, ?, ?, ?);",
         parsed["stat_definitions"],
     )
+    from axiom.schema import ensure_entity_type
+    stat_type_links = parsed.get("stat_type_links") or []
+    for _sid, tid in stat_type_links:
+        ensure_entity_type(conn, tid)
     conn.executemany(
         "INSERT OR IGNORE INTO Stat_Type_Links (stat_id, type_id) VALUES (?, ?);",
-        parsed.get("stat_type_links") or [],
+        stat_type_links,
     )
 
     conn.execute("DELETE FROM Rules;")
@@ -239,12 +248,22 @@ def _sync_definition(
 
     # --- Tables avec enfants runtime en CASCADE : sync ciblé -------------------
     _sync_entities(conn, parsed["entities"], amnesty=amnesty)
+    # Preserve emergent Item_Definitions still referenced by runtime Item_Instances
+    # so editing universe text files never CASCADE-deletes player items (H-3).
+    protected_item_ids: set[str] = set()
+    try:
+        protected_item_ids = {
+            str(r[0]) for r in conn.execute("SELECT DISTINCT item_id FROM Item_Instances;").fetchall()
+        }
+    except sqlite3.OperationalError:
+        protected_item_ids = set()
     _sync_by_pk(
         conn,
         table="Item_Definitions",
         pk="item_id",
         columns=("item_id", "name", "description", "category", "weight", "rarity", "is_container", "capacity"),
         rows=parsed["items"],
+        protected_pks=protected_item_ids,
     )
     _sync_by_pk(
         conn,
@@ -325,17 +344,20 @@ def _sync_by_pk(
     pk: str,
     columns: tuple[str, ...],
     rows: list[tuple],
+    protected_pks: set[str] | None = None,
 ) -> None:
     """UPDATE les lignes existantes, INSERT les nouvelles, DELETE les retirées.
 
     Un UPDATE ne déclenche pas les `ON DELETE CASCADE` : les enfants runtime des
-    lignes conservées survivent. Seules les lignes absentes de la source sont
-    supprimées (cascade voulue).
+    lignes conservées survivent. Seules les lignes absentes de la source (et non
+    protégées par une référence runtime) sont supprimées.
     """
     existing = {r[0] for r in conn.execute(f"SELECT {pk} FROM {table};")}
     incoming = {row[0] for row in rows}
 
     removed = existing - incoming
+    if protected_pks:
+        removed -= protected_pks
     if removed:
         conn.executemany(
             f"DELETE FROM {table} WHERE {pk} = ?;",

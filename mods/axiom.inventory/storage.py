@@ -115,11 +115,12 @@ def fork_item_instances(
     )
 
     ensure_inventory_snapshots_table(conn)
-    for snap in conn.execute(
+    copied_snaps = conn.execute(
         "SELECT turn_id, state_json FROM Inventory_Snapshots "
         "WHERE save_id = ? AND turn_id <= ?;",
         (src_save_id, target_turn),
-    ).fetchall():
+    ).fetchall()
+    for snap in copied_snaps:
         conn.execute(
             "INSERT OR REPLACE INTO Inventory_Snapshots (save_id, turn_id, state_json) "
             "VALUES (?, ?, ?);",
@@ -129,7 +130,10 @@ def fork_item_instances(
                 json.dumps([_remap(r) for r in json.loads(snap[1] or "[]")]),
             ),
         )
-    _snap_inv(conn, dst_save_id, target_turn)
+    # Match rollback_inventory at turn 0: only write a turn-0 snapshot if the source had one
+    # (or if target_turn > 0 and rows exist), preventing rewind vs fork divergence at turn 0.
+    if target_turn > 0 or copied_snaps or rows:
+        _snap_inv(conn, dst_save_id, target_turn)
 
 
 def fork_legacy_inventory(

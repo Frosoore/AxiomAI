@@ -132,7 +132,12 @@ class WebUIService:
                     if v is None or str(v).strip() == "":
                         v = None
                     else:
-                        v = float(v) if "." in str(v) else int(v)
+                        s_val = str(v).strip()
+                        try:
+                            f_val = float(s_val)
+                            v = int(f_val) if f_val.is_integer() and "." not in s_val and "e" not in s_val.lower() else f_val
+                        except (ValueError, TypeError):
+                            raise ValueError(f"Invalid numeric value for '{f['key']}': {v!r}")
                 elif f["type"] == "bool":
                     v = bool(v)
                 else:

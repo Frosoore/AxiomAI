@@ -31,16 +31,26 @@ class _DottedModFinder(MetaPathFinder):
         # and also underscored versions: "axiom_ui_qt" -> "axiom.ui.qt"
         for i in range(len(parts) - 1, 0, -1):
             candidate_dotted = ".".join(parts[1:i + 1])
-            candidate_underscored = parts[1].replace("_", ".") if i == 1 else None
 
             matched_dir = None
             consumed = 0
             if (mods_dir / candidate_dotted).is_dir():
                 matched_dir = mods_dir / candidate_dotted
                 consumed = i
-            elif candidate_underscored and (mods_dir / candidate_underscored).is_dir():
-                matched_dir = mods_dir / candidate_underscored
-                consumed = 1
+            elif i == 1:
+                # Match underscored alias (including mod IDs that already contain `_`,
+                # e.g. `axiom_living_memory` -> `axiom.living_memory`, matching importer.py).
+                alias = parts[1]
+                direct = mods_dir / alias.replace("_", ".")
+                if direct.is_dir():
+                    matched_dir = direct
+                    consumed = 1
+                else:
+                    for entry in mods_dir.iterdir():
+                        if entry.is_dir() and entry.name.replace(".", "_") == alias:
+                            matched_dir = entry
+                            consumed = 1
+                            break
 
             if matched_dir:
                 remaining = parts[consumed + 1:]

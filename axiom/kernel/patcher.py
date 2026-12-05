@@ -343,36 +343,37 @@ def register_patch(
         PatchingDuringStepError: the patch stack is frozen (a step is running).
         PatchTargetError: the target does not exist or cannot be patched (nothing is registered).
     """
-    if is_patching_locked():
-        raise PatchingDuringStepError(
-            f"Cannot register patch for '{target}' while a turn step is executing. "
-            "Rule §6.2.3: Patch stack is frozen during step execution."
+    with _freeze_lock:
+        if is_patching_locked():
+            raise PatchingDuringStepError(
+                f"Cannot register patch for '{target}' while a turn step is executing. "
+                "Rule §6.2.3: Patch stack is frozen during step execution."
+            )
+
+        if isinstance(patch_type, str):
+            patch_type = PatchType(patch_type.lower())
+        if not callable(handler):
+            raise PatchTargetError(f"Patch handler for '{target}' is not callable.")
+
+        canonical_target = target
+        if target not in _PATCHABLE_TARGETS and target not in _ORIGINAL_FUNCS:
+            try:
+                canonical_target = _install_fallback(target)
+            except PatchTargetError:
+                raise
+            except Exception as err:
+                raise PatchTargetError(f"Cannot patch '{target}': {err}") from err
+
+        record = PatchRecord(
+            mod_id=mod_id,
+            target_name=canonical_target,
+            patch_type=patch_type,
+            handler=handler,
+            priority=priority,
+            seq=next(_SEQ),
         )
-
-    if isinstance(patch_type, str):
-        patch_type = PatchType(patch_type.lower())
-    if not callable(handler):
-        raise PatchTargetError(f"Patch handler for '{target}' is not callable.")
-
-    canonical_target = target
-    if target not in _PATCHABLE_TARGETS and target not in _ORIGINAL_FUNCS:
-        try:
-            canonical_target = _install_fallback(target)
-        except PatchTargetError:
-            raise
-        except Exception as err:
-            raise PatchTargetError(f"Cannot patch '{target}': {err}") from err
-
-    record = PatchRecord(
-        mod_id=mod_id,
-        target_name=canonical_target,
-        patch_type=patch_type,
-        handler=handler,
-        priority=priority,
-        seq=next(_SEQ),
-    )
-    _SUSPENDED_MODS.discard(mod_id)
-    _ACTIVE_PATCHES.setdefault(canonical_target, []).append(record)
+        _SUSPENDED_MODS.discard(mod_id)
+        _ACTIVE_PATCHES.setdefault(canonical_target, []).append(record)
     logger.debug(
         "Registered patch [%s] on '%s' from mod '%s' (priority %d)",
         patch_type.value,
@@ -384,32 +385,35 @@ def register_patch(
 
 
 def _remove_records(predicate: Callable[[PatchRecord], bool]) -> None:
-    for target in list(_ACTIVE_PATCHES.keys()):
-        _ACTIVE_PATCHES[target] = [r for r in _ACTIVE_PATCHES[target] if not predicate(r)]
-        if not _ACTIVE_PATCHES[target]:
-            _ACTIVE_PATCHES.pop(target, None)
-            _restore_fallback(target)
+    with _freeze_lock:
+        for target in list(_ACTIVE_PATCHES.keys()):
+            _ACTIVE_PATCHES[target] = [r for r in _ACTIVE_PATCHES[target] if not predicate(r)]
+            if not _ACTIVE_PATCHES[target]:
+                _ACTIVE_PATCHES.pop(target, None)
+                _restore_fallback(target)
 
 
 def remove_patch(record: PatchRecord) -> None:
     """Unregister an individual patch record."""
-    if is_patching_locked():
-        raise PatchingDuringStepError(
-            f"Cannot remove patch for '{record.target_name}' while a turn step is executing. "
-            "Rule §6.2.3: Patch stack is frozen during step execution."
-        )
-    _remove_records(lambda r: r is record)
+    with _freeze_lock:
+        if is_patching_locked():
+            raise PatchingDuringStepError(
+                f"Cannot remove patch for '{record.target_name}' while a turn step is executing. "
+                "Rule §6.2.3: Patch stack is frozen during step execution."
+            )
+        _remove_records(lambda r: r is record)
 
 
 def remove_patches_by_mod(mod_id: str) -> None:
     """Unregister all patches registered by a specific mod (Rule D11)."""
-    if is_patching_locked():
-        raise PatchingDuringStepError(
-            f"Cannot remove patches for mod '{mod_id}' while a turn step is executing. "
-            "Rule §6.2.3: Patch stack is frozen during step execution."
-        )
-    _SUSPENDED_MODS.discard(mod_id)
-    _remove_records(lambda r: r.mod_id == mod_id)
+    with _freeze_lock:
+        if is_patching_locked():
+            raise PatchingDuringStepError(
+                f"Cannot remove patches for mod '{mod_id}' while a turn step is executing. "
+                "Rule §6.2.3: Patch stack is frozen during step execution."
+            )
+        _SUSPENDED_MODS.discard(mod_id)
+        _remove_records(lambda r: r.mod_id == mod_id)
 
 
 def suspend_mod_patches(mod_id: str) -> None:
@@ -417,28 +421,31 @@ def suspend_mod_patches(mod_id: str) -> None:
 
     The records stop being applied at once and are removed when the stack unfreezes.
     """
-    _SUSPENDED_MODS.add(mod_id)
-    if not is_patching_locked():
-        _SUSPENDED_MODS.discard(mod_id)
-        _remove_records(lambda r: r.mod_id == mod_id)
+    with _freeze_lock:
+        _SUSPENDED_MODS.add(mod_id)
+        if not is_patching_locked():
+            _SUSPENDED_MODS.discard(mod_id)
+            _remove_records(lambda r: r.mod_id == mod_id)
 
 
 def suspend_patch_records(records: list[PatchRecord]) -> None:
     """Deactivate specific patch records immediately, removing them on unfreeze (or now if unfrozen)."""
     if not records:
         return
-    if not is_patching_locked():
-        rec_set = set(records)
-        _remove_records(lambda r: r in rec_set)
-        return
-    _SUSPENDED_RECORDS.update(records)
+    with _freeze_lock:
+        if not is_patching_locked():
+            rec_set = set(records)
+            _remove_records(lambda r: r in rec_set)
+            return
+        _SUSPENDED_RECORDS.update(records)
 
 
 def _live_records(target: str) -> list[PatchRecord]:
-    return [
-        r for r in _ACTIVE_PATCHES.get(target, [])
-        if r.mod_id not in _SUSPENDED_MODS and r not in _SUSPENDED_RECORDS
-    ]
+    with _freeze_lock:
+        return [
+            r for r in _ACTIVE_PATCHES.get(target, [])
+            if r.mod_id not in _SUSPENDED_MODS and r not in _SUSPENDED_RECORDS
+        ]
 
 
 def get_active_patches(target: str | None = None) -> list[PatchRecord]:
@@ -502,7 +509,7 @@ def dispatch_patch(target: str, *args: Any, **kwargs: Any) -> Any:
 
     # --- Step 1: BEFORE patches ---
     for record in before_patches:
-        if record.mod_id in _SUSPENDED_MODS:
+        if record.mod_id in _SUSPENDED_MODS or record in _SUSPENDED_RECORDS:
             continue
         try:
             res = record.handler(*current_args, **current_kwargs)
@@ -534,7 +541,7 @@ def dispatch_patch(target: str, *args: Any, **kwargs: Any) -> Any:
 
     # --- Step 3: AFTER patches ---
     for record in after_patches:
-        if record.mod_id in _SUSPENDED_MODS:
+        if record.mod_id in _SUSPENDED_MODS or record in _SUSPENDED_RECORDS:
             continue
         try:
             new_result = record.handler(result, *current_args, **current_kwargs)
@@ -561,7 +568,7 @@ def _make_around_chain(
     inner_errors: list[BaseException],
 ) -> Callable[..., Any]:
     def _wrapped(*a: Any, **kw: Any) -> Any:
-        if record.mod_id in _SUSPENDED_MODS:
+        if record.mod_id in _SUSPENDED_MODS or record in _SUSPENDED_RECORDS:
             return next_func(*a, **kw)
         state: dict[str, Any] = {}
 

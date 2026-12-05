@@ -164,6 +164,11 @@ def on_gather_context(ctx: Any) -> None:
     player_id = getattr(ctx, "player_entity_id", "player")
     stats = getattr(ctx, "all_stats", {}).get(player_id, {})
     loc = stats.get("Location")
+    if not loc:
+        for k, v in stats.items():
+            if str(k).lower() == "location" and v:
+                loc = v
+                break
     if loc:
         try:
             from axiom.db_helpers import get_spatial_context
@@ -221,6 +226,8 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None) -> None:
                         new_val = 0.0
                         payload["value"] = "0"
                         event_type = "stat_set"
+                        change = {**change, "value": "0"}
+                        change.pop("delta", None)
                     else:
                         payload["delta"] = delta
                         event_type = "stat_change"
@@ -231,8 +238,10 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None) -> None:
             else:
                 if is_plot_armor:
                     try:
-                        if float(value) < 0:
+                        curr_val = float(all_stats.get(entity_id, {}).get(stat_key, 0))
+                        if curr_val >= 0 and float(value) < 0:
                             value = "0"
+                            change = {**change, "value": "0"}
                     except (ValueError, TypeError):
                         pass
                 payload["value"] = value
@@ -315,6 +324,7 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None) -> None:
                         ctx.triggered_rules.append(action)
                         continue
 
+                    stat_key = _resolve_stat_key(stat_key, all_stats.get(target_eid, {}))
                     payload = {
                         "entity_id": target_eid,
                         "stat_key": stat_key,

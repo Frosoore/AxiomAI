@@ -49,16 +49,23 @@ def _active_modifiers(db_path: str, save_id: str) -> dict[str, list[dict[str, An
 def on_gather_context(ctx: Any) -> None:
     db_path = ctx.db_path
     mods_by_entity = _active_modifiers(db_path, ctx.save_id)
+    # Record per-entity overlaid modifier deltas so on_arbitrate_stats can tick
+    # base stats without permanently baking active modifiers into Event_Log/State_Cache.
+    modifier_deltas: dict[str, dict[str, float]] = {}
     for eid, mods in mods_by_entity.items():  # effective stats = base + modifiers
         stats = ctx.all_stats.get(eid)
         if stats is None:
             continue
+        ent_deltas = modifier_deltas.setdefault(eid, {})
         for m in mods:
             key = resolve_stat_key(str(m["stat_key"]), stats)
             try:
-                stats[key] = fmt_num(float(stats.get(key, "0")) + m["delta"])
-            except ValueError:
+                delta_f = float(m["delta"])
+                stats[key] = fmt_num(float(stats.get(key, "0")) + delta_f)
+                ent_deltas[key] = ent_deltas.get(key, 0.0) + delta_f
+            except (TypeError, ValueError):
                 continue
+    ctx._modifier_deltas = modifier_deltas
     dyn_table = dynamics_by_key(db_path)
     for eid, stats in ctx.relevant_stats.items():
         notes = {}
@@ -119,7 +126,10 @@ def _arbitrate_modifiers(ctx: Any) -> None:
         return
     defined = load_defined_stat_names(ctx.db_path)
     meta = load_entity_meta(ctx.db_path)
-    known_entities = set(ctx.all_stats.keys()) | set(meta.keys())
+    # Active_Modifiers.entity_id has FOREIGN KEY REFERENCES Entities(entity_id):
+    # only entities actually present in Entities (i.e. `meta`) can hold modifiers,
+    # never synthetic State_Cache-only placeholders such as an absent "player".
+    valid_fk_entities = set(meta.keys())
     for mod in raw:
         if not isinstance(mod, dict):
             continue
@@ -132,7 +142,7 @@ def _arbitrate_modifiers(ctx: Any) -> None:
             _stage_clear(ctx, entity_id, stat_key)
             ctx.applied_modifiers.append({"entity_id": entity_id, "stat_key": stat_key, "clear": True})
             continue
-        if not entity_id or (known_entities and entity_id not in known_entities):
+        if not entity_id or entity_id not in valid_fk_entities:
             ctx.queue_correction(f"Modifier {entity_id}.{stat_key}: unknown entity")
             continue
         try:
@@ -162,9 +172,40 @@ def on_arbitrate_stats(ctx: Any) -> None:
     dyn_table = dynamics_by_key(ctx.db_path)
     if not dyn_table:
         return
+    modifier_deltas: dict[str, dict[str, float]] = getattr(ctx, "_modifier_deltas", None) or {}
+    # Keys that received an explicit `stat_set` earlier in this turn already hold
+    # their new base value in `ctx.all_stats` (do not subtract prior modifier deltas).
+    stat_set_keys: set[tuple[str, str]] = set()
+    batch = getattr(ctx, "write_batch", None)
+    if batch is not None:
+        for ev in getattr(batch, "events", ()) or ():
+            etype = ev[2] if isinstance(ev, (tuple, list)) and len(ev) >= 5 else (ev.get("event_type") if isinstance(ev, dict) else None)
+            if etype != "stat_set":
+                continue
+            payload = ev[4] if isinstance(ev, (tuple, list)) else ev.get("payload")
+            if isinstance(payload, dict):
+                eid_p = str(payload.get("entity_id") or (ev[3] if isinstance(ev, (tuple, list)) else ev.get("target_entity", "")))
+                skey_p = str(payload.get("stat_key") or "")
+                if eid_p and skey_p:
+                    stat_set_keys.add((eid_p, skey_p.lower()))
+
     for entity_id, stats in list(ctx.all_stats.items()):
+        ent_deltas = modifier_deltas.get(entity_id) or {}
+        if ent_deltas:
+            base_stats = dict(stats)
+            for k, delta_f in ent_deltas.items():
+                if (entity_id, k.lower()) in stat_set_keys:
+                    continue
+                if k in base_stats:
+                    try:
+                        base_stats[k] = fmt_num(float(base_stats[k]) - delta_f)
+                    except (TypeError, ValueError):
+                        pass
+        else:
+            base_stats = stats
+
         for stat_key, value, reason in apply_entity_tick(
-            stats, dyn_table,
+            base_stats, dyn_table,
             elapsed_minutes=ctx.elapsed_minutes,
             now_minutes=ctx.new_time,
             stat_events=getattr(ctx, "stat_events", []),
@@ -173,13 +214,21 @@ def on_arbitrate_stats(ctx: Any) -> None:
             payload = {"entity_id": entity_id, "stat_key": stat_key, "value": value,
                        "source": "dynamics", "reason": reason}
             ctx.write_batch.events.append((ctx.save_id, ctx.turn_id, "stat_set", entity_id, payload))
-            stats[stat_key] = value
+            if reason == "crash":
+                _stage_clear(ctx, entity_id, stat_key)
+                stats[stat_key] = value
+                ent_deltas.pop(stat_key, None)
+            elif stat_key in ent_deltas and not is_hidden_stat_key(stat_key):
+                try:
+                    stats[stat_key] = fmt_num(float(value) + ent_deltas[stat_key])
+                except (TypeError, ValueError):
+                    stats[stat_key] = value
+            else:
+                stats[stat_key] = value
             if not is_hidden_stat_key(stat_key):
                 ctx.applied_changes.append(
                     {"entity_id": entity_id, "stat_key": stat_key, "value": value, "reason": reason}
                 )
-            if reason == "crash":
-                _stage_clear(ctx, entity_id, stat_key)
 
 
 def on_after_step(ctx: Any) -> None:

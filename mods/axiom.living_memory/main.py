@@ -161,6 +161,15 @@ def init(ctx: ModContext) -> None:
     svc.set_context(ctx)
     ctx.register_service("living_memory", svc)
 
+    def _cleanup() -> None:
+        svc.set_context(None)
+        acc = svc.accumulator
+        with acc._lock:
+            acc._pending.clear()
+            acc._counters.clear()
+
+    ctx.on_cleanup(_cleanup)
+
     # Register prompt section contribution
     ctx.contribute_slot("axiom.turn:prompt_sections", build_living_memory_prompt_section)
 

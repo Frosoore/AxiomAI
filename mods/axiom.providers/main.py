@@ -71,10 +71,23 @@ class ProvidersService:
 
     def get_driver(self, name: str) -> Callable[[AppConfig, str | None], LLMBackend] | None:
         clean = name.lower().strip()
+        # Check slot contributions FIRST so a higher-priority third-party mod can
+        # override built-in drivers via `axiom.providers:drivers` (D2 / M-6).
+        if self._ctx is not None:
+            for mod_id, contrib in self._ctx.get_slot_entries("axiom.providers:drivers"):
+                if mod_id == "axiom.providers":
+                    continue
+                if isinstance(contrib, tuple) and len(contrib) == 2:
+                    d_name, builder = contrib
+                    if str(d_name).lower().strip() == clean:
+                        return builder
+                elif isinstance(contrib, dict):
+                    if str(contrib.get("id", "")).lower().strip() == clean:
+                        return contrib.get("builder")
+
         if clean in self._drivers:
             return self._drivers[clean]
 
-        # Check registered drivers via slot contributions
         if self._ctx is not None:
             for contrib in self._ctx.get_slot_contributions("axiom.providers:drivers"):
                 if isinstance(contrib, tuple) and len(contrib) == 2:
@@ -143,8 +156,15 @@ _SERVICE: ProvidersService | None = None
 
 
 def get_providers_service(ctx: ModContext | None = None) -> ProvidersService:
-    """The service of the last loaded instance of this mod (a new one per init)."""
+    """The service of the last loaded instance of this mod (shared across module aliases)."""
     global _SERVICE
+    if ctx is None:
+        from axiom.kernel.registry import get_active_registry
+        reg = get_active_registry()
+        if reg is not None:
+            reg_svc = reg.get_service("providers")
+            if reg_svc is not None:
+                return reg_svc
     if _SERVICE is None or (ctx is not None and _SERVICE._ctx is not ctx):
         _SERVICE = ProvidersService(ctx)
     return _SERVICE
@@ -191,8 +211,13 @@ def init(ctx: ModContext) -> None:
         svc.register_driver(p_name, drv)
         ctx.contribute_slot("axiom.providers:drivers", (p_name, drv))
 
-    # 3. Register service
+    # 3. Register service + cleanup
     ctx.register_service("providers", svc)
+    def _clear_service() -> None:
+        global _SERVICE
+        if _SERVICE is svc:
+            _SERVICE = None
+    ctx.on_cleanup(_clear_service)
 
     # 4. Contribute to axiom.turn:llm_backend (bound to this instance's service;
     #    accepts an AppConfig either as step_ctx or keyword `config`).

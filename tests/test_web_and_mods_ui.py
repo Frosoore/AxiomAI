@@ -258,10 +258,18 @@ def test_web_server_end_to_end_mods_and_fixes():
         code, tog2 = _http_json(f"{base}/api/mods/toggle", {"mod_id": "community.survival", "enabled": False})
         assert code == 200 and tog2["enabled"] is False
 
-        # 5. POST /api/mods/apply blocks non-temp path (403) and invalid temp mod (422)
+        # 5. POST /api/mods/apply blocks non-staged paths (403) and invalid staged mod (422)
+        from axiom.kernel.llm_creator import get_default_staged_mods_dir
+
         code, _ = _http_json(f"{base}/api/mods/apply", {"staged_dir": str(REPO_ROOT)})
-        assert code == 403, f"Expected 403 for non-temp staged_dir, got {code}"
-        with tempfile.TemporaryDirectory() as bad_stage:
+        assert code == 403, f"Expected 403 for non-staged dir, got {code}"
+        with tempfile.TemporaryDirectory() as tmp_outside:
+            (Path(tmp_outside) / "mod.toml").write_text("not valid toml [[[", encoding="utf-8")
+            code, _ = _http_json(f"{base}/api/mods/apply", {"staged_dir": tmp_outside})
+            assert code == 403, f"Expected 403 for /tmp staged_dir outside staged_mods, got {code}"
+        staged_root = get_default_staged_mods_dir()
+        staged_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=str(staged_root)) as bad_stage:
             (Path(bad_stage) / "mod.toml").write_text("not valid toml [[[", encoding="utf-8")
             code, _ = _http_json(f"{base}/api/mods/apply", {"staged_dir": bad_stage})
             assert code == 422, f"Expected 422 for broken staged mod, got {code}"
@@ -274,7 +282,9 @@ def test_web_server_end_to_end_mods_and_fixes():
         assert code == 200 and save_res["status"] == "success"
 
         # 7. Flat universe + creator save preserves is_active + populate works without TypeError + turn_id on saves
-        with tempfile.TemporaryDirectory() as uni_tmp:
+        uni_dir = Path(os.environ["AXIOM_DATA_DIR"]) / "universes"
+        uni_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=str(uni_dir)) as uni_tmp:
             db_path = Path(uni_tmp) / "test_world.db"
             create_universe_db(str(db_path))
             provision_blank_universe(str(db_path), "Test World")
@@ -368,6 +378,7 @@ def test_web_server_end_to_end_mods_and_fixes():
                 assert img_resp.status == 200
                 assert len(img_resp.read()) > 0
     finally:
+        main_web.ACTIVE_SESSION = None
         server.shutdown()
         server.server_close()
         th.join(timeout=3)

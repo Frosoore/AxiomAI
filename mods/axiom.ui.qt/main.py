@@ -18,6 +18,12 @@ _service_instance: QtUIService | None = None
 
 def get_qt_service() -> QtUIService | None:
     """Return the currently registered QtUIService instance, if any."""
+    from axiom.kernel.registry import get_active_registry
+    reg = get_active_registry()
+    if reg is not None:
+        svc = reg.get_service("qt_ui")
+        if svc is not None:
+            return svc
     return _service_instance
 
 
@@ -59,4 +65,9 @@ def init(ctx: ModContext) -> None:
     service = QtUIService(ctx)
     _service_instance = service
     ctx.register_service("qt_ui", service)
+    def _clear() -> None:
+        global _service_instance
+        if _service_instance is service:
+            _service_instance = None
+    ctx.on_cleanup(_clear)
     logger.info("Mod 'axiom.ui.qt' initialized successfully.")

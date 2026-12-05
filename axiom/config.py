@@ -329,7 +329,8 @@ def load_config() -> AppConfig:
         mtime = -1
     cached = _CONFIG_CACHE.get(str(config_file))
     if cached is not None and cached[0] == mtime:
-        return cached[1]
+        import copy
+        return copy.deepcopy(cached[1])
 
     try:
         raw = json.loads(config_file.read_text(encoding="utf-8"))
@@ -372,9 +373,11 @@ def load_config() -> AppConfig:
         filtered = {k: v for k, v in raw.items() if k in known}
         config = AppConfig(**filtered)
         config.default_verbosity = _normalize_verbosity(config.default_verbosity)
-        _CONFIG_CACHE[str(config_file)] = (mtime, config)
+        import copy
+        _CONFIG_CACHE[str(config_file)] = (mtime, copy.deepcopy(config))
         return config
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to load config from %s (%s); using defaults.", config_file, exc)
         return AppConfig()
 
 
@@ -411,10 +414,12 @@ def save_config(config: AppConfig) -> None:
         OSError: If the file cannot be written (propagated to the caller).
     """
     _resolve_config_dir().mkdir(parents=True, exist_ok=True)
-    _resolve_config_file().write_text(
+    cfg_file = _resolve_config_file()
+    cfg_file.write_text(
         json.dumps(asdict(config), indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
+    _CONFIG_CACHE.pop(str(cfg_file), None)
 
 
 def _cloud_main_model(config: AppConfig) -> str | None:

@@ -11,7 +11,6 @@ import base64
 import json
 from pathlib import Path
 from typing import Any
-from PIL import Image
 
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
@@ -43,6 +42,13 @@ def parse_st_card(filepath: str | Path) -> dict:
             raise ValueError(f"Failed to parse JSON card: {exc}") from exc
 
     elif ext == ".png":
+        try:
+            from PIL import Image
+        except ImportError as exc:
+            raise ValueError(
+                "Pillow (PIL) is required to import PNG SillyTavern cards. "
+                "Install Pillow or import a .json card instead."
+            ) from exc
         try:
             with Image.open(path) as img:
                 info = img.info
@@ -85,6 +91,12 @@ _service_instance: SillyTavernService | None = None
 
 def get_service() -> SillyTavernService | None:
     """Return active SillyTavernService instance if mod is loaded."""
+    from axiom.kernel.registry import get_active_registry
+    reg = get_active_registry()
+    if reg is not None:
+        svc = reg.get_service("sillytavern")
+        if svc is not None:
+            return svc
     return _service_instance
 
 
@@ -94,4 +106,9 @@ def init(ctx: ModContext) -> None:
     service = SillyTavernService(ctx)
     _service_instance = service
     ctx.register_service("sillytavern", service)
+    def _clear() -> None:
+        global _service_instance
+        if _service_instance is service:
+            _service_instance = None
+    ctx.on_cleanup(_clear)
     logger.info("Mod 'axiom.sillytavern' initialized successfully.")

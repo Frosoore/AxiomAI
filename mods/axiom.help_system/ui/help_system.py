@@ -22,6 +22,7 @@ Run `python tools/doc_check.py` to list anything missing.
 from __future__ import annotations
 
 import weakref
+from typing import Any
 
 from core.localization import tr
 from axiom.logger import logger

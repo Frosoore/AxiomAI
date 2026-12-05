@@ -483,6 +483,15 @@ class CreatorStudioView(QWidget):
     @Slot()
     def _on_save_complete(self) -> None:
         self._main_window.on_status_update(tr("universe_saved"))
+        pending_map_text = getattr(self, "_pending_map_populate_text", None)
+        if pending_map_text is not None:
+            self._pending_map_populate_text = None
+            self._map_populate_worker = DbWorker(self._db_path)
+            self._map_populate_worker.full_universe_loaded.connect(self._on_full_universe_loaded)
+            self._map_populate_worker.status_update.connect(self._main_window.on_status_update)
+            self._map_populate_worker.error_occurred.connect(self._on_worker_error)
+            self._map_populate_worker.populate_map(custom_text=pending_map_text)
+            return
         if self._pending_ai_tasks:
             tasks = list(self._pending_ai_tasks)
             self._pending_ai_tasks = []
@@ -567,13 +576,12 @@ class CreatorStudioView(QWidget):
 
     @Slot(str)
     def _on_map_populate_requested(self, custom_text: str) -> None:
-        if not self._db_path: return
-        self._on_save_clicked() # Save before AI generation
-        worker = DbWorker(self._db_path)
-        worker.full_universe_loaded.connect(self._on_full_universe_loaded)
-        worker.status_update.connect(self._main_window.on_status_update)
-        worker.error_occurred.connect(self._on_worker_error)
-        worker.populate_map(custom_text=custom_text)
+        if not self._db_path:
+            return
+        # Queue map population to run AFTER save completes (prevents concurrent SQLite
+        # write race and keeps the worker anchored on self._map_populate_worker).
+        self._pending_map_populate_text = custom_text
+        self._on_save_clicked()
 
     # --- TICKET-029 : onglet « Fichiers » -------------------------------
 

@@ -65,7 +65,7 @@ def set_active_registry(registry: KernelRegistry | None) -> None:
 class KernelRegistry:
     """Central registry for hooks, slots, and extension points."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, activate: bool = True) -> None:
         # hook_name -> list of (mod_id, callback)
         self._hooks: dict[str, list[tuple[str, Callable[..., Any]]]] = {}
         # slot_name -> SlotRule
@@ -74,8 +74,8 @@ class KernelRegistry:
         self._slot_owners: dict[str, str | None] = {}
         # slot_name -> list of (mod_id, contribution)
         self._slot_contributions: dict[str, list[tuple[str, Any]]] = {}
-        # service_name -> (mod_id, service_instance)
-        self._services: dict[str, tuple[str, Any]] = {}
+        # service_name -> stack of (mod_id, service_instance); top entry is active
+        self._services: dict[str, list[tuple[str, Any]]] = {}
         # mod_id -> ModContext (latest one created for this registry)
         self._contexts: dict[str, Any] = {}
         # mod_id -> reason (mods disabled at runtime after a fault)
@@ -93,8 +93,9 @@ class KernelRegistry:
         self.declare_slot("axiom.kernel:locales", SlotRule.COLLECT)
         self.declare_slot("axiom.kernel:help_entries", SlotRule.COLLECT)
 
-        global _ACTIVE_REGISTRY
-        _ACTIVE_REGISTRY = self
+        if activate:
+            global _ACTIVE_REGISTRY
+            _ACTIVE_REGISTRY = self
 
     # ------------------------------------------------------------------
     # Mod order, contexts and faults
@@ -250,7 +251,7 @@ class KernelRegistry:
         `axiom.kernel:execute_step`, whose errors (LLM unreachable...) must reach the UI."""
         results: list[Any] = []
         for mod_id, callback in self._ordered(list(self._hooks.get(hook_name, []))):
-            if mod_id in self._faulted:
+            if mod_id in self._faulted or not self._still_registered(hook_name, mod_id, callback):
                 continue
             results.append(callback(*args, **kwargs))
         return results
@@ -389,19 +390,28 @@ class KernelRegistry:
 
     def register_service(self, service_name: str, mod_id: str, service: Any) -> None:
         """Register a public service instance or callable provided by a mod."""
-        self._services[service_name] = (mod_id, service)
+        stack = [entry for entry in self._services.get(service_name, []) if entry[0] != mod_id]
+        stack.append((mod_id, service))
+        self._services[service_name] = stack
 
     def unregister_service(self, service_name: str, mod_id: str) -> None:
-        """Unregister a service provided by a mod."""
-        if service_name in self._services and self._services[service_name][0] == mod_id:
-            del self._services[service_name]
+        """Unregister a service provided by a mod (restoring any prior provider)."""
+        stack = self._services.get(service_name)
+        if not stack:
+            return
+        remaining = [entry for entry in stack if entry[0] != mod_id]
+        if remaining:
+            self._services[service_name] = remaining
+        else:
+            self._services.pop(service_name, None)
 
     def get_service(self, service_name: str) -> Any | None:
         """Retrieve a service registered by a mod, or None if unavailable."""
-        if service_name in self._services:
-            return self._services[service_name][1]
+        stack = self._services.get(service_name)
+        if stack:
+            return stack[-1][1]
         return None
 
     def has_service(self, service_name: str) -> bool:
         """Check if a service is registered in the kernel registry."""
-        return service_name in self._services
+        return bool(self._services.get(service_name))

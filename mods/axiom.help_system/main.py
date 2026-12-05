@@ -56,6 +56,12 @@ _service_instance: HelpSystemService | None = None
 
 def get_service() -> HelpSystemService | None:
     """Return active HelpSystemService instance if mod is loaded."""
+    from axiom.kernel.registry import get_active_registry
+    reg = get_active_registry()
+    if reg is not None:
+        svc = reg.get_service("help_system")
+        if svc is not None:
+            return svc
     return _service_instance
 
 

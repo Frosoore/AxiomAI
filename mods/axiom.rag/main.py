@@ -135,20 +135,21 @@ def get_rag_service() -> RagService:
         return _RAG_SERVICE
 
 
-def build_rag_prompt_section(ctx: Any) -> dict[str, Any] | None:
+def build_rag_prompt_section(ctx: Any, mod_ctx: ModContext | None = None) -> dict[str, Any] | None:
     """Slot handler for axiom.turn:prompt_sections (priority 20, position system)."""
     # Avoid double memory injection when living memory mode is active alongside
     # the axiom.living_memory mod (which owns distilled recall in living mode).
     try:
         from axiom.config import load_config, memory_mode_is_living
-        from axiom.kernel.registry import get_active_registry
-        reg = get_active_registry()
-        if (
-            memory_mode_is_living(load_config())
-            and reg is not None
-            and reg.has_service("living_memory")
-        ):
-            return None
+        if memory_mode_is_living(load_config()):
+            if mod_ctx is not None:
+                if mod_ctx.get_service("living_memory") is not None:
+                    return None
+            else:
+                from axiom.kernel.registry import get_active_registry
+                reg = get_active_registry()
+                if reg is not None and reg.has_service("living_memory"):
+                    return None
     except Exception:
         pass
 
@@ -255,7 +256,7 @@ def init(ctx: ModContext) -> None:
     ctx.register_service("rag", svc)
 
     # Register prompt section contribution
-    ctx.contribute_slot("axiom.turn:prompt_sections", build_rag_prompt_section)
+    ctx.contribute_slot("axiom.turn:prompt_sections", lambda turn_ctx: build_rag_prompt_section(turn_ctx, ctx))
 
     # Register turn hook
     ctx.register_hook("axiom.step:after_step", on_after_step)

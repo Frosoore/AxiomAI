@@ -17,7 +17,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtCore import Qt
 
-from mods.axiom.ui.qt.ui.main_window import MainWindow
 from axiom.logger import logger, enable_debug_mode, is_debug
 
 _DARK_QSS: str = """
@@ -258,7 +257,8 @@ def _install_exception_hook() -> None:
         now = datetime.now()
         timestamp = now.isoformat()
         file_timestamp = now.strftime("%Y%m%d_%H%M%S")
-        crash_log = Path.home() / ".cache" / "Axiom AI" / f"crash_{file_timestamp}.log"
+        from axiom import paths as axiom_paths
+        crash_log = axiom_paths.get_app_cache_dir() / f"crash_{file_timestamp}.log"
         
         py_ver = sys.version.replace("\n", " ")
         plat = platform.platform()
@@ -373,12 +373,13 @@ def main() -> None:
     from debug.startup_check import run_checks
     try:
         run_checks()
-    except SystemExit:
-        # startup_check already printed the error and sys.exit(1)
-        return
+    except SystemExit as exc:
+        # startup_check already printed the error and called sys.exit(code)
+        code = exc.code
+        return int(code) if isinstance(code, int) and code != 0 else 1
     except Exception as exc:
         print(f"CRITICAL: Startup check failed with an unexpected error: {exc}")
-        return
+        return 1
 
     _install_exception_hook()
     if "--safe-mode" in sys.argv:
@@ -445,6 +446,8 @@ def main() -> None:
 
     app.setStyleSheet(_DARK_QSS)
 
+    # Lazy-import MainWindow after safe-mode and interface availability checks.
+    from mods.axiom.ui.qt.ui.main_window import MainWindow
     window = MainWindow()
     window.show()
 

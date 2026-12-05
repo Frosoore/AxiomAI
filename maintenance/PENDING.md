@@ -24,7 +24,7 @@
 | TICKET-085| **Cache BM25 : `collection.get()` plein corpus tourne encore au cache-hit** (seul le build d'index est caché) | ouvert — QA Hindsight 2 (2026-06-19), micro-opt mineure |
 | TICKET-088| **`fork_save` ne copie pas** Facts/Observations/Mental_Models/Snapshots/Modifier_Snapshots (mémoire living + snapshots de rewind perdus au fork d'une save embarquée) | ✅ résolu (IDs entiers, remappage sources, summary filtré, fork externe unifié) |
 | TICKET-089| **`package._RUNTIME_TABLES` omet** Facts/Observations/Mental_Models **+ `Item_Instances`/`Session_Lore`** (données de partie d'une save embarquée peuvent fuir dans un `.axiom` « définition seule ») | ✅ résolu (`all_runtime_table_names()` utilisé) |
-| TICKET-090| **`paths` : pas de `get_universes_dir()`**, `UNIVERSES_DIR` figé à l'import (insensible à `AXIOM_DATA_DIR`/`configure`) alors que saves/vector le sont → isolation asymétrique | ouvert — QA fs 2026-06-21, archi/cohérence |
+| TICKET-090| **`paths` : `get_universes_dir()` existe désormais** (`axiom/paths.py`, branché dans `play.py`, `main_web.py`, `library.py`) ; reste à migrer les derniers usages de `UNIVERSES_DIR` figé si souhaité | ✅ résolu (core/CLI/Web dynamiques, compat `UNIVERSES_DIR` conservée) |
 | TICKET-099| **Clés Fireworks intégrées expirées (2026-06-30) mais `BUILTIN_KEYS_ENABLED = True`** → un nouvel utilisateur est configuré par défaut sur des clés mortes | ouvert — **décision utilisateur** (couper l'interrupteur ou renouveler le pool) |
 | TICKET-100| **Rewind web/CLI ne rembobine pas ChromaDB** + ids `uuid4` → rejouer un tour **ajoute un doublon** (le RAG voit le « futur annulé ») | ✅ résolu (handlers déclarés dans `mod.toml` et implémentés dans `storage.py` pour RAG et illustrations) |
 | TICKET-101| **Tour échoué ou annulé → `user_input` orphelin + `turn_id` décalé** (2 messages joueur d'affilée au tour suivant) | ✅ résolu (`resolve_tick` restaure l'état et l'UI Qt décrémente `_turn_id`) |
@@ -52,7 +52,7 @@
 | TICKET-123| **Pipeline du tour : injection des sections de prompt M6 erronée (`pos == "user"` écrase le reminder système, `"system"` collé après le JSON)** | ✅ résolu (ciblage vrai message user, system avant json, positions de prompt complètes) |
 | TICKET-124| **UI Qt : widgets des mods ignorés par `continue` dans `settings_dialog.py:312` et `constants_sidebar.py:131`** | ouvert — intégration slots UI |
 | TICKET-125| **Providers : `ProvidersService` incomplet pour 5 providers cloud (`claude`, `venice`, `fireworks`, `openai`, `openrouter`)** | ✅ résolu (drivers cloud enregistrés dans ProvidersService) |
-| TICKET-126| **Paquet PyPI `export_engine.py` inutilisable sans `mods/` et vulnérabilité Zip Slip dans `store.py:290`** | ouvert — intégrité export/store |
+| TICKET-126| **Paquet PyPI `export_engine.py` inutilisable sans `mods/`** (note : la vulnérabilité Zip Slip dans `store.py` est **corrigée** via `safe_extract_zip`, Lots 3 & 9) | ouvert (partiel — S5 PyPI seul restant) |
 | TICKET-127| **Export d'univers `.axiom` sans modpack recommandé/requis** (`axiom/package.py`) | ouvert — intégrité des univers moddés |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
@@ -421,21 +421,9 @@ porter que la définition.
 
 ---
 
-## TICKET-090 — `paths` : `UNIVERSES_DIR` figé, pas de `get_universes_dir()`
+## TICKET-090 — `paths` : `UNIVERSES_DIR` figé → `get_universes_dir()` ajouté
 
-**Découvert le 2026-06-21** (QA fs). `axiom/paths.py` expose des getters override-aware pour les
-saves/vector/assets (`get_saves_dir`/`get_vector_dir`/`get_assets_dir`, sensibles à `AXIOM_DATA_DIR`
-et `configure(data_dir=)`), mais **pas pour les univers** : seul le constant `UNIVERSES_DIR` existe,
-gelé à l'import sur `~/AxiomAI/universes`. Conséquence : un embarqueur/test qui isole via
-`AXIOM_DATA_DIR` déplace saves+vector mais **pas** la bibliothèque d'univers (asymétrie). La fixture
-de test `isolated_axiom_data_dir` n'isole d'ailleurs pas les univers — les tests qui écrivent dans la
-bibliothèque doivent passer un `library_dir` explicite (ce qu'ils font aujourd'hui).
-
-**Piste.** Ajouter `get_universes_dir()` (= `_data_root()/universes`) et l'utiliser dans
-`compile_cmd`/`play`/`bundled_universes`/`hub_view` ; garder `UNIVERSES_DIR` en alias de compat.
-Décider si les univers DOIVENT suivre `data_dir` (cohérence) ou rester volontairement machine-globaux.
-
-**Priorité :** basse — cohérence/archi, pas de bug pour l'app (qui n'override jamais `data_dir`).
+**Statut (2026-12-05) :** ✅ **Résolu pour le cœur, le CLI et le Web.** `axiom/paths.py` expose désormais `get_universes_dir()` (sensible à `AXIOM_DATA_DIR` et `paths.configure(data_dir=)`), utilisé dans `axiom/cli/play.py`, `axiom/library.py` et `main_web.py`, tandis que `UNIVERSES_DIR` est conservé comme alias de compatibilité (redirigé par `tests/conftest.py`).
 
 ---
 
@@ -918,13 +906,11 @@ Enregistrer des drivers pour les 5 backends cloud dans `ProvidersService` et rou
 
 ---
 
-## TICKET-126 — Paquet PyPI `export_engine.py` inutilisable sans `mods/` et vulnérabilité Zip Slip dans `store.py:290`
+## TICKET-126 — Paquet PyPI `export_engine.py` inutilisable sans `mods/` (Zip Slip `store.py` corrigé)
 
-**Constat (audit d'octobre 2026) :**
-1. `export_engine.py` exclut `mods/`, mais `Session.take_turn()`, `resolve_llm_backend()` et `axiom play` exigent respectivement `axiom.turn`, `axiom.providers` et `axiom.cli`. Sans ces composants, le paquet wheel exporté crashe à chaque tentative d'utilisation.
-2. Dans `axiom/kernel/store.py:289-290`, `zf.extractall(staging_extract)` extrait une archive `.axmod` sans vérifier si les noms des fichiers contiennent des séquences `../` (vulnérabilité Zip Slip / Path Traversal).
+**Constat (audit d'octobre 2026, mis à jour le 2026-12-05) :**
+1. **Ouvert (S5) :** `export_engine.py` exclut `mods/`, mais `Session.take_turn()`, `resolve_llm_backend()` et `axiom play` exigent respectivement `axiom.turn`/`axiom.minimal_chat`, `axiom.providers` et `axiom.cli`. Un avertissement explicite a été ajouté au README exporté (`export_engine.py`), mais le paquet PyPI standalone ne doit pas être publié tant qu'un repli headless ou un bundle de mods essentiels n'est pas fourni.
+2. **✅ Corrigé (Lots 3 & 9) :** La vulnérabilité Zip Slip / Path Traversal dans `axiom/kernel/store.py` est corrigée via `safe_extract_zip` (validation de chaque membre, normalisation `\`, refus des symlinks, staging atomique, et blocage `file://` depuis un index distant).
 
-**Piste :**
-Valider les membres ZIP avec `_safe_relative_path` avant extraction dans `store.py`, et fournir une solution headless autonome (ex: repli de pipeline ou inclusion des mods officiels de base dans le wheel).
-**Priorité :** haute (sécurité et viabilité de la distribution PyPI).
+**Priorité :** haute (viabilité de la distribution PyPI standalone).
 

@@ -150,9 +150,25 @@ def test_published_example_works_in_a_real_turn(doc, tmp_path):
     from tests.test_turn_pipeline_b2 import _ScriptLLM
 
     code = _published_example(doc)
-    section_text = re.search(r'return \("system", 50, "([^"]+)"\)', code).group(1)
-    field = re.search(r'\{"(\w+)": handle_output\}', code).group(1)
-    event_type = re.search(r'stage_event\("(\w+)"', code).group(1)
+    m_text = re.search(r'"text":\s*"([^"]+)"', code) or re.search(
+        r'return \("system", 50, "([^"]+)"\)', code
+    )
+    assert m_text, f"prompt section text not found in {doc}"
+    section_text = m_text.group(1)
+
+    m_field = re.search(r'"name":\s*"(\w+)"', code) or re.search(
+        r'\{"(\w+)": handle_\w+\}', code
+    )
+    assert m_field, f"output field name not found in {doc}"
+    field = m_field.group(1)
+
+    m_instr = re.search(r'"(?:instruction|description)":\s*"([^"]+)"', code)
+    assert m_instr, f"output field instruction not found in {doc}"
+    field_instruction = m_instr.group(1)
+
+    m_event = re.search(r'stage_event\("(\w+)"', code)
+    assert m_event, f"staged event type not found in {doc}"
+    event_type = m_event.group(1)
 
     mod_dir = tmp_path / "mods" / "community.example"
     mod_dir.mkdir(parents=True)
@@ -184,6 +200,7 @@ def test_published_example_works_in_a_real_turn(doc, tmp_path):
         assert result.faulted_mods == {}
         assert section_text in prompt                      # 1. section reached the prompt
         assert field in prompt                             # field requested in the JSON schema
+        assert field_instruction in prompt                 # field instruction reached the prompt
         assert "(Scorching Desert)" in prompt              # 3. patch applied to the turn
         events = EventSourcer(db).get_events(save_id)
         assert any(e["event_type"] == event_type and e["turn_id"] == 1 for e in events)  # 2. committed

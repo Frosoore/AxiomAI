@@ -172,23 +172,40 @@ class CheckpointManager:
         from axiom.epoch import get_session_epoch_manager
         get_session_epoch_manager(save_id).bump()
 
-        # 1. Remove from database (cascades to Event_Log and State_Cache; also purge Mod_KV)
+        # 1. Remove from database (cascades to Event_Log and State_Cache; also purge
+        # Mod_KV and any save-scoped mod runtime tables without ON DELETE CASCADE).
         # We do this FIRST because if the DB delete fails, we shouldn't delete files.
         with get_connection(self._db_path) as conn:
             conn.execute("DELETE FROM Saves WHERE save_id = ?;", (save_id,))
             try:
-                conn.execute("DELETE FROM Mod_KV WHERE save_id = ?;", (save_id,))
-            except sqlite3.OperationalError:
-                pass
+                from axiom.storage_registry import get_runtime_tables
+                for table in get_runtime_tables():
+                    if table.lower() == "saves":
+                        continue
+                    try:
+                        conn.execute(f"DELETE FROM {table} WHERE save_id = ?;", (save_id,))
+                    except sqlite3.OperationalError:
+                        pass
+            except Exception:
+                try:
+                    conn.execute("DELETE FROM Mod_KV WHERE save_id = ?;", (save_id,))
+                except sqlite3.OperationalError:
+                    pass
             conn.commit()
+
+        try:
+            from axiom.savestore import delete_save_assets
+            delete_save_assets(save_id)
+        except Exception as exc:
+            logger.debug("Could not delete assets for save %s: %s", save_id, exc)
 
         try:
             from axiom import paths
             vec_dir = paths.get_vector_dir() / save_id
             if vec_dir.is_dir():
                 shutil.rmtree(vec_dir, ignore_errors=True)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Could not delete vector dir for save %s: %s", save_id, exc)
 
         # 2. Irrevocably delete the filesystem directory
         if dir_path.exists():

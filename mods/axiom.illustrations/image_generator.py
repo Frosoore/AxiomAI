@@ -441,6 +441,7 @@ class ImageGenerator:
         seed = random.randint(1, 1000000000)
 
         # Dynamic configuration replacement
+        prompt_replaced = False
         for _, node_data in list(workflow.items()):
             if not isinstance(node_data, dict):
                 continue
@@ -465,28 +466,29 @@ class ImageGenerator:
                     if "{prompt}" in text or "[prompt]" in text:
                         text = text.replace("{prompt}", prompt).replace("[prompt]", prompt)
                         inputs["text"] = text
+                        prompt_replaced = True
                     elif "{negative_prompt}" in text or "[negative_prompt]" in text:
                         neg = "blurry, low quality, distorted, extra limbs, bad anatomy, text, watermark"
                         text = text.replace("{negative_prompt}", neg).replace("[negative_prompt]", neg)
                         inputs["text"] = text
 
-        # Fallback replacement if no placeholders were in the workflow text
-        clip_nodes = []
-        for _, node_data in list(workflow.items()):
-            if isinstance(node_data, dict) and node_data.get("class_type") == "CLIPTextEncode":
-                inputs = node_data.get("inputs", {})
-                if isinstance(inputs, dict) and "text" in inputs:
-                    if prompt in inputs["text"]:
-                        continue
-                    clip_nodes.append(node_data)
+        # Fallback replacement ONLY when no {prompt}/[prompt] placeholder was found
+        # in the workflow (otherwise we would overwrite the negative prompt node!).
+        if not prompt_replaced:
+            clip_nodes = []
+            for _, node_data in list(workflow.items()):
+                if isinstance(node_data, dict) and node_data.get("class_type") == "CLIPTextEncode":
+                    inputs = node_data.get("inputs", {})
+                    if isinstance(inputs, dict) and "text" in inputs:
+                        clip_nodes.append(node_data)
 
-        if clip_nodes:
-            first_inputs = clip_nodes[0].get("inputs", {})
-            first_inputs["text"] = prompt
+            if clip_nodes:
+                first_inputs = clip_nodes[0].get("inputs", {})
+                first_inputs["text"] = prompt
 
-            if len(clip_nodes) > 1:
-                second_inputs = clip_nodes[1].get("inputs", {})
-                second_inputs["text"] = "blurry, low quality, distorted, extra limbs, bad anatomy, text, watermark"
+                if len(clip_nodes) > 1:
+                    second_inputs = clip_nodes[1].get("inputs", {})
+                    second_inputs["text"] = "blurry, low quality, distorted, extra limbs, bad anatomy, text, watermark"
 
         # No install actually has the exact checkpoint file a workflow names
         # (the default template ships the classic SD1.5 name): ask the server

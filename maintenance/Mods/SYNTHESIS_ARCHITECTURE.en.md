@@ -109,19 +109,32 @@ from axiom.kernel.context import ModContext
 def init(ctx: ModContext) -> None:
     # 1. Contribute to turn prompt
     def inject_prompt(step_ctx):
-        return ("system", 50, "Special rule: The player is thirsty.")
+        return {
+            "position": "system",
+            "depth": 50,
+            "text": "Special rule: The player is thirsty.",
+        }
     ctx.contribute_slot("axiom.turn:prompt_sections", inject_prompt)
 
     # 2. Intercept LLM outputs
     def handle_output(data, turn_ctx):
         # Atomic staging into TurnWriteBatch
-        turn_ctx.write_batch.stage_event("thirst_update", {"value": 10})
-    ctx.contribute_slot("axiom.turn:output_fields", {"thirst_level": handle_output})
+        turn_ctx.write_batch.stage_event("thirst_update", {"value": data})
+    ctx.contribute_slot(
+        "axiom.turn:output_fields",
+        {
+            "name": "thirst_level",
+            "schema": 0,
+            "instruction": "Updated player thirst level (0-100).",
+            "handler": handle_output,
+        },
+    )
 
     # 3. Reversible surgical patch if needed (D11)
     def patch_prompt(orig_fn, *args, **kwargs):
         messages = orig_fn(*args, **kwargs)
-        messages[0]["content"] += "\n(Scorching Desert)"
+        if messages:
+            messages[0]["content"] += "\n(Scorching Desert)"
         return messages
     ctx.patch("axiom.prompts:build_narrative_prompt", "around", patch_prompt)
 ```

@@ -249,8 +249,10 @@ class EventSourcer:
 
         # 2. Replay events from after the snapshot (or turn 0 if force_full)
         events = self.get_events(save_id, start_turn_id=start_turn, up_to_turn_id=up_to_turn_id)
+        with get_connection(self._db_path) as conn:
+            aliases = stat_key_aliases_from_definitions(conn)
         for event in events:
-            cache = self._apply_event(event, cache)
+            cache = self._apply_event(event, cache, aliases=aliases)
 
         # 3. Atomic bulk update of State_Cache
         with get_connection(self._db_path) as conn:
@@ -394,10 +396,21 @@ class EventSourcer:
         with get_connection(self._db_path) as conn:
             aliases = stat_key_aliases_from_definitions(conn)
             try:
-                for r in conn.execute("SELECT entity_id, stat_key, stat_value FROM Entity_Stats;").fetchall():
-                    replayed_cache.setdefault(r[0], {})[r[1]] = str(r[2])
+                rows_es = conn.execute(
+                    "SELECT es.entity_id, es.stat_key, es.stat_value "
+                    "FROM Entity_Stats es "
+                    "JOIN Entities e ON e.entity_id = es.entity_id "
+                    "WHERE e.is_active = 1;"
+                ).fetchall()
             except sqlite3.OperationalError:
-                pass
+                try:
+                    rows_es = conn.execute(
+                        "SELECT entity_id, stat_key, stat_value FROM Entity_Stats;"
+                    ).fetchall()
+                except sqlite3.OperationalError:
+                    rows_es = []
+            for r in rows_es:
+                replayed_cache.setdefault(r[0], {})[r[1]] = str(r[2])
         for event in events:
             replayed_cache = self._apply_event(event, replayed_cache, aliases=aliases)
 

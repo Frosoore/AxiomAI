@@ -108,6 +108,17 @@ class RulesEngine:
 
         return triggered_actions
 
+    @staticmethod
+    def _resolve_key(stat_key: str, stats: Stats) -> str:
+        """Match an existing stat key case-insensitively so 'hp' hits 'HP'."""
+        if stat_key in stats:
+            return stat_key
+        low = stat_key.lower()
+        for existing in stats:
+            if existing.lower() == low:
+                return existing
+        return stat_key
+
     def apply_actions(self, actions: list[Action], stats: Stats) -> Stats:
         """Apply a list of actions to a stats snapshot and return the updated copy.
 
@@ -134,7 +145,7 @@ class RulesEngine:
             action_type: str = action.get("type", "")
 
             if action_type == "stat_change":
-                stat_key: str = action["stat"]
+                stat_key: str = self._resolve_key(action["stat"], result)
                 delta: float = float(action["delta"])
                 current_raw = result.get(stat_key, "0")
                 try:
@@ -148,7 +159,7 @@ class RulesEngine:
                     result[stat_key] = str(new_val)
 
             elif action_type in ("stat_set", "set_status"):
-                stat_key = action["stat"]
+                stat_key = self._resolve_key(action["stat"], result)
                 result[stat_key] = str(action["value"])
 
             # trigger_event: caller responsibility — no stat mutation here
@@ -194,7 +205,7 @@ class RulesEngine:
                 raise ValueError(f"Unknown logical operator: '{operator}'. Expected 'AND' or 'OR'.")
 
         # Leaf clause
-        stat_key = conditions["stat"]
+        stat_key = self._resolve_key(conditions["stat"], stats)
         comparator: str = conditions["comparator"]
         threshold: Union[str, int, float] = conditions["value"]
         current_raw: str = stats.get(stat_key, "0")

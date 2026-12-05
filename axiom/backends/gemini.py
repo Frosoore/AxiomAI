@@ -511,18 +511,20 @@ class GeminiClient(LLMBackend):
         """
         system_instruction, contents = self._translate_messages(messages)
 
-        config = genai_types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            temperature=temperature,
-            top_p=top_p,
-            max_output_tokens=max_tokens if max_tokens else 1024,
-            stop_sequences=_clamp_stop_sequences(stop_sequences),
-        )
+        config_kwargs: dict[str, Any] = {
+            "temperature": temperature,
+            "top_p": top_p,
+            "max_output_tokens": max_tokens if max_tokens else 1024,
+            "stop_sequences": _clamp_stop_sequences(stop_sequences),
+        }
 
         # TICKET-031 : le 429 d'un stream surgit à l'établissement (première
         # itération) — on force le premier chunk DANS la zone de retry, puis
         # on streame le reste normalement.
         def _open_stream(model: str):
+            config = self._make_generate_config(
+                model, system_instruction, **config_kwargs
+            )
             stream = iter(self._client.models.generate_content_stream(
                 model=model,
                 contents=contents,
@@ -611,6 +613,18 @@ class GeminiClient(LLMBackend):
                 contents.append({"role": "user", "parts": [{"text": content}]})
             elif role == "assistant":
                 contents.append({"role": "model", "parts": [{"text": content}]})
+
+        # Flush any trailing system messages (e.g. recency-bias reminder or
+        # `in_chat(depth=0)` mod sections) so they are never silently dropped.
+        if pending_system_injections:
+            injection = "\n".join(
+                f"[SYSTEM: {s}]" for s in pending_system_injections
+            )
+            if contents and contents[-1].get("role") == "user":
+                prev_text = contents[-1]["parts"][0]["text"]
+                contents[-1]["parts"][0]["text"] = f"{prev_text}\n\n{injection}"
+            else:
+                contents.append({"role": "user", "parts": [{"text": injection}]})
 
         return system_instruction, contents
 

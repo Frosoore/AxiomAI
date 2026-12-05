@@ -1144,18 +1144,63 @@ class SaveFullUniverseTask(BaseDbTask):
                 conn.execute("INSERT INTO Rules (rule_id, priority, conditions, actions, target_entity) VALUES (?, ?, ?, ?, ?);",
                            (r["rule_id"], int(r.get("priority", 0)), json.dumps(r.get("conditions", {})), json.dumps(r.get("actions", [])), r.get("target_entity", "*")))
 
+            # Preserve Stat_Type_Links across Stat_Definitions replacement
+            # (Stat_Type_Links has FOREIGN KEY ON DELETE CASCADE on stat_id).
+            preserved_stat_links: list[tuple[str, str]] = []
+            try:
+                preserved_stat_links = [
+                    (str(r[0]), str(r[1]))
+                    for r in conn.execute("SELECT stat_id, type_id FROM Stat_Type_Links;").fetchall()
+                ]
+            except sqlite3.OperationalError:
+                preserved_stat_links = []
+
             conn.execute("DELETE FROM Stat_Definitions;")
+            saved_stat_ids: set[str] = set()
             if self.stat_definitions:
                 for s in self.stat_definitions:
+                    sid = str(s["stat_id"])
+                    saved_stat_ids.add(sid)
                     conn.execute("INSERT INTO Stat_Definitions (stat_id, name, description, value_type, parameters) VALUES (?, ?, ?, ?, ?);",
-                               (s["stat_id"], s["name"], s.get("description", ""), s["value_type"], json.dumps(s.get("parameters", {}))))
+                               (sid, s["name"], s.get("description", ""), s["value_type"], json.dumps(s.get("parameters", {}))))
+
+            if preserved_stat_links and saved_stat_ids:
+                try:
+                    valid_types = {
+                        str(r[0]) for r in conn.execute("SELECT type_id FROM Entity_Types;").fetchall()
+                    }
+                    links_to_restore = [
+                        (sid, tid)
+                        for sid, tid in preserved_stat_links
+                        if sid in saved_stat_ids and tid in valid_types
+                    ]
+                    if links_to_restore:
+                        conn.executemany(
+                            "INSERT OR IGNORE INTO Stat_Type_Links (stat_id, type_id) VALUES (?, ?);",
+                            links_to_restore,
+                        )
+                except sqlite3.OperationalError:
+                    pass
 
             for k, v in self.meta.items():
                 conn.execute("INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);", (k, str(v)))
 
+            # Preserve existing Lore_Book.keywords when callers don't pass them.
+            existing_keywords: dict[str, str] = {}
+            try:
+                for r in conn.execute("SELECT entry_id, keywords FROM Lore_Book;").fetchall():
+                    existing_keywords[str(r[0])] = str(r[1] or "")
+            except sqlite3.OperationalError:
+                existing_keywords = {}
+
             conn.execute("DELETE FROM Lore_Book;")
             for l in self.lore_book:
-                conn.execute("INSERT INTO Lore_Book (entry_id, category, name, content) VALUES (?, ?, ?, ?);", (l["entry_id"], l.get("category", ""), l.get("name", ""), l.get("content", "")))
+                eid = l["entry_id"]
+                kw = l["keywords"] if "keywords" in l and l["keywords"] is not None else existing_keywords.get(str(eid), "")
+                conn.execute(
+                    "INSERT INTO Lore_Book (entry_id, category, name, keywords, content) VALUES (?, ?, ?, ?, ?);",
+                    (eid, l.get("category", ""), l.get("name", ""), str(kw), l.get("content", "")),
+                )
 
             # None = not edited (the editor is the axiom.time mod's): leave them as they are.
             if self.scheduled_events is not None:
@@ -1249,8 +1294,17 @@ class LoadFullUniverseTask(BaseDbTask):
                 })
 
             # 3. Lore
-            lb_rows = conn.execute("SELECT entry_id, category, name, content FROM Lore_Book;").fetchall()
-            lore = [{"entry_id": r["entry_id"], "category": r["category"], "name": r["name"], "content": r["content"]} for r in lb_rows]
+            lb_rows = conn.execute("SELECT entry_id, category, name, keywords, content FROM Lore_Book;").fetchall()
+            lore = [
+                {
+                    "entry_id": r["entry_id"],
+                    "category": r["category"],
+                    "name": r["name"],
+                    "keywords": r["keywords"] or "",
+                    "content": r["content"],
+                }
+                for r in lb_rows
+            ]
 
             # 4. Meta
             m_rows = conn.execute("SELECT key, value FROM Universe_Meta;").fetchall()

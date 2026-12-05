@@ -204,6 +204,10 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(self)
 
         self._tabs = QTabWidget()
+        self._selected_provider_mode = (
+            "cloud" if getattr(self._config, "llm_backend", "universal") in CLOUD_BACKENDS else "universal"
+        )
+        self._tabs.currentChanged.connect(self._on_tab_changed)
 
         # ---- 1 & 2. Mod-contributed LLM & Cloud tabs (axiom.providers) ----
         if is_mod_usable("axiom.providers", self._config):
@@ -1063,10 +1067,12 @@ class SettingsDialog(QDialog):
             self._llm_rpm_spin.setValue(config.llm_requests_per_minute)
 
             if config.llm_backend in CLOUD_BACKENDS:
+                self._selected_provider_mode = "cloud"
                 cloud_idx = self._tabs.indexOf(self._cloud_widget)
                 if cloud_idx >= 0:
                     self._tabs.setCurrentIndex(cloud_idx)
             else:
+                self._selected_provider_mode = "universal"
                 univ_idx = self._tabs.indexOf(self._univ_widget)
                 if univ_idx >= 0:
                     self._tabs.setCurrentIndex(univ_idx)
@@ -1158,11 +1164,19 @@ class SettingsDialog(QDialog):
             and hasattr(self, "_cloud_provider_combo")
             and hasattr(self, "_univ_url")
         ):
-            backend = "universal"
-            if hasattr(self, "_cloud_widget") and self._cloud_widget is not None and self._tabs.currentWidget() == self._cloud_widget:
-                backend = self._cloud_provider_combo.currentData()
-            elif hasattr(self, "_cloud_widget") and self._tabs.indexOf(self._cloud_widget) != -1 and self._tabs.currentIndex() == self._tabs.indexOf(self._cloud_widget):
-                backend = self._cloud_provider_combo.currentData()
+            # Only switch between universal and cloud when the user selected one of those
+            # two tabs; switching to Parameters/Memory/Image/Personas/General preserves the
+            # active provider mode instead of silently resetting cloud -> "universal".
+            cur_w = self._tabs.currentWidget()
+            if hasattr(self, "_cloud_widget") and self._cloud_widget is not None and cur_w == self._cloud_widget:
+                self._selected_provider_mode = "cloud"
+            elif hasattr(self, "_univ_widget") and self._univ_widget is not None and cur_w == self._univ_widget:
+                self._selected_provider_mode = "universal"
+
+            if self._selected_provider_mode == "cloud":
+                backend = self._cloud_provider_combo.currentData() or self._config.llm_backend
+            else:
+                backend = "universal"
 
             self._stash_cloud_fields()
             cloud = self._cloud_values
@@ -1285,32 +1299,58 @@ class SettingsDialog(QDialog):
     # ------------------------------------------------------------------
 
     def _load_personas_async(self) -> None:
-        self._db_worker = DbWorker(str(GLOBAL_DB_FILE))
+        from axiom.config import _resolve_global_db_file
+        db_file = _resolve_global_db_file()
+        db_file.parent.mkdir(parents=True, exist_ok=True)
+        self._db_worker = DbWorker(str(db_file))
         self._db_worker.personas_loaded.connect(self._persona_editor.populate)
         self._db_worker.load_global_personas()
 
     def _save_personas_async(self) -> None:
+        from axiom.config import _resolve_global_db_file
+        db_file = _resolve_global_db_file()
+        db_file.parent.mkdir(parents=True, exist_ok=True)
         personas = self._persona_editor.collect_data()
-        self._save_worker = DbWorker(str(GLOBAL_DB_FILE))
-        self._save_worker.save_global_personas(personas)
+        self._save_worker = DbWorker(str(db_file))
+        # Connect signals BEFORE starting the background task (avoids missed save_complete race).
         self._save_worker.save_complete.connect(self.accept)
         self._save_worker.error_occurred.connect(
             lambda msg: QMessageBox.critical(self, tr("error"), msg)
         )
+        self._save_worker.save_global_personas(personas)
 
     # ------------------------------------------------------------------
     # Slots
     # ------------------------------------------------------------------
 
+    @Slot(int)
+    def _on_tab_changed(self, _index: int) -> None:
+        cur = self._tabs.currentWidget()
+        if getattr(self, "_cloud_widget", None) is not None and cur is self._cloud_widget:
+            self._selected_provider_mode = "cloud"
+        elif getattr(self, "_univ_widget", None) is not None and cur is self._univ_widget:
+            self._selected_provider_mode = "universal"
+
     @Slot()
     def _show_help(self) -> None:
         """TICKET-057 : open the 'explain this page' dialog for the active tab.
 
-        Tab-aware (like the Creator Studio): the explanation matches the tab you
-        are looking at, then appends the always-visible General section.
+        Tab-aware (like the Creator Studio): maps the active widget to its canonical
+        SETTINGS_TAB_PAGES index even when optional mod tabs are hidden.
         """
         from .help_bridge import ExplainPageDialog, settings_tab_help_html
-        title, html = settings_tab_help_html(self._tabs.currentIndex())
+        cur = self._tabs.currentWidget()
+        widget_to_help_idx = {
+            getattr(self, "_univ_widget", None): 0,
+            getattr(self, "_cloud_widget", None): 1,
+            getattr(self, "_univ_params_widget", None): 2,
+            getattr(self, "_persona_editor", None): 3,
+            getattr(self, "_image_widget", None): 4,
+            getattr(self, "_memory_widget", None): 5,
+        }
+        widget_to_help_idx.pop(None, None)
+        help_idx = widget_to_help_idx.get(cur, 0)
+        title, html = settings_tab_help_html(help_idx)
         ExplainPageDialog("settings", self, html=html, title=title).exec()
 
     @Slot()

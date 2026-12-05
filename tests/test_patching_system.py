@@ -309,4 +309,4 @@ patches = [
     monkeypatch.setattr(sys, "stderr", buf_err)
     ret_err = run_mod_validate(argparse.Namespace(mod_path=str(invalid_mod_dir)))
     assert ret_err == 1
-    assert "cannot be resolved" in buf_err.getvalue()
+    assert "cannot be patched" in buf_err.getvalue()

@@ -154,13 +154,14 @@ def on_after_step(ctx: Any, mod_ctx: ModContext | None = None) -> None:
         try:
             return epoch_checker() == captured_epoch
         except Exception:
-            return True
+            return False  # fail closed if epoch cannot be verified
 
     def _generate() -> None:
         if not _epoch_valid():
             logger.info("[axiom.illustrations] Discarding stale image task (epoch changed).")
             return
         try:
+            from axiom.epoch import get_session_epoch_manager
             img_path = svc.generate_turn_image(
                 save_id=save_id,
                 turn_id=turn_id,
@@ -171,13 +172,16 @@ def on_after_step(ctx: Any, mod_ctx: ModContext | None = None) -> None:
                 cfg=config,
                 llm=llm,
             )
-            if img_path is not None and not _epoch_valid():
-                try:
-                    Path(img_path).unlink(missing_ok=True)
-                except OSError:
-                    pass
-                logger.info("[axiom.illustrations] Removed stale image after epoch change.")
-                return
+            if img_path is not None and captured_epoch is not None:
+                mgr = get_session_epoch_manager(save_id)
+                with mgr.guarded_write(captured_epoch, epoch_checker) as valid:
+                    if not valid:
+                        try:
+                            Path(img_path).unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                        logger.info("[axiom.illustrations] Removed stale image after epoch change.")
+                        return
             if hasattr(ctx, "image_path"):
                 ctx.image_path = img_path
             if hasattr(ctx, "result") and ctx.result is not None:

@@ -113,9 +113,12 @@ class TimeSystem:
 
         abs_mins = total_minutes + start_offset
 
-        # Calculate Year
-        year = (abs_mins // cfg.minutes_per_year) + 1
-        rem_mins = abs_mins % cfg.minutes_per_year
+        # Calculate Year (guard against misconfigured empty days_per_month)
+        mpy = cfg.minutes_per_year
+        if mpy <= 0:
+            mpy = max(1, cfg.minutes_per_day)
+        year = (abs_mins // mpy) + 1
+        rem_mins = abs_mins % mpy
 
         # Calculate Month and Day
         month_idx = 0

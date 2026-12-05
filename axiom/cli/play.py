@@ -70,12 +70,13 @@ def _resolve_universe_path(raw: str) -> Path | None:
         return direct
     from axiom import paths
 
-    candidate = paths.UNIVERSES_DIR / raw
+    universes_dir = paths.get_universes_dir()
+    candidate = universes_dir / raw
     if candidate.exists():
         return candidate
     # Permettre d'omettre l'extension.
     for ext in (".axiom", ".db"):
-        c = paths.UNIVERSES_DIR / f"{raw}{ext}"
+        c = universes_dir / f"{raw}{ext}"
         if c.exists():
             return c
     return None
@@ -109,7 +110,7 @@ def _resolve_playable_db(raw: str) -> str | None:
         from axiom.package import unpack_universe
         from axiom.compile import CACHE_DB_NAME, CACHE_DIRNAME
 
-        dest = unpack_universe(path, paths.UNIVERSES_DIR)
+        dest = unpack_universe(path, paths.get_universes_dir())
         return str(dest / CACHE_DIRNAME / CACHE_DB_NAME)
 
     return str(path)  # .db direct
@@ -182,7 +183,12 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
             err.write("Usage: /rewind <turn_id>\n")
             err.flush()
             return "continue"
-        summary = session.rewind(int(parts[1]))
+        try:
+            summary = session.rewind(int(parts[1]))
+        except Exception as exc:
+            err.write(f"Rewind failed: {exc}\n")
+            err.flush()
+            return "continue"
         out.write(f"Rewound. {summary}\n")
         out.write(f"Current turn: {session.turn_id}\n")
         out.flush()

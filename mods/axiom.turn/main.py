@@ -295,7 +295,7 @@ def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
                 if "name" in contrib:
                     fname = str(contrib["name"])
                     schema = contrib.get("schema", 0)
-                    instr = contrib.get("instruction")
+                    instr = contrib.get("instruction") or contrib.get("description")
                     contributed_fields[fname] = schema
                     if instr:
                         formatted = f"{fname.upper()}: {instr}"

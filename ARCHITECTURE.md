@@ -23,7 +23,7 @@
 
 Vérifier qu'on n'a rien cassé :
 ```bash
-.venv/bin/python -m pytest tests/test_engine_headless.py tests/test_cli_play.py -q
+bash test.sh
 .venv/bin/python debug/startup_check.py
 ```
 
@@ -152,7 +152,8 @@ logique dans `axiom/`** (patron coquille ci-dessus) plutôt que d'en rajouter da
 
 | Feature (logique encore côté app)            | Fichier                              | Destination moteur visée |
 |----------------------------------------------|--------------------------------------|--------------------------|
-| *(vide — tout est porté au 2026-06-10, étape B4)* | | |
+| Sauvegarde/chargement complet Studio (`LoadFullUniverseTask` / `SaveFullUniverseTask`) et canonisation (`CanonizeStoryTask`) | `workers/db_tasks.py` | `axiom/db_helpers.py` / `axiom/canonize.py` (coquille fine) |
+| Import SillyTavern côté worker Qt (`_run_import_st`) | `workers/import_export_worker.py` | `mods/axiom.sillytavern/` |
 
 Dernier lot porté (B4) : création entité joueur → `axiom/db_helpers.py::create_player_entity`,
 régénération de variante → `axiom/regenerate.py` (+ méthode `Session.regenerate_variant`),

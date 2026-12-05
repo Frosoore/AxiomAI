@@ -374,6 +374,7 @@ def apply_generated_mod(
     compile_axmod: bool = True,
     enable_in_config: bool = True,
     run_tests: bool = True,
+    expected_mod_id: str | None = None,
 ) -> tuple[Path, Path | None]:
     """Install a prepared mod after the user's confirmation (Rule §12 & D14).
 
@@ -388,6 +389,7 @@ def apply_generated_mod(
     Returns:
         (installed_dir, axmod_path)
     """
+    import threading
     src_dir = Path(staged_dir).resolve()
     if not src_dir.is_dir() or not (src_dir / "mod.toml").is_file():
         raise FileNotFoundError(f"Invalid preparation folder (missing mod.toml): {src_dir}")
@@ -406,13 +408,24 @@ def apply_generated_mod(
             raise ModTestsFailedError("\n".join(static.errors) or "Static validation failed.")
         manifest = static.manifest
 
+    # Enforce mod_id == manifest.id when caller specifies expected_mod_id or when
+    # staged_dir is named after a mod_id (standard generate_mod layout).
+    if expected_mod_id is not None and manifest.id != expected_mod_id:
+        raise ModTestsFailedError(
+            f"Staged mod_id '{expected_mod_id}' does not match manifest id '{manifest.id}'."
+        )
+    if expected_mod_id is None and _MOD_ID_REGEX.match(src_dir.name) and manifest.id != src_dir.name:
+        raise ModTestsFailedError(
+            f"Preparation folder '{src_dir.name}' does not match manifest id '{manifest.id}'."
+        )
+
     target_root = _resolve_target_mods_dir(target_mods_dir)
     target_root.mkdir(parents=True, exist_ok=True)
     dest_dir = target_root / manifest.id
 
     # True atomic sibling swap with backup & rollback on failure (H8).
     tmp_dir = Path(tempfile.mkdtemp(prefix=f".{manifest.id}.", dir=target_root))
-    backup_dir = target_root / f".{manifest.id}.backup.{os.getpid()}"
+    backup_dir = target_root / f".{manifest.id}.backup.{os.getpid()}-{threading.get_ident()}"
     had_existing = dest_dir.exists()
     moved_to_backup = False
     try:

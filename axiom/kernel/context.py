@@ -64,18 +64,27 @@ class ModContext:
     # Registrations (all undone by cleanup)
     # ------------------------------------------------------------------
 
+    def _assert_active(self, action: str) -> None:
+        if self.cleaned_up:
+            raise RuntimeError(
+                f"Cannot {action} on cleaned-up ModContext for mod '{self.mod_id}'."
+            )
+
     def register_hook(self, hook_name: str, callback: Callable[..., Any]) -> None:
         """Register a hook callback scoped to this mod (Rule D11)."""
+        self._assert_active(f"register hook '{hook_name}'")
         self._registry.add_hook(hook_name, self.mod_id, callback)
         self._registered_hooks.append((hook_name, callback))
 
     def contribute_slot(self, slot_name: str, contribution: Any) -> None:
         """Contribute to an official slot according to its aggregation rule."""
+        self._assert_active(f"contribute to slot '{slot_name}'")
         self._registry.add_to_slot(slot_name, self.mod_id, contribution)
         self._registered_slots.append((slot_name, contribution))
 
     def declare_slot(self, slot_name: str, rule: Any = SlotRule.COLLECT) -> None:
         """Declare an extension slot provided by this mod (removed again on cleanup)."""
+        self._assert_active(f"declare slot '{slot_name}'")
         if isinstance(rule, str):
             rule = SlotRule(rule.lower())
         try:
@@ -86,6 +95,7 @@ class ModContext:
 
     def register_service(self, service_name: str, service: Any) -> None:
         """Register a public service instance or callable provided by this mod."""
+        self._assert_active(f"register service '{service_name}'")
         self._registry.register_service(service_name, self.mod_id, service)
         self._registered_services.append(service_name)
 
@@ -100,6 +110,7 @@ class ModContext:
 
         Raises PatchTargetError if the target does not exist or cannot be patched.
         """
+        self._assert_active(f"register patch '{target}'")
         from axiom.kernel.patcher import register_patch
         record = register_patch(self.mod_id, target, patch_type, handler, priority)
         self._registered_patches.append(record)
@@ -116,6 +127,7 @@ class ModContext:
         dst, at_turn)`` run after the engine's SQL rewind/fork is committed
         (``conn`` is None). Removed on cleanup (D11).
         """
+        self._assert_active(f"register storage '{name}'")
         from axiom.storage_registry import register_custom_storage
         self._check_storage_name_free(name)
         spec = register_custom_storage(
@@ -127,6 +139,7 @@ class ModContext:
         """Register a SQL table of this mod with its own rewind/fork code (policy
         ``custom`` with a ``table``, or a ``TableStorageSpec`` built by the mod).
         The spec's owner is set to this mod; removed on cleanup (D11)."""
+        self._assert_active(f"register table storage '{spec.table_name}'")
         import dataclasses
         from axiom.storage_registry import register_table_storage
         self._check_storage_name_free(spec.table_name)
@@ -153,6 +166,7 @@ class ModContext:
         Applied by the engine to each save database it creates or opens, and
         tracked in that database's ``Mod_Schema_Versions``. Removed on cleanup.
         """
+        self._assert_active("register migrations")
         from axiom.storage_registry import register_mod_migrations
         self._registered_migrations.append(
             register_mod_migrations(self.mod_id, target_version, migrations)
@@ -268,6 +282,7 @@ class ModContext:
 
     def on_cleanup(self, callback: Callable[[], None]) -> None:
         """Register a best-effort teardown callback invoked when this mod is unloaded."""
+        self._assert_active("register cleanup callback")
         if callable(callback):
             self._cleanup_callbacks.append(callback)
 

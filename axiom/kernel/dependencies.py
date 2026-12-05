@@ -57,6 +57,13 @@ def check_python_requirement(req_str: str) -> tuple[bool, str | None]:
             req = Requirement(req_str)
         except InvalidRequirement as err:
             return False, f"Invalid Python requirement specifier '{req_str}': {err}"
+        # Honor PEP 508 environment markers (e.g. `pywin32>=300; sys_platform == "win32"`).
+        if req.marker is not None:
+            try:
+                if not req.marker.evaluate():
+                    return True, None
+            except Exception as err:
+                return False, f"Invalid environment marker in '{req_str}': {err}"
         pkg_name = req.name
         try:
             installed_version_str = importlib.metadata.version(pkg_name)
@@ -77,41 +84,28 @@ def check_python_requirement(req_str: str) -> tuple[bool, str | None]:
     except ImportError:
         pass
 
-    # Standard-library fallback parser
-    match = _REQ_REGEX.match(req_str)
-    if not match:
-        pkg_name = req_str.split()[0]
-        try:
-            importlib.metadata.version(pkg_name)
-            return True, None
-        except importlib.metadata.PackageNotFoundError:
-            return False, f"Package '{pkg_name}' is not installed."
-
-    pkg_name, op, req_ver_str = match.groups()
+    # Standard-library fallback parser (handles single and comma-separated specifiers)
+    spec_part_raw = req_str.split(";", 1)[0].strip()
+    m_name = re.match(r"^([a-zA-Z0-9._-]+)\s*(.*)$", spec_part_raw)
+    if not m_name:
+        return False, f"Invalid Python requirement specifier '{req_str}'."
+    pkg_name, spec_str = m_name.group(1), m_name.group(2).strip()
     try:
         installed_version_str = importlib.metadata.version(pkg_name)
     except importlib.metadata.PackageNotFoundError:
         return False, f"Package '{pkg_name}' is not installed."
 
-    if op and req_ver_str:
-        inst_tuple = _parse_version_tuple(installed_version_str)
-        req_tuple = _parse_version_tuple(req_ver_str)
-
-        # Pad to equal length
-        max_len = max(len(inst_tuple), len(req_tuple))
-        inst_tuple = inst_tuple + (0,) * (max_len - len(inst_tuple))
-        req_tuple = req_tuple + (0,) * (max_len - len(req_tuple))
-
-        if op in (">=", "=>") and not (inst_tuple >= req_tuple):
-            return False, f"Package '{pkg_name}' (v{installed_version_str}) does not satisfy '>={req_ver_str}'."
-        elif op in ("==", "=") and not (inst_tuple == req_tuple):
-            return False, f"Package '{pkg_name}' (v{installed_version_str}) does not satisfy '=={req_ver_str}'."
-        elif op == ">" and not (inst_tuple > req_tuple):
-            return False, f"Package '{pkg_name}' (v{installed_version_str}) does not satisfy '>{req_ver_str}'."
-        elif op in ("<=", "=<") and not (inst_tuple <= req_tuple):
-            return False, f"Package '{pkg_name}' (v{installed_version_str}) does not satisfy '<={req_ver_str}'."
-        elif op == "<" and not (inst_tuple < req_tuple):
-            return False, f"Package '{pkg_name}' (v{installed_version_str}) does not satisfy '<{req_ver_str}'."
+    if spec_str:
+        from axiom.kernel.api import validate_version_spec, version_satisfies
+        try:
+            validate_version_spec(spec_str)
+        except ValueError as err:
+            return False, f"Invalid Python requirement specifier '{req_str}': {err}"
+        if not version_satisfies(installed_version_str, spec_str):
+            return (
+                False,
+                f"Package '{pkg_name}' (v{installed_version_str}) does not satisfy '{spec_str}'.",
+            )
 
     return True, None
 

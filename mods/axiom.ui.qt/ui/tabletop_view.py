@@ -1131,12 +1131,15 @@ class TabletopView(HardcoreMixin, QWidget):
 
         # Handle user input edit (reverts and regenerates)
         if event_type == "user_input":
+            if turn_id is None or int(turn_id) <= 0 or self._rewind_in_progress:
+                return
+            self._rewind_in_progress = True
             self._edit_rollback_pending_input = new_text
-            self._edit_rollback_target_turn = turn_id - 1
+            self._edit_rollback_target_turn = int(turn_id) - 1
             
             self._chat.set_send_enabled(False)
             self._main_window.on_status_update(f"{tr('rewind')}...")
-            self._db_worker.execute_rewind(self._save_id, turn_id - 1)
+            self._db_worker.execute_rewind(self._save_id, int(turn_id) - 1)
 
         # Handle AI message edit (only updates data/memory, no turn reload)
         else:
@@ -1189,13 +1192,25 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot()
     def _on_rewind_clicked(self) -> None:
         """Open CheckpointDialog and trigger RewindWorker."""
-        self._db_worker.load_checkpoints(self._save_id)
+        if self._rewind_in_progress or getattr(self, "_loading_checkpoints", False):
+            return
+        self._loading_checkpoints = True
+        # Connect BEFORE launching background task so fast completions are never missed.
+        try:
+            self._db_worker.checkpoints_loaded.disconnect(self._show_rewind_dialog)
+        except (RuntimeError, TypeError):
+            pass
         self._db_worker.checkpoints_loaded.connect(self._show_rewind_dialog)
+        self._db_worker.load_checkpoints(self._save_id)
 
     @Slot(list)
     def _show_rewind_dialog(self, turn_ids: list[int]) -> None:
         """Open the dialog now that turn IDs are fetched."""
-        self._db_worker.checkpoints_loaded.disconnect(self._show_rewind_dialog)
+        self._loading_checkpoints = False
+        try:
+            self._db_worker.checkpoints_loaded.disconnect(self._show_rewind_dialog)
+        except (RuntimeError, TypeError):
+            pass
         
         if not turn_ids:
             QMessageBox.information(self, tr("rewind"), tr("no_checkpoints"))
@@ -1233,6 +1248,8 @@ class TabletopView(HardcoreMixin, QWidget):
         self._resume_turn_id()
         self._db_worker.load_session_history(self._save_id)
         self._db_worker.load_stats(self._save_id)
+        if hasattr(self._db_worker, "load_full_game_state"):
+            self._db_worker.load_full_game_state(self._save_id)
         self._chat.set_send_enabled(True)
         self._main_window.on_status_update(tr("ready"))
 
@@ -1376,6 +1393,10 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot(str)
     def _on_aux_worker_error(self, message: str) -> None:
         """Display non-turn (DB / regenerate) background errors without popping committed history (H4)."""
+        self._rewind_in_progress = False
+        self._loading_checkpoints = False
+        self._edit_rollback_pending_input = None
+        self._edit_rollback_target_turn = None
         self._chat.set_send_enabled(True)
         if hasattr(self, "_main_window") and hasattr(self._main_window, "on_status_update"):
             self._main_window.on_status_update(tr("error") + ": " + message)

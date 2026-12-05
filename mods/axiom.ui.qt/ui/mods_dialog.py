@@ -752,7 +752,10 @@ class ModsDialog(QDialog):
         set_mod_enabled(self._cfg, mod_id, new_state)
         save_config(self._cfg)
 
-        if not new_state:
+        if new_state:
+            from axiom.kernel.loader import cancel_disable_next_launch
+            cancel_disable_next_launch(mod_id, config=self._cfg)
+        else:
             from axiom.kernel.loader import get_load_state
             state = get_load_state()
             dependents = state.dependents_of(mod_id) if state is not None else []

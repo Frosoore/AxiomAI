@@ -118,7 +118,15 @@ def safe_extract_zip(archive_path: Path | str, dest_dir: Path | str) -> Path:
                 raise StoreError(
                     f"Archive member '{member}' escapes destination directory."
                 ) from err
-        zf.extractall(dest)
+        # Extract using normalized POSIX separators so Windows-packed archives with `\`
+        # do not create literal backslash filenames on POSIX.
+        for info in zf.infolist():
+            norm = info.filename.replace("\\", "/")
+            if not norm or norm.endswith("/"):
+                continue
+            target = (dest / norm).resolve()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(zf.read(info.filename))
 
     if (dest / "mod.toml").is_file():
         return dest
@@ -128,12 +136,18 @@ def safe_extract_zip(archive_path: Path | str, dest_dir: Path | str) -> Path:
     return dest
 
 
+_STORE_CACHE_TTL_SECONDS = 900.0  # 15 minutes
+
+
 def get_default_store_cache_path() -> Path:
-    """Return cache file location for remote store index."""
+    """Return cache file location for remote store index (respecting AXIOM_DATA_DIR/paths)."""
     env_cache = os.environ.get("AXIOM_STORE_CACHE_PATH")
     if env_cache:
         return Path(env_cache).resolve()
-    return (Path.home() / ".cache" / "AxiomAI" / "store_cache.json").resolve()
+    from axiom import paths as axiom_paths
+    if os.environ.get("AXIOM_DATA_DIR") or axiom_paths._data_root_override is not None:
+        return (axiom_paths._data_root() / "store_cache.json").resolve()
+    return (axiom_paths.get_app_cache_dir() / "store_cache.json").resolve()
 
 
 def fetch_store_index(
@@ -146,24 +160,29 @@ def fetch_store_index(
     Supports local file paths, file:// URIs, and http(s):// URLs.
     Caches results locally unless refresh=True.
     """
+    import time as _time
     cache_file = Path(cache_path).resolve() if cache_path else get_default_store_cache_path()
 
-    # Use local cache if fresh and not explicitly refreshing
+    # Use local cache only when fresh (within TTL) and not explicitly refreshing
     if not refresh and repo_url is None and cache_file.is_file():
         try:
-            cached_data = json.loads(cache_file.read_text(encoding="utf-8"))
-            return _parse_index_json(cached_data)
+            age = _time.time() - cache_file.stat().st_mtime
+            if age <= _STORE_CACHE_TTL_SECONDS:
+                cached_data = json.loads(cache_file.read_text(encoding="utf-8"))
+                return _parse_index_json(cached_data)
         except Exception as err:
             logger.debug("Failed to read store cache from %s: %s", cache_file, err)
 
+    is_empty_fallback = False
     if repo_url is None:
-        # Default fallback to repo-bundled index if present, else empty or default URL
+        # Default fallback to repo-bundled index if present, else empty
         from axiom.kernel.loader import get_official_mods_dir
         local_dist_index = get_official_mods_dir().parent / "dist" / "mods" / "store_index.json"
         if local_dist_index.is_file():
             raw_json = local_dist_index.read_text(encoding="utf-8")
         else:
             raw_json = json.dumps({"version": 1, "repository_name": "Local Store", "mods": []})
+            is_empty_fallback = True
     else:
         url_str = str(repo_url).strip()
         parsed = urllib.parse.urlparse(url_str)
@@ -183,9 +202,9 @@ def fetch_store_index(
     data = json.loads(raw_json)
     entries = _parse_index_json(data)
 
-    # Update default cache only for the default repo (or explicit cache_path) so custom
-    # --repo queries never poison the default store index cache (M2).
-    if repo_url is None or cache_path is not None:
+    # Update default cache only for real indexes (never permanently cache empty fallback
+    # and never let custom --repo queries poison the default cache).
+    if (repo_url is None and not is_empty_fallback) or cache_path is not None:
         try:
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             cache_file.write_text(raw_json, encoding="utf-8")
@@ -250,7 +269,7 @@ def search_store(
     return results
 
 
-def _download_file(url: str, dest_path: Path) -> Path:
+def _download_file(url: str, dest_path: Path, *, allow_local: bool = True) -> Path:
     """Download or copy a file from URL/file path to dest_path."""
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme in ("http", "https"):
@@ -258,9 +277,13 @@ def _download_file(url: str, dest_path: Path) -> Path:
         with urllib.request.urlopen(req, timeout=30) as resp, open(dest_path, "wb") as out:
             shutil.copyfileobj(resp, out)
     elif parsed.scheme == "file":
+        if not allow_local:
+            raise StoreError(f"Remote store index cannot reference local file URL: {url!r}")
         src_path = Path(urllib.request.url2pathname(parsed.path))
         shutil.copy2(src_path, dest_path)
     else:
+        if not allow_local:
+            raise StoreError(f"Remote store index cannot reference local path: {url!r}")
         src_path = Path(url).resolve()
         if not src_path.is_file():
             raise FileNotFoundError(f"File not found: {src_path}")
@@ -305,9 +328,19 @@ def install_mod_from_store(
         # Pick highest SemVer version available
         target_entry = max(candidates, key=lambda e: _version_sort_key(e.version))
 
+    import threading
+    from axiom.kernel.manifest import _MOD_ID_REGEX
+
+    if not isinstance(target_entry.id, str) or not _MOD_ID_REGEX.match(target_entry.id):
+        raise StoreError(f"Invalid mod_id in store entry: {target_entry.id!r}")
+
+    index_is_remote = bool(
+        repo_url is not None and urllib.parse.urlparse(str(repo_url).strip()).scheme in ("http", "https")
+    )
+
     with tempfile.TemporaryDirectory() as tmp_d:
         temp_axmod = Path(tmp_d) / f"{target_entry.id}.axmod"
-        _download_file(target_entry.download_url, temp_axmod)
+        _download_file(target_entry.download_url, temp_axmod, allow_local=not index_is_remote)
 
         # 1. Cryptographic SHA-256 verification (Rule §6.12)
         actual_sha256 = calculate_sha256(temp_axmod)
@@ -320,11 +353,16 @@ def install_mod_from_store(
                 f"The archive may have been altered or corrupted during download."
             )
 
-        # 2. Manifest and API check
+        # 2. Manifest, version, and API check
         manifest = load_manifest_from_archive(temp_axmod)
         if manifest.id != target_entry.id:
             raise StoreError(
                 f"Store entry '{target_entry.id}' contains a mod whose manifest id is '{manifest.id}'; refused."
+            )
+        if target_entry.version and manifest.version != target_entry.version:
+            raise StoreError(
+                f"Store entry '{target_entry.id}' advertised version '{target_entry.version}', "
+                f"but archive manifest declares '{manifest.version}'; refused."
             )
         from axiom.kernel.api import KERNEL_API
         if manifest.axiom_api != KERNEL_API:
@@ -351,7 +389,7 @@ def install_mod_from_store(
 
         # True atomic sibling swap with backup & rollback on failure (H8).
         sibling_stage = Path(tempfile.mkdtemp(prefix=f".{manifest.id}.stage.", dir=dest_root))
-        backup_dir = dest_root / f".{manifest.id}.backup.{os.getpid()}"
+        backup_dir = dest_root / f".{manifest.id}.backup.{os.getpid()}-{threading.get_ident()}"
         had_existing = target_dir.exists()
         moved_to_backup = False
         try:

@@ -160,6 +160,12 @@ class TurnWriteBatch:
             from axiom.storage_registry import execute_snapshots
             execute_snapshots(conn, save_id, turn_id)
 
+        # Guarantee the SQLite write transaction is committed and its write lock
+        # released BEFORE any post_commit_callbacks open their own connections
+        # (e.g. Chronicler, RAG, Living Memory, Illustrations).
+        if getattr(conn, "in_transaction", False):
+            conn.commit()
+
         self.committed = True
 
         for cb in self.post_commit_callbacks:

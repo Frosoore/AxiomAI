@@ -406,9 +406,11 @@ class ArbitratorEngine:
         setup_answers: list[dict[str, Any]] = []
         with get_connection(self._db_path) as conn:
             try:
-                name_rows = conn.execute("SELECT entity_id, name, entity_type, description FROM Entities").fetchall()
+                name_rows = conn.execute(
+                    "SELECT entity_id, name, entity_type, description FROM Entities WHERE is_active = 1;"
+                ).fetchall()
             except sqlite3.OperationalError:
-                name_rows = conn.execute("SELECT entity_id, name, entity_type FROM Entities").fetchall()
+                name_rows = conn.execute("SELECT entity_id, name, entity_type FROM Entities;").fetchall()
             id_to_name = {r["entity_id"]: r["name"] for r in name_rows}
             id_to_type = {r["entity_id"]: r["entity_type"] for r in name_rows}
             for r in name_rows:
@@ -506,8 +508,15 @@ class ArbitratorEngine:
                     terms.append(name)
             focus_terms = terms
 
+        # Skip redundant vector_memory query in living mode when axiom.living_memory is active
+        # (living memory replaces raw narrative RAG chunks in the prompt).
+        skip_rag_for_living = (
+            str(getattr(cfg, "memory_mode", "lite")).lower() == "living"
+            and self.kernel_registry is not None
+            and self.kernel_registry.is_mod_active("axiom.living_memory")
+        )
         rag_results = []
-        if self._vector_memory is not None:
+        if not skip_rag_for_living and self._vector_memory is not None:
             try:
                 rag_results = self._vector_memory.query(
                     ctx.save_id,
@@ -521,7 +530,7 @@ class ArbitratorEngine:
             except Exception as exc:
                 logger.debug("vector_memory query failed: %s", exc)
                 rag_results = []
-        elif self.kernel_registry is not None:
+        elif not skip_rag_for_living and self.kernel_registry is not None:
             rag_svc = self.kernel_registry.get_service("rag")
             if rag_svc is not None:
                 try:
@@ -904,7 +913,12 @@ class ArbitratorEngine:
         words_in_text = set(re.findall(r"\b\w+\b", text_to_scan))
 
         with get_connection(self._db_path) as conn:
-            rows = conn.execute("SELECT entity_id, entity_type FROM Entities;").fetchall()
+            try:
+                rows = conn.execute(
+                    "SELECT entity_id, entity_type FROM Entities WHERE is_active = 1;"
+                ).fetchall()
+            except sqlite3.OperationalError:
+                rows = conn.execute("SELECT entity_id, entity_type FROM Entities;").fetchall()
             # Map lowercase ID -> Original ID
             original_case_map = {row[0].lower(): row[0] for row in rows}
             id_to_type = {row[0]: row[1] for row in rows}

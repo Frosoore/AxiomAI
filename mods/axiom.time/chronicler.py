@@ -123,6 +123,9 @@ class ChroniclerEngine:
         turn_id: int,
         temperature: float = 0.7,
         top_p: float = 1.0,
+        *,
+        epoch: int | None = None,
+        epoch_checker: Any = None,
     ) -> ChroniclerResult:
         """Execute one Chronicler world-simulation cycle.
 
@@ -160,6 +163,12 @@ class ChroniclerEngine:
         messages = build_chronicler_prompt(off_screen, tension)
 
         # Step 4 — Call LLM
+        if epoch is not None and epoch_checker is not None:
+            try:
+                if epoch_checker() != epoch:
+                    return ChroniclerResult(world_tension_used=tension)
+            except Exception:
+                return ChroniclerResult(world_tension_used=tension)
         try:
             llm_response = self._llm.complete(
                 messages, temperature=temperature, top_p=top_p
@@ -188,9 +197,16 @@ class ChroniclerEngine:
             world_news = []
 
         # Step 6 + 7 — Validate and persist state changes
+        if epoch is not None and epoch_checker is not None:
+            try:
+                if epoch_checker() != epoch:
+                    return ChroniclerResult(world_tension_used=tension)
+            except Exception:
+                return ChroniclerResult(world_tension_used=tension)
         valid_entity_ids = {e["entity_id"] for e in off_screen}
         updated_entities: list[str] = []
         events_appended: int = 0
+        appended_events: list[tuple[str, int, str, str, dict[str, Any]]] = []
 
         for change in state_changes:
             # ... (state change logic) ...
@@ -207,20 +223,33 @@ class ChroniclerEngine:
             if not stat_key:
                 continue
 
-            if delta is not None:
-                payload: dict[str, Any] = {
-                    "entity_id": entity_id,
-                    "stat_key": stat_key,
-                    "delta": float(delta),
-                }
-                event_type = "stat_change"
+            use_value = value is not None and (
+                delta is None or (delta == 0 and str(value).strip() != "")
+            )
+            if not use_value and delta is not None:
+                try:
+                    delta_f = float(delta)
+                except (TypeError, ValueError):
+                    if value is not None and str(value).strip() != "":
+                        payload = {
+                            "entity_id": entity_id,
+                            "stat_key": stat_key,
+                            "value": str(value),
+                        }
+                    else:
+                        continue
+                else:
+                    payload = {
+                        "entity_id": entity_id,
+                        "stat_key": stat_key,
+                        "delta": delta_f,
+                    }
             elif value is not None:
                 payload = {
                     "entity_id": entity_id,
                     "stat_key": stat_key,
                     "value": str(value),
                 }
-                event_type = "stat_set"
             else:
                 continue  # no delta or value — skip
 
@@ -229,11 +258,21 @@ class ChroniclerEngine:
                     save_id, turn_id, "chronicler_update", entity_id, payload
                 )
                 events_appended += 1
+                appended_events.append(
+                    (save_id, turn_id, "chronicler_update", entity_id, payload)
+                )
                 if entity_id not in updated_entities:
                     updated_entities.append(entity_id)
-            except Exception:
+            except Exception as exc:
                 # A single event write failure must not abort the whole run
+                logger.warning("[CHRONICLER] Failed to persist event for %s.%s: %s", entity_id, stat_key, exc)
                 continue
+
+        if appended_events:
+            try:
+                self._event_sourcer.update_state_cache(save_id, appended_events)
+            except Exception as exc:
+                logger.warning("[CHRONICLER] Failed to update State_Cache: %s", exc)
 
         # Step 7.5 — Persist World News to Timeline
         from axiom.db_helpers import get_current_time

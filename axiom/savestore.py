@@ -804,54 +804,98 @@ def unpack_save(
             "Use force to import anyway."
         )
 
-    save_id = str(manifest.get("save_id", ""))
+    import re
+    save_id = str(manifest.get("save_id", "")).strip()
+    if save_id and (
+        not re.fullmatch(r"[A-Za-z0-9._-]+", save_id)
+        or ".." in save_id
+        or save_id in (".", "..")
+    ):
+        raise SaveStoreError(f"Unsafe save_id in archive manifest: {save_id!r}")
+
     out_dir = saves_dir_for(universe_db)
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp = out_dir / f"save_tmp_{uuid.uuid4().hex}.db"
     tmp.write_bytes(db_bytes)
 
-    existing_ids = {r["save_id"] for r in list_saves(universe_db)}
-    if not save_id or save_id in existing_ids:
-        new_id = str(uuid.uuid4())
-        _reassign_save_id(tmp, save_id, new_id)
-        save_id = new_id
-
-    # Re-lie la save à l'univers de DESTINATION : l'archive porte les chemins
-    # de la machine/univers de l'exportateur — sans cette réécriture, la save
-    # importée ne se resynchroniserait jamais avec la source locale (§7.6) et
-    # la canonisation la croirait orpheline (TICKET-036).
-    src_root = universe_root_for(universe_db)
-    meta = {
-        "universe_key": dst_key,
-        "universe_db": str(universe_db),
-        "universe_source": str(src_root) if src_root else "",
-        # Hash volontairement vide : la définition embarquée vient d'un autre
-        # export — le premier prepare_save_for_play resynchronisera depuis la
-        # source locale si elle existe.
-        "definition_hash": "",
-    }
-    if modpack_json is not None:
-        meta["active_modpack"] = modpack_json
-    conn = sqlite3.connect(str(tmp))
     try:
-        conn.execute(_DDL_SAVE_META)
-        conn.executemany(
-            "INSERT OR REPLACE INTO Save_Meta (key, value) VALUES (?, ?);",
-            list(meta.items()),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+        # Verify the SQLite archive contains a coherent save_id in Saves.
+        conn_check = sqlite3.connect(str(tmp))
+        try:
+            db_save_rows = [
+                str(r[0]) for r in conn_check.execute("SELECT save_id FROM Saves;").fetchall()
+            ]
+        except sqlite3.Error as exc:
+            raise SaveStoreError(f"Invalid save database in archive: {exc}") from exc
+        finally:
+            conn_check.close()
 
-    final_db = finalize_save_container(tmp, save_id)
+        db_source_id = db_save_rows[0] if db_save_rows else ""
+        if save_id and db_save_rows and save_id not in db_save_rows:
+            raise SaveStoreError(
+                f"Archive manifest save_id {save_id!r} does not match Saves table ({db_save_rows})."
+            )
 
-    if asset_bytes:
-        assets_dir = assets_dir_for_save(save_id)
-        assets_dir.mkdir(parents=True, exist_ok=True)
-        for name, data in asset_bytes.items():
-            (assets_dir / name).write_bytes(data)
+        existing_ids = {r["save_id"] for r in list_saves(universe_db)}
+        if not save_id or save_id in existing_ids:
+            new_id = str(uuid.uuid4())
+            _reassign_save_id(tmp, save_id or db_source_id, new_id)
+            save_id = new_id
 
-    return {"save_id": save_id, "db_path": str(final_db)}
+        # Re-lie la save à l'univers de DESTINATION : l'archive porte les chemins
+        # de la machine/univers de l'exportateur — sans cette réécriture, la save
+        # importée ne se resynchroniserait jamais avec la source locale (§7.6) et
+        # la canonisation la croirait orpheline (TICKET-036).
+        src_root = universe_root_for(universe_db)
+        meta = {
+            "universe_key": dst_key,
+            "universe_db": str(universe_db),
+            "universe_source": str(src_root) if src_root else "",
+            # Hash volontairement vide : la définition embarquée vient d'un autre
+            # export — le premier prepare_save_for_play resynchronisera depuis la
+            # source locale si elle existe.
+            "definition_hash": "",
+        }
+        if modpack_json is not None:
+            meta["active_modpack"] = modpack_json
+        conn = sqlite3.connect(str(tmp))
+        try:
+            conn.execute(_DDL_SAVE_META)
+            conn.executemany(
+                "INSERT OR REPLACE INTO Save_Meta (key, value) VALUES (?, ?);",
+                list(meta.items()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        resolved_out = out_dir.resolve()
+        candidate_final = (out_dir / f"{_SAVE_FILE_PREFIX}{save_id}.db").resolve()
+        if not candidate_final.is_relative_to(resolved_out):
+            raise SaveStoreError(f"Unsafe target save path for save_id {save_id!r}")
+
+        final_db = finalize_save_container(tmp, save_id)
+
+        if asset_bytes:
+            assets_root = paths.get_assets_dir().resolve()
+            assets_dir = assets_dir_for_save(save_id).resolve()
+            if not assets_dir.is_relative_to(assets_root):
+                raise SaveStoreError(f"Unsafe assets directory for save_id {save_id!r}")
+            assets_dir.mkdir(parents=True, exist_ok=True)
+            for name, data in asset_bytes.items():
+                if Path(name).name != name or name in (".", ".."):
+                    raise SaveStoreError(f"Unsafe asset filename in archive: {name!r}")
+                target_asset = (assets_dir / name).resolve()
+                if not target_asset.is_relative_to(assets_dir):
+                    raise SaveStoreError(f"Unsafe asset path in archive: {name!r}")
+                target_asset.write_bytes(data)
+
+        return {"save_id": save_id, "db_path": str(final_db)}
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        for suffix in ("-wal", "-shm"):
+            Path(f"{tmp}{suffix}").unlink(missing_ok=True)
+        raise
 
 
 def _reassign_save_id(db: Path, old_id: str, new_id: str) -> None:
@@ -892,6 +936,19 @@ def _purge_mod_kv_for_save(conn: sqlite3.Connection, save_id: str, *, keep_only:
             conn.execute("DELETE FROM Mod_KV WHERE save_id = ?;", (save_id,))
     except sqlite3.OperationalError:
         pass  # Mod_KV table may not exist yet on older saves
+    # Also purge any save-scoped mod runtime tables that do not declare ON DELETE CASCADE.
+    try:
+        from axiom.storage_registry import get_runtime_tables
+        op = "!=" if keep_only else "="
+        for table in get_runtime_tables():
+            if table.lower() in ("saves", "mod_kv", "mod_schema_versions", "save_meta"):
+                continue
+            try:
+                conn.execute(f"DELETE FROM {table} WHERE save_id {op} ?;", (save_id,))
+            except sqlite3.OperationalError:
+                pass
+    except Exception:
+        pass
 
 
 def fork_save_separated(
@@ -1002,25 +1059,29 @@ def duplicate_save(
     shutil.copyfile(db_path, tmp)
 
     new_id = str(uuid.uuid4())
-    _reassign_save_id(tmp, save_id, new_id)
-    conn = sqlite3.connect(str(tmp))
     try:
-        conn.execute("PRAGMA foreign_keys=ON;")
-        # Si le fichier portait d'autres saves (forks CLI dans le même fichier),
-        # la copie ne garde que la partie dupliquée.
-        conn.execute("DELETE FROM Saves WHERE save_id != ?;", (new_id,))
-        _purge_mod_kv_for_save(conn, new_id, keep_only=True)
-        from datetime import timezone
-        now_str = datetime.now(timezone.utc).isoformat()
-        conn.execute(
-            "UPDATE Saves SET player_name = COALESCE(?, player_name), last_updated = ?, created_at = ? "
-            "WHERE save_id = ?;",
-            (player_name, now_str, now_str, new_id),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-    final_db = finalize_save_container(tmp, new_id)
+        _reassign_save_id(tmp, save_id, new_id)
+        conn = sqlite3.connect(str(tmp))
+        try:
+            conn.execute("PRAGMA foreign_keys=ON;")
+            # Si le fichier portait d'autres saves (forks CLI dans le même fichier),
+            # la copie ne garde que la partie dupliquée.
+            conn.execute("DELETE FROM Saves WHERE save_id != ?;", (new_id,))
+            _purge_mod_kv_for_save(conn, new_id, keep_only=True)
+            from datetime import timezone
+            now_str = datetime.now(timezone.utc).isoformat()
+            conn.execute(
+                "UPDATE Saves SET player_name = COALESCE(?, player_name), last_updated = ?, created_at = ? "
+                "WHERE save_id = ?;",
+                (player_name, now_str, now_str, new_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        final_db = finalize_save_container(tmp, new_id)
+    except BaseException:
+        _remove_db_files(tmp)
+        raise
     cur_turn = 0
     try:
         with closing(sqlite3.connect(str(final_db))) as c:
@@ -1077,14 +1138,22 @@ def delete_save(universe_db: str | Path, save_id: str) -> bool:
 
 def delete_universe_saves(universe_db: str | Path) -> None:
     """Delete a universe's separate-saves folder (along with the universe),
-    illustrations included.
+    illustrations, vector stores, and active session epochs included.
     """
     import shutil
+    from axiom.epoch import get_session_epoch_manager
 
     for row in list_saves(universe_db):
         sid = row.get("save_id")
         if sid:
+            get_session_epoch_manager(sid).bump()
             delete_save_assets(sid)
+            try:
+                vec_dir = paths.get_vector_dir() / sid
+                if vec_dir.is_dir():
+                    shutil.rmtree(vec_dir, ignore_errors=True)
+            except Exception:
+                pass
     sep_dir = saves_dir_for(universe_db)
     if sep_dir.is_dir():
         shutil.rmtree(sep_dir)

@@ -60,7 +60,7 @@ fi
 # Without arguments: the full suite, in the same separate batches as the CI
 # (.github/workflows/tests.yml). Loading QtMultimedia (ambiance, MainWindow)
 # before torch in one process segfaults on some setups (TICKET-067).
-QT_MULTIMEDIA_TESTS="tests/test_ambiance_manager.py tests/test_help_system_mod.py tests/test_mods_dialog_ui.py tests/test_settings_dialog.py tests/test_sillytavern_mod.py tests/test_ui_mods_and_cli.py"
+QT_MULTIMEDIA_TESTS="tests/test_ambiance_manager.py tests/test_help_system_mod.py tests/test_mods_dialog_ui.py tests/test_settings_dialog.py tests/test_sillytavern_mod.py tests/test_ui_mods_and_cli.py tests/test_vector_threading.py"
 IGNORES=""
 for f in $QT_MULTIMEDIA_TESTS; do IGNORES="$IGNORES --ignore=$f"; done
 

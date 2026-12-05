@@ -227,10 +227,11 @@ def test_universes_delete_removes_flat_db(web_server):
     main_web.py defined no such handler (unconditional 404).
     """
     from axiom.db_helpers import provision_blank_universe
+    from axiom.paths import get_universes_dir
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    tmp_dir = get_universes_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_delete_universe.db"
     if db_file.exists():
         db_file.unlink()
@@ -965,8 +966,10 @@ def test_creator_data_map_connections_round_trip(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir
+
+    tmp_dir = get_universes_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_creator_map.db"
     if db_file.exists():
         db_file.unlink()
@@ -1382,10 +1385,11 @@ def test_saves_pack_and_unpack_roundtrip(web_server):
 def test_universe_export_download(web_server):
     """GET /api/universes/export returns a .axiom archive for a flat db."""
     from axiom.db_helpers import provision_blank_universe
+    from axiom.paths import get_universes_dir
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    tmp_dir = get_universes_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_uni_export.db"
     if db_file.exists():
         db_file.unlink()
@@ -1618,10 +1622,14 @@ def test_creator_file_traversal_sibling_prefix_rejected(web_server, tmp_path):
     that merely shares a name prefix (MyWorld vs MyWorld2) used to pass the
     old `str(target).startswith(str(base))` check because it has no trailing
     separator. `Path.is_relative_to` must correctly reject it."""
-    my_world = tmp_path / "MyWorld"
-    my_world.mkdir()
-    my_world2 = tmp_path / "MyWorld2"
-    my_world2.mkdir()
+    from axiom.paths import get_universes_dir
+
+    uni_root = get_universes_dir()
+    uni_root.mkdir(parents=True, exist_ok=True)
+    my_world = uni_root / "MyWorld"
+    my_world.mkdir(exist_ok=True)
+    my_world2 = uni_root / "MyWorld2"
+    my_world2.mkdir(exist_ok=True)
     (my_world2 / "secret.txt").write_text("do not leak", encoding="utf-8")
 
     url = (

@@ -226,7 +226,10 @@ def _parse_storage_section(section: Any) -> dict[str, dict[str, Any]]:
             )
         elif policy == "custom":
             if "table" in spec:
-                entry["table"] = str(spec["table"])
+                table_name = str(spec["table"])
+                if not _SQL_IDENT_RE.match(table_name):
+                    raise ManifestError(f"[storage] '{name}': invalid SQL table identifier {table_name!r}.")
+                entry["table"] = table_name
             for hook in ("rewind", "fork", "snapshot", "state", "load", "diff"):
                 ref = spec.get(hook)
                 if ref is None:
@@ -283,9 +286,13 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
         )
 
     api_raw = mod_section.get("axiom_api")
+    if isinstance(api_raw, bool) or not isinstance(api_raw, (int, str)):
+        raise ManifestError(
+            f"Invalid axiom_api '{api_raw}'. Must be an integer >= 1."
+        )
     try:
         axiom_api = int(api_raw)
-        if axiom_api < 1:
+        if axiom_api < 1 or (isinstance(api_raw, str) and not api_raw.strip().isdigit()):
             raise ValueError()
     except (TypeError, ValueError) as err:
         raise ManifestError(
@@ -318,12 +325,22 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
             except ValueError as err:
                 raise ManifestError(f"Dependency '{dep.name}': {err}") from err
 
+    def _str_list(section: Any, key: str, section_label: str) -> list[str]:
+        if not isinstance(section, dict) or key not in section or section[key] is None:
+            return []
+        val = section[key]
+        if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
+            raise ManifestError(
+                f"Invalid [{section_label}].{key}: expected a list of strings, got {type(val).__name__}."
+            )
+        return list(val)
+
     # Ordering
     ordering_section = data.get("ordering", {})
-    after_list = list(ordering_section.get("after", [])) if isinstance(ordering_section, dict) else []
-    before_list = list(ordering_section.get("before", [])) if isinstance(ordering_section, dict) else []
-    conflicts_list = list(ordering_section.get("conflicts", [])) if isinstance(ordering_section, dict) else []
-    provides_list = list(ordering_section.get("provides", [])) if isinstance(ordering_section, dict) else []
+    after_list = _str_list(ordering_section, "after", "ordering")
+    before_list = _str_list(ordering_section, "before", "ordering")
+    conflicts_list = _str_list(ordering_section, "conflicts", "ordering")
+    provides_list = _str_list(ordering_section, "provides", "ordering")
     ordering = ModOrdering(
         after=after_list,
         before=before_list,
@@ -333,9 +350,9 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
 
     # Contributes
     contrib_section = data.get("contributes", {})
-    hooks = list(contrib_section.get("hooks", [])) if isinstance(contrib_section, dict) else []
-    slots = list(contrib_section.get("slots", [])) if isinstance(contrib_section, dict) else []
-    patches = list(contrib_section.get("patches", [])) if isinstance(contrib_section, dict) else []
+    hooks = _str_list(contrib_section, "hooks", "contributes")
+    slots = _str_list(contrib_section, "slots", "contributes")
+    patches = _str_list(contrib_section, "patches", "contributes")
     raw_code = bool(contrib_section.get("raw_code", False)) if isinstance(contrib_section, dict) else False
     contributes = ModContributes(hooks=hooks, slots=slots, patches=patches, raw_code=raw_code)
 
@@ -343,21 +360,34 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
     storage = _parse_storage_section(data.get("storage", {}))
 
     # Provides slots (slot declarations)
+    _VALID_SLOT_RULES = {"exclusive", "chain", "collect"}
     provides_slots_section = data.get("provides_slots", {})
     provides_slots: dict[str, str] = {}
     if isinstance(provides_slots_section, dict):
         for slot_name, slot_spec in provides_slots_section.items():
             if isinstance(slot_spec, dict):
-                provides_slots[slot_name] = str(slot_spec.get("rule", "collect")).lower()
+                rule_val = str(slot_spec.get("rule", "collect")).lower()
             elif isinstance(slot_spec, str):
-                provides_slots[slot_name] = slot_spec.lower()
+                rule_val = slot_spec.lower()
+            else:
+                raise ManifestError(
+                    f"Invalid [provides_slots] '{slot_name}': expected string or table."
+                )
+            if rule_val not in _VALID_SLOT_RULES:
+                raise ManifestError(
+                    f"Invalid [provides_slots] '{slot_name}' rule '{rule_val}': "
+                    f"expected one of {', '.join(sorted(_VALID_SLOT_RULES))}."
+                )
+            provides_slots[slot_name] = rule_val
 
     # Python dependencies (Decision D-7)
     python_section = data.get("python", {})
-    if isinstance(python_section, dict):
-        py_reqs = list(python_section.get("requires", []))
+    if isinstance(python_section, dict) and "requires" in python_section:
+        py_reqs = _str_list(python_section, "requires", "python")
+    elif "python_requires" in data:
+        py_reqs = _str_list(data, "python_requires", "root")
     else:
-        py_reqs = list(data.get("python_requires", []))
+        py_reqs = []
 
     return ModManifest(
         id=mod_id,
@@ -444,9 +474,10 @@ def load_manifest_from_archive(archive_path: str | Path) -> ModManifest:
             target_name = manifest_candidates[0][2]
             top_prefix = target_name.replace("\\", "/")[:-len("mod.toml")]
             if top_prefix:
+                top_prefix_lower = top_prefix.lower()
                 locale_names = [
                     n for n in locale_names
-                    if n.replace("\\", "/").startswith(top_prefix + "locales/")
+                    if n.replace("\\", "/").lower().startswith(top_prefix_lower + "locales/")
                 ]
             else:
                 locale_names = [

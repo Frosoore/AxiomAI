@@ -1341,10 +1341,18 @@ def apply_mod_migrations(
                     "ON CONFLICT(mod_id) DO UPDATE SET schema_version = excluded.schema_version, installed_at = excluded.installed_at;",
                     (mod_id, ver + 1, now_iso),
                 )
-                conn.execute(f"RELEASE SAVEPOINT {sp};")
+                try:
+                    conn.execute(f"RELEASE SAVEPOINT {sp};")
+                except sqlite3.OperationalError:
+                    # migration_fn committed explicitly, releasing the savepoint already.
+                    conn.commit()
             except BaseException:
-                conn.execute(f"ROLLBACK TO SAVEPOINT {sp};")
-                conn.execute(f"RELEASE SAVEPOINT {sp};")
+                try:
+                    conn.execute(f"ROLLBACK TO SAVEPOINT {sp};")
+                    conn.execute(f"RELEASE SAVEPOINT {sp};")
+                except sqlite3.OperationalError:
+                    if conn.in_transaction:
+                        conn.rollback()
                 raise
 
 
@@ -1375,7 +1383,10 @@ class _ClosingConnection(sqlite3.Connection):
         depth = getattr(self, "_enter_depth", 1) - 1
         self._enter_depth = depth
         if depth > 0:
-            return False
+            # Inner `with conn:` commits (or rolls back) just like a standard
+            # sqlite3.Connection, while keeping the handle open until the
+            # outermost `with get_connection(...) as conn:` closes it.
+            return super().__exit__(exc_type, exc_val, exc_tb)
         try:
             super().__exit__(exc_type, exc_val, exc_tb)  # commit or rollback
         finally:

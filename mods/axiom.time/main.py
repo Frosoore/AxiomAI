@@ -80,9 +80,15 @@ class TimeService:
 
 def on_gather_context(ctx: Any) -> None:
     """Time of day and the scheduled events due now (narrated this turn, fired with it)."""
-    ctx.time_ctx = get_time_of_day_context(ctx.total_mins)
-    ctx.triggered_events = []
     db_path = getattr(ctx, "db_path", "")
+    if db_path:
+        try:
+            ctx.time_ctx = TimeService.format_time(db_path, ctx.total_mins)
+        except Exception:
+            ctx.time_ctx = get_time_of_day_context(ctx.total_mins)
+    else:
+        ctx.time_ctx = get_time_of_day_context(ctx.total_mins)
+    ctx.triggered_events = []
     if not db_path:
         return
     from axiom.schema import get_connection
@@ -194,17 +200,26 @@ def on_after_step(ctx: Any) -> None:
         return
     from axiom.config import load_config
     from axiom.events import EventSourcer
-    from mods.axiom.time.chronicler import ChroniclerEngine
+    from mods.axiom.time.chronicler import ChroniclerEngine, _DEFAULT_TRIGGER_INTERVAL
 
     chronicler = ChroniclerEngine(
         llm=getattr(ctx, "llm", None),
         event_sourcer=EventSourcer(db_path),
         db_path=db_path,
-        trigger_interval=getattr(load_config(), "chronicler_minutes_interval", 60),
+        trigger_interval=getattr(load_config(), "chronicler_minutes_interval", _DEFAULT_TRIGGER_INTERVAL),
     )
     if chronicler.should_trigger(ctx.new_time, ctx.total_mins):
         save_id, turn_id = ctx.save_id, ctx.turn_id
-        ctx.write_batch.post_commit_callbacks.append(lambda: chronicler.run(save_id, turn_id))
+        captured_epoch = getattr(ctx, "epoch", None)
+        epoch_checker = getattr(ctx, "epoch_checker", None)
+        ctx.write_batch.post_commit_callbacks.append(
+            lambda: chronicler.run(
+                save_id,
+                turn_id,
+                epoch=captured_epoch,
+                epoch_checker=epoch_checker,
+            )
+        )
 
 
 ELAPSED_FIELD = {

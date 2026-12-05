@@ -17,6 +17,12 @@ from axiom.logger import logger
 _VALID_MOD_TYPES = {"hook", "slot", "data"}
 
 
+def _toml_quote(value: str) -> str:
+    """Safely encode a string as a TOML basic string (escapes quotes, backslashes, newlines)."""
+    import json
+    return json.dumps(str(value), ensure_ascii=False)
+
+
 def _generate_mod_toml(
     mod_id: str,
     mod_type: str,
@@ -25,19 +31,23 @@ def _generate_mod_toml(
     author: str,
 ) -> str:
     """Generate mod.toml content based on mod type."""
-    name_part = mod_id.split(".")[-1]
+    name_part = mod_id.split(".")[-1].replace("-", "_")
+    q_id = _toml_quote(mod_id)
+    q_name = _toml_quote(name)
+    q_desc = _toml_quote(description)
+    q_author = _toml_quote(author)
 
     if mod_type == "slot":
         return f"""[mod]
-id = "{mod_id}"
+id = {q_id}
 version = "0.1.0"
 axiom_api = 1
-name = "{name}"
-description = "{description}"
-author = "{author}"
+name = {q_name}
+description = {q_desc}
+author = {q_author}
 
 [provides_slots]
-"{mod_id}:features" = "collect"
+{_toml_quote(f"{mod_id}:features")} = "collect"
 
 [contributes]
 slots = [
@@ -47,12 +57,12 @@ slots = [
 """
     elif mod_type == "data":
         return f"""[mod]
-id = "{mod_id}"
+id = {q_id}
 version = "0.1.0"
 axiom_api = 1
-name = "{name}"
-description = "{description}"
-author = "{author}"
+name = {q_name}
+description = {q_desc}
+author = {q_author}
 
 [storage]
 # Save data of the mod: rewound and forked by the kernel (ctx.store).
@@ -65,12 +75,12 @@ hooks = [
 """
     else:  # default "hook"
         return f"""[mod]
-id = "{mod_id}"
+id = {q_id}
 version = "0.1.0"
 axiom_api = 1
-name = "{name}"
-description = "{description}"
-author = "{author}"
+name = {q_name}
+description = {q_desc}
+author = {q_author}
 
 [contributes]
 hooks = [

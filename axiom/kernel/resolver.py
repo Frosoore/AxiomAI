@@ -213,8 +213,11 @@ def _toposort(active, providers_of, rank) -> tuple[list[str], list[str] | None]:
                 in_degree[after_node] += 1
 
     for mod_id, m in active.items():
-        for dep_name in m.dependencies:
+        for dep_name, dep_spec in m.dependencies.items():
             for provider in providers_of(dep_name):
+                prov_m = active.get(provider)
+                if prov_m is not None and not version_satisfies(prov_m.version, dep_spec.version_spec):
+                    continue
                 add_edge(provider, mod_id)
         for after_id in m.ordering.after:
             for provider in providers_of(after_id):
@@ -284,7 +287,8 @@ def compute_exclusive_conflicts(
     rules = {name: rule for name, (rule, _doc) in PUBLIC_SLOTS.items()}
     for mod_id in load_order:
         for slot, rule in manifests[mod_id].provides_slots.items():
-            rules[slot] = rule
+            # First declarer owns the slot rule (matches KernelRegistry.declare_slot).
+            rules.setdefault(slot, rule)
 
     user_set = set()
     order_eval: list[str] = []
@@ -300,7 +304,11 @@ def compute_exclusive_conflicts(
 
     claims: dict[str, list[str]] = {}
     for mod_id in order_eval:
+        seen_for_mod: set[str] = set()
         for slot in manifests[mod_id].contributes.slots:
+            if slot in seen_for_mod:
+                continue
+            seen_for_mod.add(slot)
             if rules.get(slot) == "exclusive":
                 claims.setdefault(slot, []).append(mod_id)
     return [(slot, mods) for slot, mods in sorted(claims.items()) if len(mods) > 1]

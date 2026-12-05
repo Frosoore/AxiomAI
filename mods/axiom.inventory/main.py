@@ -149,22 +149,37 @@ def validate_inventory_change(
                 else:
                     return False, f"Target container not found: {container_target}"
             elif change.get("dest_holder_id"):
-                change["dest_holder_kind"] = str(change.get("dest_holder_kind") or "entity")
-                change["dest_holder_id"] = str(change["dest_holder_id"])
+                dest_kind = str(change.get("dest_holder_kind") or "entity")
+                dest_id = str(change["dest_holder_id"])
+                if not _holder_exists(conn, dest_kind, dest_id):
+                    return False, f"Unknown destination holder: {dest_kind}:{dest_id}"
+                change["dest_holder_kind"] = dest_kind
+                change["dest_holder_id"] = dest_id
             else:
                 return False, "Move action missing destination container or holder."
 
             if not change.get("instance_id"):
                 inst_row = conn.execute(
-                    "SELECT instance_id FROM Item_Instances "
+                    "SELECT instance_id, quantity FROM Item_Instances "
                     "WHERE save_id = ? AND item_id = ? AND holder_kind = ? AND holder_id = ? "
                     "LIMIT 1;",
                     (save_id, item_id, holder_kind, holder_id),
                 ).fetchone()
                 if inst_row:
+                    if int(inst_row[1] or 0) < quantity:
+                        return False, f"Insufficient quantity to move {item_id} (has {inst_row[1]}, needs {quantity})."
                     change["instance_id"] = inst_row[0]
                 else:
                     return False, f"Item instance not found to move: {item_id}"
+            else:
+                inst_row = conn.execute(
+                    "SELECT quantity FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
+                    (save_id, str(change["instance_id"])),
+                ).fetchone()
+                if not inst_row:
+                    return False, f"Item instance not found to move: {change['instance_id']}"
+                if int(inst_row[0] or 0) < quantity:
+                    return False, f"Insufficient quantity to move {item_id} (has {inst_row[0]}, needs {quantity})."
 
         elif action == "add":
             if not _holder_exists(conn, holder_kind, holder_id):
@@ -190,13 +205,21 @@ def validate_inventory_change(
 
         elif action == "remove":
             row = conn.execute(
-                "SELECT SUM(quantity) FROM Item_Instances "
-                "WHERE save_id = ? AND item_id = ? AND holder_kind = ? AND holder_id = ?;",
+                "SELECT instance_id, quantity FROM Item_Instances "
+                "WHERE save_id = ? AND item_id = ? AND holder_kind = ? AND holder_id = ? "
+                "ORDER BY quantity DESC LIMIT 1;",
                 (save_id, item_id, holder_kind, holder_id),
             ).fetchone()
-            current_qty = int(row[0] or 0) if row else 0
+            current_qty = int(row[1] or 0) if row else 0
             if current_qty < quantity:
                 return False, f"Insufficient quantity for {item_id} (has {current_qty}, needs {quantity})."
+            if row and current_qty == quantity:
+                child = conn.execute(
+                    "SELECT 1 FROM Item_Instances WHERE save_id = ? AND holder_kind = 'instance' AND holder_id = ? LIMIT 1;",
+                    (save_id, row[0]),
+                ).fetchone()
+                if child:
+                    return False, f"Cannot remove non-empty container {item_id}."
 
     return True, ""
 
@@ -275,7 +298,7 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                         ch["holder_kind"] = holder_kind
                         ch["holder_id"] = holder_id
                     if action == "add":
-                        add_item(
+                        added_inst = add_item(
                             conn,
                             sid,
                             item_id,
@@ -285,6 +308,8 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                             name=str(ch.get("name") or ""),
                             is_container=bool(ch.get("is_container")),
                         )
+                        if ch.get("is_container") and added_inst:
+                            created_containers[(holder_kind, holder_id, str(item_id))] = added_inst
                     elif action == "remove":
                         remove_item(
                             conn,

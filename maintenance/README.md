@@ -225,6 +225,10 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `audit-fixes-lot4-noyau-patcher-outils` | ✅ | Lot 4 (2026-12-05) : noyau, loader/safe-mode, patcher, validation/scaffold/dev/store/llm_creator (swap atomique, symlinks ZIP, `SlotRule`, `is_mod_usable`) |
 | `audit-fixes-lot5-donnees-memoire-epoques` | ✅ | Lot 5 (2026-12-05) : gardes d'époque inter-saves, modèle d'extraction `living_memory`, migrations SQLite `SAVEPOINT`, Zip Slip `package.py`, singletons RAG/illustrations, `EventSourcer` & `regenerate.py` |
 | `audit-fixes-lot6-mods-et-ui` | ✅ | Lot 6 (2026-12-05) : bugs gameplay `stat_dynamics`/`inventory`/`world`/`providers`/`help_system`, hooks `axiom.universe:*`, crashes Web 403/500 & confinement, Qt `CreatorStudioView`/`TabletopView`/`ModsDialog` |
-| `audit-fixes-lot7-docs-et-tests` | ✅ | Lot 7 (2026-12-05) : harnais golden & `conftest.py` renforcés, vrai test HTTP 422, suite `test_audit_fixes_lot4_to_lot6.py` (18/18), mise en conformité stricte de toute la documentation |
+| `audit-fixes-lot7-docs-et-tests` | ✅ | Lot 7 (2026-12-05) : harnais golden & `conftest.py` renforcés, suite `test_audit_fixes_lot4_to_lot6.py` (18/18), mise en conformité de la documentation |
+| `audit-fixes-lot8-critiques` | ✅ | Lot 8 (2026-12-05) : 7 bugs critiques C1–C7 (`_ClosingConnection`/`TurnWriteBatch`/Chronicler, `core.stat_dynamics` anti-double-comptage & FK, confinement Web 403, `unpack_save` traversal, `db_tasks` `Stat_Type_Links`/`keywords`, `axiom.turn` `instruction` + exemple canonique 6/6) |
+| `audit-fixes-lot9-noyau-persistance` | ✅ | Lot 9 (2026-12-05) : noyau/patcher (`_SUSPENDED_RECORDS`)/resolver/manifest/deps/registry/context/kv_store/store/CLI & persistance Phase 0 (`saves`, `events`, `dev`, `decompile`, `session`, `checkpoint`, `savestore`, `config`, `storage_registry`, `schema`, `regenerate`, `arbitrator`, `rules`) |
+| `audit-fixes-lot10-mods-et-ui` | ✅ | Lot 10 (2026-12-05) : singletons unifiés, `GeminiClient`, `illustrations` ComfyUI/époque, `inventory`, `time`, `sillytavern`, `world`, `living_memory`, `cancel_next_launch`, et gardes Qt/Web UI |
+| `audit-fixes-lot11-tests-ci-docs` | ✅ | Lot 11 (2026-12-05) : réparation des tests cassés/tautologiques, durcissement `conftest.py`/CI/`export_engine.py`, suite `tests/test_audit_fixes_lot8_to_lot10.py` (12/12), alignement final des docs |
 
 
