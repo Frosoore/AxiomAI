@@ -51,14 +51,17 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.turn:prompt_sections": (
         "collect",
         "(id, position, depth, text, order) tuple — or (position, text), (position, depth, text), "
-        "a plain string, or a dict {'position', 'text', 'depth', 'order'} — or a callable(turn_ctx) "
-        "returning one of these (None = nothing this turn). position: 'system', 'before_system', "
-        "'user', 'in_chat' (system message `depth` messages before the end) or 'rag' (one [MEMORY] line per text line). "
+        "a plain string, or a dict {'position', 'text' | 'content' | 'builder', 'depth', 'order'} — "
+        "or a callable(turn_ctx) returning one of these (None = nothing this turn). "
+        "position: 'system', 'after_system', 'before_system', 'after_lore', 'pre_history', "
+        "'post_history', 'user', 'in_chat' (system message `depth` messages before the end), "
+        "'rag' or 'context' (one [MEMORY] line per text line). "
         "A malformed section disables its mod with the reason.",
     ),
     "axiom.turn:output_fields": (
         "collect",
-        "(field_name, handler(value, turn_ctx)) or {field_name: handler}: routes a parsed LLM output field.",
+        "{'name', 'schema', 'instruction', 'handler': fn(value, turn_ctx)} (recommended), "
+        "(field_name, handler(value, turn_ctx)), or {field_name: handler}: routes a parsed LLM output field.",
     ),
     "axiom.turn:stream_filter": ("chain", "callable(token) -> token, applied while streaming."),
     "axiom.turn:final_text_filter": ("chain", "callable(text) -> text, applied to the final narration."),

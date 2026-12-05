@@ -552,6 +552,7 @@ def fork_save(
     at_turn: int | None = None,
     at_minute: int | None = None,
     player_name: str | None = None,
+    external: bool = True,
 ) -> str:
     """Create a new save = `save_id`'s journal **truncated** at the chosen point.
 
@@ -591,7 +592,8 @@ def fork_save(
             conn.execute("DELETE FROM Saves WHERE save_id = ?;", (new_id,))
             conn.commit()
         raise
-    execute_external_fork(save_id, new_id, turn_id)
+    if external:
+        execute_external_fork(save_id, new_id, turn_id)
 
     # The source's Snapshots <= turn were copied with the other step-keyed
     # tables: only the derived State_Cache is rebuilt.

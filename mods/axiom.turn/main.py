@@ -397,6 +397,14 @@ def _execute_step_locked(step_context: KernelStepContext, mod_ctx: ModContext) -
     if system_prompt is None:
         system_prompt = getattr(session, "_system_prompt", "")
 
+    _epoch_mgr = getattr(session, "_epoch_manager", None) if session is not None else None
+    if _epoch_mgr is not None:
+        _epoch_checker = lambda m=_epoch_mgr: m.current
+    elif session is not None and hasattr(session, "epoch"):
+        _epoch_checker = lambda: session.epoch
+    else:
+        _epoch_checker = None
+
     ctx = TurnContext(
         save_id=step_context.save_id,
         step_id=step_context.step,
@@ -419,8 +427,9 @@ def _execute_step_locked(step_context: KernelStepContext, mod_ctx: ModContext) -
         llm=llm,
         time_llm=step_context.time_llm or llm,
         epoch=step_context.epoch,
-        epoch_checker=(lambda: session.epoch) if session is not None and hasattr(session, "epoch") else None,
+        epoch_checker=_epoch_checker,
     )
+    ctx.llm_is_explicit = bool(getattr(session, "_llm_is_explicit", step_context.llm is not None))
     faulted_before = set(mod_ctx.get_faulted_mods())
 
     # Step 1: Context Gathering (fires axiom.step:gather_context once)
@@ -445,7 +454,11 @@ def _execute_step_locked(step_context: KernelStepContext, mod_ctx: ModContext) -
 
     # Step 4: Parse Response & final_text_filter chain & output_fields routing
     engine.step_4_parse_response(ctx)
-    ctx.narrative_text = mod_ctx.apply_slot_chain("axiom.turn:final_text_filter", ctx.narrative_text)
+    filtered_text = mod_ctx.apply_slot_chain("axiom.turn:final_text_filter", ctx.narrative_text)
+    if isinstance(filtered_text, str):
+        ctx.narrative_text = filtered_text
+    elif filtered_text is not None:
+        ctx.narrative_text = str(filtered_text)
     _route_output_fields(ctx, mod_ctx)
     # The answer is read and routed: mods derive from it what arbitration needs
     # (e.g. axiom.time: elapsed minutes, Timekeeper fallback).

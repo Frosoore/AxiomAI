@@ -81,6 +81,8 @@ _ACTIVE_PATCHES: dict[str, list[PatchRecord]] = {}
 # Mods whose patches are suspended (faulty, or disabled during a frozen step);
 # their records are removed for good when the stack unfreezes.
 _SUSPENDED_MODS: set[str] = set()
+# Individual records suspended during a frozen step (scoped to one ModContext).
+_SUSPENDED_RECORDS: set[PatchRecord] = set()
 _MOD_RANK: dict[str, int] = {}
 _FAULT_LISTENERS: list[Callable[[str, str], None]] = []
 
@@ -116,6 +118,10 @@ def unlock_patching() -> None:
             for mod_id in sorted(_SUSPENDED_MODS):
                 _remove_records(lambda r, m=mod_id: r.mod_id == m)
             _SUSPENDED_MODS.clear()
+            if _SUSPENDED_RECORDS:
+                pending = set(_SUSPENDED_RECORDS)
+                _SUSPENDED_RECORDS.clear()
+                _remove_records(lambda r: r in pending)
 
 
 @contextmanager
@@ -290,6 +296,11 @@ def _install_fallback(target: str) -> str:
         canonical = getattr(fn, "_patchable_target", target)
         _PATCHABLE_TARGETS[canonical] = getattr(fn, "_orig_func", fn)
         return canonical
+    # Reuse the existing fallback canonical key when another alias (e.g. 'mod.fn' vs
+    # 'mod:fn') targets the same underlying function object (C2).
+    for existing_target, (_o, _a, existing_fn) in _APPLIED_FALLBACKS.items():
+        if existing_fn is fn:
+            return existing_target
     code = fn.__code__
     tramp = make_trampoline_code(target, code.co_freevars)
     cloned = types.FunctionType(code, fn.__globals__, fn.__name__, fn.__defaults__, fn.__closure__)
@@ -412,8 +423,22 @@ def suspend_mod_patches(mod_id: str) -> None:
         _remove_records(lambda r: r.mod_id == mod_id)
 
 
+def suspend_patch_records(records: list[PatchRecord]) -> None:
+    """Deactivate specific patch records immediately, removing them on unfreeze (or now if unfrozen)."""
+    if not records:
+        return
+    if not is_patching_locked():
+        rec_set = set(records)
+        _remove_records(lambda r: r in rec_set)
+        return
+    _SUSPENDED_RECORDS.update(records)
+
+
 def _live_records(target: str) -> list[PatchRecord]:
-    return [r for r in _ACTIVE_PATCHES.get(target, []) if r.mod_id not in _SUSPENDED_MODS]
+    return [
+        r for r in _ACTIVE_PATCHES.get(target, [])
+        if r.mod_id not in _SUSPENDED_MODS and r not in _SUSPENDED_RECORDS
+    ]
 
 
 def get_active_patches(target: str | None = None) -> list[PatchRecord]:
@@ -449,6 +474,9 @@ def _fault(record: PatchRecord, err: Exception) -> None:
             listener(record.mod_id, reason)
         except Exception as lerr:  # never let a listener break the call
             logger.debug("Patch fault listener failed: %s", lerr)
+    if not is_patching_locked():
+        _SUSPENDED_MODS.discard(record.mod_id)
+        _remove_records(lambda r, m=record.mod_id: r.mod_id == m)
 
 
 def dispatch_patch(target: str, *args: Any, **kwargs: Any) -> Any:

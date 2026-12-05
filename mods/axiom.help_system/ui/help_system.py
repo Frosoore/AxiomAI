@@ -78,6 +78,7 @@ PAGES: dict[str, tuple[str, ...]] = {
         "verbosity",
         "canon_auto",
         "canonize",
+        "image",
         "memory",
         "rewind",
         "back",
@@ -332,15 +333,17 @@ def all_doc_keys() -> list[str]:
 
 
 def get_contributed_help_entries() -> list[dict]:
-    """Retrieve help entries contributed via slot 'axiom.kernel:help_entries'."""
+    """Retrieve help entries contributed via 'axiom.kernel:help_entries' or 'axiom.help_system:contributions'."""
+    entries: list[dict] = []
     try:
         from axiom.kernel.registry import get_active_registry
         reg = get_active_registry()
         if reg is not None and hasattr(reg, "get_slot_contributions"):
-            return reg.get_slot_contributions("axiom.kernel:help_entries")
+            entries.extend(reg.get_slot_contributions("axiom.kernel:help_entries") or [])
+            entries.extend(reg.get_slot_contributions("axiom.help_system:contributions") or [])
     except Exception:
         pass
-    return []
+    return entries
 
 
 def get_contributed_help_entry(ref: str) -> dict | None:

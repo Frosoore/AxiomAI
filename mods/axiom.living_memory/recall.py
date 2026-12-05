@@ -72,8 +72,12 @@ def relevant_beliefs(db_path: str, save_id: str, max_turn_id: int, on_scene: lis
         trend = o.trend(max_turn_id)
         return f"{o.statement} ({trend})" if trend in _SIGNAL_TRENDS else o.statement
 
+    beliefs = [
+        o for o in get_observations(db_path, save_id, max_turn_id=max_turn_id)
+        if not getattr(o, "stale", 0) and (o.statement or "").strip()
+    ]
     return _pick(
-        get_observations(db_path, save_id, max_turn_id=max_turn_id),
+        beliefs,
         limit, on_scene,
         key=lambda o: o.statement,
         about_scene=lambda o, names: (o.subject or "").strip().lower() in names,

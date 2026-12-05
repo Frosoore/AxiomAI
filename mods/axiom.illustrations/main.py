@@ -104,9 +104,19 @@ _SERVICE: IllustrationsService | None = None
 
 def get_illustrations_service() -> IllustrationsService:
     global _SERVICE
-    if _SERVICE is None:
-        _SERVICE = IllustrationsService()
-    return _SERVICE
+    try:
+        from mods.axiom.illustrations import storage as _ill_storage
+        if _ill_storage._SERVICE_HOLDER[0] is not None:
+            _SERVICE = _ill_storage._SERVICE_HOLDER[0]
+            return _SERVICE
+        if _SERVICE is None:
+            _SERVICE = IllustrationsService()
+        _ill_storage._SERVICE_HOLDER[0] = _SERVICE
+        return _SERVICE
+    except Exception:
+        if _SERVICE is None:
+            _SERVICE = IllustrationsService()
+        return _SERVICE
 
 
 def build_illustrations_prompt_section(ctx: Any) -> dict[str, str] | None:
@@ -135,8 +145,21 @@ def on_after_step(ctx: Any, mod_ctx: ModContext | None = None) -> None:
     character_desc = getattr(ctx, "character_desc", "")
     game_state_tag = getattr(ctx, "game_state_tag", "exploration")
     llm = getattr(ctx, "llm", None)
+    captured_epoch = getattr(ctx, "epoch", None)
+    epoch_checker = getattr(ctx, "epoch_checker", None)
+
+    def _epoch_valid() -> bool:
+        if captured_epoch is None or epoch_checker is None:
+            return True
+        try:
+            return epoch_checker() == captured_epoch
+        except Exception:
+            return True
 
     def _generate() -> None:
+        if not _epoch_valid():
+            logger.info("[axiom.illustrations] Discarding stale image task (epoch changed).")
+            return
         try:
             img_path = svc.generate_turn_image(
                 save_id=save_id,
@@ -148,6 +171,13 @@ def on_after_step(ctx: Any, mod_ctx: ModContext | None = None) -> None:
                 cfg=config,
                 llm=llm,
             )
+            if img_path is not None and not _epoch_valid():
+                try:
+                    Path(img_path).unlink(missing_ok=True)
+                except OSError:
+                    pass
+                logger.info("[axiom.illustrations] Removed stale image after epoch change.")
+                return
             if hasattr(ctx, "image_path"):
                 ctx.image_path = img_path
             if hasattr(ctx, "result") and ctx.result is not None:

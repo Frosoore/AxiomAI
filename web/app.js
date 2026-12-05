@@ -1556,7 +1556,10 @@ function appendBubble(role, text, opts = {}) {
       const img = document.createElement('img');
       img.className = 'chat-illustration';
       img.alt = 'Turn illustration';
-      img.src = `/assets/${STATE.activeSession.save_id}/turn_${opts.turnId}.png`;
+      const customUrls = STATE.turnIllustrationUrls || {};
+      const baseUrl = customUrls[opts.turnId] || `/assets/${STATE.activeSession.save_id}/turn_${opts.turnId}.png`;
+      const bust = STATE.illustrationBust ? `?v=${STATE.illustrationBust}` : '';
+      img.src = `${baseUrl}${bust}`;
       img.onerror = () => img.remove();
       img.onclick = () => openLightbox(img.src);
       bubble.appendChild(img);
@@ -4181,7 +4184,7 @@ function applyWebModVisibility() {
   _setVisible('#stats-infer-btn', dynUsable);
   _setVisible('#edit-stat-reclassify-btn', dynUsable);
   _setVisible('#edit-save-tabs [data-save-tab="modifiers"]', dynUsable);
-  _setVisible('#studio-tabs [data-studio-tab="events"]', timeUsable);
+  _setVisible('.studio-tabs [data-target="studio-tab-events"]', timeUsable);
 }
 
 function updateHelpSystemVisibility() {
@@ -5476,6 +5479,13 @@ async function illustrateCurrentScene() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.url) {
+      STATE.turnIllustrationUrls = STATE.turnIllustrationUrls || {};
+      if (data.turn_id !== undefined && data.turn_id !== null) {
+        STATE.turnIllustrationUrls[data.turn_id] = data.url;
+      } else if (STATE.activeSession && STATE.activeSession.turn_id !== undefined) {
+        STATE.turnIllustrationUrls[STATE.activeSession.turn_id] = data.url;
+      }
+      STATE.illustrationBust = Date.now();
       rebuildChatFromHistory({ animateLastNarrative: false });
       showStatus(tr('ready') || 'Ready.');
     } else {
@@ -5816,7 +5826,11 @@ async function moveModPriority(delta) {
   const query = ((document.getElementById('mods-search-input') || {}).value || '').trim().toLowerCase();
   const visible = mods.filter(m => {
     const on = _isModEffectivelyOn(m);
-    const mq = !query || m.id.toLowerCase().includes(query) || (m.name || '').toLowerCase().includes(query);
+    const mq = !query
+      || m.id.toLowerCase().includes(query)
+      || (m.name || '').toLowerCase().includes(query)
+      || (m.description || '').toLowerCase().includes(query)
+      || (m.category || '').toLowerCase().includes(query);
     if (!mq) return false;
     if (STATE.modsFilterMode === 'enabled' && !on) return false;
     if (STATE.modsFilterMode === 'disabled' && on) return false;

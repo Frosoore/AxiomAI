@@ -93,12 +93,23 @@ class RagService:
             **kwargs,
         )
 
+    def _has_existing_store(self, save_id: str) -> bool:
+        if str(save_id) in self._session_memories:
+            return True
+        if f"{self.base_dir}:{save_id}" in self._instances:
+            return True
+        return (self.base_dir / str(save_id)).is_dir()
+
     def rollback(self, save_id: str, target_turn_id: int) -> int:
+        if not self._has_existing_store(save_id):
+            return 0
         vm = self.get_vector_memory(save_id)
         return vm.rollback(save_id, target_turn_id)
 
     def fork(self, src_save_id: str, dst_save_id: str, at_turn: int) -> int:
         """Give a forked save the source's memories up to the fork point."""
+        if not self._has_existing_store(src_save_id):
+            return 0
         src = self.get_vector_memory(src_save_id)
         dst = self.get_vector_memory(dst_save_id)
         return src.copy_to(dst, src_save_id, dst_save_id, at_turn)
@@ -109,9 +120,19 @@ _RAG_SERVICE: RagService | None = None
 
 def get_rag_service() -> RagService:
     global _RAG_SERVICE
-    if _RAG_SERVICE is None:
-        _RAG_SERVICE = RagService()
-    return _RAG_SERVICE
+    try:
+        from mods.axiom.rag import storage as _rag_storage
+        if _rag_storage._SERVICE_HOLDER[0] is not None:
+            _RAG_SERVICE = _rag_storage._SERVICE_HOLDER[0]
+            return _RAG_SERVICE
+        if _RAG_SERVICE is None:
+            _RAG_SERVICE = RagService()
+        _rag_storage._SERVICE_HOLDER[0] = _RAG_SERVICE
+        return _RAG_SERVICE
+    except Exception:
+        if _RAG_SERVICE is None:
+            _RAG_SERVICE = RagService()
+        return _RAG_SERVICE
 
 
 def build_rag_prompt_section(ctx: Any) -> dict[str, Any] | None:

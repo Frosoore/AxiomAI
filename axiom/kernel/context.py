@@ -51,6 +51,7 @@ class ModContext:
         self._registered_storages: list[Any] = []
         self._registered_migrations: list[Any] = []
         self._jobs: list[threading.Thread] = []
+        self._cleanup_callbacks: list[Callable[[], None]] = []
         self._stop_event = threading.Event()
         self.cleaned_up = False
         from axiom.kernel.kv_store import ModStore
@@ -265,6 +266,11 @@ class ModContext:
     # Cleanup (D11)
     # ------------------------------------------------------------------
 
+    def on_cleanup(self, callback: Callable[[], None]) -> None:
+        """Register a best-effort teardown callback invoked when this mod is unloaded."""
+        if callable(callback):
+            self._cleanup_callbacks.append(callback)
+
     def cleanup(self) -> None:
         """Automatic and complete unregistration of everything registered through this context."""
         self._stop_event.set()
@@ -292,18 +298,18 @@ class ModContext:
             PatchingDuringStepError,
             is_patching_locked,
             remove_patch,
-            suspend_mod_patches,
+            suspend_patch_records,
         )
         if self._registered_patches:
             if is_patching_locked():
-                # A step is running: deactivate now, remove when the stack unfreezes.
-                suspend_mod_patches(self.mod_id)
+                # A step is running: deactivate only this context's records now, remove on unfreeze.
+                suspend_patch_records(list(self._registered_patches))
             else:
                 for record in self._registered_patches:
                     try:
                         remove_patch(record)
                     except PatchingDuringStepError:
-                        suspend_mod_patches(self.mod_id)
+                        suspend_patch_records([record])
 
         current = threading.current_thread()
         for job in self._jobs:
@@ -318,6 +324,12 @@ class ModContext:
                     self.JOB_STOP_TIMEOUT,
                 )
 
+        for cb in reversed(self._cleanup_callbacks):
+            try:
+                cb()
+            except Exception as exc:
+                logger.warning("Cleanup callback for mod '%s' failed: %s", self.mod_id, exc)
+        self._cleanup_callbacks.clear()
         self._registered_hooks.clear()
         self._registered_slots.clear()
         self._declared_slots.clear()

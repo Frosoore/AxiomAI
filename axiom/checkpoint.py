@@ -169,11 +169,26 @@ class CheckpointManager:
             # If the dir is missing, we still want to clean up the DB
             pass
 
-        # 1. Remove from database (cascades to Event_Log and State_Cache)
+        from axiom.epoch import get_session_epoch_manager
+        get_session_epoch_manager(save_id).bump()
+
+        # 1. Remove from database (cascades to Event_Log and State_Cache; also purge Mod_KV)
         # We do this FIRST because if the DB delete fails, we shouldn't delete files.
         with get_connection(self._db_path) as conn:
             conn.execute("DELETE FROM Saves WHERE save_id = ?;", (save_id,))
+            try:
+                conn.execute("DELETE FROM Mod_KV WHERE save_id = ?;", (save_id,))
+            except sqlite3.OperationalError:
+                pass
             conn.commit()
+
+        try:
+            from axiom import paths
+            vec_dir = paths.get_vector_dir() / save_id
+            if vec_dir.is_dir():
+                shutil.rmtree(vec_dir, ignore_errors=True)
+        except Exception:
+            pass
 
         # 2. Irrevocably delete the filesystem directory
         if dir_path.exists():

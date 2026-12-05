@@ -396,9 +396,15 @@ class TabletopView(HardcoreMixin, QWidget):
         if hasattr(self, "_left_sep2"):
             self._left_sep2.setVisible(time_enabled)
 
-        memory_enabled = is_mod_usable("axiom.living_memory", cfg) or is_mod_usable("axiom.rag", cfg)
+        memory_enabled = is_mod_usable("axiom.living_memory", cfg)
         if hasattr(self, "_memory_btn"):
             self._memory_btn.setVisible(memory_enabled)
+
+        turn_enabled = is_mod_usable("axiom.turn", cfg)
+        if hasattr(self, "_canonize_btn"):
+            self._canonize_btn.setVisible(turn_enabled)
+        if hasattr(self, "_canon_auto_check"):
+            self._canon_auto_check.setVisible(turn_enabled)
 
         illus_enabled = is_mod_usable("axiom.illustrations", cfg)
         if hasattr(self, "_image_btn"):
@@ -543,7 +549,7 @@ class TabletopView(HardcoreMixin, QWidget):
         self._db_worker.save_complete.connect(self._refresh_after_variant_switch)
         self._db_worker.rewind_complete.connect(self._on_rewind_done)
         self._db_worker.event_payload_updated.connect(self._on_event_payload_updated)
-        self._db_worker.error_occurred.connect(self._on_worker_error)
+        self._db_worker.error_occurred.connect(self._on_aux_worker_error)
 
         
         self._db_worker.load_session_history(save_id)
@@ -935,7 +941,9 @@ class TabletopView(HardcoreMixin, QWidget):
         # The new absolute in-game time is carried in the result, so we update the
         # clock without a main-thread DB read (App-M3). Fallback to the previous
         # value if an older result lacks the field.
-        self._current_time = getattr(result, "in_game_time", None) or self._current_time
+        new_time = getattr(result, "in_game_time", None)
+        if new_time is not None:
+            self._current_time = new_time
         self._time_label.setText(self._format_time(self._current_time))
 
         payload = {
@@ -1037,8 +1045,6 @@ class TabletopView(HardcoreMixin, QWidget):
 
         # 2. Run a special regenerate worker
         from workers.regenerate_worker import RegenerateWorker
-        rules = load_rules_for_session(self._db_path)
-        self._arbitrator = ArbitratorEngine(self._db_path, rules)
         
         player_id = self._player_selector.currentData() or "player_1"
         action = PlayerAction(
@@ -1071,7 +1077,7 @@ class TabletopView(HardcoreMixin, QWidget):
         )
         self._regen_worker.token_received.connect(self._chat.append_token)
         self._regen_worker.regenerate_complete.connect(self._refresh_after_variant_switch)
-        self._regen_worker.error_occurred.connect(self._on_worker_error)
+        self._regen_worker.error_occurred.connect(self._on_aux_worker_error)
         self._regen_worker.start()
 
     @Slot(str, int)
@@ -1316,9 +1322,18 @@ class TabletopView(HardcoreMixin, QWidget):
         memory = _service("living_memory")
         if memory is None:
             return
-        memory.extract_now(
-            self._db_path, self._save_id, self._turn_id, llm=self._llm, force_catchup=True
-        )
+        import threading
+        db_path, save_id, turn_id, fallback_llm = self._db_path, self._save_id, self._turn_id, self._llm
+
+        def _bg_extract() -> None:
+            try:
+                memory.extract_now(
+                    db_path, save_id, turn_id, llm=None, fallback_llm=fallback_llm, force_catchup=True
+                )
+            except Exception as exc:
+                logger.warning("Manual living-memory extraction failed: %s", exc)
+
+        threading.Thread(target=_bg_extract, name="axiom-extract-facts-now", daemon=True).start()
 
     @Slot(dict)
     def _on_story_canonized(self, info: dict) -> None:
@@ -1359,8 +1374,15 @@ class TabletopView(HardcoreMixin, QWidget):
     # ------------------------------------------------------------------
 
     @Slot(str)
+    def _on_aux_worker_error(self, message: str) -> None:
+        """Display non-turn (DB / regenerate) background errors without popping committed history (H4)."""
+        self._chat.set_send_enabled(True)
+        if hasattr(self, "_main_window") and hasattr(self._main_window, "on_status_update"):
+            self._main_window.on_status_update(tr("error") + ": " + message)
+
+    @Slot(str)
     def _on_worker_error(self, message: str) -> None:
-        """Display background error to the user."""
+        """Display background turn error to the user and roll back optimistic turn UI."""
         self._chat.set_send_enabled(True)
         # A failed turn must not leave queued multiplayer intents behind, or the
         # next attempt (or next save) would resolve with stale actions.
@@ -1374,7 +1396,9 @@ class TabletopView(HardcoreMixin, QWidget):
             self._history.pop()
         self._turn_id = max(0, self._turn_id - 1)
         self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
-        self._chat.rebuild_from_history(self._history)
+        from axiom import paths
+        assets_dir = (paths.get_assets_dir() / self._save_id) if self._save_id else None
+        self._chat.rebuild_from_history(self._history, assets_dir=assets_dir)
 
         self._main_window.on_status_update(tr("error") + ": " + message)
 

@@ -42,7 +42,6 @@ from axiom.config import (
     AppConfig,
     CLOUD_BACKENDS,
     OPENAI_COMPAT_PROVIDERS,
-    build_llm_from_config,
     get_builtin_keys,
     memory_mode_is_living,
     save_config,
@@ -50,6 +49,7 @@ from axiom.config import (
     GLOBAL_DB_FILE,
     load_config,
 )
+from axiom.session import resolve_llm_backend
 from axiom.kernel.loader import is_mod_usable
 from core.localization import tr, SUPPORTED_LANGUAGES
 from .widgets.persona_editor import PersonaEditorWidget
@@ -686,7 +686,12 @@ class SettingsDialog(QDialog):
         status_label.setText(f"<span style='color:gray;'>{tr('testing')}</span>")
         test_btn.setEnabled(False)
 
-        backend = build_llm_from_config(cfg)
+        try:
+            backend = resolve_llm_backend(cfg)
+        except Exception as exc:
+            status_label.setText(f"<span style='color:#ff6b6b;'>{exc}</span>")
+            test_btn.setEnabled(True)
+            return
         is_cloud = cfg.llm_backend in CLOUD_BACKENDS
         self._test_worker = ConnectionTestWorker(backend, probe_model=is_cloud)
         self._test_worker.result_ready.connect(
@@ -740,7 +745,11 @@ class SettingsDialog(QDialog):
             llm_backend=provider,
             **{f"{provider}_api_key": key},
         )
-        backend = build_llm_from_config(cfg)
+        try:
+            backend = resolve_llm_backend(cfg)
+        except Exception as exc:
+            self._cloud_status.setText(f"<span style='color:#ff6b6b;'>{exc}</span>")
+            return
         self._cloud_status.setText(f"<span style='color:gray;'>{tr('loading_models')}</span>")
         self._browse_models_btn.setEnabled(False)
 

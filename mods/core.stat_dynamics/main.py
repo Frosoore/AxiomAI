@@ -95,14 +95,22 @@ def _stage_clear(ctx: Any, entity_id: str, stat_key: str | None) -> None:
     ctx.write_batch.stage_op(op)
 
 
-def _stage_add(ctx: Any, entity_id: str, stat_key: str, delta: float, minutes: int) -> None:
+def _stage_add(ctx: Any, entity_id: str, stat_key: str, delta: float, minutes: int) -> str:
+    mod_id = str(uuid.uuid4())
+
     def op(conn: Any, save_id: str, _turn: int) -> None:
         conn.execute(
             "INSERT INTO Active_Modifiers (modifier_id, save_id, entity_id, stat_key, delta, minutes_remaining) "
             "VALUES (?, ?, ?, ?, ?, ?);",
-            (str(uuid.uuid4()), save_id, entity_id, stat_key, delta, minutes),
+            (mod_id, save_id, entity_id, stat_key, delta, minutes),
         )
     ctx.write_batch.stage_op(op)
+    new_ids = getattr(ctx, "_new_modifier_ids", None)
+    if new_ids is None:
+        new_ids = set()
+        ctx._new_modifier_ids = new_ids
+    new_ids.add(mod_id)
+    return mod_id
 
 
 def _arbitrate_modifiers(ctx: Any) -> None:
@@ -111,6 +119,7 @@ def _arbitrate_modifiers(ctx: Any) -> None:
         return
     defined = load_defined_stat_names(ctx.db_path)
     meta = load_entity_meta(ctx.db_path)
+    known_entities = set(ctx.all_stats.keys()) | set(meta.keys())
     for mod in raw:
         if not isinstance(mod, dict):
             continue
@@ -122,6 +131,9 @@ def _arbitrate_modifiers(ctx: Any) -> None:
                 continue
             _stage_clear(ctx, entity_id, stat_key)
             ctx.applied_modifiers.append({"entity_id": entity_id, "stat_key": stat_key, "clear": True})
+            continue
+        if not entity_id or (known_entities and entity_id not in known_entities):
+            ctx.queue_correction(f"Modifier {entity_id}.{stat_key}: unknown entity")
             continue
         try:
             delta = float(mod.get("delta"))
@@ -171,18 +183,35 @@ def on_arbitrate_stats(ctx: Any) -> None:
 
 
 def on_after_step(ctx: Any) -> None:
-    """Modifiers lose the turn's minutes; expired ones are removed (staged with the turn)."""
+    """Modifiers lose the turn's minutes; expired ones are removed (staged with the turn).
+    Modifiers created during this very turn keep their full initial duration (H2)."""
     elapsed = int(getattr(ctx, "elapsed_minutes", 0) or 0)
+    if elapsed <= 0:
+        return
+    newly_added = tuple(getattr(ctx, "_new_modifier_ids", None) or ())
 
     def tick(conn: Any, save_id: str, _turn: int) -> None:
-        conn.execute(
-            "DELETE FROM Active_Modifiers WHERE minutes_remaining <= ? AND save_id = ?;",
-            (elapsed, save_id),
-        )
-        conn.execute(
-            "UPDATE Active_Modifiers SET minutes_remaining = MAX(0, minutes_remaining - ?) WHERE save_id = ?;",
-            (elapsed, save_id),
-        )
+        if newly_added:
+            placeholders = ",".join("?" * len(newly_added))
+            conn.execute(
+                f"DELETE FROM Active_Modifiers WHERE minutes_remaining <= ? AND save_id = ? "
+                f"AND modifier_id NOT IN ({placeholders});",
+                (elapsed, save_id, *newly_added),
+            )
+            conn.execute(
+                f"UPDATE Active_Modifiers SET minutes_remaining = MAX(0, minutes_remaining - ?) "
+                f"WHERE save_id = ? AND modifier_id NOT IN ({placeholders});",
+                (elapsed, save_id, *newly_added),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM Active_Modifiers WHERE minutes_remaining <= ? AND save_id = ?;",
+                (elapsed, save_id),
+            )
+            conn.execute(
+                "UPDATE Active_Modifiers SET minutes_remaining = MAX(0, minutes_remaining - ?) WHERE save_id = ?;",
+                (elapsed, save_id),
+            )
 
     ctx.write_batch.stage_op(tick)
 

@@ -120,24 +120,27 @@ class CreatorStudioView(QWidget):
         self._populate_tab = PopulateTabWidget()
         self._files_tab = UniverseFilesTabWidget()
 
-        self._tabs.addTab(self._build_lore_tab(), tr("tab_meta"))
-        self._tabs.addTab(self._stat_editor, tr("stats"))
-        self._tabs.addTab(self._entity_editor, tr("tab_entities"))
-        self._tabs.addTab(self._map_editor, tr("tab_map"))
-        self._tabs.addTab(self._rule_editor, tr("tab_rules"))
+        self._meta_tab = self._build_lore_tab()
+        self._tab_specs: list[tuple[QWidget, str, str, str]] = [
+            (self._meta_tab, "tab_meta", "creator.tab_meta", "creator_meta"),
+            (self._stat_editor, "stats", "creator.tab_stats", "creator_stats"),
+            (self._entity_editor, "tab_entities", "creator.tab_entities", "creator_entities"),
+            (self._map_editor, "tab_map", "creator.tab_map", "creator_map"),
+            (self._rule_editor, "tab_rules", "creator.tab_rules", "creator_rules"),
+        ]
         if self._scheduled_events_editor is not None:
-            self._tabs.addTab(self._scheduled_events_editor, tr("tab_events"))
-        self._tabs.addTab(self._story_setup_editor, tr("tab_setup"))
-        self._tabs.addTab(self._lore_book_editor, tr("tab_lore"))
-        self._tabs.addTab(self._populate_tab, tr("populate"))
-        self._tabs.addTab(self._files_tab, tr("tab_files"))  # TICKET-029
-        for idx, ref in enumerate((
-            "creator.tab_meta", "creator.tab_stats", "creator.tab_entities",
-            "creator.tab_map", "creator.tab_rules", "creator.tab_events",
-            "creator.tab_setup", "creator.tab_lore", "creator.tab_populate",
-            "creator.tab_files",
-        )):
-            doc_tab(self._tabs, idx, ref)
+            self._tab_specs.append(
+                (self._scheduled_events_editor, "tab_events", "creator.tab_events", "creator_events")
+            )
+        self._tab_specs.extend([
+            (self._story_setup_editor, "tab_setup", "creator.tab_setup", "creator_setup"),
+            (self._lore_book_editor, "tab_lore", "creator.tab_lore", "creator_lore"),
+            (self._populate_tab, "populate", "creator.tab_populate", "creator_populate"),
+            (self._files_tab, "tab_files", "creator.tab_files", "creator_files"),  # TICKET-029
+        ])
+        for idx, (widget, title_key, doc_ref, _page_id) in enumerate(self._tab_specs):
+            self._tabs.addTab(widget, tr(title_key))
+            doc_tab(self._tabs, idx, doc_ref)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self._tabs)
@@ -164,6 +167,12 @@ class CreatorStudioView(QWidget):
         help_enabled = is_mod_usable("axiom.help_system", cfg)
         if hasattr(self, "_help_btn") and self._help_btn is not None:
             self._help_btn.setVisible(help_enabled)
+        if hasattr(self, "_belief_missions_group") and self._belief_missions_group is not None:
+            self._belief_missions_group.setVisible(is_mod_usable("axiom.living_memory", cfg))
+        if self._scheduled_events_editor is not None:
+            ev_idx = self._tabs.indexOf(self._scheduled_events_editor)
+            if ev_idx != -1:
+                self._tabs.setTabVisible(ev_idx, is_mod_usable("axiom.time", cfg))
 
     def _setup_shortcuts(self) -> None:
         self._save_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
@@ -309,26 +318,20 @@ class CreatorStudioView(QWidget):
 
     def current_doc_page(self) -> str:
         """Doc page id for the active tab (drives the tab-aware Information/F1)."""
-        from .help_bridge import CREATOR_TAB_PAGES
-        idx = self._tabs.currentIndex()
-        if 0 <= idx < len(CREATOR_TAB_PAGES):
-            return CREATOR_TAB_PAGES[idx]
+        current_widget = self._tabs.currentWidget()
+        for widget, _title_key, _doc_ref, page_id in getattr(self, "_tab_specs", []):
+            if widget is current_widget:
+                return page_id
         return "creator"
 
     def retranslate_ui(self) -> None:
         self._universe_label.setText(tr("creator_studio"))
         self._save_btn.setText(f"{tr('save_changes')} (Ctrl+S)")
         self._back_btn.setText(tr("hub"))
-        self._tabs.setTabText(0, tr("tab_meta"))
-        self._tabs.setTabText(1, tr("stats"))
-        self._tabs.setTabText(2, tr("tab_entities"))
-        self._tabs.setTabText(3, tr("tab_map"))
-        self._tabs.setTabText(4, tr("tab_rules"))
-        self._tabs.setTabText(5, tr("tab_events"))
-        self._tabs.setTabText(6, tr("tab_setup"))
-        self._tabs.setTabText(7, tr("tab_lore"))
-        self._tabs.setTabText(8, tr("populate"))
-        self._tabs.setTabText(9, tr("tab_files"))
+        for widget, title_key, _doc_ref, _page_id in getattr(self, "_tab_specs", []):
+            idx = self._tabs.indexOf(widget)
+            if idx != -1:
+                self._tabs.setTabText(idx, tr(title_key))
         self._files_tab.retranslate_ui()
 
         self._lore_group.setTitle(tr("world_lore"))
@@ -412,13 +415,14 @@ class CreatorStudioView(QWidget):
 
     @Slot(int)
     def _on_tab_changed(self, index: int) -> None:
-        if index in (2, 3):
+        active_widget = self._tabs.widget(index)
+        if active_widget in (self._entity_editor, self._rule_editor):
             sdefs = self._stat_editor.collect_data()
             self._entity_editor.set_stat_definitions(sdefs)
             self._rule_editor.set_stat_definitions(sdefs)
         # TICKET-029 : la source bouge après chaque save Studio (TICKET-027),
         # l'onglet Fichiers se relit à chaque activation.
-        if self._tabs.widget(index) is self._files_tab:
+        if active_widget is self._files_tab:
             self._files_tab.refresh()
 
     @Slot()

@@ -20,7 +20,8 @@ def _resolve_llm(step_context: KernelStepContext, mod_ctx: ModContext) -> Any:
     if step_context.llm is not None:
         return step_context.llm
     from axiom.session import resolve_llm_backend
-    return resolve_llm_backend(registry=mod_ctx)
+    cfg = getattr(getattr(step_context, "session", None), "config", None)
+    return resolve_llm_backend(cfg, registry=mod_ctx)
 
 
 def on_execute_step(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
@@ -97,7 +98,8 @@ def _execute_chat_step(step_context: KernelStepContext, mod_ctx: ModContext) -> 
         reply_text = "".join(full_response_parts)
     elif stream_cb is not None and hasattr(llm, "stream"):
         try:
-            for chunk in llm.stream(messages):
+            call_kw = _filter_kwargs(llm.stream, sampling_kwargs)
+            for chunk in llm.stream(messages, **call_kw):
                 if chunk:
                     full_response_parts.append(chunk)
                     stream_cb(chunk)
@@ -139,6 +141,7 @@ def _execute_chat_step(step_context: KernelStepContext, mod_ctx: ModContext) -> 
 
     step_context.result = ArbitratorResult(
         narrative_text=reply_text,
+        player_entity_id=player_entity_id,
         batch=batch,
         game_state_tag="dialogue",
         scene_pace="balanced",

@@ -197,37 +197,39 @@ def _apply_events_to_state_cache(
         return
 
     cache: dict[str, dict[str, str]] = {}
-    placeholders = ",".join("?" * len(entity_ids))
+    lower_ids = {str(eid).lower() for eid in entity_ids}
+    placeholders = ",".join("?" * len(lower_ids))
+    from axiom.events import resolve_stat_key, stat_key_aliases_from_definitions
+
+    aliases = stat_key_aliases_from_definitions(conn)
     rows = conn.execute(
         f"SELECT entity_id, stat_key, stat_value FROM State_Cache "
-        f"WHERE save_id = ? AND entity_id IN ({placeholders});",
-        (save_id, *entity_ids),
+        f"WHERE save_id = ? AND LOWER(entity_id) IN ({placeholders});",
+        (save_id, *lower_ids),
     ).fetchall()
     for r in rows:
-        cache.setdefault(r["entity_id"], {})[r["stat_key"]] = r["stat_value"]
+        cache.setdefault(r[0], {})[r[1]] = r[2]
 
     # When a stat has not been materialized in State_Cache yet, seed it from
     # the universe base stats (Entity_Stats) so a delta starts from the base value.
     try:
         base_rows = conn.execute(
             f"SELECT entity_id, stat_key, stat_value FROM Entity_Stats "
-            f"WHERE entity_id IN ({placeholders});",
-            (*entity_ids,),
+            f"WHERE LOWER(entity_id) IN ({placeholders});",
+            (*lower_ids,),
         ).fetchall()
-        from axiom.events import resolve_stat_key
         for r in base_rows:
-            eid = r["entity_id"]
-            sk = r["stat_key"]
+            eid, sk, sv = r[0], r[1], r[2]
             ent_stats = cache.setdefault(eid, {})
-            canon_key = resolve_stat_key(sk, ent_stats.keys())
+            canon_key = resolve_stat_key(sk, ent_stats.keys(), aliases=aliases)
             if canon_key not in ent_stats:
-                ent_stats[canon_key] = str(r["stat_value"])
+                ent_stats[canon_key] = str(sv)
     except sqlite3.OperationalError:
         # Table Entity_Stats might not exist in some minimal test databases
         pass
 
     for event in relevant:
-        cache = EventSourcer._apply_event(event, cache)
+        cache = EventSourcer._apply_event(event, cache, aliases=aliases)
 
     upsert_data = [
         (save_id, eid, sk, sv)

@@ -126,7 +126,11 @@ def _validate_change(
     except ValueError:
         current_val = None  # non-numeric stat
 
-    if delta is not None:
+    # If the LLM emitted both `"delta": 0` (from the JSON template) and an explicit
+    # `"value"`, treat it as a `stat_set` so non-numeric stats like Location work (H3).
+    use_value = value is not None and (delta is None or (delta == 0 and str(value) != ""))
+
+    if not use_value and delta is not None:
         if current_val is None:
             return False, f"Cannot apply numeric delta to non-numeric stat {entity_id}.{stat_key}."
         try:
@@ -200,26 +204,43 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None) -> None:
         delta = change.get("delta")
         value = change.get("value")
 
+        is_plot_armor = companion and hero_id is not None and entity_id == hero_id
         valid, reason = _validate_change(
             db_path, entity_id, stat_key, delta, value, all_stats, defined_stats,
-            plot_armor=companion and hero_id is not None and entity_id == hero_id,
+            plot_armor=is_plot_armor,
         )
         if valid:
             payload: dict[str, Any] = {"entity_id": entity_id, "stat_key": stat_key}
-            if delta is not None:
-                payload["delta"] = delta
-                event_type = "stat_change"
+            use_value = value is not None and (delta is None or (delta == 0 and str(value) != ""))
+            if not use_value and delta is not None:
                 try:
                     curr = float(all_stats.get(entity_id, {}).get(stat_key, 0))
-                    all_stats.setdefault(entity_id, {})[stat_key] = fmt_num(curr + float(delta))
+                    new_val = curr + float(delta)
+                    if is_plot_armor and curr >= 0 and new_val < 0:
+                        # Clamp Companion hero resource to 0 instead of going negative (H4).
+                        new_val = 0.0
+                        payload["value"] = "0"
+                        event_type = "stat_set"
+                    else:
+                        payload["delta"] = delta
+                        event_type = "stat_change"
+                    all_stats.setdefault(entity_id, {})[stat_key] = fmt_num(new_val)
                 except (ValueError, TypeError):
-                    pass
+                    payload["delta"] = delta
+                    event_type = "stat_change"
             else:
+                if is_plot_armor:
+                    try:
+                        if float(value) < 0:
+                            value = "0"
+                    except (ValueError, TypeError):
+                        pass
                 payload["value"] = value
                 event_type = "stat_set"
-                old_loc = all_stats.get(entity_id, {}).get("Location")
+                ent_stats = all_stats.get(entity_id, {})
+                old_loc = ent_stats.get("Location") or ent_stats.get(stat_key)
                 all_stats.setdefault(entity_id, {})[stat_key] = str(value)
-                if entity_id == player_id and stat_key == "Location" and value and old_loc != value:
+                if entity_id == player_id and stat_key.lower() == "location" and value and old_loc != value:
                     dist = _travel_distance(db_path, old_loc, value) if old_loc else 0
                     if dist > 0:
                         ctx.travel_note = f"Traveled to {value} ({dist} km)"

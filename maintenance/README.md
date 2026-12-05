@@ -49,7 +49,7 @@ dev avant de modifier `axiom/` ou un fichier partagé.**
 | `site/` | Site vitrine / blog / page Dev updates |
 | `collab/` | Coordination du dev parallèle (rulebook + EN_COURS.md par dev) — **reste à la racine** |
 | `Multiplayer/` | Mode multijoueur simultané (hotseat local) — plusieurs entités joueur agissent dans le même tour, résolu en un seul tick |
-| `Mods/` | Système de mods (`.axmod`) — noyau minimal + tout le reste en mods ; vision, critique et arbitrage (pas encore de code) |
+| `Mods/` | Système de mods (`.axmod`) — micro-noyau + 15 mods officiels + 1 exemple (`community.survival`) ; voir `Mods/ETAT_REEL.md` pour le bilan exact |
 
 Statut global : **tout est ✅ terminé sauf** `features/fix-json-leak-and-image-prompt` (🔄 en cours),
 `Multiplayer/` (🔄 implémentation en cours),
@@ -222,5 +222,9 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `audit-fixes-lot2-noyau-et-tour` | ✅ | Lot 2 de corrections post-audit code-first (2026-11-22) : resolver/loader/registry/context/patcher, `minimal_chat` auto_commit, `axiom.turn`, `providers`, RAG/living, `regenerate.py` + suite de tests |
 | `audit-fixes-lot3-securite-ui-ci-docs` | ✅ | Lot 3 de corrections post-audit code-first (2026-11-22) : protection Zip Slip store/testeur, SemVer, `is_mod_usable` UI Qt/help_system, `ModsDialog`, HTTP 422 Web, CI TICKET-067, documentation honnête |
 | `mods-ui-web-and-qt-order` | ✅ | Ordre de priorité & conflits exclusifs dans Qt `ModsDialog`, écran Mod Manager dans le Web SPA, et audit/fix/complétion complète du mode Web |
+| `audit-fixes-lot4-noyau-patcher-outils` | ✅ | Lot 4 (2026-12-05) : noyau, loader/safe-mode, patcher, validation/scaffold/dev/store/llm_creator (swap atomique, symlinks ZIP, `SlotRule`, `is_mod_usable`) |
+| `audit-fixes-lot5-donnees-memoire-epoques` | ✅ | Lot 5 (2026-12-05) : gardes d'époque inter-saves, modèle d'extraction `living_memory`, migrations SQLite `SAVEPOINT`, Zip Slip `package.py`, singletons RAG/illustrations, `EventSourcer` & `regenerate.py` |
+| `audit-fixes-lot6-mods-et-ui` | ✅ | Lot 6 (2026-12-05) : bugs gameplay `stat_dynamics`/`inventory`/`world`/`providers`/`help_system`, hooks `axiom.universe:*`, crashes Web 403/500 & confinement, Qt `CreatorStudioView`/`TabletopView`/`ModsDialog` |
+| `audit-fixes-lot7-docs-et-tests` | ✅ | Lot 7 (2026-12-05) : harnais golden & `conftest.py` renforcés, vrai test HTTP 422, suite `test_audit_fixes_lot4_to_lot6.py` (18/18), mise en conformité stricte de toute la documentation |
 
 

@@ -244,7 +244,7 @@ class HubView(QWidget):
         if not is_mod_usable("axiom.sillytavern", cfg):
             QMessageBox.warning(
                 self,
-                tr("warning") if "warning" in tr("ready") else "Warning",
+                tr("warning", default="Warning"),
                 "The SillyTavern Card Importer mod (axiom.sillytavern) is disabled in settings.",
             )
             return
@@ -259,7 +259,7 @@ class HubView(QWidget):
             return
 
         self._progress_dialog = QProgressDialog(
-            tr("importing_st") if "importing_st" in tr("ready") else "Importing SillyTavern card...", 
+            tr("importing_st", default="Importing SillyTavern card..."),
             tr("cancel"), 0, 4, self
         )
         self._progress_dialog.setWindowModality(Qt.WindowModal)
@@ -290,7 +290,7 @@ class HubView(QWidget):
             return
 
         self._progress_dialog = QProgressDialog(
-            tr("importing_universe") if "importing_universe" in tr("ready") else "Importing universe...", 
+            tr("importing_universe", default="Importing universe..."),
             tr("cancel"), 0, 4, self
         )
         self._progress_dialog.setWindowModality(Qt.WindowModal)

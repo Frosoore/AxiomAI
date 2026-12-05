@@ -461,6 +461,7 @@ class LivingMemoryAccumulator:
         *,
         cfg: Any = None,
         llm: LLMBackend | None = None,
+        fallback_llm: LLMBackend | None = None,
         force_async: bool = True,
         epoch: int | None = None,
         epoch_checker: Callable[[], int] | None = None,
@@ -491,6 +492,7 @@ class LivingMemoryAccumulator:
                 turn_id,
                 cfg=cfg,
                 llm=llm,
+                fallback_llm=fallback_llm,
                 force_catchup=True,
                 run_async=force_async,
                 epoch=epoch,
@@ -507,6 +509,7 @@ class LivingMemoryAccumulator:
         *,
         cfg: Any = None,
         llm: LLMBackend | None = None,
+        fallback_llm: LLMBackend | None = None,
         force_catchup: bool = True,
         run_async: bool = True,
         epoch: int | None = None,
@@ -547,7 +550,13 @@ class LivingMemoryAccumulator:
                 if llm is None:
                     from axiom.config import resolve_memory_fact_model
                     from axiom.session import resolve_llm_backend  # axiom.providers only (M8)
-                    llm = resolve_llm_backend(cfg, model_override=resolve_memory_fact_model(cfg))
+                    try:
+                        llm = resolve_llm_backend(cfg, model_override=resolve_memory_fact_model(cfg))
+                    except Exception:
+                        if fallback_llm is not None:
+                            llm = fallback_llm
+                        else:
+                            raise
 
                 from axiom.config import memory_beliefs_active, memory_mental_models_active
                 turn_pairs: list[tuple[int, str]] = []
@@ -597,11 +606,17 @@ class LivingMemoryAccumulator:
                     self._busy.discard(save_id)
 
         if run_async:
-            if getattr(self, "_mod_ctx", None) is not None:
-                return self._mod_ctx.spawn_job(_job, name=f"axiom.living_memory:{save_id}:{turn_id}")
-            thread = threading.Thread(target=_job, daemon=True)
-            thread.start()
-            return thread
+            try:
+                mod_ctx = getattr(self, "_mod_ctx", None)
+                if mod_ctx is not None and not getattr(mod_ctx, "cleaned_up", False):
+                    return mod_ctx.spawn_job(_job, name=f"axiom.living_memory:{save_id}:{turn_id}")
+                thread = threading.Thread(target=_job, daemon=True)
+                thread.start()
+                return thread
+            except Exception:
+                with self._lock:
+                    self._busy.discard(save_id)
+                raise
         return _job()
 
     def run_extract_now(
@@ -612,6 +627,7 @@ class LivingMemoryAccumulator:
         *,
         cfg: Any = None,
         llm: LLMBackend | None = None,
+        fallback_llm: LLMBackend | None = None,
         force_catchup: bool = False,
     ) -> dict:
         """Run synchronous extract now for UI / API endpoints.
@@ -660,11 +676,14 @@ class LivingMemoryAccumulator:
             try:
                 llm = resolve_llm_backend(cfg, model_override=override)
             except Exception as exc:
-                return {
-                    "status": "error",
-                    "error": f"Could not build memory LLM: {exc}",
-                    "facts_stored": 0,
-                }
+                if fallback_llm is not None:
+                    llm = fallback_llm
+                else:
+                    return {
+                        "status": "error",
+                        "error": f"Could not build memory LLM: {exc}",
+                        "facts_stored": 0,
+                    }
 
         if turn_pairs:
             result = distil_turns_to_memory(

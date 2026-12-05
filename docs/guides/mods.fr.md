@@ -2,19 +2,19 @@
 
 *[Read this guide in English](mods.md)*
 
-Axiom AI adopte une architecture de **micro-noyau modulaire** (`axiomai-engine 1.0.0`) : le moteur de base n'embarque aucune logique métier JDR en dur, et tout le gameplay, la narration, la mémoire, les fournisseurs d'IA et les interfaces sont portés par des **mods** au format `.axmod`.
+Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et les assistants partagés de prompts/arbitrage.
 
-Ce guide détaille la vision architecturale, la cartographie du système, la liste des 12 mods officiels, le guide d'écriture pour les moddeurs, et les garanties de robustesse.
+Ce guide présente l'architecture, les **15 mods officiels + 1 exemple fourni** (`community.survival`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
 
 ---
 
-## 1. Vision et Promesses Fondamentales
+## 1. Vision et Principes Fondamentaux
 
-Le système de mods repose sur trois promesses fondatrices (§1.2) :
+Le système de mods repose sur trois principes directeurs :
 
-1. **Versatilité sans obésité :** Le noyau (`axiom/`) ne contient aucune règle métier propre au JDR, aucun prompt en dur, ni aucune dépendance lourde vers des bibliothèques externes non déclarées.
-2. **Plug and play, y compris pour un LLM :** L'échafaudage (`scaffold`), le banc d'essai (`tester`), le rechargement à chaud (`dev`) et le créateur LLM (`llm_creator`) permettent de concevoir des extensions testées et vérifiées en bac à sable avec un diff textuel explicite.
-3. **Réversibilité et facilité :** Tout enregistrement passe par `ModContext` ; désactiver un mod restaure l'état antérieur sans résidu de mémoire ni corruption de base de données.
+1. **Modularité :** Les sous-systèmes de jeu (pipeline de tour, règles du monde, temps, inventaire, RAG, mémoire vivante, illustrations, fournisseurs LLM, interfaces, aide, import SillyTavern) sont découpés en mods activables/désactivables dans `mods/`. *(Certains helpers historiques comme `ArbitratorEngine` et les tables de schéma de base restent encore dans `axiom/` pour compatibilité ; leur découplage ultérieur est suivi dans `maintenance/PENDING.md`.)*
+2. **Création assistée ou manuelle :** L'échafaudage (`scaffold`), la validation statique/unitaire (`tester`), le rechargement à chaud (`dev`) et la génération par LLM (`llm_creator`) préparent les mods dans un dossier de travail et affichent un diff lisible avant installation. **Attention :** les mods s'exécutent dans le processus Python principal sans **aucun bac à sable (sandbox) système ou Python** ; relisez toujours le diff et le code d'un mod tiers ou généré avant de l'activer.
+3. **Réversibilité :** Tout enregistrement passe par `ModContext`. Les hooks, slots, services et tâches de fond standard peuvent être désactivés à chaud ; les mods utilisant des patches ou du code brut déclaré reportent proprement leur désactivation au prochain lancement.
 
 ---
 
@@ -22,55 +22,60 @@ Le système de mods repose sur trois promesses fondatrices (§1.2) :
 
 ```
                      ┌──────────────────────────────────────────────┐
-                     │          Store Distant / Index JSON           │
-                     │         (axiom mods search / install)        │
+                     │          Store / Index JSON (opt-in)         │
+                     │   (axiom mods search / install --repo-url)   │
                      └──────────────────────┬───────────────────────┘
                                             │ Hash SHA-256
                                             ▼
 ┌──────────────────────────────────────────────────────────────────────────────────┐
 │                             ÉCOSYSTÈME DE MODS (.axmod)                          │
 ├──────────────────────┬─────────────────────────────┬─────────────────────────────┤
-│   MODÈLE DE MONDE    │     PIPELINE DE TOUR        │          MÉMOIRE            │
-│     axiom.world      │        axiom.turn           │    axiom.rag (ChromaDB)     │
-│   (Stats, Entités)   │   (Fabric API du moteur)    │ axiom.living_memory (Faits) │
+│    MONDE & TOUR      │      MÉCANIQUES DE JEU      │          MÉMOIRE            │
+│     axiom.world      │      axiom.time             │    axiom.rag (ChromaDB)     │
+│     axiom.turn       │      axiom.inventory        │ axiom.living_memory (Faits) │
+│   axiom.minimal_chat │      core.stat_dynamics     │                             │
 ├──────────────────────┼─────────────────────────────┼─────────────────────────────┤
-│  MÉCANIQUES DE JEU   │     FOURNISSEURS & ART      │         INTERFACES          │
-│      axiom.time      │       axiom.providers       │        axiom.ui.web         │
-│   axiom.inventory    │     axiom.illustrations     │        axiom.ui.qt          │
-│  core.stat_dynamics  │    (Gemini, Ollama, SD)     │         axiom.cli           │
+│  FOURNISSEURS & ART  │         INTERFACES          │      OUTILS & EXEMPLE       │
+│   axiom.providers    │        axiom.ui.web         │      axiom.help_system      │
+│ axiom.illustrations  │        axiom.ui.qt          │      axiom.sillytavern      │
+│                      │        axiom.cli            │ community.survival (off)    │
 └───────────┬──────────┴──────────────┬──────────────┴──────────────┬──────────────┘
             │ Hooks                   │ Slots (Collect, Chain, Excl)│ Patches (@patchable)
             ▼                         ▼                             ▼
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│                            MICRO-NOYAU (axiomai-engine 1.0.0)                     │
+│                                 MICRO-NOYAU                                      │
 ├──────────────────────────────────────────────────────────────────────────────────┤
 │ • Chargeur & Résolveur DAG (Topologie, Conflits, Ordre utilisateur)              │
 │ • Registre Central (Hooks, Slots typés, Services inter-mods)                     │
 │ • Bus d'Exécution & Gel de Pas (step_patch_freeze, KernelStepContext)            │
 │ • Persistance Transactionnelle (TurnWriteBatch, Époques de Session)              │
 │ • Registre de Sauvegarde Déclaratif (EVENTS, STEP_KEYED, VERSIONED_KV, CUSTOM)   │
-│ • CLI & Mode Sans Échec (--safe-mode natif sans UI)                              │
+│ • CLI & Mode Sans Échec (axiom --safe-mode ...)                                  │
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 3. Répertoire des 12 Mods Officiels Extraits
+## 3. Répertoire des 15 Mods Officiels (+ 1 Exemple Fourni)
 
 | Mod ID | Rôle & Responsabilité | Points d'ancrage clés | Politique de Persistance |
 | --- | --- | --- | --- |
-| **`axiom.world`** | Entités, statistiques de base, règles RulesEngine et graphe de lieux. | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types`. | `versioned_kv` |
-| **`axiom.turn`** | Pipeline narratif, boucle de correction, routage des tool-calls. | Hook `execute_step` ; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`. | `events` (`Event_Log`) |
-| **`core.stat_dynamics`** | Évolution temporelle passive, repos, fatigue et décroissance des jauges. | Hook `arbitrate_stats`, `after_step`. | `step_keyed_table` (`Modifier_Snapshots`) |
-| **`axiom.time`** | Horloge diégétique, Timekeeper, Timeline et Chronicler hors-champ. | Hook `after_step` ; Service `time` ; Slot `output_fields` (`time_elapsed_minutes`). | `step_keyed_table` (`Timeline`, `Scheduled_Events`) |
+| **`axiom.world`** | Entités, statistiques de base, évaluation RulesEngine et graphe de lieux. | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types`. | `events` (`Event_Log` / `State_Cache`) |
+| **`axiom.turn`** | Pipeline narratif complet, boucle de correction, canonisation et routage des tool-calls. | Hook `execute_step` ; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`. | `events` (`Event_Log`) |
+| **`axiom.minimal_chat`** | Pipeline de secours chat léger (**désactivé par défaut**, promu automatiquement si `axiom.turn` est coupé ou en erreur). | Service `turn_pipeline`. | Aucune |
+| **`core.stat_dynamics`** | Modificateurs temporaires de stats, décroissance temporelle et dynamique repos/fatigue. | Hooks `gather_context`, `arbitrate_stats`, `after_step`. | `step_keyed_table` (`Modifier_Snapshots`) |
+| **`axiom.time`** | Horloge diégétique, Timekeeper, Timeline, événements programmés et Chronicler hors-champ. | Hook `after_step` ; Service `time` ; Slot `output_fields` (`elapsed_minutes`). | `step_keyed_table` (`Timeline`, `Fired_Scheduled_Events`) |
 | **`axiom.inventory`** | Arborescence d'objets et conteneurs imbriqués (profondeur max 5). | Service `inventory` ; Slot `output_fields` (`inventory_changes`). | `step_keyed_table` (`Inventory_Snapshots`) |
-| **`axiom.rag`** | Mémoire vectorielle locale via ChromaDB et Sentence-Transformers. | Hook `after_step` ; Slot `prompt_sections` ; Service `rag`. | `custom` (rollback vectoriel chirurgical) |
-| **`axiom.living_memory`** | Distillation symbolique de faits, croyances et modèles mentaux d'entités. | Hook `after_step` (garde d'époque) ; Service `living_memory`. | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
+| **`axiom.rag`** | Mémoire vectorielle locale via ChromaDB et Sentence-Transformers. | Hook `after_step` ; Slot `prompt_sections` ; Service `rag`. | `custom` (rollback/fork vectoriel chirurgical) |
+| **`axiom.living_memory`** | Distillation symbolique de faits, croyances (observations) et modèles mentaux d'entités. | Hook `after_step` (garde d'époque) ; Service `living_memory`. | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
 | **`axiom.providers`** | Pilotes d'inférence (Gemini, Ollama, OpenAI-compatible) et tests de connexion. | Slot `axiom.turn:llm_backend` ; Slot ouvert `axiom.providers:drivers`. | Aucune (stateless) |
-| **`axiom.illustrations`** | Génération visuelle par tour (Stable Diffusion / ComfyUI). | Hook `after_step` (post-commit callback) ; Service `illustrations`. | `custom` (nettoyage des PNG au rewind) |
+| **`axiom.illustrations`** | Génération visuelle par tour (Stable Diffusion / ComfyUI) avec garde d'époque. | Hook `after_step` (callback post-commit) ; Service `illustrations`. | `custom` (nettoyage/copie PNG au rewind/fork) |
 | **`axiom.ui.web`** | Serveur HTTP local et SPA Web Tabletop / Studio. | Service `web_ui` ; Slots ouverts `side_panel`, `settings_tab`, `action_button`. | Aucune |
 | **`axiom.ui.qt`** | Interface graphique desktop native PySide6. | Service `qt_ui` ; Slots ouverts `sidebar_widget`, `settings_tab`. | Aucune |
 | **`axiom.cli`** | Aventure textuelle interactive dans le terminal (`axiom play`). | Service `cli_play`. | Aucune |
+| **`axiom.help_system`** | Fenêtres d'aide intégrée, infobulles et raccourci F1 (compatible headless sans PySide6). | Service `help_system` ; Slot `axiom.help_system:contributions`. | Aucune |
+| **`axiom.sillytavern`** | Importateur de fiches personnages SillyTavern (`.png` / `.json`). | Service `sillytavern_importer`. | Aucune |
+| **`community.survival`** *(exemple, désactivé par défaut)* | Mod communautaire de référence ajoutant directives de survie et événements de fatigue. | Slot `axiom.turn:prompt_sections` ; Hooks `gather_context`, `after_step`. | `events` (`Event_Log`) |
 
 ---
 
@@ -82,7 +87,7 @@ Pour concevoir un mod, l'auteur dispose de trois méthodes complémentaires :
 ```bash
 axiom mod generate "Ajoute une mécanique de soif qui augmente lors des déplacements dans le désert"
 ```
-Le moteur prépare le mod en sandbox (`~/.cache/AxiomAI/staged_mods/`), valide le manifeste, exécute le banc de tests unitaires et affiche le diff coloré avant de solliciter la confirmation de l'utilisateur.
+Le moteur prépare les fichiers dans un dossier temporaire (`<cache>/staged_mods/`, ou `<AXIOM_DATA_DIR>/staged_mods/` si `AXIOM_DATA_DIR` est défini), valide le manifeste et affiche le diff coloré avant confirmation. À l'application (`apply_generated_mod`), `test_mod` (validation statique + tests unitaires du mod) est exécuté avant l'installation dans le dossier des mods utilisateur.
 
 ### B. Échafaudage manuel & développement en direct
 ```bash
@@ -92,7 +97,8 @@ axiom mod new monauteur.mafeature --type slot
 # 2. Lancer la boucle de développement à chaud
 axiom mod dev mods/monauteur.mafeature/
 
-# 3. Tester et empaqueter en archive .axmod
+# 3. Valider, tester et empaqueter en archive .axmod
+axiom mod validate mods/monauteur.mafeature/
 axiom mod test mods/monauteur.mafeature/
 axiom mod pack mods/monauteur.mafeature/
 ```
@@ -104,19 +110,32 @@ from axiom.kernel.context import ModContext
 def init(ctx: ModContext) -> None:
     # 1. Contribuer au prompt du tour
     def inject_prompt(step_ctx):
-        return ("system", 50, "Règle spéciale : Le joueur a soif.")
+        return {
+            "position": "system",
+            "depth": 50,
+            "text": "Règle spéciale : Le joueur a soif.",
+        }
     ctx.contribute_slot("axiom.turn:prompt_sections", inject_prompt)
 
-    # 2. Intercepter les sorties LLM
-    def handle_output(data, turn_ctx):
-        # Application atomique dans le TurnWriteBatch
-        turn_ctx.write_batch.stage_event("soif_update", {"valeur": 10})
-    ctx.contribute_slot("axiom.turn:output_fields", {"soif_level": handle_output})
+    # 2. Intercepter des sorties structurées du LLM
+    def handle_soif(data, turn_ctx):
+        turn_ctx.write_batch.stage_event("soif_update", {"valeur": data})
 
-    # 3. Patch chirurgical réversible si nécessaire (D11)
+    ctx.contribute_slot(
+        "axiom.turn:output_fields",
+        {
+            "name": "soif_level",
+            "schema": 0,
+            "description": "Niveau de soif actualisé du joueur (0-100).",
+            "handler": handle_soif,
+        },
+    )
+
+    # 3. Patch chirurgical réversible si nécessaire (désactivation reportée au prochain lancement)
     def patch_prompt(orig_fn, *args, **kwargs):
         messages = orig_fn(*args, **kwargs)
-        messages[0]["content"] += "\n(Scorching Desert)"
+        if messages:
+            messages[0]["content"] += "\n(Scorching Desert)"
         return messages
     ctx.patch("axiom.prompts:build_narrative_prompt", "around", patch_prompt)
 ```
@@ -125,7 +144,7 @@ def init(ctx: ModContext) -> None:
 
 ## 5. Gestion des Dépendances et Licence
 
-- **Dépendances Python (`[python].requires`) :** Les mods peuvent déclarer des packages Python requis dans leur `mod.toml`. Le chargeur vérifie statiquement ces dépendances au démarrage et désactive gracieusement le mod avec un avertissement si des packages sont absents (Règle D-7), sans aucun installateur lourd.
+- **Dépendances Python (`[python].requires`) :** Les mods déclarent leurs dépendances Python dans `mod.toml`. Le chargeur vérifie statiquement ces dépendances au démarrage et désactive gracieusement le mod avec un avertissement si des packages manquent (Règle D-7), sans lancer d'installation `pip` cachée.
 - **Licence des mods tiers : question ouverte.** Aucune exception de licence pour les mods n'a été décidée ; tant que les auteurs n'ont pas tranché (après avis juridique), la licence AGPL-3.0-or-later du projet s'applique telle quelle. `docs/licensing_mods.md` est un brouillon non validé.
 
 ---
@@ -133,32 +152,30 @@ def init(ctx: ModContext) -> None:
 ## 6. Commandes CLI pour le Store et la Gestion des Mods
 
 ```bash
-# Lister les mods installés
+# Lister les mods installés, leur état et version d'API
 axiom mods list
 
-# Activer ou désactiver un mod
-axiom mods enable community.lockpicking
-axiom mods disable community.lockpicking
+# Activer ou désactiver un mod (ex. l'exemple community.survival)
+axiom mods enable community.survival
+axiom mods disable community.survival
 
-# Rechercher sur le Store distant
-axiom mods search "lockpicking"
-axiom mods search "" --tag official
+# Rechercher ou installer depuis un index JSON de Store (--repo-url ou AXIOM_STORE_INDEX_URL ;
+# aucun store communautaire hébergé par défaut n'est encore publié)
+axiom mods search "survival" --repo-url https://example.org/axiom-mods/index.json
+axiom mods install community.survival --repo-url https://example.org/axiom-mods/index.json
 
-# Installer un mod depuis le Store avec vérification de hash SHA-256
-axiom mods install community.lockpicking
+# Mettre à jour les mods installés (choisit la plus haute SemVer compatible axiom_api)
+axiom mods update --repo-url https://example.org/axiom-mods/index.json
 
-# Mettre à jour les mods installés
-axiom mods update
-
-# Lancer le moteur en mode sans échec (neutralise les mods tiers)
-axiom play MyWorld.db --safe-mode
+# Lancer en mode sans échec (--safe-mode se place AVANT la sous-commande)
+axiom --safe-mode play universes/Myria
 ```
 
 ---
 
-## 7. Bilan de Conformité et de Robustesse
+## 7. Tests et État Actuel
 
-* **Tests de non-régression :** **96 tests d'intégration unitaires et transversaux** sont au vert (100 %) sans aucun avertissement bloquant.
-* **Harnais Golden Step :** Les opérations critiques de cycle de vie (10 tours consécutifs, Rembobinage à $T-2$, Fork de chronologie, Export et Réimportation bit-à-bit d'archive `.axiomsave`) s'exécutent avec un **diff strictement nul**.
-* **Contrat Headless PyPI :** `export_engine.py` garantit que le paquet `axiomai-engine 1.0.0` ne comporte aucune fuite vers `ui/`, `workers/`, `web/` ou `mods/`.
-* **Statut de sécurité :** Le démarrage d'urgence avec le drapeau `--safe-mode` est opérationnel sur toutes les interfaces.
+* **Suite de tests automatisés :** Exécuter `bash test.sh` (qui isole les tests d'interface Qt incompatibles en processus partagé). Inclut le harnais Golden Step et les suites de non-régression d'audit.
+* **Harnais Golden Step :** 10 tours déterministes via `ScriptedLLMBackend`, suivis d'un Fork en cours de partie, d'un Rewind au tour 8 et d'un Export/Import `.axiomsave` — vérifiés avec un **diff strictement nul** sur toutes les tables runtime enregistrées (`Event_Log`, `State_Cache`, `Snapshots`, `Timeline`, `Fired_Scheduled_Events`, `Active_Modifiers`, `Item_Instances`, `Facts`, `Observations`, `Mental_Models`, `Mod_KV`).
+* **Empaquetage Headless (`export_engine.py`) :** L'outillage d'export du paquet autonome `axiomai-engine` est en place ; la publication effective de `axiomai-engine 1.0.0` sur PyPI reste à faire (suivie dans `maintenance/Mods/ETAT_REEL.md`).
+* **Mode sans échec :** Le démarrage d'urgence via `axiom --safe-mode <commande>` (ou `--safe-mode` sur `main.py` / `main_web.py`) est opérationnel sur CLI, Qt et Web, tout en préservant vos préférences de mods dans `settings.json` pour le prochain démarrage normal.

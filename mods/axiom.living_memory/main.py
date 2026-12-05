@@ -46,6 +46,7 @@ class LivingMemoryService:
         turn_id: int,
         llm: Any = None,
         force_catchup: bool = False,
+        fallback_llm: Any = None,
     ) -> dict[str, Any]:
         return self.accumulator.run_extract_now(
             db_path,
@@ -53,6 +54,7 @@ class LivingMemoryService:
             turn_id,
             force_catchup=force_catchup,
             llm=llm,
+            fallback_llm=fallback_llm,
         )
 
     def reset(self) -> None:
@@ -66,6 +68,7 @@ class LivingMemoryService:
         narrative_text: str,
         *,
         llm: Any = None,
+        fallback_llm: Any = None,
         epoch: int | None = None,
         epoch_checker: Callable[[], int] | None = None,
     ) -> Any:
@@ -75,6 +78,7 @@ class LivingMemoryService:
             turn_id,
             narrative_text,
             llm=llm,
+            fallback_llm=fallback_llm,
             epoch=epoch,
             epoch_checker=epoch_checker,
         )
@@ -132,12 +136,15 @@ def on_after_step(ctx: Any) -> None:
                     curr_epoch,
                 )
                 return
+        ctx_llm = getattr(ctx, "llm", None)
+        explicit_llm = ctx_llm if getattr(ctx, "llm_is_explicit", False) else None
         svc.record_turn(
             db_path,
             save_id,
             turn_id,
             narrative,
-            llm=getattr(ctx, "llm", None),
+            llm=explicit_llm,
+            fallback_llm=ctx_llm,
             epoch=epoch,
             epoch_checker=epoch_checker,
         )

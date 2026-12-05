@@ -153,6 +153,7 @@ class ModManifest:
 
 
 _HANDLER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$")
+_SQL_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 #: Storage policies a mod can declare (DOC §10.2). "derived" is reserved to the kernel.
 STORAGE_POLICIES = ("events", "versioned_kv", "step_keyed_table", "custom")
@@ -198,9 +199,15 @@ def _parse_storage_section(section: Any) -> dict[str, dict[str, Any]]:
             )
         entry: dict[str, Any] = {"policy": policy}
         if policy == "step_keyed_table":
+            table_name = str(spec.get("table", name))
+            if not _SQL_IDENT_RE.match(table_name):
+                raise ManifestError(f"[storage] '{name}': invalid SQL table identifier {table_name!r}.")
             columns = spec.get("columns")
             if not isinstance(columns, list) or not columns or not all(isinstance(c, str) for c in columns):
                 raise ManifestError(f"[storage] '{name}': step_keyed_table needs `columns` (list of column names).")
+            for col in columns:
+                if not _SQL_IDENT_RE.match(col):
+                    raise ManifestError(f"[storage] '{name}': invalid SQL column identifier {col!r}.")
             step_column = spec.get("step_column", "turn_id")
             if not isinstance(step_column, str) or step_column not in columns:
                 raise ManifestError(f"[storage] '{name}': `step_column` {step_column!r} must be one of `columns`.")
@@ -210,7 +217,7 @@ def _parse_storage_section(section: Any) -> dict[str, dict[str, Any]]:
             if "save_id" not in columns:
                 raise ManifestError(f"[storage] '{name}': a save table needs a `save_id` column.")
             entry.update(
-                table=str(spec.get("table", name)),
+                table=table_name,
                 step_column=step_column,
                 columns=list(columns),
                 id_column=id_column,
@@ -417,19 +424,35 @@ def load_manifest_from_archive(archive_path: str | Path) -> ModManifest:
         raise ManifestError(f"Mod archive not found: {p}")
     try:
         with zipfile.ZipFile(p, mode="r") as zf:
-            target_name = None
+            manifest_candidates: list[tuple[int, str, str]] = []
             locale_names: list[str] = []
             for name in zf.namelist():
                 norm = name.replace("\\", "/")
                 norm_lower = norm.lower()
                 if norm_lower == "mod.toml" or norm_lower.endswith("/mod.toml"):
-                    target_name = name
+                    depth = norm_lower.count("/")
+                    manifest_candidates.append((depth, len(norm), name))
                 elif "/locales/" in norm_lower or norm_lower.startswith("locales/"):
                     if norm_lower.endswith(".json") or norm_lower.endswith(".toml"):
                         locale_names.append(name)
 
-            if not target_name:
+            if not manifest_candidates:
                 raise ManifestError(f"Archive '{p.name}' does not contain 'mod.toml'.")
+            # Pick the shallowest mod.toml so nested fixtures (e.g. tests/fixtures/mod.toml)
+            # never hijack the root manifest.
+            manifest_candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+            target_name = manifest_candidates[0][2]
+            top_prefix = target_name.replace("\\", "/")[:-len("mod.toml")]
+            if top_prefix:
+                locale_names = [
+                    n for n in locale_names
+                    if n.replace("\\", "/").startswith(top_prefix + "locales/")
+                ]
+            else:
+                locale_names = [
+                    n for n in locale_names
+                    if n.replace("\\", "/").lower().startswith("locales/")
+                ]
             content = zf.read(target_name).decode("utf-8")
 
             locales: dict[str, dict[str, Any]] = {}

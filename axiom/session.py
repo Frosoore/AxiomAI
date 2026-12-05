@@ -85,8 +85,11 @@ def resolve_llm_backend(
     """
     if registry is None:
         try:
-            from axiom.kernel.loader import get_kernel_registry
-            registry = get_kernel_registry()
+            from axiom.kernel.registry import get_active_registry
+            registry = get_active_registry()
+            if registry is None:
+                from axiom.kernel.loader import get_kernel_registry
+                registry = get_kernel_registry()
         except Exception:
             registry = None
 
@@ -114,6 +117,10 @@ def resolve_llm_backend(
             providers = registry.get_service("providers")
             if providers is not None and hasattr(providers, "get_backend"):
                 return providers.get_backend(cfg, model_override=model_override)
+        except ValueError:
+            # Propagate genuine provider configuration errors (e.g. missing API key)
+            # instead of falsely telling the user to enable axiom.providers (H6).
+            raise
         except Exception as exc:
             logger.warning("LLM provider resolution failed: %s", exc, exc_info=True)
 
@@ -195,6 +202,7 @@ class Session:
                 "Schema migrate failed opening %s; session continues", self._db_path
             )
         self._llm = llm
+        self._llm_is_explicit = llm is not None
         # Timekeeper backend: an explicit one wins; otherwise build it from the
         # configured "Time Model" (local model if Ollama, gemini_model if Gemini),
         # mirroring how the Companion hero backend is resolved. Falls back to the
@@ -323,7 +331,7 @@ class Session:
         absente, config illisible…) pour ne jamais casser la construction."""
         try:
             from axiom.config import load_config, resolve_time_model
-            cfg = load_config()
+            cfg = getattr(self, "config", None) or load_config()
             return resolve_llm_backend(
                 cfg,
                 model_override=resolve_time_model(cfg),
@@ -446,7 +454,7 @@ class Session:
                 from axiom.schema import get_connection
                 with get_connection(self._db_path) as conn:
                     result.batch.commit_all(conn, self._save_id, self._turn_id)
-        except Exception:
+        except BaseException:
             self._turn_id = old_turn_id
             self._intent_pool.update(intents)
             raise
@@ -559,7 +567,7 @@ class Session:
         return summary
 
     def load(self, save_id: str) -> None:
-        """Switch session to a different save, incrementing session epoch."""
+        """Switch session to a different save, incrementing session epoch and rebinding vector memory."""
         self._epoch_manager.bump()
         self._save_id = save_id
         from axiom.epoch import get_session_epoch_manager
@@ -568,16 +576,48 @@ class Session:
         self._turn_id = get_max_turn_id(self._db_path, save_id)
         self._entity_names = None
         self._intent_pool.clear()
+        rag_svc = self._kernel_registry.get_service("rag") if self._kernel_registry else None
+        if rag_svc is not None and hasattr(rag_svc, "get_vector_memory"):
+            vector_base = (
+                (self._injected_data_root / "vector")
+                if self._injected_data_root is not None
+                else paths.get_vector_dir()
+            )
+            try:
+                self._vector_memory = rag_svc.get_vector_memory(save_id, base_dir=vector_base)
+            except TypeError:
+                try:
+                    self._vector_memory = rag_svc.get_vector_memory(save_id)
+                except Exception:
+                    self._vector_memory = None
+            except Exception:
+                self._vector_memory = None
+            if self._vector_memory is not None and hasattr(rag_svc, "set_vector_memory"):
+                try:
+                    rag_svc.set_vector_memory(save_id, self._vector_memory)
+                except Exception:
+                    logger.debug("Could not rebind vector_memory on Session.load", exc_info=True)
 
     def fork(self, player_name: str | None = None, at_turn: int | None = None, **kwargs) -> str:
         """Fork save at current or specified turn into a new save.
 
         The source save is only read: its epoch is not bumped (a background job of
-        the source stays valid). The new save starts with its own epoch."""
+        the source stays valid). The new save starts with its own epoch.
+        For separated save databases, preserves the one-save-per-file model via
+        `fork_save_separated`."""
         from axiom.saves import fork_save
+        from axiom.savestore import fork_save_separated, is_separated_save_db
         target_turn = at_turn if at_turn is not None else self._turn_id
         name = player_name or kwargs.pop("new_save_name", None)
         with paths.session_data_root(self._injected_data_root):
+            if is_separated_save_db(self._db_path) and not kwargs:
+                info = fork_save_separated(
+                    self._db_path,
+                    self._save_id,
+                    at_turn=target_turn,
+                    player_name=name,
+                )
+                return str(info["save_id"])
             return fork_save(
                 self._db_path,
                 self._save_id,
@@ -735,7 +775,8 @@ class Session:
         Returns True when a job was started."""
         try:
             from axiom.config import load_config
-            if not get_auto_canonize(load_config()):
+            active_cfg = getattr(self, "config", None)
+            if not get_auto_canonize(active_cfg) and not get_auto_canonize(load_config()):
                 return False
         except Exception:
             return False
@@ -749,35 +790,37 @@ class Session:
             if key in _CANON_BUSY:
                 return False
             _CANON_BUSY.add(key)
-        epoch = self.epoch
+        epoch_manager = self._epoch_manager
+        epoch = epoch_manager.current
         db_path = self._db_path
         save_id = self._save_id
         turn_id = self._turn_id
-        epoch_manager = self._epoch_manager
 
         def _job() -> None:
             try:
-                if self.epoch != epoch:  # rewound / reloaded meanwhile
+                if epoch_manager.current != epoch:  # rewound / reloaded meanwhile
                     return
                 from axiom.canonize import canonize_story
                 info = canonize_story(
                     db_path,
                     narrative,
                     preview=False,
-                    epoch_guard=lambda: self.epoch == epoch,
+                    epoch_guard=lambda: epoch_manager.current == epoch,
                     guarded_write=epoch_manager.guarded_write,
                     expected_epoch=epoch,
                     origin_turn=turn_id,
                     save_id=save_id,
                 )
-                if self.epoch != epoch or info.get("aborted"):
-                    logger.info("Auto-canonize discarded: epoch changed (%s -> %s)", epoch, self.epoch)
+                if epoch_manager.current != epoch or info.get("aborted"):
+                    logger.info("Auto-canonize discarded: epoch changed (%s -> %s)", epoch, epoch_manager.current)
                     return
-                self.last_auto_canonize = info
+                if self._save_id == save_id:
+                    self.last_auto_canonize = info
             except Exception as err:
                 # A save not linked to a universe folder cannot be canonized: just log.
                 logger.info("Auto-canonize skipped: %s", err)
-                self.last_auto_canonize = {"error": str(err)}
+                if self._save_id == save_id:
+                    self.last_auto_canonize = {"error": str(err)}
             finally:
                 with _CANON_LOCK:
                     _CANON_BUSY.discard(key)
@@ -803,9 +846,15 @@ class Session:
         last_fact_turn = max((int(getattr(f, "turn_id", 0) or 0) for f in facts), default=0)
         if interval <= 0 or (self._turn_id - last_fact_turn) < interval:
             return False
+        epoch_mgr = self._epoch_manager
         accumulator.spawn_distillation(
             self._db_path, self._save_id, self._turn_id,
-            cfg=cfg, llm=self._llm, force_catchup=True,
+            cfg=cfg,
+            llm=self._llm if self._llm_is_explicit else None,
+            fallback_llm=self._llm,
+            force_catchup=True,
+            epoch=epoch_mgr.current,
+            epoch_checker=lambda m=epoch_mgr: m.current,
         )
         return True
 
@@ -1044,7 +1093,8 @@ class Session:
                 self._db_path,
                 self._save_id,
                 self._turn_id,
-                llm=self._llm,
+                llm=self._llm if self._llm_is_explicit else None,
+                fallback_llm=self._llm,
                 force_catchup=force_catchup,
             )
             res["memory"] = self.get_memory_snapshot()

@@ -91,11 +91,17 @@ def _scan_extension_point_calls(py_file: Path) -> list[tuple[str, str, int]]:
             continue
         attr = node.func.attr
         kind = "hook" if attr in _HOOK_CALLS else "slot" if attr in _SLOT_CALLS else None
-        if kind is None or not node.args:
+        if kind is None:
             continue
-        first = node.args[0]
-        if isinstance(first, ast.Constant) and isinstance(first.value, str):
-            found.append((kind, first.value, node.lineno))
+        target_node = node.args[0] if node.args else None
+        if target_node is None:
+            expected_kw = "hook_name" if kind == "hook" else "slot_name"
+            for kw in node.keywords:
+                if kw.arg in (expected_kw, "name"):
+                    target_node = kw.value
+                    break
+        if isinstance(target_node, ast.Constant) and isinstance(target_node.value, str):
+            found.append((kind, target_node.value, node.lineno))
     return found
 
 
@@ -241,18 +247,35 @@ def _test_mod_directory(
         return static
     manifest = static.manifest
     errors.extend(static.errors)
+    # Never execute code or tests of a mod that already failed static validation (H3).
+    if errors:
+        return ModTestResult(passed=False, manifest=manifest, errors=errors)
 
     # 4. Runtime load & init check
     main_py = target_dir / "main.py"
     if main_py.is_file():
-        from axiom.kernel.registry import get_active_registry, set_active_registry
+        from axiom.kernel.importer import _ROOTS, register_mod_root, unregister_mod_root
+        from axiom.kernel.registry import SlotRule, get_active_registry, set_active_registry
 
         prev_registry = get_active_registry()
+        prev_root = _ROOTS.get(manifest.id)
         registry = KernelRegistry()
         ctx = ModContext(manifest, registry)
-        module_name = f"test_load_mod_{manifest.id.replace('.', '_')}"
+        module_name = f"test_load_mod_{manifest.id.replace('.', '_').replace('-', '_')}"
+        mod_pkg_prefix = f"mods.{manifest.id}"
+        preexisting_mod_pkgs = {
+            n for n in sys.modules if n == mod_pkg_prefix or n.startswith(mod_pkg_prefix + ".")
+        }
 
+        register_mod_root(manifest.id, target_dir)
         try:
+            for slot_name, rule_str in getattr(manifest, "provides_slots", {}).items():
+                try:
+                    rule = SlotRule(rule_str.lower())
+                except ValueError:
+                    rule = SlotRule.COLLECT
+                ctx.declare_slot(slot_name, rule)
+
             spec = importlib.util.spec_from_file_location(
                 module_name, main_py, submodule_search_locations=[str(target_dir)]
             )
@@ -271,6 +294,15 @@ def _test_mod_directory(
             ctx.cleanup()
             for name in [n for n in sys.modules if n == module_name or n.startswith(module_name + ".")]:
                 sys.modules.pop(name, None)
+            for name in [
+                n for n in sys.modules
+                if (n == mod_pkg_prefix or n.startswith(mod_pkg_prefix + ".")) and n not in preexisting_mod_pkgs
+            ]:
+                sys.modules.pop(name, None)
+            if prev_root is not None:
+                register_mod_root(manifest.id, prev_root)
+            else:
+                unregister_mod_root(manifest.id)
             set_active_registry(prev_registry)
 
     # 5. Execute test suite if tests/ directory exists
@@ -292,32 +324,37 @@ def _test_mod_directory(
             else str(project_root)
         )
 
-        cmd = [
-            sys.executable,
-            "-m",
-            "pytest",
-            str(tests_dir),
-            "-q",
-            "--no-header",
-        ]
-        try:
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=60,
-                env=env,
-                cwd=str(project_root),
-            )
-            pytest_output = proc.stdout + ("\n" + proc.stderr if proc.stderr else "")
-            if proc.returncode != 0:
-                errors.append(
-                    f"Unit tests in '{tests_dir.name}' failed with return code {proc.returncode}."
+        # Isolate user config/data if the caller did not already inject temp dirs.
+        with tempfile.TemporaryDirectory(prefix="axiom_mod_test_") as iso_dir:
+            env.setdefault("AXIOM_CONFIG_DIR", str(Path(iso_dir) / "config"))
+            env.setdefault("AXIOM_DATA_DIR", str(Path(iso_dir) / "data"))
+
+            cmd = [
+                sys.executable,
+                "-m",
+                "pytest",
+                str(tests_dir),
+                "-q",
+                "--no-header",
+            ]
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    env=env,
+                    cwd=str(project_root),
                 )
-        except subprocess.TimeoutExpired:
-            errors.append("Unit tests timed out after 60 seconds.")
-        except Exception as err:
-            errors.append(f"Failed to execute pytest on '{tests_dir}': {err}")
+                pytest_output = proc.stdout + ("\n" + proc.stderr if proc.stderr else "")
+                if proc.returncode != 0:
+                    errors.append(
+                        f"Unit tests in '{tests_dir.name}' failed with return code {proc.returncode}."
+                    )
+            except subprocess.TimeoutExpired:
+                errors.append("Unit tests timed out after 60 seconds.")
+            except Exception as err:
+                errors.append(f"Failed to execute pytest on '{tests_dir}': {err}")
 
     passed = len(errors) == 0
     return ModTestResult(

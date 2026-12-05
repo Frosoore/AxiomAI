@@ -278,40 +278,57 @@ def run_mods_order(args: argparse.Namespace) -> int:
 
 def run_mod_validate(args: argparse.Namespace) -> int:
     """Handler for `axiom mod validate <path>` command."""
-    from axiom.kernel.manifest import load_manifest, ManifestError
-    from axiom.kernel.patcher import resolve_target
+    import tempfile
+
+    from axiom.kernel.patcher import _underlying_function, resolve_target
+    from axiom.kernel.store import StoreError, safe_extract_zip
+    from axiom.kernel.tester import validate_mod_static
 
     target_path = Path(args.mod_path).resolve()
     if not target_path.exists():
         print(f"Error: Path does not exist: {target_path}", file=sys.stderr)
         return 1
 
+    tmp_ctx = None
     try:
-        manifest = load_manifest(target_path)
-    except ManifestError as err:
-        print(f"Manifest validation failed for {target_path}: {err}", file=sys.stderr)
-        return 1
-    except Exception as err:
-        print(f"Unexpected error loading manifest: {err}", file=sys.stderr)
-        return 1
+        if target_path.is_file():
+            tmp_ctx = tempfile.TemporaryDirectory(prefix="axiom_validate_")
+            try:
+                inspect_dir = safe_extract_zip(target_path, tmp_ctx.name)
+            except (StoreError, zipfile.BadZipFile) as err:
+                print(f"Manifest validation failed for {target_path}: {err}", file=sys.stderr)
+                return 1
+        else:
+            inspect_dir = target_path
 
-    errors: list[str] = []
+        static = validate_mod_static(inspect_dir)
+        if static.manifest is None:
+            print(f"Manifest validation failed for {target_path}: {'; '.join(static.errors)}", file=sys.stderr)
+            return 1
 
-    # Verify that all declared patch targets can actually be resolved
-    for patch_target in manifest.contributes.patches:
-        try:
-            resolve_target(patch_target)
-        except Exception as err:
-            errors.append(f"Declared patch target '{patch_target}' cannot be resolved: {err}")
+        manifest = static.manifest
+        errors = list(static.errors)
 
-    if errors:
-        print(f"Validation FAILED for mod '{manifest.id}' (v{manifest.version}):", file=sys.stderr)
-        for e in errors:
-            print(f"  - {e}", file=sys.stderr)
-        return 1
+        # Verify that all declared patch targets exist AND are patchable Python functions (H5).
+        for patch_target in manifest.contributes.patches:
+            try:
+                owner, attr, func = resolve_target(patch_target)
+                if not getattr(func, "_is_patchable", False):
+                    _underlying_function(owner, attr, func)
+            except Exception as err:
+                errors.append(f"Declared patch target '{patch_target}' cannot be patched: {err}")
 
-    print(f"Mod '{manifest.id}' (v{manifest.version}) is valid. {len(manifest.contributes.patches)} patch target(s) verified.")
-    return 0
+        if errors:
+            print(f"Validation FAILED for mod '{manifest.id}' (v{manifest.version}):", file=sys.stderr)
+            for e in errors:
+                print(f"  - {e}", file=sys.stderr)
+            return 1
+
+        print(f"Mod '{manifest.id}' (v{manifest.version}) is valid. {len(manifest.contributes.patches)} patch target(s) verified.")
+        return 0
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
 
 
 def run_mod_list(args: argparse.Namespace) -> int:
@@ -348,7 +365,7 @@ def run_mod_list(args: argparse.Namespace) -> int:
         order = str(st.order + 1) if st.order is not None and status == "enabled" else "-"
         api_compat = f"v{manifest.axiom_api} (OK)" if manifest.axiom_api == KERNEL_API else f"v{manifest.axiom_api} (!)"
         print(f"{manifest.id:<28} {manifest.version:<10} {status:<12} {order:<6} {api_compat:<8} {manifest.localized_name()}")
-        if st.reason and st.state != "enabled":
+        if st.reason:
             print(f"    -> {st.state}: {st.reason}")
     if plan.exclusive_conflicts or plan.report.conflicts or plan.report.cycles:
         print("\nConflicts found: run 'axiom mods conflicts' for details.")
@@ -593,7 +610,7 @@ def run_mods_install(args: argparse.Namespace) -> int:
 
 def run_mods_update(args: argparse.Namespace) -> int:
     """Handler for `axiom mods update [<mod_id>]` command."""
-    from axiom.kernel.store import StoreError, fetch_store_index, install_mod_from_store
+    from axiom.kernel.store import StoreError, _version_sort_key, fetch_store_index, install_mod_from_store
 
     try:
         remote_entries = fetch_store_index(repo_url=args.repo, refresh=True)
@@ -601,7 +618,11 @@ def run_mods_update(args: argparse.Namespace) -> int:
         print(f"Error fetching store index: {err}", file=sys.stderr)
         return 1
 
-    store_map = {e.id: e for e in remote_entries}
+    store_map: dict[str, Any] = {}
+    for entry in remote_entries:
+        prev = store_map.get(entry.id)
+        if prev is None or _version_sort_key(entry.version) > _version_sort_key(prev.version):
+            store_map[entry.id] = entry
     installed = discover_installed_mods()
 
     mods_to_check = installed

@@ -183,12 +183,14 @@ def fetch_store_index(
     data = json.loads(raw_json)
     entries = _parse_index_json(data)
 
-    # Update cache
-    try:
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(raw_json, encoding="utf-8")
-    except Exception as err:
-        logger.debug("Failed to update store cache at %s: %s", cache_file, err)
+    # Update default cache only for the default repo (or explicit cache_path) so custom
+    # --repo queries never poison the default store index cache (M2).
+    if repo_url is None or cache_path is not None:
+        try:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(raw_json, encoding="utf-8")
+        except Exception as err:
+            logger.debug("Failed to update store cache at %s: %s", cache_file, err)
 
     return entries
 
@@ -343,11 +345,35 @@ def install_mod_from_store(
         if dest_dir is None:
             from axiom.kernel.loader import get_user_mods_dir
             dest_dir = get_user_mods_dir()
-        target_dir = Path(dest_dir).resolve() / manifest.id
-        target_dir.parent.mkdir(parents=True, exist_ok=True)
-        if target_dir.exists():
-            shutil.rmtree(target_dir)
-        shutil.copytree(extracted_root, target_dir)
+        dest_root = Path(dest_dir).resolve()
+        dest_root.mkdir(parents=True, exist_ok=True)
+        target_dir = dest_root / manifest.id
+
+        # True atomic sibling swap with backup & rollback on failure (H8).
+        sibling_stage = Path(tempfile.mkdtemp(prefix=f".{manifest.id}.stage.", dir=dest_root))
+        backup_dir = dest_root / f".{manifest.id}.backup.{os.getpid()}"
+        had_existing = target_dir.exists()
+        moved_to_backup = False
+        try:
+            staged_mod = sibling_stage / "mod"
+            shutil.copytree(extracted_root, staged_mod)
+            if backup_dir.exists():
+                shutil.rmtree(backup_dir, ignore_errors=True)
+            if had_existing:
+                target_dir.rename(backup_dir)
+                moved_to_backup = True
+            staged_mod.rename(target_dir)
+            if moved_to_backup and backup_dir.exists():
+                shutil.rmtree(backup_dir, ignore_errors=True)
+        except BaseException:
+            if moved_to_backup and backup_dir.exists() and not target_dir.exists():
+                try:
+                    backup_dir.rename(target_dir)
+                except OSError:
+                    pass
+            raise
+        finally:
+            shutil.rmtree(sibling_stage, ignore_errors=True)
 
     # 5. Enable in configuration
     if enable:

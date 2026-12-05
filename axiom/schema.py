@@ -1330,7 +1330,9 @@ def apply_mod_migrations(
                     f"Missing migration step {ver} -> {ver + 1} for mod '{mod_id}' (target: {target_version})"
                 )
             migration_fn = migrations[ver]
-            with conn:
+            sp = f"mod_mig_{ver}"
+            conn.execute(f"SAVEPOINT {sp};")
+            try:
                 migration_fn(conn)
                 now_iso = datetime.now(timezone.utc).isoformat()
                 conn.execute(
@@ -1339,6 +1341,11 @@ def apply_mod_migrations(
                     "ON CONFLICT(mod_id) DO UPDATE SET schema_version = excluded.schema_version, installed_at = excluded.installed_at;",
                     (mod_id, ver + 1, now_iso),
                 )
+                conn.execute(f"RELEASE SAVEPOINT {sp};")
+            except BaseException:
+                conn.execute(f"ROLLBACK TO SAVEPOINT {sp};")
+                conn.execute(f"RELEASE SAVEPOINT {sp};")
+                raise
 
 
 class _ClosingConnection(sqlite3.Connection):

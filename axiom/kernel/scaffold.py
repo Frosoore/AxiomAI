@@ -185,6 +185,7 @@ def init(ctx: ModContext) -> None:
 
 def _generate_test_py(mod_id: str, mod_type: str) -> str:
     """Generate tests/test_<name>.py template."""
+    safe_fn = re.sub(r"\W", "_", mod_id)
     return f'''"""Unit tests for {mod_id}."""
 
 from __future__ import annotations
@@ -197,7 +198,7 @@ from axiom.kernel.manifest import parse_manifest_file
 from axiom.kernel.registry import KernelRegistry
 
 
-def test_{mod_id.replace(".", "_")}_initialization() -> None:
+def test_{safe_fn}_initialization() -> None:
     """Verify that {mod_id} initializes properly in an isolated ModContext."""
     mod_root = Path(__file__).resolve().parent.parent
     manifest = parse_manifest_file(mod_root / "mod.toml")

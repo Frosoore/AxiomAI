@@ -529,12 +529,22 @@ def rollback_inventory(conn: sqlite3.Connection, save_id: str, target_turn_id: i
     from axiom.schema import ensure_inventory_snapshots_table
 
     ensure_inventory_snapshots_table(conn)
+    # Check BEFORE deleting future snapshots whether this save has snapshot history:
+    # if it does and target_turn_id (e.g. turn 0) has no snapshot row, the inventory
+    # was empty at target_turn_id and future items MUST be cleared (C2).
+    had_snapshots = conn.execute(
+        "SELECT 1 FROM Inventory_Snapshots WHERE save_id = ? LIMIT 1;",
+        (save_id,),
+    ).fetchone() is not None
     conn.execute(
         "DELETE FROM Inventory_Snapshots WHERE save_id = ? AND turn_id > ?;",
         (save_id, target_turn_id),
     )
     rows = inventory_at(conn, save_id, target_turn_id)
     if rows is None:
+        if had_snapshots:
+            conn.execute("DELETE FROM Item_Instances WHERE save_id = ?;", (save_id,))
+            return True
         return False
     conn.execute("DELETE FROM Item_Instances WHERE save_id = ?;", (save_id,))
     for it in rows:

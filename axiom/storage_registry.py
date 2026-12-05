@@ -196,9 +196,16 @@ def _ensure_mod_storage() -> None:
     global _MOD_STORAGE_READY
     if _MOD_STORAGE_READY:
         return
-    _MOD_STORAGE_READY = True  # first: declaring reads the registry itself
-    from axiom.kernel.loader import ensure_installed_storage_declared
-    ensure_installed_storage_declared()
+    with _REGISTRY_LOCK:
+        if _MOD_STORAGE_READY:
+            return
+        _MOD_STORAGE_READY = True  # first: declaring reads the registry itself (RLock allows same-thread reentrancy)
+        try:
+            from axiom.kernel.loader import ensure_installed_storage_declared
+            ensure_installed_storage_declared()
+        except BaseException:
+            _MOD_STORAGE_READY = False
+            raise
 
 
 def mark_mod_storage_ready() -> None:

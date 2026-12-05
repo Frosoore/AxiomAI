@@ -1,0 +1,25 @@
+# TODO — Audit Fixes Lot 4 (Noyau, Patcher, Testeur, Outils, Store)
+
+- [x] `axiom/kernel/dependencies.py`: gérer `InvalidRequirement` sans faire planter `plan_modpack` / `bootstrap_all_mods` / CLI
+- [x] `axiom/kernel/manifest.py`: choisir le `mod.toml` le moins profond dans `.axmod` (pas écrasé par `tests/.../mod.toml`) + valider identifiants SQL `step_keyed_table`
+- [x] `axiom/kernel/loader.py`:
+  - [x] `_extract_archive`: normaliser `\` en `/`, borner `/mod.toml`, rejeter symlinks ZIP, vérifier `dest.exists()`
+  - [x] `ModLoadState.disable`: promouvoir `axiom.minimal_chat` AVANT la cascade `turn_pipeline` ; différer en `STATE_NEXT_LAUNCH` si un dépendant transitif n'est pas désactivable à chaud ; nettoyer proprement sur `_on_fault`
+  - [x] `is_mod_usable`: corriger les 3 bugs (mod non installé, mod `STATE_DISABLED` non chargé, `axiom.minimal_chat` promu) + lazy discovery en safe mode + nettoyage `_SAFE_MODE_ELIGIBLE`/`_DEFAULT_DISABLED` + helper `is_mod_enabled_in_config`
+  - [x] `plan_modpack` & `bootstrap_all_mods`: promotion fallback si échec déclaration stockage `turn_pipeline`, check Python deps sur `minimal_chat`, maj ordre registre après promotion
+- [x] `axiom/kernel/patcher.py` & `context.py`:
+  - [x] Canonicaliser les cibles non-`@patchable` par fonction sous-jacente (fin du crash double alias `:` / `.`)
+  - [x] Purger les patches d'un mod fautif hors `step_patch_freeze`
+  - [x] `ModContext.cleanup` en step gelé : ne suspendre que ses propres records (`suspend_patch_records`)
+- [x] `axiom/kernel/tester.py`, `scaffold.py`, `dev.py`, `api.py`, `axiom/cli/mods_cmd.py`:
+  - [x] `test_mod`: ne PAS exécuter `main.py`/`pytest` si `static.errors` non vide ; enregistrer `mod_root` + `provides_slots` + tirets ; isoler `AXIOM_CONFIG_DIR`/`AXIOM_DATA_DIR` pour pytest ; scanner aussi kwargs AST
+  - [x] `run_mod_validate`: appeler `validate_mod_static` et vérifier `_underlying_function` pour les patches
+  - [x] `run_mods_update`: sélectionner la plus haute version SemVer ; `run_mod_list`: afficher la raison de promotion
+  - [x] `scaffold.py`: sanitiser les tirets dans le nom de fonction de test
+  - [x] `dev.py`: `register_mod_root`, purge `mods.<id>.*`, tirets, stopper boucle infinie d'erreurs
+  - [x] `api.py`: compléter doc `PUBLIC_SLOTS` (`prompt_sections` & `output_fields`)
+- [x] `axiom/kernel/store.py` & `llm_creator.py`:
+  - [x] Vrai remplacement atomique avec backup + rollback en cas d'erreur
+  - [x] Éviter l'empoisonnement du cache `fetch_store_index` par un `--repo` custom
+- [x] `axiom/kernel/registry.py`: empêcher qu'un second mod écrase la `SlotRule` d'un slot existant
+- [x] Vérifié en direct (9/9 scénarios Lot 4 passés en environnement isolé)

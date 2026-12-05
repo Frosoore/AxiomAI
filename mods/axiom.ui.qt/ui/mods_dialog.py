@@ -41,6 +41,7 @@ from axiom.kernel.loader import (
     get_user_mod_order,
     is_mod_active,
     is_mod_enabled,
+    is_mod_enabled_in_config,
     is_safe_mode,
     set_mod_enabled,
     set_user_mod_order,
@@ -434,7 +435,11 @@ class ModsDialog(QDialog):
         has_custom_order = bool(get_user_mod_order(self._cfg))
 
         for idx, (manifest, path) in enumerate(ordered_mods, start=1):
-            enabled = is_mod_enabled(manifest.id, self._cfg, manifest)
+            enabled = (
+                is_mod_enabled_in_config(manifest.id, self._cfg, manifest)
+                if is_safe_mode()
+                else is_mod_enabled(manifest.id, self._cfg, manifest)
+            )
             active = is_mod_active(manifest.id)
             state, _reason = self._status_for(
                 manifest.id, enabled, active, planned_statuses=planned_statuses
@@ -563,7 +568,11 @@ class ModsDialog(QDialog):
         return "next_launch_on", ""
 
     def _render_mod_details(self, manifest: ModManifest, path: Path) -> None:
-        enabled = is_mod_enabled(manifest.id, self._cfg, manifest)
+        enabled = (
+            is_mod_enabled_in_config(manifest.id, self._cfg, manifest)
+            if is_safe_mode()
+            else is_mod_enabled(manifest.id, self._cfg, manifest)
+        )
         active = is_mod_active(manifest.id)
         cat_label, cat_icon = categorize_mod(manifest)
         mod_title = manifest.localized_name()
@@ -703,9 +712,15 @@ class ModsDialog(QDialog):
             return
 
         mod_id = self._current_manifest.id
-        current_enabled = is_mod_enabled(mod_id, self._cfg, self._current_manifest)
+        current_enabled = (
+            is_mod_enabled_in_config(mod_id, self._cfg, self._current_manifest)
+            if is_safe_mode()
+            else is_mod_enabled(mod_id, self._cfg, self._current_manifest)
+        )
         current_state, _ = self._status_for(mod_id, current_enabled, is_mod_active(mod_id))
-        currently_on = current_state != "next_launch_off" and (current_enabled or current_state == "active")
+        currently_on = current_enabled if is_safe_mode() else (
+            current_state != "next_launch_off" and (current_enabled or current_state == "active")
+        )
         new_state = not currently_on
 
         if mod_id == "axiom.ui.qt" and not new_state:

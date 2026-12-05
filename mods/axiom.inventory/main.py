@@ -167,6 +167,8 @@ def validate_inventory_change(
                     return False, f"Item instance not found to move: {item_id}"
 
         elif action == "add":
+            if not _holder_exists(conn, holder_kind, holder_id):
+                return False, f"Unknown holder: {holder_kind}:{holder_id}"
             if container_target and holder_kind != "instance":
                 cid = _slug_item_id(container_target)
                 existing = conn.execute(
@@ -185,8 +187,6 @@ def validate_inventory_change(
                         "holder_kind": holder_kind,
                         "holder_id": holder_id,
                     }
-            elif not _holder_exists(conn, holder_kind, holder_id):
-                return False, f"Unknown holder: {holder_kind}:{holder_id}"
 
         elif action == "remove":
             row = conn.execute(
@@ -217,17 +217,18 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
         valid, reason = validate_inventory_change(db_path, save_id, change, default_player)
         if valid:
             valid_changes.append(dict(change))
-            ctx.inventory_changes.append(change)
-            action = change.get("action", "")
-            target = change.get("item_id", "")
+            clean_change = {k: v for k, v in change.items() if not str(k).startswith("_")}
+            ctx.inventory_changes.append(clean_change)
+            action = clean_change.get("action", "")
+            target = clean_change.get("item_id", "")
             if hasattr(ctx, "write_batch") and hasattr(ctx.write_batch, "stage_event"):
                 ctx.write_batch.stage_event(
                     f"inventory_{action}",
-                    change,
+                    clean_change,
                     target_entity=target or "system",
                 )
             elif hasattr(ctx, "write_batch") and hasattr(ctx.write_batch, "events"):
-                ctx.write_batch.events.append((ctx.save_id, ctx.turn_id, f"inventory_{action}", target, change))
+                ctx.write_batch.events.append((ctx.save_id, ctx.turn_id, f"inventory_{action}", target, clean_change))
         else:
             msg = f"Inventory change rejected: {reason}"
             rejections.append(msg)
@@ -246,6 +247,7 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
             if tid >= 1:
                 if inventory_at(conn, sid, tid - 1) is None:
                     snapshot_inventory(conn, sid, tid - 1)
+            created_containers: dict[tuple[str, str, str], str] = {}
             for ch in valid_changes:
                 action = ch.get("action")
                 item_id = ch.get("item_id")
@@ -255,16 +257,20 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                 try:
                     pending = ch.pop("_pending_container", None)
                     if pending:
-                        inst = add_item(
-                            conn,
-                            sid,
-                            pending["item_id"],
-                            quantity=1,
-                            holder_kind=pending["holder_kind"],
-                            holder_id=pending["holder_id"],
-                            name=pending["name"],
-                            is_container=True,
-                        )
+                        ckey = (pending["holder_kind"], pending["holder_id"], pending["item_id"])
+                        inst = created_containers.get(ckey)
+                        if inst is None:
+                            inst = add_item(
+                                conn,
+                                sid,
+                                pending["item_id"],
+                                quantity=1,
+                                holder_kind=pending["holder_kind"],
+                                holder_id=pending["holder_id"],
+                                name=pending["name"],
+                                is_container=True,
+                            )
+                            created_containers[ckey] = inst
                         holder_kind, holder_id = "instance", inst
                         ch["holder_kind"] = holder_kind
                         ch["holder_id"] = holder_id

@@ -64,7 +64,7 @@ l'avancement** (toutes les phases 0→5 cochées en une semaine).
 | TICKET-104 Regenerate stocke le JSON | ✅ Strip JSON et retrait de `NARRATIVE_TOOL_CALL_SCHEMA` ; `regenerate_variant` (`axiom/regenerate.py`) injecte les `prompt_sections` des mods et supporte le format `axiom.minimal_chat` | ✔ corrigé |
 | TICKET-105 `_pending_correction` | ✅ Corrigé et vérifié (`correction_hint` persisté dans `Event_Log`, rembobiné et consommé au tour suivant) | ✔ vérifié |
 | TICKET-088 Fork perd la mémoire living | ✅ `Facts`/`Observations`/`Mental_Models` copiés avec IDs entiers ; `fork_observations` filtre `obs_map` sur les observations survivantes ; `Mental_Models` purge les sources mortes ; `duplicate_save` appelle `execute_external_fork` sur les saves séparées | ✔ corrigé |
-| TICKET-089 étendu | ✅ Corrigé (`all_runtime_table_names()` inclut les tables des mods) et filtre insensible à la casse dans `export_db_to_axiom` (`axiom/package.py:163`) | ✔ vérifié |
+| TICKET-089 étendu | ✅ Corrigé (`get_runtime_tables()` dans `axiom/storage_registry.py` inclut les tables des mods) et filtre insensible à la casse dans `export_db_to_axiom` (`axiom/package.py`) + purge de `Mod_Schema_Versions`/`Save_Meta` dans `_runtime_free_cache_copy` (Lot 5) | ✔ vérifié |
 | D-6 Coordination (propriétaire unique `arbitrator.py`/`session.py`, Multiplayer gelé) | ❌ Aucune trace dans `maintenance/collab/` | — (décision humaine) |
 | `PENDING.md` à jour | ✅ Mis à jour le 2026-10-16 avec l'état réel et la résolution des tickets 114, 117, 118, 121, 122, 123, 125 | ✔ mis à jour |
 
@@ -125,7 +125,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | P1 | Patch sur méthodes / closures | ✅ | `module:Classe.methode`, `staticmethod`, `classmethod`, closures supportés (`axiom/kernel/patcher.py:165-204`) | — | — | ✔ vérifié |
 | P2 | Points `@patchable` dans le moteur | ✅ | `@patchable` posé sur `build_narrative_prompt`, `build_timekeeper_prompt`, `regenerate_variant`, `get_spatial_context`, `get_time_of_day_context` | — | — | ✔ vérifié |
 | P3 | Cible introuvable | ✅ | `PatchTargetError` levée immédiatement ; `axiom mods patches` fiable | — | — | ✔ vérifié |
-| P4 | Ordre, gel, exceptions | ✅ | Compteur réentrant par thread `_TLS.freeze_depth`, isolation via `_fault_mod` | — | — | ✔ vérifié |
+| P4 | Ordre, gel, exceptions | ✅ | Compteur réentrant protégé `_freeze_depth` / `_freeze_lock`, isolation et purge via `_fault()` / `suspend_patch_records()` (`axiom/kernel/patcher.py`) + canonisation des cibles fallback `.`/`:` (Lot 4) | — | — | ✔ vérifié |
 
 ### Phase 4 — Création de mods
 
@@ -142,7 +142,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 |---|---|---|---|---|---|---|
 | S1 | Ordre de la feuille de route | ✅ | Marqué expérimental dans la doc | — | — | ✔ vérifié |
 | S2 | Licence | ✅ | Clause retirée de `NOTICE`, `docs/licensing_mods.md` marqué question ouverte | — | — | ✔ vérifié |
-| S3 | Catalogue | 🟡 | Client avec index local ou `--repo` ; `DEFAULT_STORE_INDEX_URL` pointe vers une URL GitHub non publiée (`store.py:27`) | — | — | — (gelé) |
+| S3 | Catalogue | 🟡 | Client fonctionnel avec index local (`dist/mods/store_index.json` si présent, sinon catalogue local vide) ou `--repo` ; pas encore de store communautaire distant publié ni de commande `uninstall` | — | — | — (gelé) |
 | S4 | Install | ✅ | Installe dans `paths.get_mods_dir()`, vérifie l'ID du manifeste, protège contre le Zip Slip (`safe_extract_zip` dans `store.py` et `tester.py`), décompresse en staging avant remplacement atomique, et sélectionne la plus haute version SemVer (Lot 3, 2026-11-22) | Une archive `.axmod` malveillante (`../`) pouvait écrire hors destination ou écraser un mod avant échec | Validation stricte de chaque entrée ZIP + staging temporaire | ✔ corrigé |
 | S5 | PyPI 1.0.0 | ❌ | `export_engine.py` exclut `mods/`, mais sans `mods/`, `Session.take_turn()`, `resolve_llm_backend()` et `axiom play` crashent tous systématiquement | **Ne pas publier** en l'état | Fournir un repli minimal dans `axiom/` ou embarquer les mods essentiels (`minimal_chat`, `providers`, `cli`) | ⏳ à corriger |
 
@@ -157,7 +157,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | T3 | Test appelant un vrai Ollama | ✅ | Mocké | ✔ vérifié |
 | T4 | Test bloqué (Quick Tour modal) | ✅ | Corrigé | ✔ vérifié |
 | T5 | CI | ✅ | Découpée en 3 lots dans `.github/workflows/tests.yml` et `test.sh`, incluant `tests/test_ui_mods_and_cli.py` dans `QT_MULTIMEDIA_TESTS` (Lot 3) | ✔ corrigé |
-| T6 | Chiffres de tests | 🟡 | Suites dédiées Lots 1, 2 & 3 ajoutées (`test_audit_fixes_lot1_and_lot2.py`, `test_audit_fixes_lot3.py`) ; reste à combler 3 tables vides dans `test_golden_step.py` (`Snapshots`, `Session_Lore` au tour 8, `Items_Inventory`) et le contrôle positif du test d'époque | ⏳ partiel |
+| T6 | Chiffres de tests | ✅ | Suites dédiées Lots 1–6 (`test_audit_fixes_lot1_and_lot2.py`, `test_audit_fixes_lot3.py` avec vrai appel HTTP 422, `test_audit_fixes_lot4_to_lot6.py` 18/18) + `test_golden_step.py` renforcé (`Snapshots`, `Fired_Scheduled_Events`, mutations T9–T10 `Facts`/`Observations`/`Mental_Models`/`Mod_KV`, contrôle positif sur le test d'époque) et reset `--safe-mode` dans `conftest.py` (Lot 7) | ✔ corrigé |
 | T7 | Commits | ⚠ | Règle pour la suite : un commit par étape, message explicite | — |
 | T8 | Windows | ✅ | `os.pathsep` utilisé, symlink `mods/axiom_ui_qt` supprimé | ✔ vérifié |
 
@@ -169,26 +169,30 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 |---|---|---|---|---|
 | DOC1 | Vision réécrite « FINALISÉE ET VALIDÉE » + §15/§16 « Grand bilan » | ✅ | `DOC.md` restauré à la version validée | ✔ vérifié |
 | DOC2 | Modèle de mod « canonique » (DOC, synthèse, README, guides) | ✅ | Exemple canonique fonctionnel et testé par `tests/test_canonical_mod_example.py` | ✔ vérifié |
-| DOC3 | Affirmations fausses | ✅ | `README.md` aligné sur la réalité du code (architecture modulaire en cours, 15 mods officiels + 1 exemple communautaire, Web SPA sans écran Mod Manager UI pour l'instant, statut PyPI honnête) (Lot 3) | ✔ corrigé |
-| DOC4 | README | ✅ | `README.md` corrigé (`universes/Myria/`, `player_name=`, placement racine de `--safe-mode`, commandes CLI réellement existantes) (Lot 3) | ✔ corrigé |
-| DOC5 | `ARCHITECTURE.md` | ✅ | Mis à jour pour refléter `mods/`, `axiom/kernel/`, `axiom/storage_registry.py` et `main_web.py` (Lot 3) | ✔ corrigé |
-| DOC6 | `AXIOM_STATUS.md`, `Changelog.md` | ❌ | Non mis à jour | — |
+| DOC3 | Affirmations fausses | ✅ | `README.md`, `docs/guides/mods{,.en,.fr}.md` et `ARCHITECTURE.md` alignés sur la réalité du code : 15 mods officiels + 1 exemple (`community.survival`), pas de promesse de sandbox, exemple canonique réel, lien FR corrigé, commande `bash test.sh`, écran Web Mod Manager présent, statut PyPI honnête (Lots 3 & 7) | ✔ corrigé |
+| DOC4 | README | ✅ | `README.md` corrigé (`universes/Myria/`, `player_name=`, placement racine de `--safe-mode`, commandes CLI réellement existantes, lien FR `docs/guides/mods.fr.md`, `bash test.sh`) (Lots 3 & 7) | ✔ corrigé |
+| DOC5 | `ARCHITECTURE.md` | ✅ | Mis à jour pour refléter `mods/axiom.ui.qt/ui/`, `resolve_llm_backend`, `axiom/kernel/`, `axiom/storage_registry.py`, `main_web.py` et le statut PyPI S5 (Lots 3 & 7) | ✔ corrigé |
+| DOC6 | `AXIOM_STATUS.md`, `Changelog.md` | 🟡 | `AXIOM_STATUS.md` mis à jour (Lots 4–7) ; `Changelog.md` laissé au mainteneur pour la release | ⏳ partiel |
 | DOC7 | Doublons `.en.md` | 🟡 | 6 fichiers `.en.md` | — (à questionner) |
 | DOC8 | Docs de phase de Frosoore | ⚠ | Ce document les remplace pour l'état | ✔ |
 | DOC9 | `PENDING.md` / `TODO.md` | ✅ | Mis à jour le 2026-10-16 avec l'état réel vérifié dans le code | ✔ mis à jour |
 
 ---
 
-## 9. Audit code-first « sans pitié » (2026-10-16 → Lots 1–3 du 2026-11-21/22) — Suivi
+## 9. Audit code-first « sans pitié » (2026-10-16 → Lots 1–7) — Suivi
 
-Les corrections issues de l'audit ligne par ligne ont été exécutées et vérifiées en trois lots documentés dans `maintenance/Mods/audit-fixes-lot{1,2,3}-*/` :
+Les corrections issues des deux passes d'audit ligne par ligne ont été exécutées et vérifiées en sept lots documentés dans `maintenance/Mods/audit-fixes-lot{1..7}-*/` :
 - **Lot 1 (`audit-fixes-lot1-crashs-donnees`) ✅** : crashs `RulesEngine` (`stat_set`/`delta`/`target`), `ModifierProcessor.tick_modifiers` (`CHECK`), `CliPlayService.play_loop`, ordre migrations/`vector_memory`/`self._llm`/`logger` dans `Session`, invalidation cache BM25, `canonize` sous `guarded_write` + `origin_turn`, `mental_models` (`import sqlite3` + purge anachronismes), `fork_save_separated` + `Mod_KV`, `import json` Qt (`tabletop_view.py`) et chemins audio (`ambiance_manager.py`).
 - **Lot 2 (`audit-fixes-lot2-noyau-et-tour`) ✅** : `resolver.py` (optional version checks + virtual provides causes), `registry.py` (séparation ordre exclusif vs `plan.load_order`, re-check slot chain), `loader.py` (cascade `STATE_NEXT_LAUNCH` BFS, promotion immédiate `axiom.minimal_chat`, nettoyage `sys.modules`/`_ROOTS`, `set_mod_enabled`, `time_provider`, `STATE_NEXT_LAUNCH` dans `get_active_modpack`), `patcher.py` (alias `.`/`:`, clear `_SUSPENDED_MODS`), `minimal_chat` (`auto_commit`), `axiom.turn` (`after_lore`, `pre_history`, isolation `output_fields`, `mod_ctx.is_mod_active`), `axiom.providers` (`test_connection`, `resolve_llm_backend`), `axiom.rag` (dédoublonnage mode `living`), `axiom/regenerate.py` (registre + `_RegenCtx` + isolation).
 - **Lot 3 (`audit-fixes-lot3-securite-ui-ci-docs`) ✅** : protection Zip Slip + staging atomique + SemVer dans `store.py` et `tester.py` (+ restauration `_ACTIVE_REGISTRY`), `is_mod_usable` dans les 7 vues Qt + `help_system.py`, cohérence `ModsDialog`, HTTP 422 `/api/mods/apply`, isolation CI `test_ui_mods_and_cli.py`, nettoyage honnête de `ETAT_REEL.md`, `TODO.md`, `README.md`, `ARCHITECTURE.md`.
+- **Lot 4 (`audit-fixes-lot4-noyau-patcher-outils`) ✅** : `dependencies.py` (capture `InvalidRequirement`), `manifest.py` (`mod.toml` le moins profond + identifiants SQL validés), `registry.py` (protection propriété `SlotRule`), `loader.py` (`is_mod_enabled_in_config`, extraction ZIP sans symlink, cascade hot-disable `_can_cascade_hot`, promotion `minimal_chat` avant cascade, `is_mod_usable` complet), `patcher.py` (canonisation par identité de fonction, purge immédiate hors gel, `suspend_patch_records`), `tester.py`/`scaffold.py`/`dev.py`/`mods_cmd.py`/`store.py`/`llm_creator.py` (swap atomique + rollback, staging hermétique sous `AXIOM_DATA_DIR`).
+- **Lot 5 (`audit-fixes-lot5-donnees-memoire-epoques`) ✅** : gardes d'époque inter-saves (`Session.load`, `_maybe_auto_canonize`, `axiom.illustrations`), modèle d'extraction dédié `living_memory` + filtre croyances `stale=1` + protection `_busy`, `storage_registry.py` thread-safe, `fork_save_separated` externe + `delete_save` complet, protection Zip Slip dans `package.py`, singleton partagé `axiom.rag`/`axiom.illustrations` + rollback sans dossier vide, `EventSourcer` insensible à la casse + `state_at()` fidèle sur `Entity_Stats` + `SAVEPOINT` atomique sur `apply_mod_migrations`, `regenerate.py` complet.
+- **Lot 6 (`audit-fixes-lot6-mods-et-ui`) ✅** : `core.stat_dynamics` (garde FK + tour de création), `axiom.inventory` (rollback tour 0 + conteneurs même tour), `axiom.world` (`delta=0` + clamp `plot_armor`), `axiom/arbitrator.py` (ternaire RAG), `axiom.providers`/`gemini.py` (`enable_prompt_cache`, `fallback_model=""`, propagation `ValueError`), `axiom.help_system` (headless-safe, `ctx.on_cleanup`, `tabletop.image` ×10 locales), hooks `axiom.universe:*` auto-câblés, Web (`POST /api/mods/apply` 200, `/api/creator/convert` 200, `/api/store/install` confinement 403, `get_universes_dir()` dynamique, corrections JS/HTML), Qt (`CreatorStudioView._tab_specs`, `TabletopView._on_aux_worker_error`, `extract_facts_now` en thread de fond, `ModsDialog` safe-mode, `SettingsDialog` `resolve_llm_backend`).
+- **Lot 7 (`audit-fixes-lot7-docs-et-tests`) ✅** : comparaison tables insensible à la casse dans `golden_harness.py`, reset `--safe-mode` dans `conftest.py`, `test_golden_step.py` renforcé (mutations T9–T10 toutes tables + contrôle positif d'époque), vrai test HTTP 422 dans `test_audit_fixes_lot3.py`, nouvelle suite `tests/test_audit_fixes_lot4_to_lot6.py` (18/18), mise en conformité stricte de `docs/guides/mods*.md`, `README.md`, `ARCHITECTURE.md`, `AXIOM_STATUS.md`, `ETAT_REEL.md`, `TODO.md` et `maintenance/README.md`.
 
 **Ce qui reste réellement ouvert / différé (non masqué) :**
 1. **Architecture noyau neutre (`K12`, `C4`, `TICKET-111`)** : `arbitrator.py`, `prompts.py`, `schema.py`, `KernelStepContext` et `llm_creator.py` vivent encore dans `axiom/`.
 2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : ne pas publier tant que le mode headless sans dossier `mods/` ne dispose pas d'un repli minimal ou de mods de base embarqués.
 3. **Licence & Store distant (`S2`, `S3`)** : question juridique ouverte (`docs/licensing_mods.md`), pas de serveur de store déployé, pas de commande `uninstall`.
-4. **Fonctionnalités / UX restantes** : section déclarative `[schema]` dans `mod.toml` (`0e`, `TICKET-113`), harnais golden dans `axiom mod test` (`C3`), génération d'illustrations asynchrone via `ctx.spawn_job`, 3 tables encore vides dans `test_golden_step.py`, et décision humaine `D-6` (`maintenance/collab/`).
+4. **Fonctionnalités / UX différées** : section déclarative `[schema]` dans `mod.toml` (`0e`, `TICKET-113`), harnais golden dans `axiom mod test` (`C3`), génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).
 

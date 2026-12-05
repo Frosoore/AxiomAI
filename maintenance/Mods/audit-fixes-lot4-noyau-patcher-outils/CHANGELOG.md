@@ -1,0 +1,15 @@
+# CHANGELOG — Audit Fixes Lot 4 (Noyau, Patcher, Testeur, Outils, Store)
+
+## 2026-12-05
+- **`axiom/kernel/dependencies.py`** : capture de `InvalidRequirement` (et erreurs de comparaison `Version`) dans `check_python_requirement` afin qu'un seul mod malformé ne plante plus `plan_modpack` / `bootstrap_all_mods` / CLI.
+- **`axiom/kernel/manifest.py`** : sélection du `mod.toml` le moins profond dans `load_manifest_from_archive` (les fixtures `tests/.../mod.toml` ne détournent plus le manifeste racine) + filtrage des locales sous le même préfixe + validation `_SQL_IDENT_RE` des identifiants `step_keyed_table`.
+- **`axiom/kernel/loader.py`** :
+  - `_extract_archive` : normalisation `\` → `/`, frontière `/mod.toml`, refus des symlinks ZIP et validation `(dest / "mod.toml").is_file()` après renommage.
+  - `ModLoadState.disable` : promotion d'`axiom.minimal_chat` **avant** la cascade `turn_pipeline` (les UI restent actives), vérification `_can_cascade_hot` (un parent dont un dépendant transitif utilise `raw_code`/patches bascule tout le sous-graphe en `STATE_NEXT_LAUNCH`), nettoyage forcé des dépendants sur `_on_fault`, mise à jour de l'ordre registre à la promotion.
+  - `is_mod_usable` : retourne `False` pour un mod non installé ou `STATE_DISABLED`, et `True` pour `axiom.minimal_chat` auto-promu ; ajout de `is_mod_enabled_in_config` pour les UI en `--safe-mode` ; lazy discovery de `_SAFE_MODE_ELIGIBLE` et remise à zéro propre dans `discover_mods`.
+  - `plan_modpack` / `bootstrap_all_mods` : check Python deps sur `axiom.minimal_chat` promu, promotion immédiate en cas d'échec de `declare_mod_storage` sur `turn_pipeline`.
+- **`axiom/kernel/patcher.py` & `axiom/kernel/context.py`** : canonicalisation des cibles non-`@patchable` par identité de fonction sous-jacente (fin du crash double alias `:` / `.`), purge immédiate d'un patch fautif hors `step_patch_freeze`, et `suspend_patch_records` pour n'affecter que les records du `ModContext` nettoyé.
+- **`axiom/kernel/tester.py`, `scaffold.py`, `dev.py`, `api.py`, `axiom/cli/mods_cmd.py`** : arrêt immédiat de `test_mod` si `static.errors`, support `mods.<id>.*` / `provides_slots` / tirets / isolation `AXIOM_CONFIG_DIR` & `AXIOM_DATA_DIR` / scan kwargs AST ; `run_mod_validate` câblé sur `validate_mod_static` + `_underlying_function` ; `run_mods_update` en SemVer ; `run_mod_list` affiche la raison de promotion ; `scaffold.py` sanitise les tirets ; `dev.py` enregistre `mod_root`, purge `mods.<id>.*` et ne boucle plus en spam sur erreur ; `api.py` complète `PUBLIC_SLOTS`.
+- **`axiom/kernel/store.py` & `axiom/kernel/llm_creator.py`** : vrai remplacement atomique avec dossier `backup` sur le même système de fichiers et restauration sur erreur ; `fetch_store_index` n'empoisonne plus le cache par défaut sur `--repo`.
+- **`axiom/kernel/registry.py`** : protection contre l'écrasement de `SlotRule` d'un slot déjà déclaré par un autre propriétaire.
+- **Vérification** : 9/9 scénarios de reproduction exécutés et validés en environnement isolé.

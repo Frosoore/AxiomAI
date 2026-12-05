@@ -289,14 +289,48 @@ def test_mods_dialog_promoted_mod_consistency():
         set_active_registry(prev_reg)
 
 
-def test_web_apply_returns_422_on_mod_tests_failed():
-    """main_web.py /api/mods/apply handles ModTestsFailedError with HTTP 422 (not 500)."""
-    src = (REPO_ROOT / "main_web.py").read_text(encoding="utf-8")
-    idx = src.find('elif path == "/api/mods/apply":')
-    assert idx != -1
-    block = src[idx : idx + 1500]
-    assert "ModTestsFailedError" in block, "Expected ModTestsFailedError handler in /api/mods/apply"
-    assert "send_error_json(422" in block, "Expected HTTP 422 response on ModTestsFailedError"
+def test_web_apply_returns_422_on_mod_tests_failed(tmp_path):
+    """main_web.py /api/mods/apply actually returns HTTP 422 (not 500) on ModTestsFailedError."""
+    import main_web
+    import axiom.kernel.llm_creator as lc
+    from axiom.kernel.llm_creator import ModTestsFailedError
+
+    staged = tmp_path / "failing_mod"
+    staged.mkdir()
+    (staged / "mod.toml").write_text(
+        '[mod]\nid = "community.fail422"\nname = "Fail422"\nversion = "1.0.0"\n'
+        'entry = "main.py"\nauthor = "Test"\n',
+        encoding="utf-8",
+    )
+    (staged / "main.py").write_text("def init(ctx):\n    pass\n", encoding="utf-8")
+
+    captured: dict = {}
+
+    class _FakeHandler:
+        def send_json(self, data, status=200):
+            captured["status"] = status
+            captured["data"] = data
+
+        def send_error_json(self, status, msg):
+            captured["status"] = status
+            captured["error"] = msg
+
+    orig_apply = lc.apply_generated_mod
+
+    def _boom(*args, **kwargs):
+        raise ModTestsFailedError("unit tests failed")
+
+    lc.apply_generated_mod = _boom
+    try:
+        main_web.AxiomWebHandler.handle_api_post(
+            _FakeHandler(),
+            "/api/mods/apply",
+            {"staged_dir": str(staged)},
+        )
+    finally:
+        lc.apply_generated_mod = orig_apply
+
+    assert captured.get("status") == 422, f"Expected HTTP 422, got {captured}"
 
 
 def test_ci_isolates_ui_mods_and_cli():

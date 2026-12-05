@@ -293,9 +293,16 @@ def test_golden_step_full_lifecycle(isolated_harness_env):
         Observation(statement="Player is an explorer searching for ruins.", subject="player", sources=[{"fact_id": f_ids[0], "turn_id": 2}], created_turn_id=2)
     )
     upsert_mental_model(save_db, save_id, "player", "A bold cartographer exploring ruins.", 2, sources=[obs_id])
+    from axiom.events import EventSourcer
+    EventSourcer(save_db).take_snapshot(save_id, 8)
     with get_connection(save_db) as conn:
         from axiom.kernel.kv_store import _kv_write
         _kv_write(conn, save_id, "test.guild", "rank", '"seeker"', 2)
+        conn.execute(
+            "INSERT OR REPLACE INTO Fired_Scheduled_Events (save_id, event_id, fired_turn_id) VALUES (?, ?, ?);",
+            (save_id, "artillery_delivery", 8),
+        )
+        conn.commit()
 
     # 2. Checkpoint étalon : capturer l'état canonique réel à la fin du Tour 8 (S8)
     s8 = SessionStateCanonicalizer.canonicalize(save_db, save_id)
@@ -304,11 +311,33 @@ def test_golden_step_full_lifecycle(isolated_harness_env):
     assert len(s8["tables"].get("Observations", [])) > 0
     assert len(s8["tables"].get("Mental_Models", [])) > 0
     assert len(s8["tables"].get("Mod_KV", [])) > 0
+    assert len(s8["tables"].get("Snapshots", [])) > 0
+    assert len(s8["tables"].get("Fired_Scheduled_Events", [])) > 0
 
-    # 3. Stress & Dérive : Exécuter les Tours 9 et 10
+    # 3. Stress & Dérive : Exécuter les Tours 9 et 10 + mutations post-S8 dans toutes les tables
     session.take_turn("Turn 9 action")
     session.take_turn("Turn 10 action")
     assert session.turn_id == 10
+
+    f_t9 = insert_facts(
+        save_db, save_id, 9,
+        [Fact(statement="Player bribed a dockmaster at turn 9.", who="player", what="bribed", where="docks")],
+    )
+    obs_t10 = insert_observation(
+        save_db, save_id,
+        Observation(statement="Dockmasters distrust the player.", subject="player", sources=[{"fact_id": f_t9[0], "turn_id": 9}], created_turn_id=10),
+    )
+    upsert_mental_model(save_db, save_id, "dockmaster", "A corrupt harbor official at turn 10.", 10, sources=[obs_t10])
+    EventSourcer(save_db).take_snapshot(save_id, 10)
+    with get_connection(save_db) as conn:
+        from axiom.kernel.kv_store import _kv_write
+        _kv_write(conn, save_id, "test.guild", "rank", '"outlaw"', 10)
+        _kv_write(conn, save_id, "test.guild", "bounty", "500", 10)
+        conn.execute(
+            "INSERT OR REPLACE INTO Fired_Scheduled_Events (save_id, event_id, fired_turn_id) VALUES (?, ?, ?);",
+            (save_id, "quiet_men", 10),
+        )
+        conn.commit()
 
     # L'état au tour 10 doit être différent de S8
     s10 = SessionStateCanonicalizer.canonicalize(save_db, save_id)
@@ -415,17 +444,19 @@ def test_session_epoch_bump_and_stale_worker_discard(isolated_harness_env):
     save_id = save_info["save_id"]
     save_db = save_info["db_path"]
 
+    fact_json = (
+        '[{"statement": "Player discovered a secret map in the old tavern.", '
+        '"who": "player", "what": "discovered map", "where": "old tavern"}]'
+    )
     llm = ScriptedLLMBackend([
         ScriptedTurnResponse(narrative_chunks=["T1"], tool_call={}),
         ScriptedTurnResponse(narrative_chunks=["T2"], tool_call={}),
-        ScriptedTurnResponse(
-            narrative_chunks=[],
-            tool_call={
-                "facts": [
-                    {"subject": "player", "statement": "Player discovered a secret map in the old tavern."}
-                ]
-            },
-        ),
+        # Stale-epoch extraction (LLM runs, then DB write is discarded by epoch_checker)
+        ScriptedTurnResponse(narrative_chunks=[fact_json], tool_call={}),
+        # Positive-control extraction (matching epoch -> DB write succeeds)
+        ScriptedTurnResponse(narrative_chunks=[fact_json], tool_call={}),
+        # Optional reflection call after fact extraction
+        ScriptedTurnResponse(narrative_chunks=["[]"], tool_call={}),
     ])
     session = Session(save_db, save_id, llm=llm, time_llm=llm)
     session.take_turn("Turn 1")
@@ -449,7 +480,7 @@ def test_session_epoch_bump_and_stale_worker_discard(isolated_harness_env):
         llm,
         save_db,
         save_id,
-        2,
+        1,
         "Player discovered a secret map in the old tavern.",
         epoch=captured_stale_epoch,
         epoch_checker=lambda: session.epoch,
@@ -459,4 +490,17 @@ def test_session_epoch_bump_and_stale_worker_discard(isolated_harness_env):
     assert result["facts_stored"] == 0
     facts = get_facts(save_db, save_id)
     assert len(facts) == 0, "Aucun fait ne doit être écrit par un worker d'époque périmée"
+
+    # Contrôle positif : avec l'époque courante, l'extraction doit bien écrire en base
+    ok_result = distil_narrative_to_memory(
+        llm,
+        save_db,
+        save_id,
+        1,
+        "Player discovered a secret map in the old tavern.",
+        epoch=session.epoch,
+        epoch_checker=lambda: session.epoch,
+    )
+    assert ok_result["facts_stored"] >= 1, f"Positive control failed: {ok_result}"
+    assert len(get_facts(save_db, save_id)) >= 1
 

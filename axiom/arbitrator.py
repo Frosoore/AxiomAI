@@ -552,7 +552,11 @@ class ArbitratorEngine:
             r["text"] if isinstance(r, dict) and "text" in r else str(r)
             for r in rag_results
             if not (isinstance(r, dict) and r.get("chunk_type") == "lore")
-            and not any(str(r.get("text" if isinstance(r, dict) else r, "")).strip() in h for h in history_contents if h)
+            and not any(
+                str(r.get("text", "") if isinstance(r, dict) else r).strip() in h
+                for h in history_contents
+                if h
+            )
         ]
         ctx.retrieved_memory = rag_results
 

@@ -157,6 +157,11 @@ def isolated_axiom_data_dir(tmp_path, tmp_path_factory, monkeypatch):
 
     _axiom_paths.reset()
     try:
+        from axiom.kernel.loader import set_safe_mode
+        set_safe_mode(False)
+    except Exception:
+        pass
+    try:
         from axiom import config as _axiom_config
         _axiom_config._CONFIG_CACHE.clear()
     except Exception:
@@ -164,6 +169,11 @@ def isolated_axiom_data_dir(tmp_path, tmp_path_factory, monkeypatch):
 
     yield data_dir
 
+    try:
+        from axiom.kernel.loader import set_safe_mode
+        set_safe_mode(False)
+    except Exception:
+        pass
     _axiom_paths.reset()
     after = _guard_state()
     touched = [k for k in before if before[k] != after[k]]

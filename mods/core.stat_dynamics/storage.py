@@ -49,7 +49,11 @@ def fork_modifiers(
             id_map[key] = str(uuid.uuid4())
         return id_map[key]
 
-    if target_turn < _present_turn(conn, src_save_id):
+    has_snaps = conn.execute(
+        "SELECT 1 FROM Modifier_Snapshots WHERE save_id = ? LIMIT 1;",
+        (src_save_id,),
+    ).fetchone() is not None
+    if target_turn < _present_turn(conn, src_save_id) or (target_turn == 0 and has_snaps):
         # Same lookup as modifiers_at / rollback_modifiers. No snapshot row for
         # turn N means "no modifiers then": never fall back on the present
         # modifiers (they belong to later turns).
@@ -60,7 +64,14 @@ def fork_modifiers(
         mod_rows = json.loads(row[0]) if row and row[0] else []
     else:
         mod_rows = [
-            dict(r) for r in conn.execute(
+            {
+                "modifier_id": r[0],
+                "entity_id": r[1],
+                "stat_key": r[2],
+                "delta": r[3],
+                "minutes_remaining": r[4],
+            }
+            for r in conn.execute(
                 "SELECT modifier_id, entity_id, stat_key, delta, minutes_remaining "
                 "FROM Active_Modifiers WHERE save_id = ?;",
                 (src_save_id,),

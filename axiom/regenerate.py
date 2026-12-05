@@ -51,18 +51,28 @@ def _filter_kwargs(func: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
 
 
 def history_to_messages(history: list[dict]) -> list[dict]:
-    """Convert the event-sourced history (user_input / narrative_text) into LLM
+    """Convert the event-sourced history (user_input / hero_intent / narrative_text) into LLM
     messages (the active variant is authoritative for the narrative).
     """
     messages: list[dict] = []
     for h in history:
         payload = h.get("payload", "")
-        if h.get("event_type") == "user_input":
+        etype = h.get("event_type")
+        if etype in ("user_input", "hero_intent"):
             text = payload.get("text", str(payload)) if isinstance(payload, dict) else str(payload)
-            messages.append({"role": "user", "content": text})
-        elif h.get("event_type") == "narrative_text":
+            if etype == "hero_intent" and messages and messages[-1].get("role") == "user":
+                messages[-1]["content"] = f"{messages[-1]['content']}\n[Hero] INTENT: {text}"
+            else:
+                messages.append({"role": "user", "content": text})
+        elif etype == "narrative_text":
             if isinstance(payload, dict) and "variants" in payload:
-                text = payload["variants"][payload["active"]]
+                variants = payload.get("variants") or [""]
+                active = int(payload.get("active", 0) or 0)
+                if active < 0 or active >= len(variants):
+                    active = 0
+                text = variants[active]
+            elif isinstance(payload, dict):
+                text = payload.get("text", "")
             else:
                 text = str(payload)
             messages.append({"role": "assistant", "content": text})
@@ -121,15 +131,27 @@ def regenerate_variant(
             dctx.save_id = save_id
             dctx.turn_id = turn_id
             dctx.step_id = turn_id
+            dctx.user_input = user_message
+            dctx.intents = {player_id: user_message}
+            dctx.player_entity_id = player_id
+            dctx.mode = "Normal"
+            dctx.verbosity = verbosity_level
             dctx.history = list(llm_history)
             dctx.combined_intents_text = user_message
             dctx.local_character_names = []
             dctx.rag_chunks = []
             dctx.memory_lines = []
+            dctx.vector_memory = None
+            dctx.all_stats = {}
+            dctx.entities = []
+            dctx.write_batch = None
 
             for mod_id, contrib in registry.get_slot_entries("axiom.turn:prompt_sections"):
                 try:
                     raw = contrib(dctx) if callable(contrib) else contrib
+                    if isinstance(raw, dict) and callable(raw.get("builder")):
+                        raw = {**raw, "text": raw["builder"](dctx)}
+                        raw.pop("builder", None)
                     if raw is None:
                         continue
                     if isinstance(raw, str):
@@ -182,7 +204,34 @@ def regenerate_variant(
         pre_history_offset = 1
         for sec in extra_sections:
             pos, txt = sec["position"], sec["text"]
-            if pos in ("system", "after_system", "after_lore") and prompt:
+            if pos == "after_lore" and prompt:
+                content = prompt[0]["content"]
+                post_lore_markers = (
+                    "\n\nCHARACTER BACKGROUND:",
+                    "\n\nSTORY SETUP",
+                    "\n\nDEFINED STATS",
+                    "\n\nCURRENT STATE:",
+                    "\n\nLOCATION:",
+                    "\n\nWORLD EVENTS TRIGGERED:",
+                )
+                earliest = -1
+                for marker in post_lore_markers:
+                    m_idx = content.find(marker)
+                    if m_idx != -1 and (earliest == -1 or m_idx < earliest):
+                        earliest = m_idx
+                if earliest != -1:
+                    prompt[0]["content"] = f"{content[:earliest].rstrip()}\n\n{txt}{content[earliest:]}"
+                else:
+                    idx = content.find("~~~json")
+                    if idx != -1:
+                        prefix_idx = content.rfind("At the end of your response", 0, idx)
+                        if prefix_idx == -1:
+                            prefix_idx = content.rfind("You MUST end your response", 0, idx)
+                        split_at = prefix_idx if prefix_idx != -1 else idx
+                        prompt[0]["content"] = f"{content[:split_at].rstrip()}\n\n{txt}\n\n{content[split_at:].lstrip()}"
+                    else:
+                        prompt[0]["content"] += f"\n\n{txt}"
+            elif pos in ("system", "after_system") and prompt:
                 content = prompt[0]["content"]
                 idx = content.find("~~~json")
                 if idx != -1:
@@ -242,6 +291,11 @@ def regenerate_variant(
 
     call_kwargs = _filter_kwargs(llm.stream_tokens, extra_kwargs)
 
+    # Suppress any trailing ~~~json / ```json fence during live streaming too (M-3).
+    fence_markers = ("~~~", "```")
+    stream_buf = ""
+    in_fence = False
+
     for token in llm.stream_tokens(
         prompt,
         temperature=temperature,
@@ -251,8 +305,25 @@ def regenerate_variant(
         **call_kwargs,
     ):
         narrative_text += token
-        if on_token is not None:
-            on_token(token)
+        if on_token is None or in_fence:
+            continue
+        stream_buf += token
+        for marker in fence_markers:
+            idx = stream_buf.find(marker)
+            if idx != -1:
+                if idx > 0:
+                    on_token(stream_buf[:idx])
+                stream_buf = ""
+                in_fence = True
+                break
+        if not in_fence and len(stream_buf) > 3:
+            emit = stream_buf[:-3]
+            stream_buf = stream_buf[-3:]
+            if emit:
+                on_token(emit)
+
+    if on_token is not None and not in_fence and stream_buf:
+        on_token(stream_buf)
 
     # Garde-fou : un modèle qui émet quand même un bloc JSON ne doit pas le
     # stocker dans la variante (il s'afficherait et repartirait dans l'historique).

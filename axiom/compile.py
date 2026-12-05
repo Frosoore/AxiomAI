@@ -575,6 +575,9 @@ def compile_universe(
     conn = sqlite3.connect(str(tmp_db))
     try:
         _populate(conn, parsed)
+        if kernel_registry is None:
+            from axiom.kernel.registry import get_active_registry
+            kernel_registry = get_active_registry()
         if kernel_registry is not None:
             uni_toml_path = src_dir / "universe.toml"
             universe_toml: dict[str, Any] = {}

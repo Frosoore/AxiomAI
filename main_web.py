@@ -45,7 +45,7 @@ from axiom.universe import Universe
 from axiom.session import Session
 from axiom.logger import logger
 from axiom.schema import create_universe_db, get_connection
-from axiom.paths import UNIVERSES_DIR, get_settings_file, get_config_dir
+from axiom.paths import get_universes_dir, get_settings_file, get_config_dir
 from core.localization import get_translations_dict, tr
 from core.st_parser import parse_st_card
 
@@ -155,6 +155,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
         is_enabled_by_default,
         is_mod_active,
         is_mod_enabled,
+        is_mod_enabled_in_config,
         is_mod_usable,
         is_safe_mode,
         plan_modpack,
@@ -179,7 +180,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
     mods_out = []
     for idx, (manifest, m_path) in enumerate(ordered, start=1):
         mid = manifest.id
-        enabled = is_mod_enabled(mid, cfg, manifest)
+        enabled = is_mod_enabled_in_config(mid, cfg, manifest) if is_safe_mode() else is_mod_enabled(mid, cfg, manifest)
         active = is_mod_active(mid)
         usable = is_mod_usable(mid, cfg)
         current = get_mod_status(mid)
@@ -788,10 +789,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/universes":
             try:
-                # Scan ~/AxiomAI/universes
-                UNIVERSES_DIR.mkdir(parents=True, exist_ok=True)
+                # Scan universes directory dynamically (honours AXIOM_DATA_DIR)
+                universes_dir = get_universes_dir()
+                universes_dir.mkdir(parents=True, exist_ok=True)
                 universes = []
-                for p in UNIVERSES_DIR.glob("*"):
+                for p in universes_dir.glob("*"):
                     if p.suffix == ".db" or (p.is_dir() and not p.name.startswith(".")):
                         # Load saves (compile fresh folder universes on demand)
                         db_path = p
@@ -1478,7 +1480,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             try:
                 safe_name = "".join(c if c.isalnum() or c in "_ " else "_" for c in name)
-                db_path = UNIVERSES_DIR / f"{safe_name}.db"
+                universes_dir = get_universes_dir()
+                universes_dir.mkdir(parents=True, exist_ok=True)
+                db_path = universes_dir / f"{safe_name}.db"
                 create_universe_db(str(db_path))
                 provision_blank_universe(str(db_path), name)
                 self.send_json({"status": "success", "path": str(db_path)})
@@ -1492,7 +1496,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             try:
                 from axiom.package import unpack_universe
-                dest_folder = UNIVERSES_DIR / Path(axiom_path).stem
+                universes_dir = get_universes_dir()
+                universes_dir.mkdir(parents=True, exist_ok=True)
+                dest_folder = universes_dir / Path(axiom_path).stem
                 unpack_universe(axiom_path, str(dest_folder))
                 self.send_json({"status": "success", "path": str(dest_folder)})
             except Exception as exc:
@@ -1512,12 +1518,14 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 data = parse_st_card(st_path)
                 name = data.get("name", "Unknown Character")
                 safe_name = "".join(c if c.isalnum() or c in "_ " else "_" for c in name)
-                db_path = UNIVERSES_DIR / f"ST_{safe_name}.db"
+                universes_dir = get_universes_dir()
+                universes_dir.mkdir(parents=True, exist_ok=True)
+                db_path = universes_dir / f"ST_{safe_name}.db"
                 
                 # Check duplicate
                 counter = 1
                 while db_path.exists():
-                    db_path = UNIVERSES_DIR / f"ST_{safe_name}_{counter}.db"
+                    db_path = universes_dir / f"ST_{safe_name}_{counter}.db"
                     counter += 1
                 
                 db_path_str = str(db_path)
@@ -1992,7 +2000,13 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             try:
                 from axiom.canonize import canonize_story
                 from axiom.backends.base import GenerationCancelled
-                llm = getattr(ACTIVE_SESSION, "_llm", None)
+                from axiom.config import resolve_extraction_model
+                from axiom.session import resolve_llm_backend
+                cfg_canon = load_config()
+                try:
+                    llm = resolve_llm_backend(cfg_canon, model_override=resolve_extraction_model(cfg_canon))
+                except Exception:
+                    llm = getattr(ACTIVE_SESSION, "_llm", None)
                 if llm is not None:
                     llm.cancel_event = TURN_CANCEL
                     TURN_CANCEL.clear()
@@ -2000,7 +2014,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     ACTIVE_SESSION._db_path,
                     text,
                     preview=bool(preview),
-                    llm=None,
+                    llm=llm,
                     origin_turn=int(getattr(ACTIVE_SESSION, "_turn_id", 0) or 0),
                     save_id=ACTIVE_SESSION._save_id,
                 )
@@ -2552,13 +2566,12 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             try:
                 from axiom.library import convert_flat_db_to_folder
-                new_folder = Path(uni_path).parent / Path(uni_path).stem
-                convert_flat_db_to_folder(uni_path, str(new_folder))
-                
-                # Delete old db if successful
-                Path(uni_path).unlink(missing_ok=True)
-                
-                self.send_json({"status": "success", "new_path": str(new_folder)})
+                converted = convert_flat_db_to_folder(uni_path)
+                self.send_json({
+                    "status": "success",
+                    "new_path": str(converted.get("source_dir", "")),
+                    "db_path": str(converted.get("db_path", "")),
+                })
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
@@ -2738,13 +2751,20 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing 'staged_dir' in request payload")
                 return
             import tempfile as _tf
+            from axiom.kernel.llm_creator import (
+                ModTestsFailedError,
+                apply_generated_mod,
+                get_default_staged_mods_dir,
+            )
             resolved_staged = Path(staged_dir).resolve()
-            tmp_root = Path(_tf.gettempdir()).resolve()
-            if not resolved_staged.is_dir() or not resolved_staged.is_relative_to(tmp_root):
-                self.send_error_json(403, "staged_dir must be an existing temporary staging directory")
+            allowed_roots = (get_default_staged_mods_dir(), Path(_tf.gettempdir()).resolve())
+            if not resolved_staged.is_dir() or not any(
+                resolved_staged.is_relative_to(root) and resolved_staged != root
+                for root in allowed_roots
+            ):
+                self.send_error_json(403, "staged_dir must be an existing staged mod directory")
                 return
             try:
-                from axiom.kernel.llm_creator import ModTestsFailedError, apply_generated_mod
                 installed_path, axmod_path = apply_generated_mod(str(resolved_staged))
                 self.send_json({
                     "status": "success",
@@ -2766,13 +2786,13 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 from axiom.kernel.loader import (
                     disable_mod_hot,
                     get_load_state,
-                    is_mod_enabled,
+                    is_mod_enabled_in_config,
                     set_mod_enabled,
                 )
                 cfg = load_config()
                 manifest_map = {m.id: m for m, _ in discover_installed_mods()}
                 manifest = manifest_map.get(mod_id)
-                current_enabled = is_mod_enabled(mod_id, cfg, manifest)
+                current_enabled = is_mod_enabled_in_config(mod_id, cfg, manifest)
                 desired = payload.get("enabled")
                 new_state = (not current_enabled) if desired is None else bool(desired)
                 set_mod_enabled(cfg, mod_id, new_state)
@@ -2818,10 +2838,16 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing 'mod_id' in request payload")
                 return
             try:
+                from axiom.kernel.loader import get_user_mods_dir
                 from axiom.kernel.store import install_mod_from_store
                 kwargs = {"version": version, "repo_url": repo, "enable": True}
                 if dest:
-                    kwargs["dest_dir"] = dest
+                    user_mods_root = get_user_mods_dir()
+                    resolved_dest = Path(str(dest)).resolve()
+                    if not resolved_dest.is_relative_to(user_mods_root):
+                        self.send_error_json(403, "dest must stay within the user mods directory")
+                        return
+                    kwargs["dest_dir"] = str(resolved_dest)
                 installed_path = install_mod_from_store(mod_id, **kwargs)
                 self.send_json({
                     "status": "success",
@@ -2890,7 +2916,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             try:
                 from axiom.package import unpack_universe
-                dest_folder = UNIVERSES_DIR / tmp.stem
+                universes_dir = get_universes_dir()
+                universes_dir.mkdir(parents=True, exist_ok=True)
+                dest_folder = universes_dir / tmp.stem
                 unpack_universe(str(tmp), str(dest_folder))
                 self.send_json({"status": "success", "path": str(dest_folder)})
             except Exception as exc:
@@ -2906,7 +2934,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(403, "SillyTavern importer mod (axiom.sillytavern) is disabled or unavailable.")
                 return
             try:
-                tmp = _write_upload("file", (".png", ".json", ".webp"))
+                tmp = _write_upload("file", (".png", ".json"))
             except ValueError as exc:
                 self.send_error_json(400, str(exc))
                 return
@@ -3244,6 +3272,20 @@ def query_params_from_url(url: str) -> dict:
 def run_server(port=8000):
     from axiom.config import load_config
     from axiom.kernel.loader import get_kernel_registry, interface_unavailable_message
+
+    # Match Qt startup provisioning (bundled universes + beta defaults) safely
+    try:
+        from core.builtin_keys import apply_beta_defaults, register_builtin_providers
+        register_builtin_providers()
+        apply_beta_defaults()
+    except Exception:
+        logger.debug("Web server builtin provider/beta defaults skipped", exc_info=True)
+    try:
+        from core.bundled_universes import install_bundled_universes
+        install_bundled_universes()
+    except Exception:
+        logger.debug("Web server bundled universes install skipped", exc_info=True)
+
     cfg = load_config()
 
     # The process modpack: bootstrapped once, shared by every Session (D-4). The web

@@ -143,6 +143,11 @@ def get_saves_dir() -> Path:
     return _data_root() / "saves"
 
 
+def get_universes_dir() -> Path:
+    """Root of the universes directory, honours injected/env data_dir."""
+    return _data_root() / "universes"
+
+
 def get_assets_dir() -> Path:
     """Root of the generated images (`assets/<save_id>/turn_<n>.png`),
     honours injected/env data_dir.

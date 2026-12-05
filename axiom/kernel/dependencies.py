@@ -50,10 +50,13 @@ def check_python_requirement(req_str: str) -> tuple[bool, str | None]:
 
     # Try using packaging.requirements if available
     try:
-        from packaging.requirements import Requirement
+        from packaging.requirements import InvalidRequirement, Requirement
         from packaging.version import Version
 
-        req = Requirement(req_str)
+        try:
+            req = Requirement(req_str)
+        except InvalidRequirement as err:
+            return False, f"Invalid Python requirement specifier '{req_str}': {err}"
         pkg_name = req.name
         try:
             installed_version_str = importlib.metadata.version(pkg_name)
@@ -61,12 +64,15 @@ def check_python_requirement(req_str: str) -> tuple[bool, str | None]:
             return False, f"Package '{pkg_name}' is not installed."
 
         if req.specifier:
-            installed_v = Version(installed_version_str)
-            if not req.specifier.contains(installed_v):
-                return (
-                    False,
-                    f"Package '{pkg_name}' version {installed_version_str} does not satisfy specifier '{req.specifier}'.",
-                )
+            try:
+                installed_v = Version(installed_version_str)
+                if not req.specifier.contains(installed_v):
+                    return (
+                        False,
+                        f"Package '{pkg_name}' version {installed_version_str} does not satisfy specifier '{req.specifier}'.",
+                    )
+            except Exception as err:
+                return False, f"Could not compare version for '{pkg_name}': {err}"
         return True, None
     except ImportError:
         pass

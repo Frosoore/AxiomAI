@@ -107,7 +107,12 @@ def _runtime_free_cache_copy(cache_db: Path, tmp_dir: Path) -> Path:
 
     with closing(sqlite3.connect(str(clean))) as conn:
         conn.execute("PRAGMA foreign_keys=OFF;")
-        for table in get_runtime_tables():
+        tables_to_purge = list(get_runtime_tables()) + ["Mod_Schema_Versions", "Save_Meta"]
+        seen_lower: set[str] = set()
+        for table in tables_to_purge:
+            if table.lower() in seen_lower:
+                continue
+            seen_lower.add(table.lower())
             row = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE;", (table,)
             ).fetchone()
@@ -231,11 +236,33 @@ def _unique_name(dest_root: Path, stem: str) -> str:
     return name
 
 
+def _safe_extract_axiom_zip(axiom_path: Path, dest: Path) -> None:
+    """Extract a .axiom ZIP archive into dest while rejecting Zip Slip & symlinks."""
+    dest_resolved = dest.resolve()
+    dest_resolved.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(str(axiom_path), "r") as zf:
+        for info in zf.infolist():
+            member = info.filename
+            norm = member.replace("\\", "/")
+            if "\x00" in norm or norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":"):
+                raise PackageError(f"Unsafe path in .axiom archive: {member!r}")
+            if any(part == ".." for part in Path(norm).parts):
+                raise PackageError(f"Path traversal ('..') in .axiom archive: {member!r}")
+            unix_mode = (info.external_attr >> 16) & 0o170000
+            if unix_mode == 0o120000:
+                raise PackageError(f"Symlink entry refused in .axiom archive: {member!r}")
+            target = (dest_resolved / norm).resolve()
+            try:
+                target.relative_to(dest_resolved)
+            except ValueError as err:
+                raise PackageError(f"Archive member escapes destination: {member!r}") from err
+        zf.extractall(dest_resolved)
+
+
 def _unpack_v2(axiom_path: Path, dest_root: Path, name: str) -> Path:
     dest = dest_root / name
     dest.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(str(axiom_path), "r") as zf:
-        zf.extractall(dest)
+    _safe_extract_axiom_zip(axiom_path, dest)
 
     cache_db = dest / CACHE_DIRNAME / CACHE_DB_NAME
     cache_hash = dest / CACHE_DIRNAME / CACHE_HASH_NAME
@@ -253,8 +280,7 @@ def _import_v1(axiom_path: Path, dest_root: Path, name: str) -> Path:
     """Convertit un `.axiom` v1 (JSON) en arborescence v2."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
         tmp = Path(tmp_dir)
-        with zipfile.ZipFile(str(axiom_path), "r") as zf:
-            zf.extractall(tmp)
+        _safe_extract_axiom_zip(axiom_path, tmp)
 
         try:
             meta = json.loads((tmp / "universe_meta.json").read_text(encoding="utf-8"))

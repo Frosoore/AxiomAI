@@ -201,7 +201,7 @@ axiom mod dev <mod_dir>/               # Live hot-reloading development loop for
 axiom mod test <mod_path_or_axmod>     # Run structural checks, D4 UI rule & unit tests
 axiom mod validate <mod_path>          # Statically validate mod.toml and patch targets
 axiom mod pack <mod_dir>/              # Package mod into distributable .axmod archive
-axiom mod generate "<instruction>"     # Generate complete mod via LLM with sandbox diff
+axiom mod generate "<instruction>"     # Generate complete mod via LLM with staged diff
 ```
 
 ---
@@ -236,7 +236,7 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with sand
             │ Hooks                   │ Slots (Collect, Chain, Excl)│ Patches (@patchable)
             ▼                         ▼                             ▼
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│                            MICRO-NOYAU (axiomai-engine 1.0.0)                     │
+│                              MICRO-NOYAU (axiom/kernel/)                         │
 ├──────────────────────────────────────────────────────────────────────────────────┤
 │ • Chargeur & Résolveur DAG (Topologie, Conflits, Ordre utilisateur)              │
 │ • Registre Central (Hooks, Slots typés, Services inter-mods)                     │
@@ -251,7 +251,7 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with sand
 
 | Mod ID | Role & Responsibility / Rôle & Responsabilité | Key Anchor Points / Points d'ancrage | Persistence / Persistance |
 | --- | --- | --- | --- |
-| **`axiom.world`** | Entities, base stats, RulesEngine, locations / Entités, stats, règles et lieux | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types` | `versioned_kv` |
+| **`axiom.world`** | Entities, base stats, RulesEngine, locations / Entités, stats, règles et lieux | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types` | `events` (`Event_Log` / `State_Cache`) |
 | **`axiom.turn`** | Narrative pipeline & tool-calls / Pipeline narratif & tool-calls | Hook `execute_step` ; Slots `prompt_sections`, `output_fields`, `llm_backend` | `events` (`Event_Log`) |
 | **`axiom.minimal_chat`** | Minimal fallback chat pipeline (safe mode / all-off) / Pipeline de secours minimal | Hook `execute_step` ; Slot `llm_backend` | `events` (`Event_Log`) |
 | **`core.stat_dynamics`** | Passive stat evolution, fatigue decay / Décroissance des jauges | Hooks `arbitrate_stats`, `after_step` | `step_keyed_table` (`Modifier_Snapshots`) |
@@ -272,7 +272,7 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with sand
 ### Mod Authoring & Tooling / Création de Mods
 
 ```bash
-# 1. LLM Generation with sandbox staging & color diff / Génération LLM avec diff
+# 1. LLM Generation with staged diff / Génération LLM avec diff avant installation
 axiom mod generate "Add a thirst mechanic that increases when traveling through the desert"
 
 # 2. Manual scaffolding & live hot-reload / Échafaudage manuel & rechargement à chaud
@@ -283,9 +283,9 @@ axiom mod dev mods/myauthor.myfeature/
 axiom mod test mods/myauthor.myfeature/
 axiom mod pack mods/myauthor.myfeature/
 
-# 4. Search & install from Store / Recherche et installation depuis le Store
-axiom mods search "lockpicking"
-axiom mods install community.lockpicking
+# 4. Search & install from a store index (--repo-url or AXIOM_STORE_INDEX_URL)
+axiom mods search "survival" --repo-url https://example.org/axiom-mods/index.json
+axiom mods install community.survival --repo-url https://example.org/axiom-mods/index.json
 ```
 
 ### Canonical `main.py` Template / Modèle Canonique `main.py`
@@ -296,18 +296,24 @@ from axiom.kernel.context import ModContext
 def init(ctx: ModContext) -> None:
     # 1. Contribute to turn prompt / Injecter dans le prompt
     def inject_prompt(step_ctx):
-        return ("system", 50, "Special rule: The player is thirsty.")
+        return {"position": "system", "depth": 50, "text": "Special rule: The player is thirsty."}
     ctx.contribute_slot("axiom.turn:prompt_sections", inject_prompt)
 
     # 2. Intercept LLM outputs / Traitement des sorties LLM
     def handle_output(data, turn_ctx):
-        turn_ctx.write_batch.stage_event("thirst_update", {"value": 10})
-    ctx.contribute_slot("axiom.turn:output_fields", {"thirst_level": handle_output})
+        turn_ctx.write_batch.stage_event("thirst_update", {"value": data})
+    ctx.contribute_slot("axiom.turn:output_fields", {
+        "name": "thirst_level",
+        "schema": 0,
+        "description": "Updated thirst level (0-100).",
+        "handler": handle_output,
+    })
 
     # 3. Reversible patch if needed / Patch chirurgical réversible (D11)
     def patch_prompt(orig_fn, *args, **kwargs):
         messages = orig_fn(*args, **kwargs)
-        messages[0]["content"] += "\n(Scorching Desert)"
+        if messages:
+            messages[0]["content"] += "\n(Scorching Desert)"
         return messages
     ctx.patch("axiom.prompts:build_narrative_prompt", "around", patch_prompt)
 ```
@@ -319,7 +325,7 @@ def init(ctx: ModContext) -> None:
 - **Core ↔ Mod Decoupling:** `axiom/` never imports `mods.`, `ui/`, or `workers/` (verified by `tests/test_mods_decoupling_and_effectivity.py`). *(Note: standalone PyPI packaging of `axiomai-engine` without the `mods/` directory is still in progress).*
 - **Fail-Safe Startup:** Native `--safe-mode` flag across launchers (`python main.py --safe-mode`, `python main_web.py --safe-mode`, `axiom --safe-mode play ...`) loads only the essential official recovery set (interfaces, providers, and `axiom.minimal_chat`).
 
-Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en Français](docs/guides/mods.md)** | **[Architecture Synthesis](maintenance/Mods/SYNTHESIS_ARCHITECTURE.en.md)**.
+Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en Français](docs/guides/mods.fr.md)** | **[Architecture Synthesis](maintenance/Mods/SYNTHESIS_ARCHITECTURE.en.md)**.
 
 ---
 
@@ -350,7 +356,7 @@ Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en
 - 🤝 **Contributing:** Contributions (bug fixes, new mods, UI enhancements, documentation) are welcome!
   1. Fork the repository.
   2. Create a feature branch: `git checkout -b feature/MyFeature`.
-  3. Ensure all tests pass: `bash test.sh` or `.venv/bin/pytest tests/`.
+  3. Ensure all tests pass: `bash test.sh` (isolates Qt Multimedia tests that conflict when run in-process with the rest of `tests/`).
   4. Commit and push your changes.
   5. Open a Pull Request.
 

@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-05** · `engine`/`mods`/`ui`/`web`/`tests` · fix: deep code-first audit of the `mods` branch (Lots 4–7) — fixed kernel loader/safe-mode/patcher/tester/store edge cases, cross-save epoch guards, atomic mod migrations (`SAVEPOINT`), Zip Slip protection, `EventSourcer.state_at` + snapshot fidelity, `core.stat_dynamics`/`axiom.inventory`/`axiom.world`/`axiom.providers`/`axiom.help_system` bugs, Web production 403/500 endpoints (`/api/mods/apply`, `/api/creator/convert`, `/api/store/install`), Qt dynamic Creator tabs & aux worker errors, strengthened Golden Step & regression tests, and aligned all docs with actual code.
 - **2026-10-03** · `engine` · fix: mods branch review + first correction pass (hermetic tests and CI, kernel loader/patches/creator fixes, fork keeps living memory, LLM errors surface again, correction loop restored); unvalidated licence clause removed; real status in `maintenance/Mods/ETAT_REEL.md`. Site: September dev log + blog post "Axiom is getting mods".
 - **2026-09-22** · `site` · change: Dev updates for July (quiet month) and a note on August's regressions; removed the expired tester banner; new blog post "Quiet, but stable".
 

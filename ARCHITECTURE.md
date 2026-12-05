@@ -13,9 +13,9 @@
 
 ## TL;DR (les 5 règles d'or)
 
-1. **La logique de jeu vit dans `axiom/`** (le moteur). Pas dans `ui/`, pas dans `workers/`.
-2. **`axiom/` est headless : il ne doit JAMAIS importer Qt (PySide6) ni `ui/` ni `workers/`.**
-3. **La dépendance est à sens unique : `ui/` et `workers/` importent `axiom/`, jamais l'inverse.**
+1. **La logique de jeu vit dans `axiom/` et dans les mods métier (`mods/`).** Pas dans `mods/axiom.ui.qt/ui/`, pas dans `workers/`.
+2. **`axiom/` est headless : il ne doit JAMAIS importer Qt (PySide6), ni `mods.`, ni `ui/`, ni `workers/`.**
+3. **La dépendance est à sens unique : `mods/axiom.ui.qt/ui/` et `workers/` importent `axiom/`, jamais l'inverse.**
 4. **Une seule source de vérité par feature.** Un worker Qt est une **coquille fine** qui lance la
    logique du moteur dans un thread et relaie sa progression — il ne contient pas la logique lui-même.
 5. **Pour utiliser un helper côté moteur, on le DÉPLACE dans `axiom/`** (on ne fait pas
@@ -71,8 +71,9 @@ python -m axiom.cli play <univers.axiom>     # text-adventure terminal
 ```
 ```python
 from axiom import Session, Universe
-from axiom.config import load_config, build_llm_from_config
-sess = Session("univers.axiom", save_id, llm=build_llm_from_config(load_config()))
+from axiom.config import load_config
+from axiom.session import resolve_llm_backend
+sess = Session("univers.axiom", save_id, llm=resolve_llm_backend(load_config()))
 sess.take_turn("J'ouvre la porte.", on_token=print)   # streaming
 ```
 
@@ -105,10 +106,10 @@ pour toute logique longue.
   → Implémente-la dans `axiom/` (méthode sur `Session`, ou nouveau module `axiom/xxx.py`).
   → Si elle est longue/bloquante et appelée par le GUI, ajoute un **worker-coquille** dans `workers/`
     qui la lance dans un QThread et relaie la progression (callbacks → signaux).
-  → Branche l'UI dans `ui/` (widgets + connexions de signaux).
+  → Branche l'UI dans `mods/axiom.ui.qt/ui/` (widgets + connexions de signaux).
 
 - **Pure présentation (widget, dialogue, style, layout) ?**
-  → `ui/` uniquement. Pas de logique de jeu dedans.
+  → `mods/axiom.ui.qt/ui/` (ou `web/`) uniquement. Pas de logique de jeu dedans.
 
 ### Exemple — le patron worker-coquille (à copier)
 
@@ -196,8 +197,7 @@ Les anciens modules monolithiques ont été déplacés dans `axiom/` ou extraits
 
 ## Pourquoi tout ça ?
 
-- **Réutilisable** : le moteur tourne en GUI, en CLI (`axiom play`), et demain en serveur/web ou en
-  notebook — même code, sans Qt.
+- **Réutilisable** : le moteur tourne en GUI Qt (`main.py`), en serveur/web (`main_web.py` / `web/`), en CLI (`axiom play`), ou en script Python — même code, sans Qt.
 - **Testable** : pas de `QApplication`, les tests moteur sont rapides et déterministes.
 - **Cleanup pas cher** : tant que la logique reste dans `axiom/` (et pas éparpillée dans l'UI),
   reprendre/refondre/déplacer une feature est trivial.
@@ -208,9 +208,10 @@ Les anciens modules monolithiques ont été déplacés dans `axiom/` ou extraits
 
 ## Packaging & distribution (où sont les trucs)
 
-Le moteur `axiom/` est un **package pip-installable** publié sur PyPI : **`axiomai-engine`**
+Le moteur `axiom/` est conçu comme un **package pip-installable** publié sur PyPI : **`axiomai-engine`**
 (les noms `axiom`, `axiom-engine` et `axiomai` étaient pris/refusés). Le nom d'**import** reste
 `axiom`. L'app Qt n'est **pas** distribuée — elle vit ici comme vitrine du moteur.
+*(Note branche `mods` : la publication PyPI standalone de l'ère modulaire sans le dossier `mods/` reste en attente — voir `maintenance/Mods/ETAT_REEL.md`, point S5.)*
 
 | Quoi | Où |
 |------|-----|

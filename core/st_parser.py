@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from axiom.config import load_config
-from axiom.kernel.loader import is_mod_enabled
+from axiom.kernel.loader import is_mod_usable
 
 
 def parse_st_card(filepath: str | Path) -> dict[str, Any]:
@@ -20,7 +20,12 @@ def parse_st_card(filepath: str | Path) -> dict[str, Any]:
         RuntimeError: If axiom.sillytavern mod is disabled or missing.
         ValueError: If file parsing fails or format is unsupported.
     """
-    if not is_mod_enabled("axiom.sillytavern", load_config()):
+    if not is_mod_usable("axiom.sillytavern", load_config()):
         raise RuntimeError("SillyTavern Card Importer mod (axiom.sillytavern) is disabled.")
+    from axiom.kernel.registry import get_active_registry
+    reg = get_active_registry()
+    svc = reg.get_service("sillytavern") if reg is not None else None
+    if svc is not None and hasattr(svc, "parse_card"):
+        return svc.parse_card(filepath)
     from mods.axiom.sillytavern.main import parse_st_card as mod_parse_st_card
     return mod_parse_st_card(filepath)

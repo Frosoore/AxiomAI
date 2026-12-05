@@ -76,17 +76,25 @@ def reload_mod_instance(
         new_ctx.declare_slot(slot_name, rule)
 
     # 3. Reload module
+    from axiom.kernel.importer import register_mod_root
+    register_mod_root(manifest.id, mod_dir)
+
     main_py = mod_dir / "main.py"
     module = None
     if main_py.is_file():
-        module_name = f"axiom_mod_{manifest.id.replace('.', '_')}"
+        module_name = f"axiom_mod_{manifest.id.replace('.', '_').replace('-', '_')}"
         spec = importlib.util.spec_from_file_location(
             module_name, main_py, submodule_search_locations=[str(mod_dir)]
         )
         if spec is None or spec.loader is None:
             raise ImportError(f"Failed to create spec for {main_py}")
         # Drop stale submodules so edited helper files are reloaded too.
-        for name in [n for n in sys.modules if n == module_name or n.startswith(module_name + ".")]:
+        pkg_prefix = f"mods.{manifest.id}"
+        for name in [
+            n for n in sys.modules
+            if n == module_name or n.startswith(module_name + ".")
+            or n == pkg_prefix or n.startswith(pkg_prefix + ".")
+        ]:
             sys.modules.pop(name, None)
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
@@ -181,6 +189,10 @@ def watch_mod(
                 else:
                     on_event(f"[ModDev] Reloaded mod {mod_id} successfully.")
         except Exception as err:
+            # Advance last_mtime & clear cleaned-up context so watch_mod awaits a real edit
+            # instead of spam-looping every interval (M4).
+            current_ctx = None
+            last_mtime = get_mod_tree_mtime(path)
             on_event(f"[ModDev] Error (awaiting fix): {err}")
 
         first = False

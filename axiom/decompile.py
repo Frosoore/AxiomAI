@@ -481,6 +481,9 @@ def decompile_universe(
     # .gitignore : le cache compilé n'est jamais versionné.
     (out / ".gitignore").write_text(f"{CACHE_DIRNAME}/\n", encoding="utf-8")
 
+    if kernel_registry is None:
+        from axiom.kernel.registry import get_active_registry
+        kernel_registry = get_active_registry()
     if kernel_registry is not None:
         import sqlite3
         with sqlite3.connect(str(db_path)) as db_conn:

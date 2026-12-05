@@ -181,7 +181,10 @@ def get_default_staged_mods_dir() -> Path:
     env_dir = os.environ.get("AXIOM_STAGED_MODS_DIR")
     if env_dir:
         return Path(env_dir).resolve()
-    return (Path.home() / ".cache" / "AxiomAI" / "staged_mods").resolve()
+    from axiom import paths
+    if paths._data_root_override is not None or os.environ.get("AXIOM_DATA_DIR"):
+        return (paths._data_root() / "staged_mods").resolve()
+    return (paths.get_app_cache_dir() / "staged_mods").resolve()
 
 
 def _parse_llm_json(raw_text: str) -> dict[str, Any]:
@@ -407,17 +410,32 @@ def apply_generated_mod(
     target_root.mkdir(parents=True, exist_ok=True)
     dest_dir = target_root / manifest.id
 
-    # Clean replacement: copy into a temporary sibling, then swap.
+    # True atomic sibling swap with backup & rollback on failure (H8).
     tmp_dir = Path(tempfile.mkdtemp(prefix=f".{manifest.id}.", dir=target_root))
+    backup_dir = target_root / f".{manifest.id}.backup.{os.getpid()}"
+    had_existing = dest_dir.exists()
+    moved_to_backup = False
     try:
         shutil.copytree(
             src_dir,
             tmp_dir / "mod",
             ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"),
         )
-        if dest_dir.exists():
-            shutil.rmtree(dest_dir)
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir, ignore_errors=True)
+        if had_existing:
+            dest_dir.rename(backup_dir)
+            moved_to_backup = True
         (tmp_dir / "mod").rename(dest_dir)
+        if moved_to_backup and backup_dir.exists():
+            shutil.rmtree(backup_dir, ignore_errors=True)
+    except BaseException:
+        if moved_to_backup and backup_dir.exists() and not dest_dir.exists():
+            try:
+                backup_dir.rename(dest_dir)
+            except OSError:
+                pass
+        raise
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 

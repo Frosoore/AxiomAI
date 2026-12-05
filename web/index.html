@@ -55,7 +55,7 @@
         <h1 data-tr="hub_title">Universe Library</h1>
         <div class="header-actions">
           <button id="hub-import-st-btn" class="btn-secondary" data-tr="import_st" data-doc="hub.import_st">Import SillyTavern</button>
-          <input type="file" id="hub-import-st-file" accept=".png,.json,.webp" hidden>
+          <input type="file" id="hub-import-st-file" accept=".png,.json" hidden>
           <button id="hub-import-btn" class="btn-secondary" data-tr="import" data-doc="hub.import">Import .axiom</button>
           <input type="file" id="hub-import-file" accept=".axiom" hidden>
           <button id="hub-create-btn" class="btn-primary" data-tr="new_universe" data-doc="hub.create">New Universe</button>
@@ -1423,7 +1423,7 @@
 
         <!-- Tab 2: AI Mod Creator -->
         <div id="mods-panel-generate" class="mods-tab-panel hidden">
-          <p class="hint">Describe the mechanic or extension you want. The AI generates a sandboxed mod and validates it before you confirm installation.</p>
+          <p class="hint">Describe the mechanic or extension you want. The AI generates a mod in a preparation folder and runs static validation before you confirm installation.</p>
           <div class="form-group">
             <label>Mod instruction</label>
             <textarea id="mod-gen-prompt" rows="4" placeholder="E.g. Add a thirst mechanic that rises when exploring deserts..."></textarea>

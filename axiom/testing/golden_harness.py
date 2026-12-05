@@ -439,11 +439,11 @@ class SessionStateCanonicalizer:
         with get_connection(db_path) as conn:
             conn.row_factory = sqlite3.Row
             present = {
-                r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table';")
+                r[0].lower() for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table';")
             }
             raw: dict[str, list[dict[str, Any]]] = {}
             for spec in specs:
-                if spec.table_name not in present:
+                if spec.table_name.lower() not in present:
                     raw[spec.table_name] = []
                     continue
                 available_cols = cls._table_columns(conn, spec.table_name)

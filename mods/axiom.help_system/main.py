@@ -8,11 +8,9 @@ providing access to documentation dialogs).
 from __future__ import annotations
 
 from typing import Any
-from PySide6.QtWidgets import QApplication
 
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
-from mods.axiom.help_system.ui import help_system, help_dialogs
 
 
 class HelpSystemService:
@@ -23,16 +21,27 @@ class HelpSystemService:
 
     def get_pages(self) -> dict[str, tuple[str, ...]]:
         """Return the documentation pages registry."""
+        from mods.axiom.help_system.ui import help_system
         return help_system.PAGES
 
-    def install_gate(self, app: QApplication | None = None) -> None:
+    def install_gate(self, app: Any = None) -> None:
         """Install tooltip gate on the given or current QApplication."""
+        try:
+            from PySide6.QtWidgets import QApplication
+            from mods.axiom.help_system.ui import help_system
+        except ImportError:
+            return
         target_app = app or QApplication.instance()
         if target_app is not None:
             help_system.install_tooltip_gate(target_app)
 
-    def uninstall_gate(self, app: QApplication | None = None) -> None:
+    def uninstall_gate(self, app: Any = None) -> None:
         """Uninstall tooltip gate."""
+        try:
+            from PySide6.QtWidgets import QApplication
+            from mods.axiom.help_system.ui import help_system
+        except ImportError:
+            return
         target_app = app or QApplication.instance()
         if target_app is not None:
             help_system.uninstall_tooltip_gate(target_app)
@@ -51,15 +60,26 @@ def get_service() -> HelpSystemService | None:
 
 
 def init(ctx: ModContext) -> None:
-    """Mod entry point."""
+    """Mod entry point (headless-safe: PySide6 is imported lazily only when Qt is running)."""
     global _service_instance
     service = HelpSystemService(ctx)
     _service_instance = service
     ctx.register_service("help_system", service)
 
-    # Automatically install the tooltip gate if QApplication is already running
-    app = QApplication.instance()
-    if app is not None:
-        service.install_gate(app)
+    # Automatically install the tooltip gate if PySide6 and QApplication are active
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is not None:
+            service.install_gate(app)
+    except ImportError:
+        logger.debug("PySide6 not installed; axiom.help_system running in headless mode.")
 
+    def _teardown() -> None:
+        global _service_instance
+        service.uninstall_gate()
+        if _service_instance is service:
+            _service_instance = None
+
+    ctx.on_cleanup(_teardown)
     logger.info("Mod 'axiom.help_system' initialized successfully.")

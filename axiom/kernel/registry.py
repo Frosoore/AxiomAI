@@ -270,6 +270,18 @@ class KernelRegistry:
         mod_id: str | None = None,
     ) -> None:
         """Declare an official slot with an aggregation rule (mod_id = declaring mod)."""
+        if slot_name in self._slot_rules:
+            existing_owner = self._slot_owners.get(slot_name)
+            if existing_owner != mod_id and self._slot_rules[slot_name] != rule:
+                logger.warning(
+                    "Slot '%s' already declared as %s by %s; ignoring redeclaration as %s by %s.",
+                    slot_name,
+                    self._slot_rules[slot_name].value,
+                    existing_owner or "kernel",
+                    rule.value,
+                    mod_id or "kernel",
+                )
+                return
         self._slot_rules[slot_name] = rule
         self._slot_owners.setdefault(slot_name, mod_id)
 

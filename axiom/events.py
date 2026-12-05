@@ -316,18 +316,36 @@ class EventSourcer:
         # stats, then replay the batch on top (handles intra-batch chained
         # deltas, e.g. rule-engine cascades touching the same stat twice).
         cache: dict[str, dict[str, str]] = {}
-        placeholders = ",".join("?" * len(entity_ids))
+        lower_ids = {str(eid).lower() for eid in entity_ids}
+        placeholders = ",".join("?" * len(lower_ids))
+        aliases: dict[str, str] = {}
         with get_connection(self._db_path) as conn:
+            aliases = stat_key_aliases_from_definitions(conn)
             rows = conn.execute(
                 f"SELECT entity_id, stat_key, stat_value FROM State_Cache "
-                f"WHERE save_id = ? AND entity_id IN ({placeholders});",
-                (save_id, *entity_ids),
+                f"WHERE save_id = ? AND LOWER(entity_id) IN ({placeholders});",
+                (save_id, *lower_ids),
             ).fetchall()
             for r in rows:
-                cache.setdefault(r["entity_id"], {})[r["stat_key"]] = r["stat_value"]
+                cache.setdefault(r[0], {})[r[1]] = r[2]
+
+            try:
+                base_rows = conn.execute(
+                    f"SELECT entity_id, stat_key, stat_value FROM Entity_Stats "
+                    f"WHERE LOWER(entity_id) IN ({placeholders});",
+                    (*lower_ids,),
+                ).fetchall()
+                for r in base_rows:
+                    eid, sk, sv = r[0], r[1], r[2]
+                    ent_stats = cache.setdefault(eid, {})
+                    canon_key = resolve_stat_key(sk, ent_stats.keys(), aliases=aliases)
+                    if canon_key not in ent_stats:
+                        ent_stats[canon_key] = str(sv)
+            except sqlite3.OperationalError:
+                pass
 
         for event in relevant:
-            cache = self._apply_event(event, cache)
+            cache = self._apply_event(event, cache, aliases=aliases)
 
         upsert_data = [
             (save_id, eid, sk, sv)
@@ -369,11 +387,19 @@ class EventSourcer:
         for r in rows:
             db_cache.setdefault(r["entity_id"], {})[r["stat_key"]] = r["stat_value"]
 
-        # 2. Freshly replay all events
-        events = self.get_events(save_id)
+        # 2. Freshly replay all events (including turn 0 genesis) on top of universe base stats
+        events = self.get_events(save_id, start_turn_id=-1)
         replayed_cache: dict[str, dict[str, str]] = {}
+        aliases: dict[str, str] = {}
+        with get_connection(self._db_path) as conn:
+            aliases = stat_key_aliases_from_definitions(conn)
+            try:
+                for r in conn.execute("SELECT entity_id, stat_key, stat_value FROM Entity_Stats;").fetchall():
+                    replayed_cache.setdefault(r[0], {})[r[1]] = str(r[2])
+            except sqlite3.OperationalError:
+                pass
         for event in events:
-            replayed_cache = self._apply_event(event, replayed_cache)
+            replayed_cache = self._apply_event(event, replayed_cache, aliases=aliases)
 
         # 3. Compare
         mismatches: dict[str, Any] = {}
@@ -399,16 +425,23 @@ class EventSourcer:
     ) -> dict[str, dict[str, str]]:
         """Compute the materialised state by replaying events, without touching the DB.
 
-        Pure read: replays Event_Log (optionally up to a turn) and returns the
-        resulting `entity_id -> {stat_key: stat_value}` map. Used by snapshotting
-        and by the save editor (`axiom.saves`) to materialise state at any point.
+        Pure read: seeds from authored Entity_Stats, replays Event_Log (optionally
+        up to a turn) with canonical stat aliases, and returns the resulting
+        `entity_id -> {stat_key: stat_value}` map. Used by snapshotting and by
+        the save editor (`axiom.saves`) to materialise state at any point.
         """
+        from axiom.db_helpers import load_definition_stats
+
         # start_turn_id=-1 : rejoue depuis le tout début, **tour 0 inclus** (le
         # défaut start_turn_id=0 de get_events exclut le tour 0, réservé aux events
         # « genesis » d'une save importée — cf. axiom.saves).
-        cache: dict[str, dict[str, str]] = {}
+        cache: dict[str, dict[str, str]] = {
+            eid: dict(stats) for eid, stats in load_definition_stats(self._db_path).items()
+        }
+        with get_connection(self._db_path) as conn:
+            stat_aliases = stat_key_aliases_from_definitions(conn)
         for event in self.get_events(save_id, start_turn_id=-1, up_to_turn_id=up_to_turn_id):
-            cache = self._apply_event(event, cache)
+            cache = self._apply_event(event, cache, aliases=stat_aliases)
         return cache
 
     def take_snapshot(self, save_id: str, turn_id: int) -> None:
@@ -462,6 +495,7 @@ class EventSourcer:
     def _apply_event(
         event: dict[str, Any],
         cache: dict[str, dict[str, str]],
+        aliases: dict[str, str] | None = None,
     ) -> dict[str, dict[str, str]]:
         """Apply a single event to an in-memory stats cache and return the result.
 
@@ -510,7 +544,7 @@ class EventSourcer:
                 else:
                     cache[entity_id] = {}
 
-            stat_key = resolve_stat_key(stat_key, cache.get(entity_id, {}))
+            stat_key = resolve_stat_key(stat_key, cache.get(entity_id, {}), aliases=aliases)
 
             if event_type == "stat_set" or "value" in payload:
                 # Unconditional string assignment

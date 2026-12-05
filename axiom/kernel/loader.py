@@ -141,6 +141,24 @@ def is_enabled_by_default(manifest: ModManifest) -> bool:
     return bool(mod_section.get("enabled_by_default", True)) if isinstance(mod_section, dict) else True
 
 
+def is_mod_enabled_in_config(
+    mod_id: str,
+    config: AppConfig | None = None,
+    manifest: ModManifest | None = None,
+) -> bool:
+    """User's persisted enable/disable choice (ignores safe mode so UIs can edit next-launch config)."""
+    if config is not None:
+        if hasattr(config, "disabled_mods") and getattr(config, "disabled_mods") and mod_id in config.disabled_mods:
+            return False
+        if hasattr(config, "mod_settings") and isinstance(config.mod_settings, dict):
+            settings = config.mod_settings.get(mod_id, {})
+            if isinstance(settings, dict) and "enabled" in settings:
+                return bool(settings["enabled"])
+    if manifest is not None:
+        return is_enabled_by_default(manifest)
+    return mod_id not in _DEFAULT_DISABLED
+
+
 def is_mod_enabled(
     mod_id: str,
     config: AppConfig | None = None,
@@ -153,17 +171,13 @@ def is_mod_enabled(
     explicit choice, a mod declared `enabled_by_default = false` is off.
     """
     if is_safe_mode():
+        if not _SAFE_MODE_ELIGIBLE:
+            try:
+                discover_mods()
+            except Exception:
+                pass
         return mod_id in _SAFE_MODE_ELIGIBLE
-    if config is not None:
-        if hasattr(config, "disabled_mods") and getattr(config, "disabled_mods") and mod_id in config.disabled_mods:
-            return False
-        if hasattr(config, "mod_settings") and isinstance(config.mod_settings, dict):
-            settings = config.mod_settings.get(mod_id, {})
-            if isinstance(settings, dict) and "enabled" in settings:
-                return bool(settings["enabled"])
-    if manifest is not None:
-        return is_enabled_by_default(manifest)
-    return mod_id not in _DEFAULT_DISABLED
+    return is_mod_enabled_in_config(mod_id, config, manifest)
 
 
 # ---------------------------------------------------------------------------
@@ -238,14 +252,19 @@ def discover_mods(extra_dirs: list[Path] | None = None) -> list[tuple[ModManifes
                 logger.info("Mod '%s' in %s is shadowed by %s", mod_id, entry[1], found[mod_id][1])
                 continue
             found[mod_id] = entry
-            if is_safe_mode_eligible(entry[0], entry[1]):
-                _SAFE_MODE_ELIGIBLE.add(mod_id)
-            else:
-                _SAFE_MODE_ELIGIBLE.discard(mod_id)
-            if is_enabled_by_default(entry[0]):
-                _DEFAULT_DISABLED.discard(mod_id)
-            else:
-                _DEFAULT_DISABLED.add(mod_id)
+
+    if extra_dirs is None:
+        _SAFE_MODE_ELIGIBLE.clear()
+        _DEFAULT_DISABLED.clear()
+    for mod_id, entry in found.items():
+        if is_safe_mode_eligible(entry[0], entry[1]):
+            _SAFE_MODE_ELIGIBLE.add(mod_id)
+        else:
+            _SAFE_MODE_ELIGIBLE.discard(mod_id)
+        if is_enabled_by_default(entry[0]):
+            _DEFAULT_DISABLED.discard(mod_id)
+        else:
+            _DEFAULT_DISABLED.add(mod_id)
 
     return sorted(found.values(), key=lambda t: t[0].id)
 
@@ -347,6 +366,11 @@ def plan_modpack(
         for manifest, path in installed:
             if manifest.id == "axiom.minimal_chat":
                 if not _is_explicitly_disabled("axiom.minimal_chat", config):
+                    missing_chat_py = check_mod_python_dependencies(manifest)
+                    if missing_chat_py:
+                        plan.statuses["axiom.minimal_chat"].state = STATE_MISSING_PY
+                        plan.statuses["axiom.minimal_chat"].reason = "; ".join(missing_chat_py)
+                        break
                     candidates["axiom.minimal_chat"] = manifest
                     unavailable.pop("axiom.minimal_chat", None)
                     unavailable_manifests.pop("axiom.minimal_chat", None)
@@ -672,29 +696,42 @@ def _extract_archive(path: Path, manifest: ModManifest) -> Path:
         shutil.rmtree(tmp)
     tmp.mkdir(parents=True)
     with zipfile.ZipFile(path, "r") as zf:
-        names = zf.namelist()
-        toml_entries = [n for n in names if n.replace("\\", "/").lower().endswith("mod.toml")]
+        infos = zf.infolist()
+        norm_names = [info.filename.replace("\\", "/") for info in infos]
+        toml_entries = [
+            n for n in norm_names
+            if n.lower() == "mod.toml" or n.lower().endswith("/mod.toml")
+        ]
         top = ""
-        if "mod.toml" not in names and toml_entries:
-            # archive packed with a top folder: <folder>/mod.toml
-            top = min(toml_entries, key=len)[: -len("mod.toml")]
-        for name in names:
-            norm = name.replace("\\", "/")
+        if "mod.toml" not in [n.lower() for n in norm_names] and toml_entries:
+            # archive packed with a top folder: <folder>/mod.toml (pick shallowest)
+            best = min(toml_entries, key=lambda n: (n.count("/"), len(n), n))
+            top = best[: -len("mod.toml")]
+        for info, norm in zip(infos, norm_names):
+            unix_mode = (info.external_attr >> 16) & 0o170000
+            if unix_mode == 0o120000:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise ModLoadError(f"Symlink entry refused in archive {path}: {info.filename!r}")
             if top and not norm.startswith(top):
                 continue
             rel = norm[len(top):]
             if not rel or rel.endswith("/"):
                 continue
+            if "\x00" in rel or rel.startswith("/") or (len(rel) >= 2 and rel[1] == ":") or ".." in Path(rel).parts:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise ModLoadError(f"Unsafe path '{info.filename}' in archive {path}")
             target = (tmp / rel).resolve()
             if tmp.resolve() not in target.parents:
                 shutil.rmtree(tmp, ignore_errors=True)
-                raise ModLoadError(f"Unsafe path '{name}' in archive {path}")
+                raise ModLoadError(f"Unsafe path '{info.filename}' in archive {path}")
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(zf.read(name))
+            target.write_bytes(zf.read(info.filename))
     try:
         tmp.rename(dest)
-    except OSError:
-        shutil.rmtree(tmp, ignore_errors=True)  # another process extracted it first
+    except OSError as err:
+        shutil.rmtree(tmp, ignore_errors=True)
+        if not (dest / "mod.toml").is_file():
+            raise ModLoadError(f"Failed to finalize archive cache {dest}: {err}") from err
     return dest
 
 
@@ -793,7 +830,63 @@ class ModLoadState:
         if st is not None:
             st.state, st.reason = STATE_FAULTED, reason
         for dep in self.dependents_of(mod_id):
-            self.disable(dep, f"Required dependency '{mod_id}' was disabled: {reason}", cascade=True)
+            # The faulted dependency is already purged: force cleanup of its dependents
+            # so no broken mod keeps running without a required dependency (K5/C3).
+            self.disable(
+                dep,
+                f"Required dependency '{mod_id}' was disabled: {reason}",
+                cascade=True,
+                _force_hot=True,
+            )
+
+    def _can_cascade_hot(self, root_mod_id: str) -> bool:
+        """True if root_mod_id and every transitive dependent can be disabled hot (D-5)."""
+        queue = [root_mod_id]
+        visited: set[str] = set()
+        while queue:
+            cur = queue.pop(0)
+            if cur in visited:
+                continue
+            visited.add(cur)
+            cur_ctx = self.contexts.get(cur)
+            if cur_ctx is not None and not cur_ctx.can_disable_hot:
+                return False
+            queue.extend(self.dependents_of(cur))
+        return True
+
+    def _try_promote_minimal_chat(self) -> bool:
+        """Promote axiom.minimal_chat when no other turn_pipeline provider remains."""
+        if (
+            is_safe_mode()
+            or _is_explicitly_disabled("axiom.minimal_chat", getattr(self, "config", None))
+            or "axiom.minimal_chat" not in self.statuses
+        ):
+            return False
+        chat_st = self.statuses["axiom.minimal_chat"]
+        if chat_st.state == STATE_ACTIVE:
+            return True
+        if chat_st.path is None:
+            return False
+        try:
+            _m, chat_ctx, chat_module = load_mod(
+                chat_st.path, self.registry, getattr(self, "config", None), force_enabled=True
+            )
+            if chat_ctx is not None:
+                chat_st.state, chat_st.reason = STATE_ACTIVE, "Promoted as turn pipeline fallback."
+                self.contexts["axiom.minimal_chat"] = chat_ctx
+                self.modules["axiom.minimal_chat"] = chat_module
+                if "axiom.minimal_chat" not in self.load_order:
+                    self.load_order.append("axiom.minimal_chat")
+                chat_st.order = len(self.load_order) - 1
+                self.registry.set_mod_order(self.load_order)
+                if hasattr(self.registry, "set_exclusive_order"):
+                    user_order = get_user_mod_order(getattr(self, "config", None))
+                    self.registry.set_exclusive_order(_compute_effective_order(self.load_order, user_order))
+                return True
+        except Exception as err:
+            chat_st.state, chat_st.reason = STATE_FAILED, f"Fallback load failed: {err}"
+            logger.error("Failed to promote fallback axiom.minimal_chat: %s", err)
+        return False
 
     def disable(
         self,
@@ -802,22 +895,43 @@ class ModLoadState:
         cascade: bool = True,
         *,
         _allow_fallback: bool = True,
+        _force_hot: bool = False,
     ) -> str:
         """Disable one loaded mod. Returns "now", "next_launch" or "not_loaded" (D-5)."""
         ctx = self.contexts.get(mod_id)
         st = self.statuses.get(mod_id)
         if ctx is None or st is None or st.state not in (STATE_ACTIVE, STATE_NEXT_LAUNCH):
             return "not_loaded"
-        if not ctx.can_disable_hot:
+
+        allow_fb = _allow_fallback and (mod_id != "axiom.minimal_chat")
+        provides_turn = bool(
+            st.manifest and ("turn_pipeline" in st.manifest.ordering.provides or mod_id == "turn_pipeline")
+        )
+
+        # Decide hot vs next_launch BEFORE mutating anything: if a transitive dependent
+        # cannot be disabled hot, defer the whole sub-graph to next_launch so a running
+        # raw_code/patch child never loses its required parent mid-session (C3).
+        needs_next_launch = not _force_hot and (
+            not ctx.can_disable_hot or (cascade and not self._can_cascade_hot(mod_id))
+        )
+        if needs_next_launch:
             st.state = STATE_NEXT_LAUNCH
-            st.reason = f"{reason} Takes effect at next launch (the mod uses patches or raw code)."
+            if not ctx.can_disable_hot:
+                st.reason = f"{reason} Takes effect at next launch (the mod uses patches or raw code)."
+            else:
+                st.reason = f"{reason} Takes effect at next launch (a dependent mod uses patches or raw code)."
             outcome = "next_launch"
         else:
             ctx.cleanup()
             self.registry.purge_mod(mod_id)
             st.state, st.reason = STATE_DISABLED, reason
             outcome = "now"
-        allow_fb = _allow_fallback and (mod_id != "axiom.minimal_chat")
+
+        # Promote minimal_chat BEFORE cascading turn_pipeline dependents so running UI mods
+        # (axiom.ui.qt, axiom.ui.web, axiom.cli) stay alive when axiom.turn is disabled (C3).
+        if outcome == "now" and allow_fb and provides_turn and not _dependency_loaded(self, "turn_pipeline"):
+            self._try_promote_minimal_chat()
+
         if cascade:
             if outcome == "next_launch":
                 # Recursive cascade: transitive dependents (C -> B -> A) also wait for next launch (K7).
@@ -840,31 +954,15 @@ class ModLoadState:
                         f"Required dependency '{mod_id}' was disabled.",
                         cascade=True,
                         _allow_fallback=False,
+                        _force_hot=_force_hot,
                     )
 
         if (
             outcome == "now"
             and allow_fb
             and not _dependency_loaded(self, "turn_pipeline")
-            and not is_safe_mode()
-            and not _is_explicitly_disabled("axiom.minimal_chat", getattr(self, "config", None))
         ):
-            if "axiom.minimal_chat" in self.statuses:
-                chat_st = self.statuses["axiom.minimal_chat"]
-                if chat_st.state != STATE_ACTIVE:
-                    try:
-                        _m, chat_ctx, chat_module = load_mod(
-                            chat_st.path, self.registry, getattr(self, "config", None), force_enabled=True
-                        )
-                        if chat_ctx is not None:
-                            chat_st.state, chat_st.reason = STATE_ACTIVE, "Promoted as turn pipeline fallback."
-                            self.contexts["axiom.minimal_chat"] = chat_ctx
-                            self.modules["axiom.minimal_chat"] = chat_module
-                            if "axiom.minimal_chat" not in self.load_order:
-                                self.load_order.append("axiom.minimal_chat")
-                    except Exception as err:
-                        chat_st.state, chat_st.reason = STATE_FAILED, f"Fallback load failed: {err}"
-                        logger.error("Failed to promote fallback axiom.minimal_chat: %s", err)
+            self._try_promote_minimal_chat()
 
         return outcome
 
@@ -930,6 +1028,7 @@ def bootstrap_all_mods(
     from axiom.storage_registry import mark_mod_storage_ready
     forget_declared_storage()
     mark_mod_storage_ready()
+    turn_pipeline_storage_failed = False
     for manifest, path in installed:
         st = plan.statuses.get(manifest.id)
         try:
@@ -941,6 +1040,8 @@ def bootstrap_all_mods(
                 st.state, st.reason = STATE_FAILED, f"Storage declaration failed: {err}"
                 if manifest.id in plan.load_order:
                     plan.load_order.remove(manifest.id)
+                if "turn_pipeline" in manifest.ordering.provides or manifest.id == "turn_pipeline":
+                    turn_pipeline_storage_failed = True
 
     if user_order is None:
         user_order = get_user_mod_order(config)
@@ -995,6 +1096,10 @@ def bootstrap_all_mods(
                     state.modules["axiom.minimal_chat"] = mod_chat
                     if "axiom.minimal_chat" not in state.load_order:
                         state.load_order.append("axiom.minimal_chat")
+                    st_chat.order = len(state.load_order) - 1
+                    registry.set_mod_order(state.load_order)
+                    if hasattr(registry, "set_exclusive_order"):
+                        registry.set_exclusive_order(_compute_effective_order(state.load_order, user_order))
                     return True
                 st_chat.state, st_chat.reason = STATE_FAILED, "Fallback axiom.minimal_chat could not be loaded."
             except Exception as err:
@@ -1012,6 +1117,16 @@ def bootstrap_all_mods(
             if st_other.manifest and dep_name in st_other.manifest.ordering.provides and st_other.reason:
                 causes.append(f"'{mid}': {st_other.reason}")
         return "; ".join(causes)
+
+    # If a turn_pipeline mod failed during storage declaration (before the load loop)
+    # and no other turn_pipeline remains in plan.load_order, promote minimal_chat now
+    # so dependent UI mods in plan.load_order still start cleanly (M6).
+    if turn_pipeline_storage_failed and not any(
+        "turn_pipeline" in (plan.statuses[mid].manifest.ordering.provides if plan.statuses[mid].manifest else [])
+        or mid == "turn_pipeline"
+        for mid in plan.load_order
+    ):
+        _promote_minimal_chat_fallback()
 
     for mod_id in plan.load_order:
         st = plan.statuses[mod_id]
@@ -1138,23 +1253,17 @@ def is_mod_usable(
             return state.is_active(mod_id)
         return is_mod_enabled(mod_id, config)
 
-    if not is_mod_enabled(mod_id, config):
-        return False
-
     if state is not None:
         st = state.get_status(mod_id)
-        if st is not None:
-            if st.state in (
-                STATE_FAILED,
-                STATE_FAULTED,
-                STATE_REJECTED,
-                STATE_SAFE_MODE,
-                STATE_MISSING_PY,
-            ):
-                return False
-            if config is None and not st.is_loaded:
-                return False
-    return True
+        if st is None:
+            return False
+        if not st.is_loaded:
+            return False
+        if config is not None and _is_explicitly_disabled(mod_id, config):
+            return False
+        return True
+
+    return is_mod_enabled(mod_id, config)
 
 
 def disable_mod_hot(

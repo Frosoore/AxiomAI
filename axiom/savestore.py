@@ -935,12 +935,14 @@ def fork_save_separated(
     tmp = src_path.parent / f"save_tmp_{uuid.uuid4().hex}.db"
     shutil.copyfile(src_path, tmp)
     try:
+        from axiom.saves import resolve_point
+        resolved_turn = resolve_point(str(tmp), save_id, at_turn=at_turn, at_minute=at_minute)
         new_id = fork_save(
             str(tmp),
             save_id,
-            at_turn=at_turn,
-            at_minute=at_minute,
+            at_turn=resolved_turn,
             player_name=player_name,
+            external=False,
         )
         with closing(sqlite3.connect(str(tmp))) as conn:
             conn.execute("PRAGMA foreign_keys=ON;")
@@ -952,6 +954,8 @@ def fork_save_separated(
     except BaseException:
         _remove_db_files(tmp)
         raise
+    from axiom.storage_registry import execute_external_fork
+    execute_external_fork(save_id, new_id, resolved_turn)
     return {"save_id": new_id, "db_path": str(final_db)}
 
 
@@ -979,9 +983,11 @@ def duplicate_save(
 
     if not is_separated_save_db(db_path):
         from axiom.saves import fork_save
+        from axiom.storage_registry import find_storage_spec
 
         new_id = fork_save(db_path, save_id, player_name=player_name)
-        copy_save_assets(save_id, new_id)
+        if find_storage_spec("assets") is None:
+            copy_save_assets(save_id, new_id)
         return {"save_id": new_id, "db_path": db_path}
 
     # Fige le WAL pour copier un fichier principal complet.
@@ -1047,6 +1053,8 @@ def delete_save(universe_db: str | Path, save_id: str) -> bool:
     db_path = resolve_save_db(universe_db, save_id)
     if db_path is None:
         return False
+    from axiom.epoch import get_session_epoch_manager
+    get_session_epoch_manager(save_id).bump()
     with closing(sqlite3.connect(db_path)) as conn:
         conn.execute("PRAGMA foreign_keys=ON;")
         conn.execute("DELETE FROM Saves WHERE save_id = ?;", (save_id,))
@@ -1056,6 +1064,14 @@ def delete_save(universe_db: str | Path, save_id: str) -> bool:
     if remaining == 0 and is_separated_save_db(db_path):
         _remove_db_files(Path(db_path))
     delete_save_assets(save_id)
+    try:
+        import shutil as _shutil
+        from axiom import paths
+        vec_dir = paths.get_vector_dir() / save_id
+        if vec_dir.is_dir():
+            _shutil.rmtree(vec_dir, ignore_errors=True)
+    except Exception:
+        pass
     return True
 
 

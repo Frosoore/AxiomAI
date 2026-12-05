@@ -100,6 +100,9 @@ def refresh_definition(
         conn.execute("PRAGMA defer_foreign_keys=ON;")
         try:
             _sync_definition(conn, parsed, amnesty=amnesty)
+            if kernel_registry is None:
+                from axiom.kernel.registry import get_active_registry
+                kernel_registry = get_active_registry()
             if kernel_registry is not None:
                 import tomllib
                 uni_toml_path = src_dir / "universe.toml"

@@ -154,7 +154,7 @@ class GeminiClient(LLMBackend):
         self._api_key = api_key
         self._model_name = model_name
         self._min_interval = 60.0 / requests_per_minute if requests_per_minute > 0 else 0.0
-        self._fallback_model = fallback_model.strip()
+        self._fallback_model = (fallback_model or "").strip()
         # Optional explicit context caching of a large, stable system prompt
         # (Phase 4 / B-4). Off by default. Maps (model, system-prompt hash) →
         # cache name, or None when that prompt is known to be uncacheable (too
