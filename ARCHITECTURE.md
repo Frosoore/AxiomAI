@@ -81,16 +81,16 @@ sess.take_turn("J'ouvre la porte.", on_token=print)   # streaming
 
 ## Comment marche un tour (le pipeline)
 
-`Session.take_turn(...)` est **la seule « machine à jouer un tour »**, partagée par le GUI et le CLI :
+`Session.take_turn(...)` est **la seule « machine à jouer un tour »**, partagée par le GUI Qt, le serveur Web (`main_web.py` + `web/app.js`) et le CLI :
 
 1. reconstruit l'historique depuis l'`Event_Log` (source canonique) ;
 2. (mode Companion) décide l'action du héros ;
-3. `Arbitrator.process_turn` : interroge la mémoire vectorielle (RAG), construit le prompt,
-   **streame** la réponse du LLM, applique les règles + modifiers, écrit les events, embed la narration ;
+3. délègue au pipeline de tour installé (`mods/axiom.turn/`, ou `mods/axiom.minimal_chat/` en repli minimal) qui orchestre `ArbitratorEngine` : collecte de contexte/RAG, sections de prompt des mods, **streaming** LLM, validation/règles/modifiers, commit transactionnel (`TurnWriteBatch`), puis jobs post-commit ;
 4. renvoie un `ArbitratorResult`.
 
-Côté GUI, `workers/narrative_worker.py` (`NarrativeWorker`) **enveloppe** cet appel dans un QThread.
-Côté CLI, `axiom/cli/play.py` l'appelle directement. **Même code moteur**, deux frontends.
+Côté GUI Qt, `workers/narrative_worker.py` (`NarrativeWorker`) **enveloppe** cet appel dans un QThread.
+Côté Web, `main_web.py` l'appelle sur un serveur HTTP local avec streaming SSE vers `web/app.js`.
+Côté CLI, `axiom/cli/play.py` l'appelle directement. **Même code moteur**, trois frontends.
 
 ### Progression : callbacks, pas signaux Qt
 

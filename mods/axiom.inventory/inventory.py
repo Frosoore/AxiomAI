@@ -80,7 +80,9 @@ def _is_container(conn: sqlite3.Connection, item_id: str) -> bool:
     return bool(row and row[0])
 
 
-def _holder_exists(conn: sqlite3.Connection, kind: str, holder_id: str) -> bool:
+def _holder_exists(
+    conn: sqlite3.Connection, kind: str, holder_id: str, save_id: str | None = None
+) -> bool:
     if kind == "entity":
         return conn.execute(
             "SELECT 1 FROM Entities WHERE entity_id = ?;", (holder_id,)
@@ -90,23 +92,36 @@ def _holder_exists(conn: sqlite3.Connection, kind: str, holder_id: str) -> bool:
             "SELECT 1 FROM Locations WHERE location_id = ?;", (holder_id,)
         ).fetchone() is not None
     if kind == "instance":
+        if save_id is not None:
+            return conn.execute(
+                "SELECT 1 FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
+                (save_id, holder_id),
+            ).fetchone() is not None
         return conn.execute(
             "SELECT 1 FROM Item_Instances WHERE instance_id = ?;", (holder_id,)
         ).fetchone() is not None
     return False
 
 
-def _depth_of(conn: sqlite3.Connection, kind: str, holder_id: str) -> int:
+def _depth_of(
+    conn: sqlite3.Connection, kind: str, holder_id: str, save_id: str | None = None
+) -> int:
     depth = 0
     seen: set[str] = set()
     while kind == "instance":
         if holder_id in seen:
             raise InventoryError("Inventory nest cycle.")
         seen.add(holder_id)
-        row = conn.execute(
-            "SELECT holder_kind, holder_id FROM Item_Instances WHERE instance_id = ?;",
-            (holder_id,),
-        ).fetchone()
+        if save_id is not None:
+            row = conn.execute(
+                "SELECT holder_kind, holder_id FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
+                (save_id, holder_id),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT holder_kind, holder_id FROM Item_Instances WHERE instance_id = ?;",
+                (holder_id,),
+            ).fetchone()
         if row is None:
             break
         kind, holder_id = row[0], row[1]
@@ -116,7 +131,13 @@ def _depth_of(conn: sqlite3.Connection, kind: str, holder_id: str) -> int:
     return depth
 
 
-def _would_cycle(conn: sqlite3.Connection, instance_id: str, dest_kind: str, dest_id: str) -> bool:
+def _would_cycle(
+    conn: sqlite3.Connection,
+    instance_id: str,
+    dest_kind: str,
+    dest_id: str,
+    save_id: str | None = None,
+) -> bool:
     if dest_kind != "instance":
         return False
     cursor = dest_id
@@ -125,10 +146,16 @@ def _would_cycle(conn: sqlite3.Connection, instance_id: str, dest_kind: str, des
         if cursor in seen:
             return True
         seen.add(cursor)
-        row = conn.execute(
-            "SELECT holder_kind, holder_id FROM Item_Instances WHERE instance_id = ?;",
-            (cursor,),
-        ).fetchone()
+        if save_id is not None:
+            row = conn.execute(
+                "SELECT holder_kind, holder_id FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
+                (save_id, cursor),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT holder_kind, holder_id FROM Item_Instances WHERE instance_id = ?;",
+                (cursor,),
+            ).fetchone()
         if row is None or row[0] != "instance":
             return False
         cursor = row[1]
@@ -155,9 +182,9 @@ def add_item(
     item_id = ensure_item_definition(
         conn, item_id, name=name, is_container=is_container
     )
-    if not _holder_exists(conn, holder_kind, holder_id):
+    if not _holder_exists(conn, holder_kind, holder_id, save_id=save_id):
         raise InventoryError(f"Unknown holder: {holder_kind}:{holder_id}")
-    dest_depth = _depth_of(conn, holder_kind, holder_id)
+    dest_depth = _depth_of(conn, holder_kind, holder_id, save_id=save_id)
     if dest_depth + 1 > MAX_NEST_DEPTH:
         raise InventoryError(f"Inventory nest exceeds {MAX_NEST_DEPTH} levels.")
 
@@ -220,8 +247,8 @@ def remove_item(
             f"Insufficient quantity (has {current}, needs {quantity})."
         )
     children = conn.execute(
-        "SELECT 1 FROM Item_Instances WHERE holder_kind = 'instance' AND holder_id = ?;",
-        (iid,),
+        "SELECT 1 FROM Item_Instances WHERE save_id = ? AND holder_kind = 'instance' AND holder_id = ?;",
+        (save_id, iid),
     ).fetchone()
     if children and current - quantity <= 0:
         raise InventoryError("Empty the container before removing it.")
@@ -258,12 +285,12 @@ def move_item(
     item_id, current, src_kind, src_id = row[0], int(row[1]), row[2], row[3]
     if src_kind == dest_kind and src_id == dest_id:
         return instance_id
-    if not _holder_exists(conn, dest_kind, dest_id):
+    if not _holder_exists(conn, dest_kind, dest_id, save_id=save_id):
         raise InventoryError(f"Unknown holder: {dest_kind}:{dest_id}")
-    if _would_cycle(conn, instance_id, dest_kind, dest_id):
+    if _would_cycle(conn, instance_id, dest_kind, dest_id, save_id=save_id):
         raise InventoryError("Cannot move a container into itself.")
-    dest_depth = _depth_of(conn, dest_kind, dest_id)
-    extra = _subtree_height(conn, instance_id)
+    dest_depth = _depth_of(conn, dest_kind, dest_id, save_id=save_id)
+    extra = _subtree_height(conn, instance_id, save_id=save_id)
     if dest_depth + 1 + extra > MAX_NEST_DEPTH:
         raise InventoryError(f"Inventory nest exceeds {MAX_NEST_DEPTH} levels.")
 
@@ -293,15 +320,24 @@ def move_item(
     return _maybe_merge(conn, save_id, instance_id)
 
 
-def _subtree_height(conn: sqlite3.Connection, instance_id: str) -> int:
-    kids = conn.execute(
-        "SELECT instance_id FROM Item_Instances "
-        "WHERE holder_kind = 'instance' AND holder_id = ?;",
-        (instance_id,),
-    ).fetchall()
+def _subtree_height(
+    conn: sqlite3.Connection, instance_id: str, save_id: str | None = None
+) -> int:
+    if save_id is not None:
+        kids = conn.execute(
+            "SELECT instance_id FROM Item_Instances "
+            "WHERE save_id = ? AND holder_kind = 'instance' AND holder_id = ?;",
+            (save_id, instance_id),
+        ).fetchall()
+    else:
+        kids = conn.execute(
+            "SELECT instance_id FROM Item_Instances "
+            "WHERE holder_kind = 'instance' AND holder_id = ?;",
+            (instance_id,),
+        ).fetchall()
     if not kids:
         return 0
-    return 1 + max(_subtree_height(conn, k[0]) for k in kids)
+    return 1 + max(_subtree_height(conn, k[0], save_id=save_id) for k in kids)
 
 
 def _maybe_merge(conn: sqlite3.Connection, save_id: str, instance_id: str) -> str:
@@ -521,8 +557,10 @@ def rollback_inventory(conn: sqlite3.Connection, save_id: str, target_turn_id: i
     """Restore Item_Instances to the snapshot of ``target_turn_id`` (rewind).
 
     Drops the snapshots of the erased future turns. If the target turn has no
-    snapshot (played before TICKET-095), the inventory is left as is and False
-    is returned — same behaviour as before this feature existed. Instance ids
+    snapshot: when the save has snapshots for other turns, the inventory is
+    treated as empty at the target (e.g. turn 0 before any item) and cleared;
+    when the save has no snapshot at all (played before TICKET-095), it is left
+    as is and False is returned. Instance ids
     are preserved so containers keep their contents. Runs on the caller's
     transaction (CheckpointManager.rewind); does not commit.
     """

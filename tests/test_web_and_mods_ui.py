@@ -129,10 +129,7 @@ def test_qt_mods_dialog_priority_order_and_exclusive_conflicts():
     app = QApplication.instance() or QApplication([])
     assert app is not None
 
-    ui_root = REPO_ROOT / "mods" / "axiom.ui.qt"
-    if str(ui_root) not in sys.path:
-        sys.path.insert(0, str(ui_root))
-    from ui.mods_dialog import ModsDialog
+    from mods.axiom.ui.qt.ui.mods_dialog import ModsDialog
 
     reset_kernel_registry()
     dlg = ModsDialog()

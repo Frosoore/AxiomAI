@@ -104,6 +104,9 @@ class KernelRegistry:
     def set_mod_order(self, order: list[str]) -> None:
         """Record the constrained load order; orders hooks, chains, collect slots (and exclusive fallback)."""
         self._mod_rank = {mod_id: i for i, mod_id in enumerate(order)}
+        # Reset explicit exclusive override so manual set_mod_order() calls take effect
+        # on EXCLUSIVE slots too (the loader calls set_exclusive_order() right after).
+        self._exclusive_rank = {}
 
     def set_exclusive_order(self, order: list[str]) -> None:
         """Record the user-preferred priority order for EXCLUSIVE slot winners (K3, §8)."""
@@ -157,9 +160,8 @@ class KernelRegistry:
         for name, owner in list(self._slot_owners.items()):
             if owner == mod_id:
                 self.undeclare_slot(name, mod_id)
-        for name, (owner, _svc) in list(self._services.items()):
-            if owner == mod_id:
-                del self._services[name]
+        for name in list(self._services):
+            self.unregister_service(name, mod_id)
 
     def disable_mod(self, mod_id: str, reason: str) -> None:
         """Disable a mod at runtime: cleanup of its context (hooks, slots, services,

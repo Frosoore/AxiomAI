@@ -105,42 +105,50 @@ class ConstantsSidebar(QWidget):
         layout.addWidget(self._tabs)
 
         # Contributed sidebar widgets from mods (axiom.ui.qt:sidebar_widget)
+        self._contributed_tabs: list[tuple[str, QWidget]] = []
         from axiom.kernel.registry import get_active_registry
         reg = get_active_registry()
         if reg:
-            for item in reg.get_slot_contributions("axiom.ui.qt:sidebar_widget"):
-                if isinstance(item, tuple) and len(item) == 2:
-                    title, widget = item
-                    if isinstance(widget, type):
-                        try:
-                            widget = widget(parent=self)
-                        except TypeError:
-                            widget = widget()
-                    self._tabs.addTab(widget, str(title))
-                elif isinstance(item, dict) and "title" in item and "widget" in item:
-                    title = item["title"]
-                    widget = item["widget"]
-                    if isinstance(widget, type):
-                        try:
-                            widget = widget(parent=self)
-                        except TypeError:
-                            widget = widget()
-                    self._tabs.addTab(widget, str(title))
-                elif isinstance(item, type):
-                    widget_id = getattr(item, "widget_id", "")
-                    if widget_id in ("timeline", "inventory"):
-                        # Handled by built-in scroll areas
-                        continue
-                    try:
-                        widget = item(parent=self)
-                    except TypeError:
-                        try:
-                            widget = item()
-                        except Exception:
+            entries = (
+                reg.get_slot_entries("axiom.ui.qt:sidebar_widget")
+                if hasattr(reg, "get_slot_entries")
+                else [("", item) for item in reg.get_slot_contributions("axiom.ui.qt:sidebar_widget")]
+            )
+            for mod_id, item in entries:
+                try:
+                    widget = None
+                    title = ""
+                    if isinstance(item, tuple) and len(item) == 2:
+                        title, widget = item
+                        if isinstance(widget, type):
+                            try:
+                                widget = widget(parent=self)
+                            except TypeError:
+                                widget = widget()
+                    elif isinstance(item, dict) and "title" in item and "widget" in item:
+                        title = item["title"]
+                        widget = item["widget"]
+                        if isinstance(widget, type):
+                            try:
+                                widget = widget(parent=self)
+                            except TypeError:
+                                widget = widget()
+                    elif isinstance(item, type):
+                        widget_id = getattr(item, "widget_id", "")
+                        if widget_id in ("timeline", "inventory"):
                             continue
-                    title_key = getattr(item, "title_key", getattr(widget, "title_key", None))
-                    title = tr(title_key) if title_key else getattr(item, "__name__", "Extension")
-                    self._tabs.addTab(widget, str(title))
+                        try:
+                            widget = item(parent=self)
+                        except TypeError:
+                            widget = item()
+                        title_key = getattr(item, "title_key", getattr(widget, "title_key", None))
+                        title = tr(title_key) if title_key else getattr(item, "__name__", "Extension")
+                    if widget is not None:
+                        self._tabs.addTab(widget, str(title))
+                        self._contributed_tabs.append((mod_id, widget))
+                except Exception as err:
+                    if mod_id and hasattr(reg, "report_fault"):
+                        reg.report_fault(mod_id, "slot 'axiom.ui.qt:sidebar_widget'", err)
 
     def update_mod_visibility(self, config=None) -> None:
         """Dynamically add or remove mod-dependent tabs based on active mods."""
@@ -166,6 +174,13 @@ class ConstantsSidebar(QWidget):
             self._tabs.removeTab(time_idx)
         elif time_enabled and time_idx == -1:
             self._tabs.addTab(self._time_scroll, tr("timeline"))
+
+        # Remove third-party contributed tabs whose mod is no longer usable.
+        for mod_id, widget in list(getattr(self, "_contributed_tabs", [])):
+            if mod_id and not is_mod_usable(mod_id, cfg):
+                idx = self._tabs.indexOf(widget)
+                if idx != -1:
+                    self._tabs.removeTab(idx)
 
     def retranslate_ui(self) -> None:
         """Refresh tab titles and header."""

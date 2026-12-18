@@ -65,9 +65,17 @@ class CalendarConfig:
     start_hour: int = 0
     start_minute: int = 0
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.minutes_per_hour, int) or self.minutes_per_hour < 1:
+            self.minutes_per_hour = 60
+        if not isinstance(self.hours_per_day, int) or self.hours_per_day < 1:
+            self.hours_per_day = 24
+        if not self.days_per_month:
+            self.days_per_month = [30] * 12
+
     @property
     def minutes_per_day(self) -> int:
-        return self.minutes_per_hour * self.hours_per_day
+        return max(1, int(self.minutes_per_hour)) * max(1, int(self.hours_per_day))
 
     @property
     def minutes_per_year(self) -> int:
@@ -175,10 +183,12 @@ class TimeSystem:
     def minutes_to_components(self, total_minutes: int) -> tuple[int, int, int]:
         """Convert session minutes back to Day, Hour, Min."""
         cfg = self.config
-        day = (total_minutes // cfg.minutes_per_day) + 1
-        rem = total_minutes % cfg.minutes_per_day
-        hour = rem // cfg.minutes_per_hour
-        minute = rem % cfg.minutes_per_hour
+        mph = max(1, int(cfg.minutes_per_hour))
+        mpd = max(1, int(cfg.minutes_per_day))
+        day = (total_minutes // mpd) + 1
+        rem = total_minutes % mpd
+        hour = rem // mph
+        minute = rem % mph
         return day, hour, minute
 
 

@@ -188,11 +188,13 @@ def extract_facts(
     when_hint: str | None = None,
     max_facts: int = _MAX_FACTS_DEFAULT,
     max_tokens: int | None = 4096,
+    raise_on_error: bool = False,
 ) -> list[Fact]:
     """Extract structured facts from ``narrative_text`` using ``llm``.
 
-    Returns ``[]`` for empty input or on any backend/parse failure (never raises),
-    so a living-mode background job can call it fire-and-forget.
+    Returns ``[]`` for empty input or on any backend/parse failure (unless
+    ``raise_on_error=True``), so a living-mode background job can call it
+    fire-and-forget while manual Extract now can surface real errors.
 
     ``max_tokens`` defaults high enough for reasoning models (CoT + JSON body).
     """
@@ -213,6 +215,8 @@ def extract_facts(
             logger.warning("Fact extraction LLM call failed.", exc_info=True)
         except Exception:
             pass
+        if raise_on_error:
+            raise
         return []
     items = _payload_to_items(resp)
     facts = _coerce_facts(items, max_facts)

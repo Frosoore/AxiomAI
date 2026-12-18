@@ -276,7 +276,7 @@ def rollback_mental_models(conn, save_id: str, target_turn_id: int) -> dict[str,
       - model ``created_turn_id > target`` → did not exist yet → DELETE;
       - else, if it was last refreshed after the target, clamp ``updated_turn_id``
         to ``target`` and flag ``stale`` so the next refresh regenerates it from
-        the rewound beliefs (the old summary stays as a graceful fallback meanwhile).
+        the rewound beliefs (its summary, written after the target, is cleared).
 
     Returns ``{"deleted": n, "updated": m}``.
     """

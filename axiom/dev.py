@@ -248,14 +248,29 @@ def _sync_definition(
 
     # --- Tables avec enfants runtime en CASCADE : sync ciblé -------------------
     _sync_entities(conn, parsed["entities"], amnesty=amnesty)
-    # Preserve emergent Item_Definitions still referenced by runtime Item_Instances
-    # so editing universe text files never CASCADE-deletes player items (H-3).
+    # Preserve emergent Item_Definitions still referenced by runtime tables
+    # (e.g. inventory item instances) so editing universe text files never
+    # CASCADE-deletes player items (H-3), without hardcoding feature SQL in kernel.
     protected_item_ids: set[str] = set()
     try:
-        protected_item_ids = {
-            str(r[0]) for r in conn.execute("SELECT DISTINCT item_id FROM Item_Instances;").fetchall()
-        }
-    except sqlite3.OperationalError:
+        from axiom.storage_registry import get_runtime_tables
+
+        for rtable in get_runtime_tables():
+            try:
+                cols = {
+                    str(r[1])
+                    for r in conn.execute(f"PRAGMA table_info({rtable});").fetchall()
+                }
+                if "item_id" in cols:
+                    protected_item_ids.update(
+                        str(r[0])
+                        for r in conn.execute(
+                            f"SELECT DISTINCT item_id FROM {rtable} WHERE item_id IS NOT NULL;"
+                        ).fetchall()
+                    )
+            except sqlite3.OperationalError:
+                continue
+    except Exception:
         protected_item_ids = set()
     _sync_by_pk(
         conn,

@@ -164,7 +164,7 @@ def build_rag_prompt_section(ctx: Any, mod_ctx: ModContext | None = None) -> dic
     max_turn_id = max(0, turn_id - history_turn_count - 1)
 
     rag_chunks = list(getattr(ctx, "rag_chunks", []) or [])
-    if not rag_chunks:
+    if not rag_chunks and not getattr(ctx, "rag_queried", False):
         try:
             svc = get_rag_service()
             vm = getattr(ctx, "vector_memory", None)
@@ -268,3 +268,17 @@ def init(ctx: ModContext) -> None:
         rewind_callback=lambda conn, sid, t: svc.rollback(sid, t),
         fork_callback=lambda conn, src, dst, t: svc.fork(src, dst, t),
     )
+
+    def _cleanup() -> None:
+        global _RAG_SERVICE
+        svc._instances.clear()
+        if _RAG_SERVICE is svc:
+            _RAG_SERVICE = None
+        try:
+            from mods.axiom.rag import storage as _rag_storage
+            if _rag_storage._SERVICE_HOLDER and _rag_storage._SERVICE_HOLDER[0] is svc:
+                _rag_storage._SERVICE_HOLDER[0] = None
+        except Exception:
+            pass
+
+    ctx.on_cleanup(_cleanup)

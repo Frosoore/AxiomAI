@@ -102,6 +102,7 @@ def distil_narrative_to_memory(
             known_entities=known_entities or [],
             when_hint=when_hint,
             max_facts=max_facts,
+            raise_on_error=raise_on_error,
         )
         if not facts:
             return empty
@@ -175,7 +176,11 @@ def distil_turns_to_memory(
             continue
         # Stop immediately before spending more LLM calls if epoch already bumped.
         if epoch is not None:
-            curr_ep = epoch_checker() if epoch_checker is not None else get_session_epoch_manager(save_id).current
+            if epoch_checker is not None:
+                curr_ep = epoch_checker()
+            else:
+                from axiom.epoch import get_session_epoch_manager
+                curr_ep = get_session_epoch_manager(save_id).current
             if curr_ep != epoch:
                 stale_hit = True
                 break
@@ -298,7 +303,8 @@ def _run_consolidation(
         mission = get_universe_mission(db_path) or None
         missions = get_belief_missions(db_path)
         actions = consolidate(
-            llm, stored, existing, mission=mission, missions=missions
+            llm, stored, existing, mission=mission, missions=missions,
+            raise_on_error=raise_on_error,
         )
         if not actions:
             return 0, 0
@@ -325,6 +331,7 @@ def _run_consolidation(
         if refresh_mental_models:
             models_refreshed = _refresh_models(
                 llm, db_path, save_id, turn_id, actions, mission,
+                raise_on_error=raise_on_error,
                 epoch=epoch, epoch_checker=epoch_checker,
             )
         return beliefs_touched, models_refreshed
@@ -334,7 +341,18 @@ def _run_consolidation(
         return 0, 0
 
 
-def _refresh_models(llm, db_path, save_id, turn_id, actions, mission, *, epoch: int | None = None, epoch_checker: Callable[[], int] | None = None) -> int:
+def _refresh_models(
+    llm,
+    db_path,
+    save_id,
+    turn_id,
+    actions,
+    mission,
+    *,
+    raise_on_error: bool = False,
+    epoch: int | None = None,
+    epoch_checker: Callable[[], int] | None = None,
+) -> int:
     """Refresh mental models for affected subjects. Returns how many written."""
     try:
         subjects = affected_subjects(actions)
@@ -346,10 +364,15 @@ def _refresh_models(llm, db_path, save_id, turn_id, actions, mission, *, epoch: 
 
         written = 0
         for subj in subjects[:_MAX_MODEL_REFRESH]:
-            beliefs = get_observations(
-                db_path, save_id, subject=subj, max_turn_id=turn_id
+            beliefs = [
+                o for o in get_observations(
+                    db_path, save_id, subject=subj, max_turn_id=turn_id
+                )
+                if not getattr(o, "stale", 0)
+            ]
+            summary = reflect(
+                llm, subj, beliefs, mission=mission, raise_on_error=raise_on_error
             )
-            summary = reflect(llm, subj, beliefs, mission=mission)
             if not summary:
                 continue
 

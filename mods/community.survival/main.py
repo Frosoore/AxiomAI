@@ -33,7 +33,7 @@ def on_after_step(ctx: Any) -> None:
     """Sustained exertion (>= 2 h in one turn) is recorded as fatigue: a typed event of
     this mod in the turn's journal (policy `events`: rewound/forked with the turn)."""
     elapsed = getattr(ctx, "elapsed_minutes", 0) or 0
-    if elapsed >= 120:
+    if elapsed >= 120 and getattr(ctx, "write_batch", None) is not None:
         ctx.write_batch.stage_event(
             "mod.community.survival.fatigue",
             {

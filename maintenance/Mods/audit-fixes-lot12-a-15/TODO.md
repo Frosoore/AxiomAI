@@ -1,0 +1,27 @@
+# TODO — Audit code-first & correctifs Lots 12 à 15
+
+- [x] **Lot 12 — Crashs directs sur HEAD (C1–C8)**
+  - [x] `axiom/kernel/registry.py` : déballage `purge_mod` sur la pile `_services` via `unregister_service`
+  - [x] `axiom/savestore.py` : `from axiom import paths`, `_SAVE_FILE_PREFIX`, validation assets avant `finalize_save_container` + rollback, `delete_universe_saves`
+  - [x] `axiom/session.py` : import `get_connection` dans `Session.load()` + reset `_last_game_state_tag`
+  - [x] `mods/axiom.living_memory/living_memory.py` : import `get_session_epoch_manager` + paramètre `raise_on_error` dans `_refresh_models`
+  - [x] `axiom/kernel/dev.py` : `parse_manifest_file(manifest_file)` à la place de `load_manifest_from_dir` inexistant
+  - [x] `axiom/kernel/loader.py` : ne plus écraser `set_patch_mod_order(effective_order)` avec `state.load_order`
+- [x] **Lot 13 — Données, Oracle Golden & Providers (C9–C11 + majeurs)**
+  - [x] `axiom/backends/universal.py` & `axiom/config.py` : `allow_local_samplers=False` sur providers OpenAI-compat, rotation clé Claude `x-api-key`, fallback `get_builtin_keys("gemini")`
+  - [x] `axiom/testing/golden_harness.py` : ne pas masquer les lignes futures orphelines lorsque `at_turn is None`
+  - [x] `axiom/saves.py` & `axiom/events.py` : invalidation `Snapshots` sur `apply_correction`, normalisation `resolve_stat_key` dans `rebuild_state_cache`
+  - [x] `axiom/savestore.py` : lazy `__getattr__` pour `_RUNTIME_COPY`, `closing()`, nettoyage `try/except`/`try/finally`, rejet `Saves` vide dans `unpack_save`, `copy_save_assets` complet dans `duplicate_save`
+  - [x] `axiom/dev.py` : suppression SQL `FROM Item_Instances` dans le noyau (découverte dynamique via `get_runtime_tables()`)
+  - [x] `axiom/session.py`, `axiom/canonize.py`, `axiom/regenerate.py`, `axiom/arbitrator.py`, `mods/axiom.rag/main.py` : `batch.committed`, époque `last_auto_canonize`, `discard_staged_source` en `finally`, fence streaming sans latence ni troncature, dédoublonnage requête RAG (`rag_queried`)
+  - [x] `mods/axiom.living_memory/`, `mods/axiom.inventory/`, `mods/axiom.time/` : propagation `raise_on_error`, filtre `stale=1`, scoping `save_id` + détection cycles/`MAX_NEST_DEPTH`, `CalendarConfig.__post_init__`, transaction atomique `ChroniclerEngine.run()` (`import json`)
+- [x] **Lot 14 — Sécurité Web & Stabilité Qt (C12 + majeurs)**
+  - [x] `main_web.py` : confinement `_is_confined_universe_path` (HTTP 403) sur 15+ routes, HTTP 409 création doublon, correction double-imbrication `/api/universes/import`, `turn_id == 0` édition narration, `is_mod_usable("axiom.time")` sur `/api/session/timeline`, capture erreurs `resolve_llm_backend`, bascule différée `axiom.ui.web`, `BrokenPipeError` SSE, 409 cancel vs busy, `ACTIVE_SESSION_LOCK` (`RLock`), `cancel_event` sous `try:`
+  - [x] `web/app.js` : reset `turnIllustrationUrls`, resync chat sur erreur `submitTurn`, `setGenerating` sur edit/regenerate, bascule d'onglet actif si masqué par un mod
+  - [x] `mods/axiom.ui.qt/ui/{tabletop_view,constants_sidebar,settings_dialog}.py` & `workers/hardcore_worker.py` : `try/except` `resolve_llm_backend`, garde `(save_id, epoch)` sur `ImageWorker`, annulation workers au clic Hub, isolation slots Qt tiers + `report_fault`, suppression onglets désactivés, deep-copy `mod_settings` + préservation paramètres DRY/`trim_stop`, purge complète `get_runtime_tables()` + assets
+- [x] **Lot 15 — Noyau, Importer, Safe-Mode, Mods, Packaging & Tests**
+  - [x] `axiom/kernel/{loader,registry,importer,llm_creator,tester,store}.py`, `axiom/cli/mods_cmd.py`, `mods/__init__.py`
+  - [x] `mods/{axiom.turn,axiom.minimal_chat,axiom.rag,axiom.illustrations,core.stat_dynamics,community.survival}/`
+  - [x] `pyproject.toml`, `requirements.txt` (`packaging>=23.0`)
+  - [x] Non-régression : `tests/test_audit_fixes_lot12_to_lot15.py` (14/14), `tests/conftest.py` (isolation repo == `~/AxiomAI` + `BUNDLED_ROOT`), `tests/test_web_server.py`, `tests/test_savestore.py`, nettoyage fuites `sys.path`
+  - [x] Validation complète des 3 lots CI : **1 381 + 56 + 8 = 1 445 tests passants, 0 échec, 0 erreur** + `debug/startup_check.py` ✅

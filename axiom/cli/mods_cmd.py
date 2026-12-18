@@ -546,7 +546,7 @@ def run_mod_generate(args: argparse.Namespace) -> int:
             return 0
 
     try:
-        dest_dir, axmod_path = apply_generated_mod(result.staged_dir)
+        dest_dir, axmod_path = apply_generated_mod(result.staged_dir, expected_mod_id=result.mod_id)
     except ModTestsFailedError as err:
         print(f"\nLes tests du mod ont échoué, rien n'a été installé :\n{err}", file=sys.stderr)
         return 1

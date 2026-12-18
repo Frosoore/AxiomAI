@@ -155,8 +155,9 @@ def test_api_saves_export_and_edit(web_server):
     import tempfile
     
     # Create a temporary universe DB
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_saves.db"
     if db_file.exists():
         db_file.unlink()
@@ -276,8 +277,9 @@ def test_session_lifecycle_start_turn_rewind(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_session_lifecycle.db"
     if db_file.exists():
         db_file.unlink()
@@ -368,8 +370,9 @@ def test_saves_fork_preserves_modifiers_and_fired_events(web_server):
     from axiom.schema import create_universe_db, get_connection
     from axiom.events import EventSourcer
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_saves_fork.db"
     if db_file.exists():
         db_file.unlink()
@@ -439,8 +442,9 @@ def test_session_inventory_endpoint(web_server):
     from axiom.db_helpers import provision_blank_universe, create_new_save
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_inventory.db"
     if db_file.exists():
         db_file.unlink()
@@ -533,8 +537,9 @@ def test_session_edit_message_ai_patches_active_variant(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_edit_ai_message.db"
     if db_file.exists():
         db_file.unlink()
@@ -570,8 +575,9 @@ def test_session_edit_message_user_input_rewinds_and_resubmits(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_edit_user_message.db"
     if db_file.exists():
         db_file.unlink()
@@ -605,8 +611,9 @@ def test_session_regenerate_appends_variant_and_switches_active(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_regenerate.db"
     if db_file.exists():
         db_file.unlink()
@@ -637,8 +644,9 @@ def test_session_variant_switch(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_variant_switch.db"
     if db_file.exists():
         db_file.unlink()
@@ -743,8 +751,9 @@ def test_session_turn_includes_game_state_tag(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_game_state_tag.db"
     if db_file.exists():
         db_file.unlink()
@@ -777,8 +786,9 @@ def test_saves_delete_removes_only_the_targeted_save(web_server):
     from axiom.db_helpers import provision_blank_universe, create_new_save
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_saves_delete.db"
     if db_file.exists():
         db_file.unlink()
@@ -840,8 +850,9 @@ def test_hardcore_delete_removes_save_and_blocks_non_hardcore(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_hardcore_delete.db"
     if db_file.exists():
         db_file.unlink()
@@ -897,8 +908,9 @@ def test_session_multiplayer_turn_intents(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_multiplayer.db"
     if db_file.exists():
         db_file.unlink()
@@ -1019,8 +1031,9 @@ def test_settings_update_reloads_active_session_llm(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_settings_llm.db"
     if db_file.exists():
         db_file.unlink()
@@ -1067,8 +1080,9 @@ def test_session_lore_search(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_lore.db"
     if db_file.exists():
         db_file.unlink()
@@ -1144,8 +1158,9 @@ def test_session_snapshot_uses_named_player_entity(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_named_player.db"
     if db_file.exists():
         db_file.unlink()
@@ -1191,8 +1206,9 @@ def test_session_turn_stream_emits_done(web_server):
     """POST /api/session/turn/stream is SSE: a mocked turn must end with done."""
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_turn_stream.db"
     if db_file.exists():
         db_file.unlink()
@@ -1231,8 +1247,9 @@ def test_session_verbosity_and_timeline(web_server):
     """Verbosity persists on Universe_Meta; timeline is a JSON list."""
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_verbosity.db"
     if db_file.exists():
         db_file.unlink()
@@ -1264,8 +1281,9 @@ def test_canonize_requires_folder_universe(web_server):
     """Canonize on a flat .db (no Universe-as-Code folder) is 422."""
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_canonize_flat.db"
     if db_file.exists():
         db_file.unlink()
@@ -1291,8 +1309,9 @@ def test_saves_duplicate_and_rename(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_dup_rename.db"
     if db_file.exists():
         db_file.unlink()
@@ -1336,8 +1355,9 @@ def test_saves_pack_and_unpack_roundtrip(web_server):
     from axiom.schema import create_universe_db
     from axiom.savestore import list_saves
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_pack_unpack.db"
     if db_file.exists():
         db_file.unlink()
@@ -1410,8 +1430,9 @@ def test_session_integrity_endpoint(web_server):
     """GET /api/session/integrity reports EventSourcer.validate_integrity."""
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_integrity.db"
     if db_file.exists():
         db_file.unlink()
@@ -1435,8 +1456,9 @@ def test_canonize_apply_save_scope_writes_lore_to_save(web_server):
     from unittest.mock import patch
     from axiom.schema import get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_canon_save.db"
     if db_file.exists():
         db_file.unlink()
@@ -1486,8 +1508,9 @@ def test_canonize_apply_ignores_client_paths(web_server, tmp_path):
     empty = tmp_path / "empty" / "staged"
     empty.mkdir(parents=True)
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_canon_paths.db"
     if db_file.exists():
         db_file.unlink()
@@ -1715,8 +1738,9 @@ def test_web_memory_mutations_and_inventory_move(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_mutations.db"
     if db_file.exists():
         db_file.unlink()

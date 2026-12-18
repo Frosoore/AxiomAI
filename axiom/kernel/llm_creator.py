@@ -394,19 +394,11 @@ def apply_generated_mod(
     if not src_dir.is_dir() or not (src_dir / "mod.toml").is_file():
         raise FileNotFoundError(f"Invalid preparation folder (missing mod.toml): {src_dir}")
 
-    if run_tests:
-        result = test_mod(src_dir)
-        if not result.passed:
-            report = "\n".join(f"  - {e}" for e in result.errors)
-            if result.pytest_output:
-                report += "\n" + result.pytest_output.strip()
-            raise ModTestsFailedError(report)
-        manifest = result.manifest
-    else:
-        static = validate_mod_static(src_dir)
-        if static.manifest is None or static.errors:
-            raise ModTestsFailedError("\n".join(static.errors) or "Static validation failed.")
-        manifest = static.manifest
+    # Run static validation and enforce mod_id match BEFORE executing any code in test_mod (C1).
+    static = validate_mod_static(src_dir)
+    if static.manifest is None or static.errors:
+        raise ModTestsFailedError("\n".join(static.errors) or "Static validation failed.")
+    manifest = static.manifest
 
     # Enforce mod_id == manifest.id when caller specifies expected_mod_id or when
     # staged_dir is named after a mod_id (standard generate_mod layout).
@@ -418,6 +410,15 @@ def apply_generated_mod(
         raise ModTestsFailedError(
             f"Preparation folder '{src_dir.name}' does not match manifest id '{manifest.id}'."
         )
+
+    if run_tests:
+        result = test_mod(src_dir)
+        if not result.passed:
+            report = "\n".join(f"  - {e}" for e in result.errors)
+            if result.pytest_output:
+                report += "\n" + result.pytest_output.strip()
+            raise ModTestsFailedError(report)
+        manifest = result.manifest
 
     target_root = _resolve_target_mods_dir(target_mods_dir)
     target_root.mkdir(parents=True, exist_ok=True)

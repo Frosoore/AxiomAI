@@ -327,16 +327,24 @@ class SessionStateCanonicalizer:
         # 5. In-game time (diegetic integer minutes)
         in_game_time = int(raw_state.get("point", {}).get("in_game_minutes", 0))
 
-        # 6. Event_Log up to target_turn (with sorted payload keys)
+        # 6. Event_Log (unfiltered when at_turn is None so orphaned future rows show up as diffs)
         normalized_events = []
         with get_connection(db_path_str) as conn:
             conn.row_factory = sqlite3.Row
-            rows = conn.execute(
-                "SELECT turn_id, event_type, target_entity, payload "
-                "FROM Event_Log WHERE save_id = ? AND turn_id <= ? "
-                "ORDER BY turn_id ASC, event_id ASC;",
-                (save_id, target_turn),
-            ).fetchall()
+            if at_turn is not None:
+                rows = conn.execute(
+                    "SELECT turn_id, event_type, target_entity, payload "
+                    "FROM Event_Log WHERE save_id = ? AND turn_id <= ? "
+                    "ORDER BY turn_id ASC, event_id ASC;",
+                    (save_id, target_turn),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT turn_id, event_type, target_entity, payload "
+                    "FROM Event_Log WHERE save_id = ? "
+                    "ORDER BY turn_id ASC, event_id ASC;",
+                    (save_id,),
+                ).fetchall()
             for r in rows:
                 normalized_events.append({
                     "turn_id": int(r["turn_id"]),
@@ -352,10 +360,10 @@ class SessionStateCanonicalizer:
             "session_lore": normalized_lore,
             "in_game_time": in_game_time,
             "event_log": normalized_events,
-            "tables": cls._canonical_tables(db_path_str, save_id, target_turn),
+            "tables": cls._canonical_tables(db_path_str, save_id, at_turn),
         }
         if vector_memory is not None:
-            state["vector_chunks"] = cls._vector_chunk_counts(vector_memory, save_id, target_turn)
+            state["vector_chunks"] = cls._vector_chunk_counts(vector_memory, save_id, at_turn)
         return state
 
     # ------------------------------------------------------------------
@@ -397,12 +405,16 @@ class SessionStateCanonicalizer:
         return state
 
     @staticmethod
-    def _vector_chunk_counts(vector_memory: Any, save_id: str, max_turn: int) -> dict[str, int]:
+    def _vector_chunk_counts(vector_memory: Any, save_id: str, max_turn: int | None) -> dict[str, int]:
         vector_memory._ensure_connected()
         if getattr(vector_memory, "_disabled", False):
             return {}
+        if max_turn is not None:
+            where_filter: dict[str, Any] = {"$and": [{"save_id": {"$eq": save_id}}, {"turn_id": {"$lte": max_turn}}]}
+        else:
+            where_filter = {"save_id": {"$eq": save_id}}
         res = vector_memory._collection.get(
-            where={"$and": [{"save_id": {"$eq": save_id}}, {"turn_id": {"$lte": max_turn}}]},
+            where=where_filter,
             include=["metadatas"],
         )
         counts: dict[str, int] = {}
@@ -416,7 +428,7 @@ class SessionStateCanonicalizer:
         return sorted(rows, key=lambda r: json.dumps(r, sort_keys=True, default=str))
 
     @classmethod
-    def _canonical_tables(cls, db_path: str, save_id: str, target_turn: int) -> dict[str, Any]:
+    def _canonical_tables(cls, db_path: str, save_id: str, target_turn: int | None) -> dict[str, Any]:
         """Every per-save runtime table of the registry, ids and volatile columns removed.
 
         Ids are replaced by content keys where other rows reference them (fact ->
@@ -456,7 +468,7 @@ class SessionStateCanonicalizer:
                     continue
                 sql = f"SELECT {', '.join(cols)} FROM {spec.table_name} WHERE save_id = ?"
                 params: list[Any] = [save_id]
-                if spec.policy in (StoragePolicy.EVENTS, StoragePolicy.STEP_KEYED) and spec.step_column:
+                if target_turn is not None and spec.policy in (StoragePolicy.EVENTS, StoragePolicy.STEP_KEYED) and spec.step_column:
                     sql += f" AND {spec.step_column} <= ?"
                     params.append(target_turn)
                 raw[spec.table_name] = [dict(r) for r in conn.execute(sql, params).fetchall()]

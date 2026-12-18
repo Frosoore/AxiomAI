@@ -576,24 +576,24 @@ def build_llm_from_config(config: AppConfig, model_override: str | None = None) 
             extra_headers=extra_headers,
             max_stop_sequences=max_stops,
             fallback_api_keys=fallback_keys,
-            min_p=getattr(config, "llm_min_p", getattr(config, "universal_min_p", 0.1)),
             temperature=getattr(config, "llm_temperature", getattr(config, "universal_temperature", 1.12)),
             top_p=getattr(config, "llm_top_p", 1.0),
-            dry_multiplier=getattr(config, "llm_dry_multiplier", getattr(config, "universal_dry_multiplier", 0.8)),
-            dry_base=getattr(config, "universal_dry_base", 1.75),
-            dry_allowed_length=getattr(config, "universal_dry_allowed_length", 2),
-            dry_sequence_breakers=getattr(config, "universal_dry_sequence_breakers", ["\n", ":", '"', "*"]),
-            trim_stop=getattr(config, "universal_trim_stop", True),
+            allow_local_samplers=False,
         )
 
     if backend == "gemini":
-        if not config.gemini_api_key:
+        gem_key = (config.gemini_api_key or "").strip()
+        if not gem_key:
+            builtin = get_builtin_keys("gemini")
+            if builtin:
+                gem_key = builtin[0]
+        if not gem_key:
             raise ValueError(
                 "Gemini backend selected but no API key is configured. "
                 "Add your key in File → Settings → Cloud."
             )
         return GeminiClient(
-            api_key=config.gemini_api_key,
+            api_key=gem_key,
             model_name=model_override if model_override else config.gemini_model,
             requests_per_minute=config.llm_requests_per_minute,
             fallback_model=config.gemini_fallback_model,

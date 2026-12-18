@@ -226,3 +226,17 @@ def init(ctx: ModContext) -> None:
     except Exception as exc:
         logger.debug("[axiom.illustrations] Could not load ImageSettingsTab: %s", exc)
 
+    def _cleanup() -> None:
+        global _SERVICE
+        svc._save_roots.clear()
+        if _SERVICE is svc:
+            _SERVICE = None
+        try:
+            from mods.axiom.illustrations import storage as _ill_storage
+            if _ill_storage._SERVICE_HOLDER and _ill_storage._SERVICE_HOLDER[0] is svc:
+                _ill_storage._SERVICE_HOLDER[0] = None
+        except Exception:
+            pass
+
+    ctx.on_cleanup(_cleanup)
+

@@ -33,17 +33,24 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from axiom import paths
 from axiom.compile import hash_directory
 from axiom.fsutil import replace_with_retry, unlink_with_retry
 from axiom.library import universe_root_for
 from axiom.logger import logger
 from axiom.schema import create_universe_db
 
-from axiom.storage_registry import get_definition_copy_specs, get_runtime_copy_specs
+from axiom.storage_registry import get_definition_copy_specs
 
 # Tables de définition copiées de l'univers vers chaque save db (dérivées du registre central).
 _DEFINITION_COPY: list[tuple[str, tuple[str, ...]]] = get_definition_copy_specs()
-_RUNTIME_COPY: list[tuple[str, tuple[str, ...]]] = get_runtime_copy_specs()
+
+
+def __getattr__(name: str) -> Any:
+    if name == "_RUNTIME_COPY":
+        from axiom.storage_registry import get_runtime_copy_specs
+        return get_runtime_copy_specs()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 _DDL_SAVE_META = """
 CREATE TABLE IF NOT EXISTS Save_Meta (
@@ -52,6 +59,8 @@ CREATE TABLE IF NOT EXISTS Save_Meta (
 );
 """
 
+
+_SAVE_FILE_PREFIX = "save_"
 
 class SaveStoreError(Exception):
     """Error from the separate-save store."""
@@ -193,45 +202,49 @@ def create_save(
     from axiom.db_helpers import create_new_save as _create_row
 
     container = new_save_container(universe_db)
-    actual_id = _create_row(str(container), player_name, difficulty, player_persona)
+    try:
+        actual_id = _create_row(str(container), player_name, difficulty, player_persona)
 
-    # Initialize Turn 0 atomically in the container before finalizing
-    with sqlite3.connect(str(container)) as conn:
-        conn.row_factory = sqlite3.Row
-        answers = setup_answers or {}
-        for q_id, ans in answers.items():
-            conn.execute(
-                "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
-                "VALUES (?, 0, 'setup_answer', ?, ?);",
-                (actual_id, str(q_id), json.dumps({"answer": ans}))
-            )
+        # Initialize Turn 0 atomically in the container before finalizing
+        with closing(sqlite3.connect(str(container))) as conn:
+            conn.row_factory = sqlite3.Row
+            answers = setup_answers or {}
+            for q_id, ans in answers.items():
+                conn.execute(
+                    "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                    "VALUES (?, 0, 'setup_answer', ?, ?);",
+                    (actual_id, str(q_id), json.dumps({"answer": ans}))
+                )
 
-        row = conn.execute(
-            "SELECT value FROM Universe_Meta WHERE key = 'first_message';"
-        ).fetchone()
-        first_message = str(row["value"] if row and row["value"] else "").strip()
-        if first_message:
-            variants = [
-                v.strip() for v in
-                re.split(r"\s*---VARIANT---\s*", first_message, flags=re.IGNORECASE)
-                if v.strip()
-            ]
-            if not variants:
-                variants = [first_message]
-            if answers:
-                for i, v in enumerate(variants):
-                    for key, val in answers.items():
-                        v = re.sub(rf"@{re.escape(str(key))}", str(val), v, flags=re.IGNORECASE)
-                    variants[i] = v
-            event_payload = {"active": 0, "variants": variants}
-            conn.execute(
-                "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
-                "VALUES (?, 0, 'narrative_text', 'world', ?);",
-                (actual_id, json.dumps(event_payload))
-            )
-        conn.commit()
+            row = conn.execute(
+                "SELECT value FROM Universe_Meta WHERE key = 'first_message';"
+            ).fetchone()
+            first_message = str(row["value"] if row and row["value"] else "").strip()
+            if first_message:
+                variants = [
+                    v.strip() for v in
+                    re.split(r"\s*---VARIANT---\s*", first_message, flags=re.IGNORECASE)
+                    if v.strip()
+                ]
+                if not variants:
+                    variants = [first_message]
+                if answers:
+                    for i, v in enumerate(variants):
+                        for key, val in answers.items():
+                            v = re.sub(rf"@{re.escape(str(key))}", str(val), v, flags=re.IGNORECASE)
+                        variants[i] = v
+                event_payload = {"active": 0, "variants": variants}
+                conn.execute(
+                    "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                    "VALUES (?, 0, 'narrative_text', 'world', ?);",
+                    (actual_id, json.dumps(event_payload))
+                )
+            conn.commit()
 
-    final_db = finalize_save_container(container, actual_id)
+        final_db = finalize_save_container(container, actual_id)
+    except BaseException:
+        _remove_db_files(container)
+        raise
     # Materialise State_Cache at genesis (universe base stats + turn 0): the
     # per-turn update only rewrites the touched stats on top of it, so an empty
     # cache would turn a delta into an absolute value (e.g. -15 instead of 85).
@@ -654,45 +667,49 @@ def extract_save(universe_db: str | Path, save_id: str) -> Path:
     """
     universe_db = Path(universe_db)
     container = new_save_container(universe_db)
-    conn = sqlite3.connect(str(container))
     try:
-        conn.execute("ATTACH DATABASE ? AS universe;", (str(universe_db),))
-        conn.execute("PRAGMA defer_foreign_keys=ON;")
-        conn.execute("BEGIN;")
-        # Lazily-created tables (Facts/Observations) may be absent from an older
-        # source DB — copy only what the source actually has.
-        source_tables = {
-            r[0] for r in conn.execute(
-                "SELECT name FROM universe.sqlite_master WHERE type = 'table';"
-            ).fetchall()
-        }
-        # Every per-save table of the registry (mods' tables included), read now.
-        from axiom.storage_registry import get_runtime_tables
-        lowered = {t.lower(): t for t in source_tables}
-        for wanted in reversed(get_runtime_tables()):  # parents first (Saves)
-            table = lowered.get(wanted.lower())
-            if table is None:
-                continue
-            columns = _shared_columns(conn, table, "universe")
-            if "save_id" not in columns:
-                continue
-            cols = ", ".join(columns)
-            conn.execute(
-                f"INSERT INTO main.{table} ({cols}) "
-                f"SELECT {cols} FROM universe.{table} WHERE save_id = ?;",
-                (save_id,),
-            )
-        copied = conn.execute(
-            "SELECT COUNT(*) FROM main.Saves WHERE save_id = ?;", (save_id,)
-        ).fetchone()[0]
-        if not copied:
-            conn.rollback()
-            raise SaveStoreError(f"Save not found in universe: {save_id}")
-        conn.commit()
-        conn.execute("DETACH DATABASE universe;")
-    finally:
-        conn.close()
-    return finalize_save_container(container, save_id)
+        conn = sqlite3.connect(str(container))
+        try:
+            conn.execute("ATTACH DATABASE ? AS universe;", (str(universe_db),))
+            conn.execute("PRAGMA defer_foreign_keys=ON;")
+            conn.execute("BEGIN;")
+            # Lazily-created tables (Facts/Observations) may be absent from an older
+            # source DB — copy only what the source actually has.
+            source_tables = {
+                r[0] for r in conn.execute(
+                    "SELECT name FROM universe.sqlite_master WHERE type = 'table';"
+                ).fetchall()
+            }
+            # Every per-save table of the registry (mods' tables included), read now.
+            from axiom.storage_registry import get_runtime_tables
+            lowered = {t.lower(): t for t in source_tables}
+            for wanted in reversed(get_runtime_tables()):  # parents first (Saves)
+                table = lowered.get(wanted.lower())
+                if table is None:
+                    continue
+                columns = _shared_columns(conn, table, "universe")
+                if "save_id" not in columns:
+                    continue
+                cols = ", ".join(columns)
+                conn.execute(
+                    f"INSERT INTO main.{table} ({cols}) "
+                    f"SELECT {cols} FROM universe.{table} WHERE save_id = ?;",
+                    (save_id,),
+                )
+            copied = conn.execute(
+                "SELECT COUNT(*) FROM main.Saves WHERE save_id = ?;", (save_id,)
+            ).fetchone()[0]
+            if not copied:
+                conn.rollback()
+                raise SaveStoreError(f"Save not found in universe: {save_id}")
+            conn.commit()
+            conn.execute("DETACH DATABASE universe;")
+        finally:
+            conn.close()
+        return finalize_save_container(container, save_id)
+    except BaseException:
+        _remove_db_files(container)
+        raise
 
 
 def pack_save(universe_db: str | Path, save_id: str, output_path: str | Path) -> Path:
@@ -715,42 +732,43 @@ def pack_save(universe_db: str | Path, save_id: str, output_path: str | Path) ->
         cleanup = extract_save(universe_db, save_id)
         db_path = str(cleanup)
 
-    # Fige le WAL pour zipper un fichier principal complet.
-    conn = sqlite3.connect(db_path)
     try:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        # Fige le WAL pour zipper un fichier principal complet.
+        conn = sqlite3.connect(db_path)
+        try:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+        finally:
+            conn.close()
+
+        def _toml_str(value: str) -> str:
+            # Chaîne TOML basique échappée (un nom d'univers peut porter " ou \).
+            return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+        manifest = (
+            f'format = "axiomsave-1"\n'
+            f"save_id = {_toml_str(save_id)}\n"
+            f"universe_key = {_toml_str(universe_key(universe_db))}\n"
+        )
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(str(output_path), "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.write(db_path, _ARCHIVE_DB_NAME)
+            zf.writestr(_MANIFEST_NAME, manifest)
+            # Embed modpack manifest if present (K10)
+            modpack = get_save_modpack(db_path)
+            if modpack:
+                zf.writestr("modpack.json", json.dumps(modpack, indent=2))
+            # Illustrations de tour (TICKET-048). Entrées supplémentaires ignorées
+            # par les anciens lecteurs : le format reste compatible dans les deux sens.
+            assets = assets_dir_for_save(save_id)
+            if assets.is_dir():
+                for f in sorted(assets.glob("turn_*.png")):
+                    zf.write(f, f"{_ARCHIVE_ASSETS_PREFIX}{f.name}")
     finally:
-        conn.close()
-
-    def _toml_str(value: str) -> str:
-        # Chaîne TOML basique échappée (un nom d'univers peut porter " ou \).
-        return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-    manifest = (
-        f'format = "axiomsave-1"\n'
-        f"save_id = {_toml_str(save_id)}\n"
-        f"universe_key = {_toml_str(universe_key(universe_db))}\n"
-    )
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(str(output_path), "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.write(db_path, _ARCHIVE_DB_NAME)
-        zf.writestr(_MANIFEST_NAME, manifest)
-        # Embed modpack manifest if present (K10)
-        modpack = get_save_modpack(db_path)
-        if modpack:
-            zf.writestr("modpack.json", json.dumps(modpack, indent=2))
-        # Illustrations de tour (TICKET-048). Entrées supplémentaires ignorées
-        # par les anciens lecteurs : le format reste compatible dans les deux sens.
-        assets = assets_dir_for_save(save_id)
-        if assets.is_dir():
-            for f in sorted(assets.glob("turn_*.png")):
-                zf.write(f, f"{_ARCHIVE_ASSETS_PREFIX}{f.name}")
-
-    if cleanup is not None:
-        # L'extraction n'était qu'un intermédiaire d'export : on ne laisse pas
-        # une copie séparée concurrente de la save embarquée d'origine.
-        _remove_db_files(cleanup)
+        if cleanup is not None:
+            # L'extraction n'était qu'un intermédiaire d'export : on ne laisse pas
+            # une copie séparée concurrente de la save embarquée d'origine.
+            _remove_db_files(cleanup)
     return output_path
 
 
@@ -830,8 +848,10 @@ def unpack_save(
         finally:
             conn_check.close()
 
-        db_source_id = db_save_rows[0] if db_save_rows else ""
-        if save_id and db_save_rows and save_id not in db_save_rows:
+        if not db_save_rows:
+            raise SaveStoreError("Archive save.db contains no Saves rows.")
+        db_source_id = db_save_rows[0]
+        if save_id and save_id not in db_save_rows:
             raise SaveStoreError(
                 f"Archive manifest save_id {save_id!r} does not match Saves table ({db_save_rows})."
             )
@@ -874,21 +894,29 @@ def unpack_save(
         if not candidate_final.is_relative_to(resolved_out):
             raise SaveStoreError(f"Unsafe target save path for save_id {save_id!r}")
 
-        final_db = finalize_save_container(tmp, save_id)
-
+        assets_dir: Path | None = None
         if asset_bytes:
             assets_root = paths.get_assets_dir().resolve()
             assets_dir = assets_dir_for_save(save_id).resolve()
             if not assets_dir.is_relative_to(assets_root):
                 raise SaveStoreError(f"Unsafe assets directory for save_id {save_id!r}")
-            assets_dir.mkdir(parents=True, exist_ok=True)
-            for name, data in asset_bytes.items():
-                if Path(name).name != name or name in (".", ".."):
+            for name in asset_bytes:
+                if Path(name).name != name or name in (".", "..") or "\\" in name or "/" in name:
                     raise SaveStoreError(f"Unsafe asset filename in archive: {name!r}")
                 target_asset = (assets_dir / name).resolve()
                 if not target_asset.is_relative_to(assets_dir):
                     raise SaveStoreError(f"Unsafe asset path in archive: {name!r}")
-                target_asset.write_bytes(data)
+
+        final_db = finalize_save_container(tmp, save_id)
+
+        if asset_bytes and assets_dir is not None:
+            try:
+                assets_dir.mkdir(parents=True, exist_ok=True)
+                for name, data in asset_bytes.items():
+                    (assets_dir / name).resolve().write_bytes(data)
+            except BaseException:
+                unlink_with_retry(final_db, missing_ok=True)
+                raise
 
         return {"save_id": save_id, "db_path": str(final_db)}
     except BaseException:
@@ -1043,8 +1071,7 @@ def duplicate_save(
         from axiom.storage_registry import find_storage_spec
 
         new_id = fork_save(db_path, save_id, player_name=player_name)
-        if find_storage_spec("assets") is None:
-            copy_save_assets(save_id, new_id)
+        copy_save_assets(save_id, new_id)
         return {"save_id": new_id, "db_path": db_path}
 
     # Fige le WAL pour copier un fichier principal complet.
@@ -1094,10 +1121,10 @@ def duplicate_save(
     except Exception as exc:
         from axiom.logger import logger
         logger.warning("duplicate_save: failed to read max turn_id for %s: %s", new_id, exc)
-    from axiom.storage_registry import execute_external_fork, find_storage_spec
+    from axiom.storage_registry import execute_external_fork
     execute_external_fork(save_id, new_id, cur_turn)
-    if find_storage_spec("assets") is None:
-        copy_save_assets(save_id, new_id)
+    # Full duplication copies all turn illustrations even when Event_Log is empty or behind.
+    copy_save_assets(save_id, new_id)
     return {"save_id": new_id, "db_path": str(final_db)}
 
 

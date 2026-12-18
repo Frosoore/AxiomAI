@@ -93,19 +93,21 @@ def reflect(
     beliefs: list[Observation],
     *,
     mission: str | None = None,
+    raise_on_error: bool = False,
 ) -> str:
     """Write a mental-model summary for ``subject`` from its ``beliefs``.
 
     Returns ``""`` when there are too few beliefs to be worth modelling, on empty
-    input, or on any backend failure (never raises) — so a living-mode background
-    job can call it fire-and-forget.
+    input, or on any backend failure (unless ``raise_on_error=True``).
     """
-    usable = [o for o in beliefs if (o.statement or "").strip()]
+    usable = [o for o in beliefs if (o.statement or "").strip() and not getattr(o, "stale", 0)]
     if len(usable) < MIN_BELIEFS_FOR_MODEL:
         return ""
     messages = _build_messages(subject, usable, mission or _DEFAULT_MISSION)
     try:
         resp = llm.complete(messages, temperature=0.3)
     except Exception:
+        if raise_on_error:
+            raise
         return ""
     return (getattr(resp, "narrative_text", "") or "").strip()

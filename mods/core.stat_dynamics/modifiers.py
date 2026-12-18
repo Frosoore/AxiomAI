@@ -112,6 +112,8 @@ class ModifierProcessor:
         Raises:
             sqlite3.Error: On any database failure.
         """
+        if elapsed_minutes <= 0:
+            return []
         with get_connection(self._db_path) as conn:
             # Collect & delete modifiers that will expire this tick BEFORE decrementing,
             # otherwise subtracting elapsed_minutes > minutes_remaining violates

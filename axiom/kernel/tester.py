@@ -51,6 +51,19 @@ class ModTestResult:
     pytest_output: str = ""
 
 
+def _is_forbidden_ui_import(module_name: str) -> bool:
+    if not module_name:
+        return False
+    root_pkg = module_name.split(".")[0]
+    if root_pkg in _FORBIDDEN_UI_MODULES:
+        return True
+    if module_name == "mods.axiom.ui" or module_name.startswith("mods.axiom.ui."):
+        return True
+    if module_name.startswith("mods.axiom_ui_"):
+        return True
+    return False
+
+
 def _scan_for_forbidden_ui_imports(py_file: Path) -> list[str]:
     """Scan a Python file for direct imports of UI packages without declared dependency."""
     violations: list[str] = []
@@ -64,18 +77,15 @@ def _scan_for_forbidden_ui_imports(py_file: Path) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                root_pkg = alias.name.split(".")[0]
-                if root_pkg in _FORBIDDEN_UI_MODULES:
+                if _is_forbidden_ui_import(alias.name):
                     violations.append(
                         f"Line {node.lineno}: forbidden UI import 'import {alias.name}'"
                     )
         elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                root_pkg = node.module.split(".")[0]
-                if root_pkg in _FORBIDDEN_UI_MODULES:
-                    violations.append(
-                        f"Line {node.lineno}: forbidden UI import 'from {node.module} import ...'"
-                    )
+            if node.module and _is_forbidden_ui_import(node.module):
+                violations.append(
+                    f"Line {node.lineno}: forbidden UI import 'from {node.module} import ...'"
+                )
     return violations
 
 
@@ -165,8 +175,9 @@ def _check_ui_imports(target_dir: Path, manifest: ModManifest) -> list[str]:
     if has_ui_dep:
         return errors
     for py_file in target_dir.rglob("*.py"):
-        # Exclude tests folder from UI import check if tests need test client
-        if "tests" in py_file.relative_to(target_dir).parts:
+        # Only exempt the top-level tests/ directory (not arbitrary sub/tests/).
+        rel_parts = py_file.relative_to(target_dir).parts
+        if rel_parts and rel_parts[0] == "tests":
             continue
         for v in _scan_for_forbidden_ui_imports(py_file):
             rel = py_file.relative_to(target_dir).as_posix()

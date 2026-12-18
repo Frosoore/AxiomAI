@@ -265,14 +265,21 @@ def canonize_story(
 
     if not preview:
         # Auto-canonize stays save-scoped so a new game is not polluted.
-        if guarded_write is not None and expected_epoch is not None:
-            with guarded_write(expected_epoch) as valid:
-                if not valid:
-                    discard_staged_source(info.get("staged_dir"))
-                    info["staged_dir"] = ""
-                    info["applied"] = False
-                    info["aborted"] = True
-                    return info
+        try:
+            if guarded_write is not None and expected_epoch is not None:
+                with guarded_write(expected_epoch) as valid:
+                    if not valid:
+                        info["applied"] = False
+                        info["aborted"] = True
+                        return info
+                    counts = apply_canon_entries(
+                        db_path,
+                        entities or [],
+                        lore or [],
+                        origin_turn=origin_turn,
+                        save_id=save_id,
+                    )
+            else:
                 counts = apply_canon_entries(
                     db_path,
                     entities or [],
@@ -280,16 +287,9 @@ def canonize_story(
                     origin_turn=origin_turn,
                     save_id=save_id,
                 )
-        else:
-            counts = apply_canon_entries(
-                db_path,
-                entities or [],
-                lore or [],
-                origin_turn=origin_turn,
-                save_id=save_id,
-            )
-        discard_staged_source(info.get("staged_dir"))
-        info["staged_dir"] = ""
+        finally:
+            discard_staged_source(info.get("staged_dir"))
+            info["staged_dir"] = ""
         info["counts"] = counts
         info["applied"] = True
         info["scope"] = "save"

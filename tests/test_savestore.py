@@ -323,11 +323,13 @@ class TestCliOnSeparatedSaves:
         assert new[0]["storage"] == "separated"
         assert new[0]["player_name"] == "Clone"
 
-        # save-fork (reste dans le fichier de la save source).
+        # save-fork (nouvelle save séparée : one save = one file).
         args = parser.parse_args(["save-fork", str(source_tree), save_id, "--name", "Forked"])
         assert args.func(args) == 0
         forked = [r for r in list_saves(universe_db) if r["player_name"] == "Forked"]
-        assert forked and forked[0]["db_path"] == save_db
+        assert forked and forked[0]["storage"] == "separated"
+        assert forked[0]["db_path"] != save_db
+        assert Path(forked[0]["db_path"]).is_file()
 
     def test_save_inconnue_message_clair(self, source_tree: Path, universe_db: Path, capsys):
         from axiom.cli.main import build_parser

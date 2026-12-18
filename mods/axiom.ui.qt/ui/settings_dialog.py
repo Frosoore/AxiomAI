@@ -358,46 +358,53 @@ class SettingsDialog(QDialog):
         doc_tab(self._tabs, self._tabs.indexOf(self._ui_widget), "settings.language")
 
         # ---- Contributed settings tabs from mods (axiom.ui.qt:settings_tab) ----
+        self._contributed_settings_tabs: list[tuple[str, QWidget]] = []
         from axiom.kernel.registry import get_active_registry
         reg = get_active_registry()
         if reg:
-            for tab_contrib in reg.get_slot_contributions("axiom.ui.qt:settings_tab"):
-                if isinstance(tab_contrib, tuple) and len(tab_contrib) == 2:
-                    title, widget = tab_contrib
-                    if isinstance(widget, type):
-                        try:
-                            widget = widget(parent=self)
-                        except TypeError:
-                            widget = widget()
-                    self._tabs.addTab(widget, str(title))
-                elif isinstance(tab_contrib, dict) and "title" in tab_contrib and "widget" in tab_contrib:
-                    title = tab_contrib["title"]
-                    widget = tab_contrib["widget"]
-                    if isinstance(widget, type):
-                        try:
-                            widget = widget(parent=self)
-                        except TypeError:
-                            widget = widget()
-                    self._tabs.addTab(widget, str(title))
-                elif isinstance(tab_contrib, dict) and "title" in tab_contrib and "factory" in tab_contrib:
-                    w = tab_contrib["factory"](self._config)
-                    if w:
-                        self._tabs.addTab(w, str(tab_contrib["title"]))
-                elif isinstance(tab_contrib, type):
-                    tab_id = getattr(tab_contrib, "tab_id", "")
-                    if tab_id in ("universal_llm", "cloud_llm", "illustrations", "living_memory"):
-                        # Built-in settings tabs already configured
-                        continue
-                    try:
-                        w = tab_contrib(parent=self)
-                    except TypeError:
-                        try:
-                            w = tab_contrib()
-                        except Exception:
+            entries = (
+                reg.get_slot_entries("axiom.ui.qt:settings_tab")
+                if hasattr(reg, "get_slot_entries")
+                else [("", tc) for tc in reg.get_slot_contributions("axiom.ui.qt:settings_tab")]
+            )
+            for mod_id, tab_contrib in entries:
+                try:
+                    w = None
+                    title = ""
+                    if isinstance(tab_contrib, tuple) and len(tab_contrib) == 2:
+                        title, w = tab_contrib
+                        if isinstance(w, type):
+                            try:
+                                w = w(parent=self)
+                            except TypeError:
+                                w = w()
+                    elif isinstance(tab_contrib, dict) and "title" in tab_contrib and "widget" in tab_contrib:
+                        title = tab_contrib["title"]
+                        w = tab_contrib["widget"]
+                        if isinstance(w, type):
+                            try:
+                                w = w(parent=self)
+                            except TypeError:
+                                w = w()
+                    elif isinstance(tab_contrib, dict) and "title" in tab_contrib and "factory" in tab_contrib:
+                        title = tab_contrib["title"]
+                        w = tab_contrib["factory"](self._config)
+                    elif isinstance(tab_contrib, type):
+                        tab_id = getattr(tab_contrib, "tab_id", "")
+                        if tab_id in ("universal_llm", "cloud_llm", "illustrations", "living_memory"):
                             continue
-                    title_key = getattr(tab_contrib, "title_key", getattr(w, "title_key", None))
-                    title = tr(title_key) if title_key else getattr(tab_contrib, "__name__", "Extension")
-                    self._tabs.addTab(w, str(title))
+                        try:
+                            w = tab_contrib(parent=self)
+                        except TypeError:
+                            w = tab_contrib()
+                        title_key = getattr(tab_contrib, "title_key", getattr(w, "title_key", None))
+                        title = tr(title_key) if title_key else getattr(tab_contrib, "__name__", "Extension")
+                    if w is not None:
+                        self._tabs.addTab(w, str(title))
+                        self._contributed_settings_tabs.append((mod_id, w))
+                except Exception as err:
+                    if mod_id and hasattr(reg, "report_fault"):
+                        reg.report_fault(mod_id, "slot 'axiom.ui.qt:settings_tab'", err)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -914,6 +921,13 @@ class SettingsDialog(QDialog):
                 self._tabs.removeTab(mem_idx)
                 self._memory_widget = None
 
+        # Third-party contributed settings tabs
+        for mod_id, w in list(getattr(self, "_contributed_settings_tabs", [])):
+            if mod_id and not is_mod_usable(mod_id, self._config):
+                idx = self._tabs.indexOf(w)
+                if idx != -1:
+                    self._tabs.removeTab(idx)
+
     def retranslate_ui(self) -> None:
         """Refresh all UI text for the current language."""
         self.setWindowTitle(tr("settings_title"))
@@ -1289,9 +1303,20 @@ class SettingsDialog(QDialog):
                 "memory_prompt_cache_enabled": self._config.memory_prompt_cache_enabled,
             })
 
+        # Preserve advanced DRY/sampler fields not shown as separate Qt widgets
+        for _keep_field in (
+            "universal_dry_base",
+            "universal_dry_allowed_length",
+            "universal_dry_sequence_breakers",
+            "universal_trim_stop",
+        ):
+            if _keep_field not in data and hasattr(self._config, _keep_field):
+                data[_keep_field] = getattr(self._config, _keep_field)
+
         cfg = AppConfig(**data)
         if hasattr(self._config, "mod_settings"):
-            cfg.mod_settings = dict(self._config.mod_settings)
+            import copy
+            cfg.mod_settings = copy.deepcopy(self._config.mod_settings)
         return cfg
 
     # ------------------------------------------------------------------

@@ -230,6 +230,9 @@ class EventSourcer:
         }
         start_turn = -1 # Start from turn 0 if no snapshot
         
+        with get_connection(self._db_path) as conn:
+            aliases = stat_key_aliases_from_definitions(conn)
+
         if not force_full:
             with get_connection(self._db_path) as conn:
                 row = conn.execute(
@@ -245,12 +248,13 @@ class EventSourcer:
                     start_turn = row["turn_id"]
                     snap = json.loads(row["state_json"]) or {}
                     for eid, stats in snap.items():
-                        cache.setdefault(eid, {}).update(stats)
+                        ent_cache = cache.setdefault(eid, {})
+                        for raw_k, raw_v in (stats or {}).items():
+                            canon_k = resolve_stat_key(str(raw_k), ent_cache, aliases)
+                            ent_cache[canon_k] = str(raw_v)
 
         # 2. Replay events from after the snapshot (or turn 0 if force_full)
         events = self.get_events(save_id, start_turn_id=start_turn, up_to_turn_id=up_to_turn_id)
-        with get_connection(self._db_path) as conn:
-            aliases = stat_key_aliases_from_definitions(conn)
         for event in events:
             cache = self._apply_event(event, cache, aliases=aliases)
 

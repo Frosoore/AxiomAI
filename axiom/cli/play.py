@@ -50,8 +50,9 @@ def add_play_arguments(parser: argparse.ArgumentParser) -> None:
         choices=["Normal", "Hardcore", "Companion"],
         help="Game mode (new game). Default: Normal.",
     )
-    parser.add_argument("--temperature", type=float, default=0.7)
-    parser.add_argument("--top-p", type=float, default=1.0)
+    # None = use the settings (llm_temperature / llm_top_p), like the Qt and web UIs.
+    parser.add_argument("--temperature", type=float, default=None)
+    parser.add_argument("--top-p", type=float, default=None)
     parser.add_argument(
         "--verbosity",
         default="balanced",
@@ -211,8 +212,8 @@ def play_loop(
     read: Callable[[str], str] = input,
     out: TextIO | None = None,
     err: TextIO | None = None,
-    temperature: float = 0.7,
-    top_p: float = 1.0,
+    temperature: float | None = None,
+    top_p: float | None = None,
     verbosity: str = "balanced",
 ) -> None:
     """Boucle REPL d'une partie. S'arrête sur /quit ou EOF (Ctrl-D).

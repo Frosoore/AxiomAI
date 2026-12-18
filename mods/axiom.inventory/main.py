@@ -151,7 +151,7 @@ def validate_inventory_change(
             elif change.get("dest_holder_id"):
                 dest_kind = str(change.get("dest_holder_kind") or "entity")
                 dest_id = str(change["dest_holder_id"])
-                if not _holder_exists(conn, dest_kind, dest_id):
+                if not _holder_exists(conn, dest_kind, dest_id, save_id=save_id):
                     return False, f"Unknown destination holder: {dest_kind}:{dest_id}"
                 change["dest_holder_kind"] = dest_kind
                 change["dest_holder_id"] = dest_id
@@ -181,9 +181,36 @@ def validate_inventory_change(
                 if int(inst_row[0] or 0) < quantity:
                     return False, f"Insufficient quantity to move {item_id} (has {inst_row[0]}, needs {quantity})."
 
+            from mods.axiom.inventory.inventory import (
+                MAX_NEST_DEPTH,
+                InventoryError,
+                _depth_of,
+                _subtree_height,
+                _would_cycle,
+            )
+            dest_k = str(change["dest_holder_kind"])
+            dest_i = str(change["dest_holder_id"])
+            inst_i = str(change["instance_id"])
+            if _would_cycle(conn, inst_i, dest_k, dest_i, save_id=save_id):
+                return False, "Cannot move a container into itself."
+            try:
+                dest_depth = _depth_of(conn, dest_k, dest_i, save_id=save_id)
+                extra = _subtree_height(conn, inst_i, save_id=save_id)
+            except InventoryError as exc:
+                return False, str(exc)
+            if dest_depth + 1 + extra > MAX_NEST_DEPTH:
+                return False, f"Inventory nest exceeds {MAX_NEST_DEPTH} levels."
+
         elif action == "add":
-            if not _holder_exists(conn, holder_kind, holder_id):
+            if not _holder_exists(conn, holder_kind, holder_id, save_id=save_id):
                 return False, f"Unknown holder: {holder_kind}:{holder_id}"
+            from mods.axiom.inventory.inventory import MAX_NEST_DEPTH, InventoryError, _depth_of
+            try:
+                base_depth = _depth_of(conn, holder_kind, holder_id, save_id=save_id)
+            except InventoryError as exc:
+                return False, str(exc)
+            if base_depth + 1 > MAX_NEST_DEPTH:
+                return False, f"Inventory nest exceeds {MAX_NEST_DEPTH} levels."
             if container_target and holder_kind != "instance":
                 cid = _slug_item_id(container_target)
                 existing = conn.execute(
@@ -233,31 +260,24 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     default_player = getattr(ctx, "player_entity_id", "player")
 
     rejections: list[str] = []
-    valid_changes: list[dict[str, Any]] = []
+    # (change to apply, its public form): each change is validated against the
+    # state before the turn; the event is written only once it is really applied.
+    valid_changes: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for change in raw_changes:
         if not isinstance(change, dict):
             continue
         valid, reason = validate_inventory_change(db_path, save_id, change, default_player)
         if valid:
-            valid_changes.append(dict(change))
             clean_change = {k: v for k, v in change.items() if not str(k).startswith("_")}
             ctx.inventory_changes.append(clean_change)
-            action = clean_change.get("action", "")
-            target = clean_change.get("item_id", "")
-            if hasattr(ctx, "write_batch") and hasattr(ctx.write_batch, "stage_event"):
-                ctx.write_batch.stage_event(
-                    f"inventory_{action}",
-                    clean_change,
-                    target_entity=target or "system",
-                )
-            elif hasattr(ctx, "write_batch") and hasattr(ctx.write_batch, "events"):
-                ctx.write_batch.events.append((ctx.save_id, ctx.turn_id, f"inventory_{action}", target, clean_change))
+            valid_changes.append((dict(change), clean_change))
         else:
             msg = f"Inventory change rejected: {reason}"
             rejections.append(msg)
             logger.debug("[axiom.inventory] Change rejected: %s (%s)", change, reason)
 
-    if valid_changes and hasattr(ctx, "write_batch") and hasattr(ctx.write_batch, "stage_op"):
+    batch = getattr(ctx, "write_batch", None)
+    if valid_changes and batch is not None and hasattr(batch, "stage_op"):
         def _apply_inventory_op(conn: sqlite3.Connection, sid: str, tid: int) -> None:
             from mods.axiom.inventory.inventory import (
                 InventoryError,
@@ -271,7 +291,8 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                 if inventory_at(conn, sid, tid - 1) is None:
                     snapshot_inventory(conn, sid, tid - 1)
             created_containers: dict[tuple[str, str, str], str] = {}
-            for ch in valid_changes:
+            failures: list[str] = []
+            for ch, clean_change in valid_changes:
                 action = ch.get("action")
                 item_id = ch.get("item_id")
                 quantity = int(ch.get("quantity", 1))
@@ -333,9 +354,27 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                                 quantity=quantity,
                             )
                 except InventoryError as exc:
+                    # Validated against the state before the turn, refused now (e.g. the
+                    # same item removed twice): no event, the change leaves the result
+                    # and the narrator is told on the next turn.
                     logger.warning("[axiom.inventory] Inventory apply failed: %s", exc)
+                    failures.append(f"Inventory change failed ({action} {item_id}): {exc}")
+                    try:
+                        ctx.inventory_changes.remove(clean_change)
+                    except ValueError:
+                        pass
+                    continue
+                # Same transaction: the batch writes its events after the staged ops.
+                batch.events.append((sid, tid, f"inventory_{action}", item_id or "system", clean_change))
+            if failures:
+                hint = (
+                    "[NARRATOR HINT: The previous action failed because "
+                    + "; ".join(failures)
+                    + ". Describe this failure naturally in the story. Do not mention this hint.]"
+                )
+                batch.events.append((sid, tid, "correction_hint", "system", {"hint": hint}))
 
-        ctx.write_batch.stage_op(_apply_inventory_op)
+        batch.stage_op(_apply_inventory_op)
 
     if rejections:
         queue = getattr(ctx, "queue_correction", None)

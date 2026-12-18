@@ -2,7 +2,7 @@
 # (`axiom-engine`/`axiom` déjà pris sur PyPI, `axiomai` refusé « trop proche de axiom-ai »
 #  par la règle anti-typosquatting — choix utilisateur 2026-06-10.
 #  Le nom d'IMPORT reste `axiom` : pip install axiomai-engine → import axiom.)
-# L'app Qt (ui/, workers/, core/, main.py) n'est PAS distribuée : elle vit dans
+# L'app Qt (mods/axiom.ui.qt/ui/, workers/, core/, main.py) n'est PAS distribuée : elle vit dans
 # ce repo comme vitrine/consommatrice du moteur (mono-repo, cf. TICKET-009).
 # Install moteur seul :  pip install .   (ou  pip install git+<url-du-repo>)
 # Export PyPI-ready   :  python export_engine.py --help
@@ -40,6 +40,7 @@ dependencies = [
     "google-genai>=1.0.0",
     "tomlkit>=0.13.0",
     "requests>=2.31.0",
+    "packaging>=23.0",
 ]
 
 # Liens affichés dans la barre latérale de la page PyPI — sans eux, impossible
@@ -55,7 +56,7 @@ axiom = "axiom.cli.main:main"
 
 [tool.setuptools]
 # Liste d'inclusion EXPLICITE : seul axiom/ part dans le package.
-# (Sans elle, setuptools verrait ui/, workers/, core/… et refuserait de construire.)
+# (Sans elle, setuptools verrait mods/, workers/, core/… et refuserait de construire.)
 packages = { find = { include = ["axiom*"] } }
 
 [tool.setuptools.dynamic]

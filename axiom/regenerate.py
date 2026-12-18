@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from typing import Any, Callable
 
 from axiom.backends.base import LLMBackend
@@ -20,6 +21,7 @@ from axiom.prompts import (
     NARRATIVE_TOOL_CALL_SCHEMA,
     build_narrative_prompt,
 )
+from axiom.logger import logger
 from axiom.schema import get_connection
 from axiom.kernel.patcher import patchable
 
@@ -97,13 +99,18 @@ def regenerate_variant(
     on_token: Callable[[str], None] | None = None,
     registry: Any | None = None,
     config: Any | None = None,
+    mode: str | None = None,
 ) -> str:
     """Generate an alternative variant of turn `turn_id` and record it.
 
     The new variant is appended to the turn's `narrative_text` payload and
     becomes the **active** variant. Returns the generated text.
+    `mode` is the game mode of the save (read from `Saves.difficulty` when None),
+    so a Companion / Hardcore / Multiplayer turn is regenerated with its own prompt.
     """
     llm_history = history_to_messages(history)
+    if not mode:
+        mode = _read_save_mode(db_path, save_id)
 
     if registry is None:
         from axiom.kernel.registry import get_active_registry
@@ -142,7 +149,7 @@ def regenerate_variant(
             dctx.user_input = user_message
             dctx.intents = {player_id: user_message}
             dctx.player_entity_id = player_id
-            dctx.mode = "Normal"
+            dctx.mode = mode
             dctx.verbosity = verbosity_level
             dctx.history = list(llm_history)
             dctx.combined_intents_text = user_message
@@ -204,6 +211,7 @@ def regenerate_variant(
             history=llm_history,
             intents={player_id: user_message},
             verbosity_level=verbosity_level,
+            mode=mode,
             basic_prompt=getattr(config, "basic_prompt", "") or "",
             negative_prompt=getattr(config, "negative_prompt", "") or "",
         )
@@ -292,9 +300,9 @@ def regenerate_variant(
 
     call_kwargs = _filter_kwargs(llm.stream_tokens, extra_kwargs)
 
-    # Suppress any trailing ~~~json / ```json (or ~~~) fence during live streaming
-    # by matching the earliest JSON fence marker without cutting off non-JSON markdown prose.
-    _json_fence_re = re.compile(r"(?:~~~(?:\s*json)?|```\s*json)", re.IGNORECASE)
+    # Suppress any trailing ~~~json / ```json fence during live streaming (only in
+    # structured turn mode — minimal_chat may legitimately stream JSON blocks).
+    _json_fence_re = re.compile(r"(?:~~~|```)\s*json\b", re.IGNORECASE)
     _keep_tail = 8
     stream_buf = ""
     in_fence = False
@@ -311,7 +319,7 @@ def regenerate_variant(
 
     for token in llm.stream_tokens(
         prompt,
-        temperature=temperature,
+        temperature=temperature if temperature is not None else 0.7,
         top_p=top_p,
         stop_sequences=stops,
         max_tokens=max_tokens,
@@ -319,6 +327,12 @@ def regenerate_variant(
     ):
         narrative_text += token
         if on_token is None or in_fence:
+            continue
+        if is_minimal:
+            _emit_token(token)
+            continue
+        if not stream_buf and "~" not in token and "`" not in token:
+            _emit_token(token)
             continue
         stream_buf += token
         m_fence = _json_fence_re.search(stream_buf)
@@ -332,18 +346,33 @@ def regenerate_variant(
             stream_buf = stream_buf[-_keep_tail:]
             _emit_token(emit)
 
-    if on_token is not None and not in_fence and stream_buf:
+    if on_token is not None and not is_minimal and not in_fence and stream_buf:
         _emit_token(stream_buf)
 
     # Garde-fou : un modèle qui émet quand même un bloc JSON ne doit pas le
-    # stocker dans la variante (il s'afficherait et repartirait dans l'historique).
-    narrative_text = strip_json_block(narrative_text)
+    # stocker dans la variante (hors minimal_chat où le texte est libre).
+    if not is_minimal:
+        narrative_text = strip_json_block(narrative_text)
     if registry is not None and hasattr(registry, "apply_slot_chain"):
         filtered_final = registry.apply_slot_chain("axiom.turn:final_text_filter", narrative_text)
         if isinstance(filtered_final, str):
             narrative_text = filtered_final
     append_variant(db_path, save_id, turn_id, narrative_text)
     return narrative_text
+
+
+def _read_save_mode(db_path: str, save_id: str) -> str:
+    """Game mode of a save (`Saves.difficulty`), "Normal" if unknown."""
+    try:
+        with get_connection(db_path) as conn:
+            row = conn.execute(
+                "SELECT difficulty FROM Saves WHERE save_id = ?;", (save_id,)
+            ).fetchone()
+        if row and row[0]:
+            return str(row[0])
+    except sqlite3.Error:
+        logger.debug("Could not read the save mode for regenerate", exc_info=True)
+    return "Normal"
 
 
 def strip_json_block(text: str) -> str:

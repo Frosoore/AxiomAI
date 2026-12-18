@@ -348,9 +348,14 @@ class TabletopView(HardcoreMixin, QWidget):
         if hasattr(paths, "_data_root"):
             data_root = paths._data_root()
 
+        from axiom.epoch import get_session_epoch_manager
+        captured_save = self._save_id
+        captured_epoch = get_session_epoch_manager(captured_save).current
+        self._image_worker_context = (captured_save, captured_epoch)
+
         self._image_worker = ImageWorker(
             illus_svc=illus_svc,
-            save_id=self._save_id,
+            save_id=captured_save,
             turn_id=target_turn_id,
             narrative_text=narrative,
             cfg=cfg,
@@ -366,6 +371,15 @@ class TabletopView(HardcoreMixin, QWidget):
         """Handle completion of on-demand image generation."""
         if hasattr(self, "_image_btn"):
             self._image_btn.setEnabled(True)
+        # Discard stale image if the user switched save or rewound meanwhile.
+        ctx = getattr(self, "_image_worker_context", None)
+        if ctx is not None:
+            from axiom.epoch import get_session_epoch_manager
+            cap_save, cap_epoch = ctx
+            if cap_save != self._save_id or get_session_epoch_manager(cap_save).current != cap_epoch:
+                if hasattr(self, "_chat"):
+                    self._chat.clear_image_placeholder()
+                return
         if hasattr(self, "_chat"):
             if image_path:
                 self._chat.append_image(image_path)
@@ -567,7 +581,11 @@ class TabletopView(HardcoreMixin, QWidget):
         self._llm_dry_multiplier = getattr(cfg, "llm_dry_multiplier", getattr(cfg, "universal_dry_multiplier", 0.8))
 
         from axiom.session import resolve_llm_backend
-        self._llm = resolve_llm_backend(cfg)
+        try:
+            self._llm = resolve_llm_backend(cfg)
+        except Exception as exc:
+            logger.warning("Could not resolve LLM backend in reload_llm: %s", exc)
+            self._llm = None
         
         # Update MiniDico's references immediately
         self._mini_dico.configure(
@@ -700,7 +718,11 @@ class TabletopView(HardcoreMixin, QWidget):
             # Finalize backend objects (LLM)
             cfg = load_config()
             from axiom.session import resolve_llm_backend
-            self._llm = resolve_llm_backend(cfg)
+            try:
+                self._llm = resolve_llm_backend(cfg)
+            except Exception as exc:
+                logger.warning("Could not resolve LLM backend on session load: %s", exc)
+                self._llm = None
             
             # Re-configure MiniDico
             self._mini_dico.configure(
@@ -1257,6 +1279,15 @@ class TabletopView(HardcoreMixin, QWidget):
     def _on_hub_clicked(self) -> None:
         """Stop all workers and return to HubView."""
         self._chat.set_send_enabled(False)
+        for attr in ("_narrative_worker", "_regen_worker", "_image_worker"):
+            w = getattr(self, attr, None)
+            if w is not None and hasattr(w, "isRunning") and w.isRunning():
+                if hasattr(w, "cancel"):
+                    try:
+                        w.cancel()
+                    except Exception:
+                        pass
+                w.requestInterruption()
         self._main_window.show_hub()
 
     # ------------------------------------------------------------------

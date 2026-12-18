@@ -256,6 +256,7 @@ def consolidate(
     mission: str | None = None,
     missions: dict[str, str] | None = None,
     max_existing: int = _MAX_EXISTING_DEFAULT,
+    raise_on_error: bool = False,
 ) -> list[ConsolidationAction]:
     """Ask ``llm`` how the beliefs should change given ``new_facts``.
 
@@ -266,8 +267,8 @@ def consolidate(
         max_existing: Cap on existing beliefs shown to the LLM (TICKET-077);
             scoped to the batch's characters + most recent. ``<= 0`` disables.
 
-    Returns ``[]`` for empty input or on any backend/parse failure (never raises),
-    so a living-mode background job can call it fire-and-forget.
+    Returns ``[]`` for empty input or on any backend/parse failure (unless
+    ``raise_on_error=True``).
     """
     facts = [f for f in new_facts if f.fact_id is not None and (f.statement or "").strip()]
     if not facts:
@@ -277,6 +278,8 @@ def consolidate(
     try:
         resp = llm.complete(messages, response_format="json", temperature=0.2)
     except Exception:
+        if raise_on_error:
+            raise
         return []
     valid_ids = {int(f.fact_id) for f in facts}
     # An update/delete may only target a belief that actually exists.

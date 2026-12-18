@@ -167,6 +167,8 @@ class TurnContext:
     data_root: Any = None
     #: Session's active VectorMemory instance (shared with axiom.rag so custom data_dir stays consistent).
     vector_memory: Any = None
+    #: True once step_1_fetch_context has run (or skipped for living mode) narrative RAG retrieval.
+    rag_queried: bool = False
     #: Narrator hints queued by validators (rejected changes); staged as save data.
     correction_hints: list[str] = field(default_factory=list)
     #: Narration backend, session epoch and epoch reader, for post-commit jobs of mods.
@@ -557,6 +559,7 @@ class ArbitratorEngine:
             for m in (ctx.history or [])
             if isinstance(m, dict) and m.get("content")
         }
+        ctx.rag_queried = True
         ctx.rag_chunks = [
             r["text"] if isinstance(r, dict) and "text" in r else str(r)
             for r in rag_results

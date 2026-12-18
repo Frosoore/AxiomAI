@@ -287,6 +287,7 @@ def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
     contributed_fields: dict[str, Any] = {}
     extra_rules: list[str] = []
 
+    import json as _json
     for mod_id, contrib in entries:
         try:
             if isinstance(contrib, tuple) and len(contrib) == 2:
@@ -295,6 +296,8 @@ def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
                 if "name" in contrib:
                     fname = str(contrib["name"])
                     schema = contrib.get("schema", 0)
+                    # Validate JSON serializability per-mod so a faulty schema disables only this mod.
+                    _json.dumps(schema)
                     instr = contrib.get("instruction") or contrib.get("description")
                     contributed_fields[fname] = schema
                     if instr:
@@ -352,8 +355,9 @@ def _route_output_fields(ctx: TurnContext, mod_ctx: ModContext) -> None:
         if isinstance(contrib, tuple) and len(contrib) == 2:
             pairs = [contrib]
         elif isinstance(contrib, dict):
-            if "name" in contrib and "handler" in contrib:
-                pairs = [(contrib["name"], contrib["handler"])]
+            if "name" in contrib:
+                handler = contrib.get("handler")
+                pairs = [(contrib["name"], handler)] if callable(handler) else []
             else:
                 pairs = list(contrib.items())
         else:
@@ -502,3 +506,4 @@ def init(ctx: ModContext) -> None:
     """Entry point for axiom.turn mod."""
     # Register the main turn execution hook (critical: its errors reach the caller).
     ctx.register_hook("axiom.kernel:execute_step", lambda step_ctx: on_execute_step(step_ctx, ctx))
+    ctx.on_cleanup(_ENGINES.clear)

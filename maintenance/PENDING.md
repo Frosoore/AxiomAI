@@ -54,6 +54,17 @@
 | TICKET-125| **Providers : `ProvidersService` incomplet pour 5 providers cloud (`claude`, `venice`, `fireworks`, `openai`, `openrouter`)** | ✅ résolu (drivers cloud enregistrés dans ProvidersService) |
 | TICKET-126| **Paquet PyPI `export_engine.py` inutilisable sans `mods/`** (note : la vulnérabilité Zip Slip dans `store.py` est **corrigée** via `safe_extract_zip`, Lots 3 & 9) | ouvert (partiel — S5 PyPI seul restant) |
 | TICKET-127| **Export d'univers `.axiom` sans modpack recommandé/requis** (`axiom/package.py`) | ouvert — intégrité des univers moddés |
+| TICKET-128| **Noyau : `axiom.minimal_chat` et `turn_pipeline` codés en dur dans `loader.py` (~30 occurrences)** — contraire à D2 | ouvert — décision utilisateur (tracer en §14 ou déplacer) |
+| TICKET-129| **Regenerate : mode de jeu perdu (toujours `"Normal"`) + état « après le tour » injecté dans la variante** (`axiom/regenerate.py`) | 🔄 partiel — pt 1 corrigé (Lot 16), pt 3 conforme au DOC §6.1, reste pt 2 |
+| TICKET-130| **Inventaire : événements écrits même quand l'application échoue ; validations multiples du même objet dans un tour** (`mods/axiom.inventory/main.py`) | ✅ résolu (Lot 16) |
+| TICKET-131| **Rewind/fork des croyances : le texte d'une croyance modifiée après N n'est pas restauré** (`observations.py:rollback_observations`) | ✅ résolu (Lot 16 ; les croyances mises à jour avant le correctif gardent l'ancien comportement) |
+| TICKET-132| **Politique de stockage `events` (réducteurs, DOC §10.2) acceptée par le manifeste mais non implémentée** | ouvert — spec manquante, non suivie |
+| TICKET-133| **Hooks hors tour (`on_state_edited`, `on_narrative_edited`, DOC §6.1) inexistants** | ouvert — spec manquante, non suivie |
+| TICKET-134| **Activation à chaud (D-5) absente : seul le retrait est à chaud** (`loader.py`, `/api/mods/toggle`) | ouvert — spec partielle |
+| TICKET-135| **Web : `/api/mods/toggle` et mutations mémoire non protégés contre un tour en cours** (`main_web.py`) | ✅ résolu (Lot 16, HTTP 409) |
+| TICKET-136| **Noyau : DDL et `ensure_*` des tables de mods encore dans `axiom/schema.py` et `storage_registry.py`** (M1 « étanchéité totale » surestimé) | ouvert — à rattacher à TICKET-111 |
+| TICKET-138| **Tests : un faux mod `axiom.minimal_chat` écrit par `test_lot2_k2` reste résolu par l'importeur du noyau pour les tests suivants** (dépendance d'ordre) | ouvert — fiabilité de la suite |
+| TICKET-137| **Petits écarts : `temperature == 0.7` écrasée dans `resolve_tick` ; docstring de `rollback_inventory` contraire au code** | ✅ résolu (Lot 16) — hors hygiène de `PENDING.md` |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
 Réserves portées dans `DONE.md` : TICKET-058 (activer GitHub Pages — droits admin — puis
@@ -914,3 +925,164 @@ Enregistrer des drivers pour les 5 backends cloud dans `ProvidersService` et rou
 
 **Priorité :** haute (viabilité de la distribution PyPI standalone).
 
+
+---
+
+## TICKET-128 — Noyau : `axiom.minimal_chat` et `turn_pipeline` codés en dur dans `axiom/kernel/loader.py`
+
+**Constat (audit 2026-12-18, vérifié dans le code) :** `loader.py` contient ~30 occurrences de
+`"axiom.minimal_chat"` (l.367-378, 845, 883-914, 932-985, 1177-1195) et de l'id virtuel
+`"turn_pipeline"` (l.358-365, 839-878). C'est exactement le symptôme interdit par **D2**
+(« le noyau contient `if mod_id == "axiom-turn"` »). La promotion de repli (K2 / TICKET-118) est
+marquée ✔ dans `ETAT_REEL.md` sans entrée au registre des décisions (§14). Même logique côté Qt :
+`settings_dialog.py` saute en dur les onglets `universal_llm`, `cloud_llm`, `illustrations`,
+`living_memory` des mods officiels (cf. TICKET-124).
+**Piste :** soit tracer l'exception en §14 (décision utilisateur), soit la rendre générique
+(ex. un champ de manifeste `fallback_for = "turn_pipeline"` lu par le chargeur).
+**Priorité :** moyenne (architecture, pas de bug joueur).
+
+---
+
+## TICKET-129 — Regenerate : mode de jeu perdu + état « après le tour » injecté (`axiom/regenerate.py`)
+
+**🔄 Lot 16 (2026-12-18) :** pt 1 corrigé (`mode=` transmis par `Session`, sinon lu dans `Saves.difficulty`). Pt 3 **non changé, volontairement** : le DOC §6.1 veut qu'un mod dont une contribution lève soit désactivé et signalé, et `test_lot2_regenerate_user_target_isolation_and_context` le vérifie. Pour les mods tiers, la bonne correction serait de donner à `_RegenCtx` tous les attributs d'un `TurnContext`. **Reste pt 2.**
+
+**Constat (audit 2026-12-18) :**
+1. `regenerate_variant` n'a pas de paramètre `mode` et n'en passe pas à `build_narrative_prompt`
+   (défaut `"Normal"`) ; `_RegenCtx.mode = "Normal"` en dur. Une variante d'un tour Companion,
+   Hardcore ou Multiplayer (narration à la 3ᵉ personne) est générée avec le prompt Normal.
+2. Les sections de prompt des mods sont construites sur l'état **actuel** de la save, donc après le
+   tour régénéré : l'inventaire (`build_inventory_prompt_section`) et les faits/croyances
+   (`recall_lines`) contiennent déjà les effets du tour qu'on régénère.
+3. Latent : `_RegenCtx` n'a qu'une partie des attributs d'un `TurnContext` ; un mod tiers qui lit
+   un attribut absent lève `AttributeError` → `report_fault` → **mod désactivé pour tout le processus**
+   juste parce que l'utilisateur a cliqué « régénérer ». Les mods officiels utilisent `getattr`.
+**Piste :** passer `session._mode` ; borner les sections au tour N-1 (ou les désactiver en regenerate) ;
+ne pas désactiver un mod pour une erreur levée hors tour.
+**Priorité :** moyenne.
+
+---
+
+## TICKET-130 — Inventaire : Event_Log et Item_Instances peuvent diverger (`mods/axiom.inventory/main.py`)
+
+**✅ Résolu (Lot 16, 2026-12-18) :** l'événement `inventory_<action>` est écrit par l'opération au commit, seulement si l'application réussit ; un échec retire le changement du résultat et ajoute un `correction_hint` au tour.
+
+**Constat (audit 2026-12-18) :** dans `handle_inventory_changes`, chaque changement est validé
+contre l'état de la base **avant** le tour, puis l'événement `inventory_<action>` est mis en file
+immédiatement. L'application réelle (`_apply_inventory_op`, au commit) attrape `InventoryError`
+et se contente d'un `logger.warning`. Conséquences :
+- deux `remove` du même objet dans un tour passent tous deux la validation (chacun voit la quantité
+  d'origine) ; le second échoue à l'application mais son événement est quand même écrit ;
+- l'Event_Log affirme un retrait qui n'a pas eu lieu, et aucune correction n'est envoyée au LLM.
+**Piste :** valider sur un état simulé cumulatif dans le tour, et ne mettre l'événement en file
+qu'après une application réussie (ou `queue_correction` sur échec).
+**Priorité :** moyenne.
+
+---
+
+## TICKET-131 — Rewind/fork des croyances : le texte modifié après N n'est pas restauré
+
+**✅ Résolu (Lot 16, 2026-12-18) :** chaque UPDATE de consolidation garde `prev_statement` dans `history` ; `rollback_observations` (rewind et fork) restaure le texte du premier UPDATE postérieur à N. Les croyances mises à jour avant ce correctif n'ont pas d'ancien texte : elles gardent le comportement précédent (texte conservé, `stale = 1`).
+
+**Constat (audit 2026-12-18) :** `rollback_observations` (`mods/axiom.living_memory/observations.py`)
+filtre les `sources`, recalcule `proof_count`, ramène `updated_turn_id` à N et pose `stale = 1`,
+mais **ne restaure pas `statement`** : `history` ne stocke que `{turn, action}`, pas l'ancien texte.
+Une croyance créée avant N puis réécrite après N garde son texte « du futur ». Atténué : `recall.py`
+ignore les croyances `stale`. Mais le texte reste visible et éditable dans les UI, et la consolidation
+suivante repart de ce texte. Le fork (`fork_observations`) a le même comportement. Le harnais golden
+ne couvre pas ce cas (il ne teste qu'une croyance **créée** après N).
+**Piste :** stocker l'ancien `statement` dans `history` à chaque UPDATE et le restaurer au rollback ;
+ajouter le cas au golden.
+**Priorité :** moyenne.
+
+---
+
+## TICKET-132 — Politique de stockage `events` non implémentée (DOC §10.2)
+
+**Constat (audit 2026-12-18) :** `manifest.py` accepte `policy = "events"`. `axiom.world`,
+`axiom.turn` et `community.survival` la déclarent. Mais aucun mécanisme d'événements typés
+`mod.<id>.<type>` ni de **réducteur pur** enregistré n'existe (aucun `register_reducer`). La
+déclaration est donc sans effet. Ce manque n'apparaît ni dans `ETAT_REEL.md` (K9 ne parle que de
+`versioned_kv`) ni dans `TODO.md`.
+**Priorité :** basse (spec), mais à tracer.
+
+---
+
+## TICKET-133 — Hooks hors tour inexistants (DOC §6.1)
+
+**Constat (audit 2026-12-18) :** aucun hook `on_state_edited` / `on_narrative_edited` (ni
+équivalent) n'est déclaré ni invoqué. Les éditions hors tour (édition de message, éditeur de save,
+mémoire living via le web, inventaire manuel, canonize) ne préviennent pas les mods. Un mod qui
+indexe la narration n'est pas notifié quand elle change. Non suivi dans `ETAT_REEL.md` / `TODO.md`.
+**Priorité :** moyenne (profondeur de l'API publique).
+
+---
+
+## TICKET-134 — Activation à chaud absente (D-5)
+
+**Constat (audit 2026-12-18) :** `loader.py` fournit `disable_mod_hot` et
+`cancel_disable_next_launch`, mais **aucune activation à chaud**. `/api/mods/toggle` (et Qt)
+n'activent un mod qu'au prochain lancement, même un mod de données ou de hooks. Or D-5 prévoit
+l'activation **et** la désactivation à chaud pour ces mods. K7 est marqué ✅ dans `ETAT_REEL.md`.
+**Priorité :** basse-moyenne.
+
+---
+
+## TICKET-135 — Web : bascule de mod et mutations mémoire pendant un tour en cours (`main_web.py`)
+
+**✅ Résolu (Lot 16, 2026-12-18) :** `AxiomWebHandler._reject_if_turn_busy()` renvoie 409 sur `/api/mods/toggle` et les trois mutations mémoire.
+
+**Constat (audit 2026-12-18) :** `POST /api/mods/toggle` appelle `disable_mod_hot` sans vérifier
+`TURN_BUSY`. Désactiver un mod pendant un tour retire ses hooks, emplacements et services au milieu
+du step (seuls les patches sont gelés). Même absence de garde pour `_handle_memory_*_mutation`, qui
+écrivent dans Facts/Observations/Mental_Models pendant que le tour ou la distillation tournent.
+**Piste :** refuser avec 409 (comme `/turn`) ou différer après le tour.
+**Priorité :** moyenne.
+
+---
+
+## TICKET-136 — Noyau : tables de mods encore connues du noyau (M1 surestimé)
+
+**Constat (audit 2026-12-18) :** le noyau n'importe plus `mods.*` (vérifié). Mais il **connaît
+toujours** les tables des mods :
+- `axiom/schema.py` porte la DDL de Facts, Observations, Mental_Models, Item_Instances,
+  Inventory_Snapshots, Modifier_Snapshots…, plus une migration SQL vers `Item_Instances` (l.895-940) ;
+- `storage_registry.execute_rewind/execute_fork` appellent en dur `ensure_facts_table`,
+  `ensure_inventory_snapshots_table`, `ensure_modifier_snapshots_table` et testent
+  `Fired_Scheduled_Events`.
+« Étanchéité totale » (M1, `ETAT_REEL.md`) est donc exagéré. À rattacher à TICKET-111 (K12).
+**Priorité :** basse (dette d'architecture D1/D7).
+
+---
+
+## TICKET-137 — Petits écarts relevés à l'audit du 2026-12-18
+
+**✅ Résolu en partie (Lot 16) :** température (le moteur ne devine plus ; la CLI passe `None` par défaut et suit les réglages, comme Qt et web, `top_p` compris) ; docstring de `rollback_inventory` alignée sur le code (vidage voulu, « C2 ») ; refs de `ETAT_REEL.md` corrigées. **Reste** : l'hygiène de `PENDING.md`, à décider (déplacer les ✅ vers `DONE.md`).
+
+- `axiom/session.py` `resolve_tick` : `if temperature is None or temperature == 0.7` → une
+  température de 0,7 **demandée explicitement** est remplacée en silence par celle de la config.
+- `mods/axiom.inventory/inventory.py` `rollback_inventory` : la docstring dit qu'un tour sans
+  snapshot (save antérieure à TICKET-095) laisse l'inventaire tel quel. Le code (correctif « C2 »)
+  **vide** l'inventaire dès qu'un snapshot existe ailleurs. Sur une vieille save, un rewind vers un tour
+  d'avant les snapshots efface l'inventaire. Aligner le code ou la doc.
+- `ETAT_REEL.md` : références de lignes périmées (`session.py:409-412` → l.454-463 ;
+  `session.py:689-695` → l.802-863 ; `main_web.py:356-495` → l.585-720) ; numérotation §5 → §9.
+- `PENDING.md` : sa règle (« un ticket terminé part dans `DONE.md` ») n'est pas appliquée,
+  une vingtaine de tickets « ✅ résolu » restent dans l'index.
+
+---
+
+## TICKET-138 — Tests : pollution de l'importeur des mods entre tests (dépendance d'ordre)
+
+**Constat (Lot 16, 2026-12-18) :** `tests/test_audit_fixes_lot1_and_lot2.py::test_lot2_k2_runtime_turn_fail`
+écrit dans un dossier temporaire un **faux** mod `axiom.minimal_chat` (sans `on_execute_step`) et
+le charge. L'importeur du noyau (`axiom/kernel/importer.py`) garde sa racine. Ensuite, dans le même
+processus, `from mods.axiom.minimal_chat.main import on_execute_step` résout vers ce faux mod :
+- lancé seul, `test_lot2_m3_minimal_chat_respects_auto_commit_and_actor_id` passe ;
+- après `test_lot2_k2` (fichier lancé seul), il échoue en `ImportError` ;
+- `test_ticket_104_and_exports.py::test_mid_game_fork_vs_source_at_turn_n` échoue aussi s'il suit
+  ce fichier (faits non forkés : registre de stockage pollué).
+La suite complète passe, grâce à l'ordre de la CI. La fixture autouse de `conftest.py` devrait
+remettre à zéro les racines de l'importeur, `sys.modules["mods.*"]` et le registre de stockage des
+mods entre deux tests.
+**Priorité :** moyenne (fiabilité de la suite).

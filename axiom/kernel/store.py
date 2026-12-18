@@ -118,6 +118,8 @@ def safe_extract_zip(archive_path: Path | str, dest_dir: Path | str) -> Path:
                 raise StoreError(
                     f"Archive member '{member}' escapes destination directory."
                 ) from err
+            if target == dest and not norm.endswith("/"):
+                raise StoreError(f"Unsafe archive member pointing to destination root: {member!r}")
         # Extract using normalized POSIX separators so Windows-packed archives with `\`
         # do not create literal backslash filenames on POSIX.
         for info in zf.infolist():
@@ -325,8 +327,12 @@ def install_mod_from_store(
             raise StoreError(f"Version '{version}' for mod '{mod_id}' not found.")
         target_entry = matched[0]
     else:
-        # Pick highest SemVer version available
-        target_entry = max(candidates, key=lambda e: _version_sort_key(e.version))
+        # Pick highest SemVer version compatible with KERNEL_API (falling back to all
+        # candidates so incompatible-API error surfaces cleanly if none match).
+        from axiom.kernel.api import KERNEL_API
+        compatible = [e for e in candidates if e.axiom_api == KERNEL_API]
+        pool = compatible or candidates
+        target_entry = max(pool, key=lambda e: _version_sort_key(e.version))
 
     import threading
     from axiom.kernel.manifest import _MOD_ID_REGEX
@@ -441,22 +447,23 @@ def publish_mod_to_store_spec(
     """
     path = Path(mod_path).resolve()
     temp_dir = None
-    if path.is_dir():
-        from axiom.cli.mods_cmd import pack_mod
+    try:
+        if path.is_dir():
+            from axiom.cli.mods_cmd import pack_mod
 
-        temp_dir = tempfile.TemporaryDirectory()
-        archive_path = pack_mod(path, output_path=Path(temp_dir.name) / "package.axmod")
-        manifest = load_manifest(path)
-    elif path.is_file() and path.suffix in (".axmod", ".zip"):
-        archive_path = path
-        manifest = load_manifest_from_archive(path)
-    else:
-        raise ValueError(f"Invalid mod path: {path}")
+            temp_dir = tempfile.TemporaryDirectory()
+            archive_path = pack_mod(path, output_path=Path(temp_dir.name) / "package.axmod")
+            manifest = load_manifest(path)
+        elif path.is_file() and path.suffix in (".axmod", ".zip"):
+            archive_path = path
+            manifest = load_manifest_from_archive(path)
+        else:
+            raise ValueError(f"Invalid mod path: {path}")
 
-    sha256_hash = calculate_sha256(archive_path)
-
-    if temp_dir:
-        temp_dir.cleanup()
+        sha256_hash = calculate_sha256(archive_path)
+    finally:
+        if temp_dir:
+            temp_dir.cleanup()
 
     entry = {
         "id": manifest.id,

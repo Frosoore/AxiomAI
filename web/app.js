@@ -854,6 +854,7 @@ async function startSession(universePath, saveId, difficulty) {
     });
     if (res.ok) {
       STATE.selectedUniversePath = universePath;
+      STATE.turnIllustrationUrls = {};
       STATE.activeSession = await res.json();
       STATE.activeSession.universe_path = universePath;
       document.getElementById('chat-save-title').textContent = `${STATE.activeSession.universe_name} - ${STATE.activeSession.player_name}`;
@@ -1456,6 +1457,7 @@ async function submitTurn(overrideText, displayText) {
     }
   } catch (err) {
     console.error(err);
+    rebuildChatFromHistory({ animateLastNarrative: false });
     appendBubble('system', err.message || 'Connection error resolving turn.', {});
   } finally {
     const ph = document.getElementById('image-placeholder-bubble');
@@ -1782,9 +1784,9 @@ function startEditMessage(turnId, eventType, currentText) {
 
 async function submitMessageEdit() {
   const newText = document.getElementById('edit-message-textarea').value.trim();
-  if (!newText) return;
+  if (!newText || STATE.isGenerating) return;
   closeAllModals();
-  showStatus(eventEditStatusLabel());
+  setGenerating(true, eventEditStatusLabel());
   try {
     const res = await fetch('/api/session/edit-message', {
       method: 'POST',
@@ -1810,6 +1812,8 @@ async function submitMessageEdit() {
   } catch (err) {
     console.error(err);
     showStatus('Ready.');
+  } finally {
+    setGenerating(false);
   }
 }
 
@@ -1818,7 +1822,8 @@ function eventEditStatusLabel() {
 }
 
 async function regenerateMessage(turnId) {
-  showStatus('Regenerating...');
+  if (STATE.isGenerating) return;
+  setGenerating(true, 'Regenerating...');
   try {
     const res = await fetch('/api/session/regenerate', {
       method: 'POST',
@@ -1836,6 +1841,8 @@ async function regenerateMessage(turnId) {
   } catch (err) {
     console.error(err);
     showStatus('Ready.');
+  } finally {
+    setGenerating(false);
   }
 }
 
@@ -4170,6 +4177,20 @@ function applyWebModVisibility() {
   _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-cloud"]', providersUsable);
   _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-image"]', illusUsable);
   _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-memory"]', livingUsable);
+  // If the currently active settings tab was just hidden, switch to the first visible tab.
+  const activeSettingsBtn = document.querySelector('#modal-settings .settings-tab-btn.active');
+  if (activeSettingsBtn && activeSettingsBtn.style.display === 'none') {
+    const firstVisible = Array.from(document.querySelectorAll('#modal-settings .settings-tab-btn'))
+      .find(b => b.style.display !== 'none');
+    if (firstVisible) firstVisible.click();
+  }
+  // Same for sidebar mini-tabs (timeline/inventory hidden while active).
+  const activeMiniBtn = document.querySelector('.sidebar-mini-tabs .mini-tab-btn.active');
+  if (activeMiniBtn && activeMiniBtn.style.display === 'none') {
+    const firstMini = Array.from(document.querySelectorAll('.sidebar-mini-tabs .mini-tab-btn'))
+      .find(b => b.style.display !== 'none');
+    if (firstMini) firstMini.click();
+  }
   const ragInput = document.getElementById('setting-rag-chunks');
   if (ragInput && ragInput.closest('.form-group')) {
     ragInput.closest('.form-group').style.display = ragUsable ? '' : 'none';

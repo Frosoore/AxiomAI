@@ -86,12 +86,14 @@ class UniversalClient(LLMBackend):
         dry_allowed_length: int | None = None,
         dry_sequence_breakers: list[str] | None = None,
         trim_stop: bool | None = None,
+        allow_local_samplers: bool = True,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model_name = model_name
         self.extra_headers = dict(extra_headers) if extra_headers else {}
         self.max_stop_sequences = max_stop_sequences
+        self.allow_local_samplers = bool(allow_local_samplers)
         self.min_p = min_p
         self.temperature = temperature
         self.top_p = top_p
@@ -101,8 +103,9 @@ class UniversalClient(LLMBackend):
         self.dry_sequence_breakers = list(dry_sequence_breakers) if dry_sequence_breakers is not None else ["\n", ":", '"', "*"]
         self.trim_stop = trim_stop
         # Ordered, deduplicated key pool; index 0 is the active key.
-        pool = [api_key] + [k for k in (fallback_api_keys or []) if k]
-        self._api_keys = list(dict.fromkeys(k for k in pool if k)) or [api_key]
+        primary_key = api_key or self.extra_headers.get("x-api-key", "")
+        pool = [primary_key] + [k for k in (fallback_api_keys or []) if k]
+        self._api_keys = list(dict.fromkeys(k for k in pool if k)) or [primary_key]
         self._key_index = 0
         self._client = httpx.Client(
             base_url=self.base_url,
@@ -116,8 +119,13 @@ class UniversalClient(LLMBackend):
         if self._key_index + 1 >= len(self._api_keys):
             return False
         self._key_index += 1
-        self.api_key = self._api_keys[self._key_index]
-        self._client.headers["Authorization"] = f"Bearer {self.api_key}"
+        next_key = self._api_keys[self._key_index]
+        if "x-api-key" in self.extra_headers:
+            self.extra_headers["x-api-key"] = next_key
+            self._client.headers["x-api-key"] = next_key
+        else:
+            self.api_key = next_key
+            self._client.headers["Authorization"] = f"Bearer {self.api_key}"
         logger.warning(
             "LLM API key rejected/exhausted — switching to spare key %d/%d.",
             self._key_index + 1, len(self._api_keys),
@@ -212,23 +220,24 @@ class UniversalClient(LLMBackend):
             "top_p": eff_top_p,
             "max_tokens": budget,
         }
-        effective_min_p = min_p if min_p is not None else getattr(self, "min_p", None)
-        if effective_min_p is not None and effective_min_p > 0:
-            payload["min_p"] = effective_min_p
+        if getattr(self, "allow_local_samplers", True):
+            effective_min_p = min_p if min_p is not None else getattr(self, "min_p", None)
+            if effective_min_p is not None and effective_min_p > 0:
+                payload["min_p"] = effective_min_p
 
-        effective_dry = dry_multiplier if dry_multiplier is not None else getattr(self, "dry_multiplier", None)
-        if effective_dry is not None and effective_dry > 0:
-            payload["dry_multiplier"] = effective_dry
-            eff_dry_base = dry_base if dry_base is not None else getattr(self, "dry_base", None)
-            payload["dry_base"] = eff_dry_base if eff_dry_base is not None else 1.75
-            eff_dry_len = dry_allowed_length if dry_allowed_length is not None else getattr(self, "dry_allowed_length", None)
-            payload["dry_allowed_length"] = eff_dry_len if eff_dry_len is not None else 2
-            eff_dry_seq = dry_sequence_breakers if dry_sequence_breakers is not None else getattr(self, "dry_sequence_breakers", None)
-            payload["dry_sequence_breakers"] = eff_dry_seq if eff_dry_seq is not None else ["\n", ":", '"', "*"]
+            effective_dry = dry_multiplier if dry_multiplier is not None else getattr(self, "dry_multiplier", None)
+            if effective_dry is not None and effective_dry > 0:
+                payload["dry_multiplier"] = effective_dry
+                eff_dry_base = dry_base if dry_base is not None else getattr(self, "dry_base", None)
+                payload["dry_base"] = eff_dry_base if eff_dry_base is not None else 1.75
+                eff_dry_len = dry_allowed_length if dry_allowed_length is not None else getattr(self, "dry_allowed_length", None)
+                payload["dry_allowed_length"] = eff_dry_len if eff_dry_len is not None else 2
+                eff_dry_seq = dry_sequence_breakers if dry_sequence_breakers is not None else getattr(self, "dry_sequence_breakers", None)
+                payload["dry_sequence_breakers"] = eff_dry_seq if eff_dry_seq is not None else ["\n", ":", '"', "*"]
 
-        effective_trim_stop = trim_stop if trim_stop is not None else getattr(self, "trim_stop", None)
-        if effective_trim_stop is not None:
-            payload["trim_stop"] = effective_trim_stop
+            effective_trim_stop = trim_stop if trim_stop is not None else getattr(self, "trim_stop", None)
+            if effective_trim_stop is not None:
+                payload["trim_stop"] = effective_trim_stop
 
         if "gpt-oss" in self.model_name.lower():
             # Shorter chain-of-thought = lower latency for the same answers.

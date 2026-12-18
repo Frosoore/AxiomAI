@@ -398,7 +398,7 @@ class Session:
             from axiom.config import load_config
             cfg = load_config()
 
-        if temperature is None or temperature == 0.7:
+        if temperature is None:
             temperature = getattr(cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12))
         if top_p is None:
             top_p = getattr(cfg, "llm_top_p", 1.0)
@@ -407,6 +407,7 @@ class Session:
         if dry_multiplier is None:
             dry_multiplier = getattr(cfg, "llm_dry_multiplier", getattr(cfg, "universal_dry_multiplier", 0.8))
 
+        result = None
         try:
             if not self.kernel_registry or not self.kernel_registry.has_hook("axiom.kernel:execute_step"):
                 from axiom.kernel import NoTurnPipelineInstalledError
@@ -456,8 +457,9 @@ class Session:
                 with get_connection(self._db_path) as conn:
                     result.batch.commit_all(conn, self._save_id, self._turn_id)
         except BaseException:
-            self._turn_id = old_turn_id
-            self._intent_pool.update(intents)
+            if not getattr(getattr(result, "batch", None), "committed", False):
+                self._turn_id = old_turn_id
+                self._intent_pool.update(intents)
             raise
 
 
@@ -578,9 +580,10 @@ class Session:
         self._entity_names = None
         self._entities = None
         self._last_lore_hits = []
-        self._last_game_state_tag = ""
+        self._last_game_state_tag = "exploration"
         self._intent_pool.clear()
         try:
+            from axiom.schema import get_connection
             with get_connection(self._db_path) as conn:
                 row = conn.execute(
                     "SELECT difficulty FROM Saves WHERE save_id = ?;", (save_id,)
@@ -588,7 +591,7 @@ class Session:
                 if row and row[0]:
                     self._mode = str(row[0])
         except Exception:
-            pass
+            logger.debug("Could not refresh session mode on Session.load", exc_info=True)
         rag_svc = self._kernel_registry.get_service("rag") if self._kernel_registry else None
         if rag_svc is not None and hasattr(rag_svc, "get_vector_memory"):
             vector_base = (
@@ -708,6 +711,7 @@ class Session:
             on_token=on_token,
             registry=self._kernel_registry,
             config=cfg,
+            mode=self._mode,
         )
         if self._vector_memory is not None and hasattr(self._vector_memory, "update_turn_narrative"):
             try:
@@ -850,7 +854,7 @@ class Session:
             except Exception as err:
                 # A save not linked to a universe folder cannot be canonized: just log.
                 logger.info("Auto-canonize skipped: %s", err)
-                if self._save_id == save_id:
+                if epoch_manager.current == epoch and self._save_id == save_id:
                     self.last_auto_canonize = {"error": str(err)}
             finally:
                 with _CANON_LOCK:

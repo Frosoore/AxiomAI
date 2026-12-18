@@ -69,8 +69,7 @@ def reload_mod_instance(
         raise ManifestError(f"Missing mod.toml in {mod_dir}")
 
     from axiom.kernel.api import KERNEL_API
-    from axiom.kernel.manifest import load_manifest_from_dir
-    manifest = load_manifest_from_dir(mod_dir)
+    manifest = parse_manifest_file(manifest_file)
     if manifest.axiom_api != KERNEL_API:
         raise ManifestError(
             f"Mod '{manifest.id}' requires axiom_api={manifest.axiom_api}; kernel provides {KERNEL_API}."

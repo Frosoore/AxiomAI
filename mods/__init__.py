@@ -90,9 +90,15 @@ def _package_spec(fullname: str, folder: Path) -> ModuleSpec:
 
 
 def install_dotted_mod_finder() -> None:
-    """Install the dotted mod finder into sys.meta_path if not already installed."""
-    if not any(isinstance(finder, _DottedModFinder) for finder in sys.meta_path):
-        sys.meta_path.insert(0, _DottedModFinder())
+    """Install the dotted mod finder into sys.meta_path after _ModRootFinder (if present)."""
+    if any(isinstance(finder, _DottedModFinder) for finder in sys.meta_path):
+        return
+    insert_at = 0
+    for idx, finder in enumerate(sys.meta_path):
+        if type(finder).__name__ == "_ModRootFinder":
+            insert_at = idx + 1
+            break
+    sys.meta_path.insert(insert_at, _DottedModFinder())
 
 
 install_dotted_mod_finder()

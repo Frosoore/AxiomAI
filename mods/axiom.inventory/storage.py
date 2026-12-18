@@ -228,12 +228,12 @@ def _apply_inventory_row(conn: sqlite3.Connection, save_id: str, it: dict[str, A
         conn, item_id, name=str(it.get("name") or ""), is_container=bool(it.get("is_container"))
     )
     if instance_id and conn.execute(
-        "SELECT 1 FROM Item_Instances WHERE instance_id = ?;", (instance_id,)
+        "SELECT 1 FROM Item_Instances WHERE save_id = ? AND instance_id = ?;", (save_id, instance_id)
     ).fetchone():
         conn.execute(
             "UPDATE Item_Instances SET quantity = ?, holder_kind = ?, holder_id = ?, item_id = ? "
-            "WHERE instance_id = ?;",
-            (qty, holder_kind, holder_id, item_id, instance_id),
+            "WHERE save_id = ? AND instance_id = ?;",
+            (qty, holder_kind, holder_id, item_id, save_id, instance_id),
         )
         return
     existing = conn.execute(
@@ -278,6 +278,7 @@ def diff_inventory(before: list[dict[str, Any]], after: list[dict[str, Any]]) ->
     for k, it in inv_after.items():
         prior = inv_before.get(k)
         if prior is None or int(prior.get("quantity", 1)) != int(it.get("quantity", 1)) \
+                or (prior.get("holder_kind") or "entity") != (it.get("holder_kind") or "entity") \
                 or (prior.get("holder_id") or prior.get("entity_id")) != (it.get("holder_id") or it.get("entity_id")):
             out.append(it)
     for k, it in inv_before.items():

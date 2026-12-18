@@ -196,25 +196,28 @@ class HardcoreWorker(QThread):
         Raises:
             sqlite3.Error: On any database failure.
         """
+        from axiom.storage_registry import get_runtime_tables
+        from axiom.savestore import delete_save_assets
         with closing(sqlite3.connect(db_path, timeout=2.0)) as conn:
             conn.execute("PRAGMA foreign_keys=ON;")
-            # Step A: Delete this save's modifiers (TICKET-024: scoping par save_id)
-            conn.execute(
-                "DELETE FROM Active_Modifiers WHERE save_id = ?;",
-                (save_id,),
-            )
-            # Step B: Delete events and cache
-            conn.execute(
-                "DELETE FROM Event_Log WHERE save_id = ?;", (save_id,)
-            )
-            conn.execute(
-                "DELETE FROM State_Cache WHERE save_id = ?;", (save_id,)
-            )
-            # Step C: Delete the save itself
-            conn.execute(
-                "DELETE FROM Saves WHERE save_id = ?;", (save_id,)
-            )
+            present = {
+                r[0].lower(): r[0]
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table';"
+                ).fetchall()
+            }
+            for table_name in get_runtime_tables():
+                actual = present.get(table_name.lower())
+                if actual is None:
+                    continue
+                cols = {r[1] for r in conn.execute(f"PRAGMA table_info({actual});").fetchall()}
+                if "save_id" in cols:
+                    conn.execute(f"DELETE FROM {actual} WHERE save_id = ?;", (save_id,))
             conn.commit()
+        try:
+            delete_save_assets(save_id)
+        except Exception:
+            pass
 
     def _find_locked_files(self, db_path: str) -> list[str]:
         """Probe for locked files associated with the database.

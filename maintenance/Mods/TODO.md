@@ -2,7 +2,7 @@
 
 > Référence : `DOC.md` (vision, garde-fous §2, feuille de route §13). **État réel détaillé et
 > justification de chaque case : `ETAT_REEL.md`** (identifiants entre crochets).
-> Révisé le 2026-10-16 après l'audit code-first « sans pitié » de la branche `mods` : les cases
+> Révisé le 2026-10-16, puis le 2026-12-18 (Lot 16), après l'audit code-first « sans pitié » de la branche `mods` : les cases
 > cochées alors qu'il restait des bugs réels, du code mort ou des tests sur tables vides ont été
 > repassées en `[~]` avec la liste exacte des correctifs à réaliser.
 > Légende : `[x]` fait et vérifié dans le code · `[~]` partiel / bug résiduel (voir sous-tâches) · `[ ]` à faire.
@@ -18,7 +18,9 @@
 - [x] TICKET-101 — tour échoué/annulé : plus de message orphelin (`Session.resolve_tick` + Qt `_on_worker_error`)
 - [x] TICKET-102 — un seul chemin de rewind (Qt compris), `guarded_write` sur la mémoire vivante et vérification d'époque dans `Session._maybe_auto_canonize` après l'appel LLM `canonize_story`
 - [x] TICKET-103 — fork filtré au tour N (`Session_Lore`, `Fired_Scheduled_Events`) et `fork_item_instances` (`mods/axiom.inventory/storage.py`) protégé contre la fuite d'items futurs au tour 0 ou tour N
-- [x] TICKET-104 — `regenerate.py` retrait du schéma de tool-call et strip JSON, injection des `prompt_sections` des mods actifs et support du format de `axiom.minimal_chat`
+- [~] TICKET-104 — `regenerate.py` retrait du schéma de tool-call et strip JSON, injection des `prompt_sections` des mods actifs et support du format de `axiom.minimal_chat`
+  - [x] Mode de jeu transmis (Lot 16, TICKET-129)
+  - [ ] Sections construites sur l'état d'avant le tour régénéré (TICKET-129 pt 2)
 - [x] TICKET-105 — boucle de correction de l'Arbitre rétablie et persistée dans l'`Event_Log` (rembobinable) [M4]
 - [x] TICKET-088 — le fork copie `Facts`/`Observations`/`Mental_Models` ; `fork_observations` filtre `obs_map` ; `Mental_Models` purge les sources mortes ; `duplicate_save` appelle `execute_external_fork` sur saves séparées
 - [x] TICKET-089 (étendu) — tables runtime des mods exclues des exports définition seule (normaliser la casse dans `export_db_to_axiom`)
@@ -28,7 +30,8 @@
 - [ ] Statut de `Multiplayer/` (fini ou gelé)
 
 ## Phase 0 — Assainir le moteur
-- [x] 0a. Harnais golden (`axiom/testing/golden_harness.py`, `tests/test_golden_step.py`) [TICKET-112, TICKET-114] : clés de scénario alignées (`"modifiers"`, `"session_lore"`), toutes les tables runtime peuplées et mutées à T9–T10 (`Facts`, `Observations`, `Mental_Models`, `Active_Modifiers`, `Mod_KV`, `Snapshots`, `Fired_Scheduled_Events`), fork mi-partie + rewind T8 + pack/unpack `.axiomsave` diff nul, contrôle positif sur le test d'époque, comparaison insensible à la casse (Lot 7)
+- [~] 0a. Harnais golden (`axiom/testing/golden_harness.py`, `tests/test_golden_step.py`) [TICKET-112, TICKET-114] : clés de scénario alignées (`"modifiers"`, `"session_lore"`), toutes les tables runtime peuplées et mutées à T9–T10 (`Facts`, `Observations`, `Mental_Models`, `Active_Modifiers`, `Mod_KV`, `Snapshots`, `Fired_Scheduled_Events`), fork mi-partie + rewind T8 + pack/unpack `.axiomsave` diff nul, contrôle positif sur le test d'époque, comparaison insensible à la casse (Lot 7)
+  - [ ] Faire produire Facts/Observations/Mental_Models/Mod_KV/événements planifiés par des tours scriptés (aujourd'hui insérés à la main) et asserter l'imbrication d'objets (audit 2026-12-18)
 - [x] 0b. Fin de tour unique & routes Web (`axiom/session.py`, `main_web.py`, `web/app.js`) :
   - [x] Code mort de `_handle_memory_fact_mutation`, `_handle_memory_belief_mutation` et `_handle_memory_model_mutation` dans `main_web.py:356-495` désindenté hors du `except ImportError` [TICKET-121]
   - [x] Route `/api/session/inventory/move` compatible avec `dest_holder_kind` / `dest_holder_id` [TICKET-122]
@@ -43,12 +46,16 @@
 - [x] Chargeur + manifeste + résolveur [K1–K4, TICKET-118] :
   - [x] Dans `LoadState.disable` (`axiom/kernel/loader.py`), propagation en cascade de `STATE_NEXT_LAUNCH` pour les dépendants d'un mod non désactivable à chaud
   - [x] Dans `bootstrap_all_mods` (`loader.py`), promotion et chargement automatique de `axiom.minimal_chat` en repli si `axiom.turn` échoue
+  - [ ] ⚠ Ce repli nomme `axiom.minimal_chat` / `turn_pipeline` en dur dans le noyau (D2) : décision utilisateur à tracer en §14 ou repli générique (TICKET-128)
   - [x] Dans `resolver.py`, propagation de la cause racine (`why_unavailable`) pour les dépendances virtuelles (`provides`)
   - [x] Dans `resolver.py`, vérification de `version_satisfies` sur les dépendances virtuelles (`provides`) et correction du repli `~=1` (`api.py`)
 - [x] Registre exclusif / chaîne / collecte & ordre utilisateur [K3] : `user_order` respecté pour `registry.set_mod_order`, `set_patch_mod_order` et `compute_exclusive_conflicts`
 - [x] Hooks — appelés, isolation par mod fautif [K5, K6] (nettoyage de `sys.modules` sur échec d'`exec_module`)
-- [x] `ModContext`, désactivation à chaud & bootstrap unique [K7, K11] : `MainWindow` utilise `get_kernel_registry()` ; route `POST /api/mods/toggle` implémentée dans `main_web.py`
-- [x] Stockage par politiques (`ctx.store`, table noyau `Mod_KV`, `[storage]` lu) [K9, TICKET-115]
+- [~] `ModContext`, désactivation à chaud & bootstrap unique [K7, K11] : `MainWindow` utilise `get_kernel_registry()` ; route `POST /api/mods/toggle` implémentée dans `main_web.py` (refusée pendant un tour, Lot 16)
+  - [ ] Activation à chaud des mods de données/hooks (D-5, TICKET-134)
+- [~] Stockage par politiques (`ctx.store`, table noyau `Mod_KV`, `[storage]` lu) [K9, TICKET-115]
+  - [ ] Politique `events` (réducteurs, DOC §10.2) : déclarée mais sans effet (TICKET-132)
+- [ ] Hooks hors tour `on_state_edited` / `on_narrative_edited` (DOC §6.1, TICKET-133)
 - [x] Modpack enregistré dans la save et les exports (`.axiomsave` / `modpack.json`) [K10] : `session.modpack_warning` affiché dans `axiom/cli/play.py`, `STATE_NEXT_LAUNCH` inclus dans `get_active_modpack()` (Lot 2)
 - [x] Mode sans échec [K8] : texte d'aide `--safe-mode` corrigé dans `axiom/cli/main.py:61`
 - [x] CLI `axiom mods` utilisable sans UI [K13, K14]
@@ -57,7 +64,7 @@
 
 ## Phase 2 — Features en mods officiels
 - [x] `axiom.turn` orchestre le tour ; `arbitrator.py` reste dans le noyau (décision de périmètre du 2026-10-03) [M2]
-- [x] Étanchéité Noyau ↔ Mods [M1, TICKET-106, TICKET-119] : `_ACTIVE_TIME_PROVIDER = None` dans `forget_declared_storage()`, `"time_provider"` dans `declare_mod_storage`
+- [~] Étanchéité Noyau ↔ Mods [M1, TICKET-106, TICKET-119] — imports OK ; le noyau porte encore la DDL et les `ensure_*` des tables de mods (TICKET-136) : `_ACTIVE_TIME_PROVIDER = None` dans `forget_declared_storage()`, `"time_provider"` dans `declare_mod_storage`
 - [x] `axiom.world` — règles déplacées ; boucle de correction rétablie [M4]
 - [x] `axiom.time`, `axiom.inventory`, `axiom.rag`, `axiom.living_memory`, `axiom.illustrations`, `core.stat_dynamics` — décochables un par un
 - [x] `axiom.providers` effectif (slot `axiom.turn:llm_backend`) [M8, TICKET-125] : 5 drivers cloud enregistrés (`claude`, `venice`, `fireworks`, `openai`, `openrouter`) dans `ProvidersService`
@@ -100,5 +107,5 @@
 - [x] Exemple de mod canonique fonctionnel et testé (`tests/test_canonical_mod_example.py`) [DOC2]
 - [x] Corriger `README.md` (`universes/Myria/`, `player_name=`, placement `--safe-mode`, commandes CLI réelles, 15 mods officiels + 1 exemple, lien FR `docs/guides/mods.fr.md`, `bash test.sh`, statut Web/PyPI honnête) [DOC3, DOC4] (Lots 3 & 7)
 - [x] Mettre à jour `ARCHITECTURE.md` pour refléter l'architecture actuelle (`mods/axiom.ui.qt/ui/`, `resolve_llm_backend`, `axiom/kernel/`, registre de stockage, `main_web.py`, statut PyPI S5) [DOC5] (Lots 3 & 7)
-- [x] Aligner `docs/guides/mods{,.en,.fr}.md`, `AXIOM_STATUS.md`, `ETAT_REEL.md`, `TODO.md`, `PENDING.md` et `maintenance/README.md` sur la réalité du code + suites de non-régression `tests/test_audit_fixes_lot4_to_lot6.py` et `tests/test_audit_fixes_lot8_to_lot10.py` (Lots 7–11)
+- [x] Aligner `docs/guides/mods{,.en,.fr}.md`, `AXIOM_STATUS.md`, `ETAT_REEL.md`, `TODO.md`, `PENDING.md` et `maintenance/README.md` sur la réalité du code + suites de non-régression `tests/test_audit_fixes_lot4_to_lot6.py`, `tests/test_audit_fixes_lot8_to_lot10.py` et `tests/test_audit_fixes_lot12_to_lot15.py` (Lots 7–15)
 

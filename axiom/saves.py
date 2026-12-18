@@ -431,12 +431,18 @@ def apply_correction(
                     conn, save_id, list(patch.get("session_lore") or []), turn_id=turn_id
                 )
             _load_sections(conn, save_id, patch, turn_id, replace_all=False)
+            if events:
+                # Invalidate any Snapshots at or after this correction's turn_id so
+                # subsequent rebuild_state_cache(force_full=False) calls never reload
+                # stale pre-edit snapshot values and skip turn_id's manual_edit events.
+                conn.execute(
+                    "DELETE FROM Snapshots WHERE save_id = ? AND turn_id >= ?;",
+                    (save_id, turn_id),
+                )
             conn.commit()
     except (sqlite3.Error, KeyError) as exc:
         raise SaveError(f"Correction failed (invalid reference?): {exc}") from exc
 
-    # force_full=True: manual_edit events may land at a turn that already has a
-    # snapshot (e.g. turn 0 of an imported save, or turns 25/50/75...).
     sourcer.rebuild_state_cache(save_id, force_full=True)
     return turn_id
 

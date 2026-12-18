@@ -109,13 +109,19 @@ def _execute_chat_step(step_context: KernelStepContext, mod_ctx: ModContext) -> 
     elif hasattr(llm, "complete"):
         call_kw = _filter_kwargs(llm.complete, sampling_kwargs)
         resp = llm.complete(messages, **call_kw)
-        reply_text = getattr(resp, "narrative_text", None) or getattr(resp, "text", None) or str(resp)
+        raw_nt = getattr(resp, "narrative_text", None)
+        if raw_nt is not None:
+            reply_text = str(raw_nt)
+        else:
+            raw_txt = getattr(resp, "text", None)
+            reply_text = str(raw_txt) if raw_txt is not None else str(resp)
         if stream_cb is not None and reply_text:
             stream_cb(reply_text)
     elif hasattr(llm, "generate"):
         call_kw = _filter_kwargs(llm.generate, sampling_kwargs)
         resp = llm.generate(messages, **call_kw)
-        reply_text = getattr(resp, "text", None) or str(resp)
+        raw_txt = getattr(resp, "text", None)
+        reply_text = str(raw_txt) if raw_txt is not None else str(resp)
         if stream_cb is not None and reply_text:
             stream_cb(reply_text)
     else:

@@ -98,5 +98,9 @@ _FINDER = _ModRootFinder()
 
 
 def install_mod_finder() -> None:
-    if _FINDER not in sys.meta_path:
+    if _FINDER in sys.meta_path:
+        if sys.meta_path[0] is not _FINDER:
+            sys.meta_path.remove(_FINDER)
+            sys.meta_path.insert(0, _FINDER)
+    else:
         sys.meta_path.insert(0, _FINDER)

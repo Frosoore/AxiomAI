@@ -721,10 +721,7 @@ def test_lot10_web_and_qt_guards(tmp_path: Path) -> None:
 
         app = QApplication.instance() or QApplication([])
         assert app is not None
-        ui_root = REPO_ROOT / "mods" / "axiom.ui.qt"
-        if str(ui_root) not in sys.path:
-            sys.path.insert(0, str(ui_root))
-        from ui.settings_dialog import SettingsDialog
+        from mods.axiom.ui.qt.ui.settings_dialog import SettingsDialog
 
         cfg = AppConfig()
         cfg.llm_backend = "gemini"

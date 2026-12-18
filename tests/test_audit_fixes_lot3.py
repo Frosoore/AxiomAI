@@ -251,11 +251,7 @@ def test_mods_dialog_promoted_mod_consistency():
     app = QApplication.instance() or QApplication([])
     assert app is not None
 
-    # Ensure mods/axiom.ui.qt is importable
-    ui_root = REPO_ROOT / "mods" / "axiom.ui.qt"
-    if str(ui_root) not in sys.path:
-        sys.path.insert(0, str(ui_root))
-    from ui.mods_dialog import ModsDialog
+    from mods.axiom.ui.qt.ui.mods_dialog import ModsDialog
 
     minimal_manifest = parse_manifest_file(REPO_ROOT / "mods" / "axiom.minimal_chat" / "mod.toml")
     reg = KernelRegistry()
@@ -401,10 +397,7 @@ def test_settings_dialog_respects_is_mod_usable_and_config_toggle():
     app = QApplication.instance() or QApplication([])
     assert app is not None
 
-    ui_root = REPO_ROOT / "mods" / "axiom.ui.qt"
-    if str(ui_root) not in sys.path:
-        sys.path.insert(0, str(ui_root))
-    from ui.settings_dialog import SettingsDialog
+    from mods.axiom.ui.qt.ui.settings_dialog import SettingsDialog
 
     reg = KernelRegistry()
     state = ModLoadState(reg, ModpackPlan())

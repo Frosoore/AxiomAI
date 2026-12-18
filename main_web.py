@@ -58,7 +58,7 @@ except ImportError:
 
 # Active session reference
 ACTIVE_SESSION = None
-ACTIVE_SESSION_LOCK = threading.Lock()
+ACTIVE_SESSION_LOCK = threading.RLock()
 
 # Cooperative cancel for the in-flight turn (mirrors LLMBackend.cancel_event).
 # A separate request thread sets the event; the turn thread raises GenerationCancelled.
@@ -582,8 +582,19 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _reject_if_turn_busy(self) -> bool:
+        """409 while a turn runs: a mod toggled or memory edited mid-step would
+        change what the running turn reads and writes. Returns True if rejected."""
+        with TURN_BUSY_LOCK:
+            busy = TURN_BUSY
+        if busy:
+            self.send_error_json(409, "A turn is in progress; try again when it is over")
+        return busy
+
     def _handle_memory_fact_mutation(self, payload: dict) -> None:
         if not self._require_active_session():
+            return
+        if self._reject_if_turn_busy():
             return
         if ACTIVE_SESSION._kernel_registry and not ACTIVE_SESSION._kernel_registry.get_service("living_memory"):
             self.send_json({"status": "disabled", "disabled": True, "error": "Living memory mod not loaded", "memory": build_memory_snapshot()})
@@ -649,6 +660,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
     def _handle_memory_belief_mutation(self, payload: dict) -> None:
         if not self._require_active_session():
             return
+        if self._reject_if_turn_busy():
+            return
         if ACTIVE_SESSION._kernel_registry and not ACTIVE_SESSION._kernel_registry.get_service("living_memory"):
             self.send_json({"status": "disabled", "disabled": True, "error": "Living memory mod not loaded", "memory": build_memory_snapshot()})
             return
@@ -692,6 +705,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
     def _handle_memory_model_mutation(self, payload: dict) -> None:
         if not self._require_active_session():
+            return
+        if self._reject_if_turn_busy():
             return
         if ACTIVE_SESSION._kernel_registry and not ACTIVE_SESSION._kernel_registry.get_service("living_memory"):
             self.send_json({"status": "disabled", "disabled": True, "error": "Living memory mod not loaded", "memory": build_memory_snapshot()})
@@ -900,6 +915,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path:
                 self.send_error_json(400, "Missing 'universe' parameter")
                 return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
             
             db_path = _ensure_universe_db(uni_path)
 
@@ -930,6 +948,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             save_id = query_params.get("save_id", [None])[0]
             if not uni_path or not save_id:
                 self.send_error_json(400, "Missing parameters")
+                return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
 
             db_path = Path(uni_path)
@@ -963,6 +984,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             db_hint = query_params.get("db", [""])[0]
             if not save_id:
                 self.send_error_json(400, "Missing save_id")
+                return
+            if uni_path and not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
             db_path = Path(uni_path) if uni_path else None
             if db_path and db_path.is_dir():
@@ -1138,6 +1162,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             uni_path = query_params.get("universe", [None])[0]
             if not uni_path:
                 self.send_error_json(400, "Missing 'universe' parameter")
+                return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
             
             db_path = Path(uni_path)
@@ -1368,6 +1395,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/session/timeline":
+            from axiom.kernel.loader import is_mod_usable
+            if not is_mod_usable("axiom.time", load_config()):
+                self.send_json([])
+                return
             if not ACTIVE_SESSION:
                 self.send_error_json(400, "No active session loaded")
                 return
@@ -1403,6 +1434,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/universe/params":
             uni_path = query_params.get("universe", [None])[0]
+            if uni_path and not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
             db_path = _resolve_universe_db_path(uni_path)
             if not db_path:
                 self.send_error_json(400, "Missing universe (and no active session)")
@@ -1437,6 +1471,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             save_id = query_params.get("save_id", [None])[0]
             if not uni_path or not save_id:
                 self.send_error_json(400, "Missing parameters")
+                return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
             self._pack_save_file(uni_path, save_id)
 
@@ -1495,18 +1532,25 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 if ACTIVE_SESSION:
                     from axiom.session import resolve_llm_backend
                     with ACTIVE_SESSION_LOCK:
-                        ACTIVE_SESSION._llm = resolve_llm_backend(cfg)
-                        ACTIVE_SESSION.config = cfg
-                        try:
-                            from axiom.config import resolve_time_model
-                            ACTIVE_SESSION._time_llm = resolve_llm_backend(
-                                cfg, model_override=resolve_time_model(cfg)
-                            )
-                        except Exception:
-                            ACTIVE_SESSION._time_llm = ACTIVE_SESSION._llm
-                        if ACTIVE_SESSION._mode == "Companion":
-                            from axiom.config import resolve_extraction_model
-                            ACTIVE_SESSION._hero_llm = resolve_llm_backend(cfg, model_override=resolve_extraction_model(cfg))
+                        if ACTIVE_SESSION is not None:
+                            ACTIVE_SESSION.config = cfg
+                            try:
+                                ACTIVE_SESSION._llm = resolve_llm_backend(cfg)
+                            except Exception as llm_exc:
+                                logger.warning("Could not refresh session LLM after settings save: %s", llm_exc)
+                            try:
+                                from axiom.config import resolve_time_model
+                                ACTIVE_SESSION._time_llm = resolve_llm_backend(
+                                    cfg, model_override=resolve_time_model(cfg)
+                                )
+                            except Exception:
+                                ACTIVE_SESSION._time_llm = ACTIVE_SESSION._llm
+                            if ACTIVE_SESSION._mode == "Companion":
+                                try:
+                                    from axiom.config import resolve_extraction_model
+                                    ACTIVE_SESSION._hero_llm = resolve_llm_backend(cfg, model_override=resolve_extraction_model(cfg))
+                                except Exception:
+                                    ACTIVE_SESSION._hero_llm = ACTIVE_SESSION._llm
 
                 self.send_json({"status": "success"})
             except Exception as exc:
@@ -1557,6 +1601,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 universes_dir = get_universes_dir()
                 universes_dir.mkdir(parents=True, exist_ok=True)
                 db_path = universes_dir / f"{safe_name}.db"
+                if db_path.exists():
+                    self.send_error_json(409, f"Universe '{safe_name}' already exists")
+                    return
                 create_universe_db(str(db_path))
                 provision_blank_universe(str(db_path), name)
                 self.send_json({"status": "success", "path": str(db_path)})
@@ -1572,8 +1619,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 from axiom.package import unpack_universe
                 universes_dir = get_universes_dir()
                 universes_dir.mkdir(parents=True, exist_ok=True)
-                dest_folder = universes_dir / Path(axiom_path).stem
-                unpack_universe(axiom_path, str(dest_folder))
+                dest_folder = unpack_universe(axiom_path, str(universes_dir))
                 self.send_json({"status": "success", "path": str(dest_folder)})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
@@ -1748,6 +1794,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path:
                 self.send_error_json(400, "Missing universe_path")
                 return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
 
             try:
                 db_path = _ensure_universe_db(uni_path)
@@ -1768,25 +1817,24 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path or not save_id:
                 self.send_error_json(400, "Missing parameters")
                 return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
+            if "/" in save_id or "\\" in save_id or save_id in (".", "..") or ".." in save_id:
+                self.send_error_json(400, "Invalid save_id")
+                return
             db_path = Path(uni_path)
             if db_path.is_dir():
                 db_path = db_path / ".axiom-cache" / "universe.db"
             try:
-                # NOT axiom.checkpoint.CheckpointManager.delete_save: that one is
-                # Hardcore-only (wipes the whole universe_dir) and requires a
-                # universe_dir arg this call site never had -- every call here
-                # raised TypeError. axiom.savestore.delete_save is the general
-                # single-save deletion the Qt Hub's Delete button also uses
-                # (via workers/db_tasks.py::DeleteSaveTask).
                 from axiom.savestore import delete_save
                 deleted = delete_save(str(db_path), save_id)
                 if deleted:
-                    # DeleteSaveTask also purges the save's VectorMemory dir --
-                    # savestore.delete_save only handles Saves rows + illustrations.
                     import shutil
                     from axiom import paths
-                    vector_dir = paths.get_vector_dir() / save_id
-                    if vector_dir.exists():
+                    vec_root = paths.get_vector_dir().resolve()
+                    vector_dir = (vec_root / save_id).resolve()
+                    if vector_dir.is_relative_to(vec_root) and vector_dir != vec_root and vector_dir.exists():
                         shutil.rmtree(str(vector_dir))
                     self.send_json({"status": "success"})
                 else:
@@ -1801,6 +1849,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             name = payload.get("name", "Timeline B")
             if not uni_path or not save_id:
                 self.send_error_json(400, "Missing parameters")
+                return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
             db_path = Path(uni_path)
             if db_path.is_dir():
@@ -1828,6 +1879,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
             if not uni_path or not save_id:
                 self.send_error_json(400, "Missing parameters")
+                return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
 
             db_path = Path(uni_path)
@@ -1863,6 +1917,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             db_hint = payload.get("db_path") or payload.get("db") or ""
             if not save_id:
                 self.send_error_json(400, "Missing save_id")
+                return
+            if uni_path and not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
             db_path = Path(uni_path) if uni_path else None
             if db_path and db_path.is_dir():
@@ -1920,6 +1977,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             difficulty = payload.get("difficulty", "Normal")
             if not uni_path or not save_id:
                 self.send_error_json(400, "Missing parameters")
+                return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
 
             try:
@@ -2046,6 +2106,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/universe/params":
             uni_path = payload.get("universe_path") or payload.get("universe")
+            if uni_path and not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
             db_path = _resolve_universe_db_path(uni_path)
             if not db_path:
                 self.send_error_json(400, "Missing universe (and no active session)")
@@ -2188,11 +2251,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/session/hardcore-delete":
-            if not ACTIVE_SESSION:
-                self.send_error_json(400, "No active session loaded")
-                return
             try:
                 with ACTIVE_SESSION_LOCK:
+                    if not ACTIVE_SESSION:
+                        self.send_error_json(400, "No active session loaded")
+                        return
                     db_path = ACTIVE_SESSION._db_path
                     save_id = ACTIVE_SESSION._save_id
                     if ACTIVE_SESSION._mode != "Hardcore":
@@ -2209,15 +2272,15 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/session/rewind":
-            if not ACTIVE_SESSION:
-                self.send_error_json(400, "No active session loaded")
-                return
             target_turn = payload.get("target_turn_id", 0)
             try:
                 with ACTIVE_SESSION_LOCK:
+                    if not ACTIVE_SESSION:
+                        self.send_error_json(400, "No active session loaded")
+                        return
                     ACTIVE_SESSION.rewind(target_turn)
-
-                self.send_json(build_session_snapshot())
+                    snap = ACTIVE_SESSION.get_state_snapshot(include_history=True)
+                self.send_json(snap)
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
@@ -2282,9 +2345,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 TURN_BUSY = True
             TURN_CANCEL.clear()
             llm = getattr(ACTIVE_SESSION, "_llm", None)
-            if llm is not None:
-                llm.cancel_event = TURN_CANCEL
             try:
+                if llm is not None:
+                    llm.cancel_event = TURN_CANCEL
                 with ACTIVE_SESSION_LOCK:
                     from axiom.events import EventSourcer
                     events = EventSourcer(ACTIVE_SESSION._db_path)
@@ -2352,8 +2415,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 self.send_error_json(400, "Invalid turn_id")
                 return
-            if turn_id <= 0:
-                self.send_error_json(400, "turn_id must be >= 1")
+            if (event_type == "narrative_text" and turn_id < 0) or (event_type != "narrative_text" and turn_id <= 0):
+                self.send_error_json(
+                    400,
+                    "turn_id must be >= 0 for narrative_text and >= 1 for user/hero messages",
+                )
                 return
             with TURN_BUSY_LOCK:
                 if TURN_BUSY:
@@ -2362,9 +2428,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 TURN_BUSY = True
             TURN_CANCEL.clear()
             llm = getattr(ACTIVE_SESSION, "_llm", None)
-            if llm is not None:
-                llm.cancel_event = TURN_CANCEL
             try:
+                if llm is not None:
+                    llm.cancel_event = TURN_CANCEL
                 with ACTIVE_SESSION_LOCK:
                     if event_type == "user_input":
                         # Rewind to just before this turn, then resubmit the corrected
@@ -2727,6 +2793,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path or not targets:
                 self.send_error_json(400, "Missing parameters")
                 return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
 
             db_path = _ensure_universe_db(uni_path)
             is_folder = Path(uni_path).is_dir()
@@ -2781,6 +2850,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path:
                 self.send_error_json(400, "Missing parameters")
                 return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
             try:
                 is_folder = Path(uni_path).is_dir()
                 db_path = (Path(uni_path) / ".axiom-cache" / "universe.db") if is_folder else Path(uni_path)
@@ -2815,6 +2887,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path or not save_id:
                 self.send_error_json(400, "Missing parameters")
                 return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
             db_path = Path(uni_path)
             if db_path.is_dir():
                 db_path = db_path / ".axiom-cache" / "universe.db"
@@ -2831,6 +2906,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             name = (payload.get("name") or "").strip()
             if not uni_path or not save_id or not name:
                 self.send_error_json(400, "Missing parameters")
+                return
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
                 return
             db_path = Path(uni_path)
             if db_path.is_dir():
@@ -2932,6 +3010,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not mod_id:
                 self.send_error_json(400, "Missing 'mod_id' in request payload")
                 return
+            if self._reject_if_turn_busy():
+                return
             try:
                 from axiom.cli.mods_cmd import discover_installed_mods
                 from axiom.kernel.loader import (
@@ -2960,7 +3040,14 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 else:
                     state = get_load_state()
                     dependents = list(state.dependents_of(mod_id)) if state is not None else []
-                    hot_result = disable_mod_hot(mod_id)
+                    if mod_id == "axiom.ui.web":
+                        if state is not None and mod_id in state.statuses:
+                            from axiom.kernel.loader import STATE_NEXT_LAUNCH
+                            state.statuses[mod_id].state = STATE_NEXT_LAUNCH
+                            state.statuses[mod_id].reason = "Disabled by the user. Takes effect at next launch (active web interface)."
+                        hot_result = "next_launch"
+                    else:
+                        hot_result = disable_mod_hot(mod_id)
                 self.send_json({
                     "status": "success",
                     "mod_id": mod_id,
@@ -3025,10 +3112,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         def emit(event: str, data) -> None:
             payload = json.dumps(data, ensure_ascii=False)
-            self.wfile.write(f"event: {event}\ndata: {payload}\n\n".encode("utf-8"))
             try:
+                self.wfile.write(f"event: {event}\ndata: {payload}\n\n".encode("utf-8"))
                 self.wfile.flush()
-            except BrokenPipeError:
+            except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
 
         self.send_response(200)
@@ -3045,7 +3132,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             on_status=lambda msg: emit("status", {"message": msg}),
         )
         if err_status:
-            event = "cancelled" if err_status == 409 else "error"
+            is_cancel = err_status == 409 and "cancel" in (err_msg or "").lower()
+            event = "cancelled" if is_cancel else "error"
             emit(event, {"error": err_msg, "status": err_status})
             return
         emit("done", snapshot)
@@ -3076,8 +3164,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 from axiom.package import unpack_universe
                 universes_dir = get_universes_dir()
                 universes_dir.mkdir(parents=True, exist_ok=True)
-                dest_folder = universes_dir / tmp.stem
-                unpack_universe(str(tmp), str(dest_folder))
+                dest_folder = unpack_universe(str(tmp), str(universes_dir))
                 self.send_json({"status": "success", "path": str(dest_folder)})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
@@ -3320,6 +3407,8 @@ def execute_session_turn(
             hero.cancel_event = TURN_CANCEL
 
         with ACTIVE_SESSION_LOCK:
+            if ACTIVE_SESSION is None:
+                return None, 400, "No active session loaded"
             if intents and isinstance(intents, dict):
                 res = ACTIVE_SESSION.take_turn_multiplayer(
                     intents,
@@ -3336,7 +3425,7 @@ def execute_session_turn(
                     on_status=on_status,
                 )
 
-        snapshot = ACTIVE_SESSION.get_state_snapshot(include_history=True, last_result=res)
+            snapshot = ACTIVE_SESSION.get_state_snapshot(include_history=True, last_result=res)
         return snapshot, None, None
     except GenerationCancelled as exc:
         return None, 409, str(exc) or "Generation cancelled by user."

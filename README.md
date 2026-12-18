@@ -134,7 +134,9 @@ python -m tools.diagnostic --tests   # Run complete test verification
 
 ## The Python Library (`axiomai-engine`)
 
-The game engine is available as a standalone, GUI-free library on PyPI:
+The game engine is designed as a GUI-free Python library (`axiom/`):
+
+> **Early-alpha note (modpack requirement):** Running turns (`Session.take_turn`) and backend resolution (`resolve_llm_backend`) currently require the official `mods/` directory alongside the engine (`axiom.turn` / `axiom.minimal_chat` and `axiom.providers`). Standalone PyPI packaging without `mods/` is still pending (tracked as S5 in `maintenance/Mods/ETAT_REEL.md`).
 
 ```bash
 pip install axiomai-engine

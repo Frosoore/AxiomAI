@@ -42,7 +42,11 @@ def _snapshot(root: Path, depth: int) -> dict | None:
         snap[str(p)] = (st.st_mtime_ns, st.st_size)
         if d < depth and p.is_dir():
             try:
-                stack.extend((c, d + 1) for c in p.iterdir())
+                stack.extend(
+                    (c, d + 1)
+                    for c in p.iterdir()
+                    if c.name not in ("__pycache__", ".pytest_cache")
+                )
             except OSError:
                 pass
     return snap
@@ -62,6 +66,9 @@ def _guard_state() -> dict:
     }
 
 
+_DATA_SUBDIRS = frozenset({"universes", "saves", "vector", "assets", "backups", "logs"})
+
+
 def _remap(value, real_map, basetemp, tmp_map):
     """Ré-aiguille un Path/str figé sous une vraie racine (ou sous la racine isolée
     d'un test précédent : un module importé pendant un test fige le tmp de ce test)
@@ -75,7 +82,13 @@ def _remap(value, real_map, basetemp, tmp_map):
         return None
     for old, new in real_map:
         if value == old or old in value.parents:
-            return new / value.relative_to(old)
+            rel = value.relative_to(old)
+            # If the repo is cloned directly inside ~/AxiomAI (_REAL_DATA_DIR == _REPO_ROOT),
+            # never remap repo source trees (core/locales, web/, mods/, axiom/, etc.)!
+            if old == _REAL_DATA_DIR and _REAL_DATA_DIR == _REPO_ROOT:
+                if rel.parts and rel.parts[0] not in _DATA_SUBDIRS:
+                    continue
+            return new / rel
     if basetemp in value.parents:
         parts = value.relative_to(basetemp).parts
         # <basetemp>/<dossier du test>/axiom_xxx/...
@@ -101,6 +114,20 @@ def _redirect_defaults(monkeypatch, func, maps):
                                 {k: (v if new_kw[k] is None else new_kw[k]) for k, v in kwdefaults.items()})
 
 
+_SKIP_REMAP_ATTRS = frozenset({
+    "__file__",
+    "__cached__",
+    "__path__",
+    "__spec__",
+    "PROJECT_ROOT",
+    "WEB_DIR",
+    "AUDIO_ASSETS_DIR",
+    "_REPO_ROOT",
+    "_ROOT",
+    "BUNDLED_ROOT",
+})
+
+
 def _redirect_frozen_constants(monkeypatch, *maps):
     """Patche les chemins figés à l'import (CONFIG_DIR, GLOBAL_DB_FILE, UNIVERSES_DIR…)
     dans les modules du projet déjà chargés : attributs de module, attributs de
@@ -113,6 +140,8 @@ def _redirect_frozen_constants(monkeypatch, *maps):
         except TypeError:
             continue
         for attr, value in items:
+            if attr in _SKIP_REMAP_ATTRS:
+                continue
             new = _remap(value, *maps)
             if new is not None:
                 monkeypatch.setattr(mod, attr, new)
@@ -120,6 +149,8 @@ def _redirect_frozen_constants(monkeypatch, *maps):
                 _redirect_defaults(monkeypatch, value, maps)
             elif isinstance(value, type) and getattr(value, "__module__", None) == name:
                 for cattr, cvalue in list(vars(value).items()):
+                    if cattr in _SKIP_REMAP_ATTRS:
+                        continue
                     cnew = _remap(cvalue, *maps)
                     if cnew is not None:
                         monkeypatch.setattr(value, cattr, cnew)
@@ -164,6 +195,11 @@ def isolated_axiom_data_dir(tmp_path, tmp_path_factory, monkeypatch):
     _redirect_frozen_constants(monkeypatch, real_map, tmp_path_factory.getbasetemp(), tmp_map)
 
     _axiom_paths.reset()
+    try:
+        from axiom import logger as _axiom_logger
+        _axiom_logger.reconfigure(log_dir=cache_dir)
+    except Exception:
+        pass
     try:
         from axiom.kernel.loader import set_safe_mode
         set_safe_mode(False)

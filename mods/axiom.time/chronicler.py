@@ -18,6 +18,7 @@ Design principles
   simulated events: low tension → mundane shifts, high tension → cataclysms.
 """
 
+import json
 import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
@@ -196,20 +197,12 @@ class ChroniclerEngine:
         if not isinstance(world_news, list):
             world_news = []
 
-        # Step 6 + 7 — Validate and persist state changes
-        if epoch is not None and epoch_checker is not None:
-            try:
-                if epoch_checker() != epoch:
-                    return ChroniclerResult(world_tension_used=tension)
-            except Exception:
-                return ChroniclerResult(world_tension_used=tension)
+        # Step 6 + 7 — Validate and persist state changes atomically under epoch guard
         valid_entity_ids = {e["entity_id"] for e in off_screen}
         updated_entities: list[str] = []
-        events_appended: int = 0
-        appended_events: list[tuple[str, int, str, str, dict[str, Any]]] = []
+        staged_events: list[tuple[str, int, str, str, dict[str, Any]]] = []
 
         for change in state_changes:
-            # ... (state change logic) ...
             if not isinstance(change, dict):
                 continue
 
@@ -253,41 +246,57 @@ class ChroniclerEngine:
             else:
                 continue  # no delta or value — skip
 
-            try:
-                self._event_sourcer.append_event(
-                    save_id, turn_id, "chronicler_update", entity_id, payload
-                )
-                events_appended += 1
-                appended_events.append(
-                    (save_id, turn_id, "chronicler_update", entity_id, payload)
-                )
-                if entity_id not in updated_entities:
-                    updated_entities.append(entity_id)
-            except Exception as exc:
-                # A single event write failure must not abort the whole run
-                logger.warning("[CHRONICLER] Failed to persist event for %s.%s: %s", entity_id, stat_key, exc)
-                continue
+            staged_events.append((save_id, turn_id, "chronicler_update", entity_id, payload))
+            if entity_id not in updated_entities:
+                updated_entities.append(entity_id)
 
-        if appended_events:
-            try:
-                self._event_sourcer.update_state_cache(save_id, appended_events)
-            except Exception as exc:
-                logger.warning("[CHRONICLER] Failed to update State_Cache: %s", exc)
-
-        # Step 7.5 — Persist World News to Timeline
-        from axiom.db_helpers import get_current_time
-        current_minute = get_current_time(self._db_path, save_id)
-        
-        for news_item in world_news:
-            try:
-                with get_connection(self._db_path) as conn:
+        def _commit_chronicler_writes() -> int:
+            if epoch is not None and epoch_checker is not None:
+                try:
+                    if epoch_checker() != epoch:
+                        return -1
+                except Exception:
+                    return -1
+            from axiom.db_helpers import get_current_time
+            current_minute = get_current_time(self._db_path, save_id)
+            written = 0
+            with get_connection(self._db_path) as conn:
+                if staged_events:
+                    conn.executemany(
+                        "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                        "VALUES (?, ?, ?, ?, ?);",
+                        [
+                            (sid, tid, etype, tgt, json.dumps(pl, ensure_ascii=False))
+                            for sid, tid, etype, tgt, pl in staged_events
+                        ],
+                    )
+                    written = len(staged_events)
+                for news_item in world_news:
                     conn.execute(
                         "INSERT INTO Timeline (save_id, turn_id, in_game_time, description) VALUES (?, ?, ?, ?);",
-                        (save_id, turn_id, current_minute, f"[WORLD NEWS] {news_item}")
+                        (save_id, turn_id, current_minute, f"[WORLD NEWS] {news_item}"),
                     )
-                    conn.commit()
-            except Exception as e:
-                logger.error(f"[CHRONICLER] Error persisting world news: {e}")
+                conn.commit()
+            if staged_events:
+                try:
+                    self._event_sourcer.update_state_cache(save_id, staged_events)
+                except Exception as exc:
+                    logger.warning("[CHRONICLER] Failed to update State_Cache: %s", exc)
+            return written
+
+        events_appended = 0
+        if epoch is not None:
+            from axiom.epoch import get_session_epoch_manager
+            mgr = get_session_epoch_manager(save_id)
+            with mgr.guarded_write(epoch, epoch_checker) as ok:
+                if not ok:
+                    return ChroniclerResult(world_tension_used=tension)
+                res_written = _commit_chronicler_writes()
+                if res_written < 0:
+                    return ChroniclerResult(world_tension_used=tension)
+                events_appended = res_written
+        else:
+            events_appended = max(0, _commit_chronicler_writes())
 
         return ChroniclerResult(
             updated_entities=updated_entities,

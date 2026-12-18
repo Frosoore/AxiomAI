@@ -335,7 +335,7 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
     """
     ensure_observations_table(conn)
     rows = conn.execute(
-        "SELECT observation_id, sources, history, created_turn_id, updated_turn_id "
+        "SELECT observation_id, statement, sources, history, created_turn_id, updated_turn_id "
         "FROM Observations WHERE save_id = ?;",
         (save_id,),
     ).fetchall()
@@ -369,10 +369,24 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
             deleted += 1
             continue
         new_updated = min(int(row["updated_turn_id"]), target_turn_id)
+        # Text at the target turn: the one saved by the first update made after it
+        # (older saves recorded no text: the current one is kept, flagged stale).
+        statement = row["statement"]
+        for h in raw_history:
+            if (
+                isinstance(h, dict)
+                and isinstance(h.get("turn"), (int, float))
+                and int(h["turn"]) > target_turn_id
+                and isinstance(h.get("prev_statement"), str)
+                and h["prev_statement"].strip()
+            ):
+                statement = h["prev_statement"]
+                break
         conn.execute(
-            "UPDATE Observations SET sources = ?, history = ?, proof_count = ?, "
+            "UPDATE Observations SET statement = ?, sources = ?, history = ?, proof_count = ?, "
             "updated_turn_id = ?, stale = 1 WHERE observation_id = ?;",
             (
+                statement,
                 json.dumps(live, ensure_ascii=False),
                 json.dumps(live_history, ensure_ascii=False),
                 len(live),
@@ -461,7 +475,8 @@ def apply_consolidation(
                     _normalise_sources(_loads_list(row["sources"])), new_sources
                 )
                 history = _loads_list(row["history"])
-                history.append({"turn": turn_id, "action": "update"})
+                # The text before this update: a rewind before `turn_id` restores it.
+                history.append({"turn": turn_id, "action": "update", "prev_statement": row["statement"]})
                 conn.execute(
                     "UPDATE Observations SET statement = ?, sources = ?, "
                     "proof_count = ?, history = ?, updated_turn_id = ?, stale = 0 "

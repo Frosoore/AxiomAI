@@ -813,6 +813,7 @@ class ModLoadState:
         provided = {mod_id}
         if mod_id in self.statuses and self.statuses[mod_id].manifest:
             provided |= set(self.statuses[mod_id].manifest.ordering.provides)
+        from axiom.kernel.api import version_satisfies
         result = []
         for other, m in manifests.items():
             if other == mod_id or not self.statuses[other].is_loaded:
@@ -824,6 +825,7 @@ class ModLoadState:
                     p for p, pm in manifests.items()
                     if p not in (mod_id, other) and self.statuses[p].is_loaded
                     and (p == dep_name or dep_name in pm.ordering.provides)
+                    and version_satisfies(pm.version, dep.version_spec)
                 ]
                 if not alt:
                     result.append(other)
@@ -931,10 +933,27 @@ class ModLoadState:
         provides_turn = bool(
             st.manifest and ("turn_pipeline" in st.manifest.ordering.provides or mod_id == "turn_pipeline")
         )
+        # Check whether disabling mod_id (directly or via cascade, e.g. disabling axiom.world -> axiom.turn)
+        # will take down the active turn_pipeline mod so we can promote axiom.minimal_chat BEFORE
+        # cascading into UI mods (axiom.ui.qt / axiom.ui.web / axiom.cli).
+        will_drop_turn_pipeline = provides_turn
+        if not will_drop_turn_pipeline and cascade:
+            _q = list(self.dependents_of(mod_id))
+            _seen = {mod_id}
+            while _q:
+                _d = _q.pop(0)
+                if _d in _seen:
+                    continue
+                _seen.add(_d)
+                _dst = self.statuses.get(_d)
+                if _dst and _dst.manifest and ("turn_pipeline" in _dst.manifest.ordering.provides or _d == "turn_pipeline"):
+                    will_drop_turn_pipeline = True
+                    break
+                _q.extend(self.dependents_of(_d))
 
         can_promote_minimal_chat = (
             allow_fb
-            and provides_turn
+            and will_drop_turn_pipeline
             and not is_safe_mode()
             and not _is_explicitly_disabled("axiom.minimal_chat", getattr(self, "config", None))
             and "axiom.minimal_chat" in self.statuses
@@ -962,8 +981,8 @@ class ModLoadState:
             outcome = "now"
 
         # Promote minimal_chat BEFORE cascading turn_pipeline dependents so running UI mods
-        # (axiom.ui.qt, axiom.ui.web, axiom.cli) stay alive when axiom.turn is disabled (C3).
-        if outcome == "now" and allow_fb and provides_turn and not _dependency_loaded(self, "turn_pipeline"):
+        # (axiom.ui.qt, axiom.ui.web, axiom.cli) stay alive when axiom.turn or axiom.world is disabled (C3).
+        if outcome == "now" and can_promote_minimal_chat and not _dependency_loaded(self, "axiom.minimal_chat"):
             self._try_promote_minimal_chat()
 
         if cascade:
@@ -1106,6 +1125,8 @@ def bootstrap_all_mods(
     mark_mod_storage_ready()
     turn_pipeline_storage_failed = False
     for manifest, path in installed:
+        if is_safe_mode() and not is_safe_mode_eligible(manifest, path):
+            continue
         st = plan.statuses.get(manifest.id)
         try:
             root = path if path.is_dir() else _extract_archive(path, manifest)
@@ -1205,6 +1226,8 @@ def bootstrap_all_mods(
         _promote_minimal_chat_fallback()
 
     for mod_id in plan.load_order:
+        if mod_id in state.contexts:
+            continue
         st = plan.statuses[mod_id]
         manifest = st.manifest
         # Dependencies that failed earlier in this bootstrap take their dependents down.
@@ -1247,11 +1270,12 @@ def bootstrap_all_mods(
     # Finalize registry & patch ordering against the complete final load_order so
     # mid-loop minimal_chat promotion never leaves later mods unranked.
     if state.load_order:
+        final_effective_order = _compute_effective_order(state.load_order, user_order)
         registry.set_mod_order(state.load_order)
         if hasattr(registry, "set_exclusive_order"):
-            registry.set_exclusive_order(_compute_effective_order(state.load_order, user_order))
+            registry.set_exclusive_order(final_effective_order)
         from axiom.kernel.patcher import set_patch_mod_order
-        set_patch_mod_order(state.load_order)
+        set_patch_mod_order(final_effective_order)
 
     return registry
 
