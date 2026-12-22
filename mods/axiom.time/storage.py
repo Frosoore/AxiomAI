@@ -54,7 +54,7 @@ class TimelineStorage:
         try:
             row = conn.execute(
                 "SELECT in_game_time FROM Timeline WHERE save_id = ? AND turn_id <= ? "
-                "ORDER BY turn_id DESC LIMIT 1;",
+                "ORDER BY turn_id DESC, in_game_time DESC, event_id DESC LIMIT 1;",
                 (save_id, turn_id),
             ).fetchone()
             return int(row[0]) if row and row[0] is not None else 0

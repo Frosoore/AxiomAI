@@ -336,7 +336,7 @@ class ArbitratorEngine:
 
         from axiom.config import load_config
         cfg = load_config()
-        if temperature is None or temperature == 0.7:
+        if temperature is None:
             temperature = getattr(cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12))
         if top_p is None:
             top_p = getattr(cfg, "llm_top_p", 1.0)

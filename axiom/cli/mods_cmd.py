@@ -52,7 +52,8 @@ def pack_mod(
         for file in sorted(src_dir.rglob("*")):
             if not file.is_file():
                 continue
-            if any(part in excluded_names for part in file.parts):
+            rel_parts = file.relative_to(src_dir).parts
+            if any(part in excluded_names for part in rel_parts):
                 continue
             arcname = file.relative_to(src_dir).as_posix()
             zf.write(file, arcname=arcname)
@@ -621,8 +622,12 @@ def run_mods_update(args: argparse.Namespace) -> int:
         print(f"Error fetching store index: {err}", file=sys.stderr)
         return 1
 
+    from axiom.kernel.api import KERNEL_API
+
     store_map: dict[str, Any] = {}
     for entry in remote_entries:
+        if entry.axiom_api != KERNEL_API:
+            continue
         prev = store_map.get(entry.id)
         if prev is None or _version_sort_key(entry.version) > _version_sort_key(prev.version):
             store_map[entry.id] = entry

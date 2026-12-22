@@ -1045,25 +1045,33 @@ class TabletopView(HardcoreMixin, QWidget):
         if not self._history or not self._db_path:
             return
             
+        if turn_id <= 0:
+            return
         self._chat.set_send_enabled(False)
         self._main_window.on_status_update(tr("generating"))
         
         # 1. Fetch the user action for this turn from history (Event-sourced format)
         user_action_text = ""
+        hero_action_text = ""
         sub_history = []
         
-        # Search for the user input that triggered this turn
+        # Search for the user input (or hero_intent in Companion mode) that triggered this turn
         for event in self._history:
-            if event.get("turn_id") == turn_id and event.get("event_type") == "user_input":
+            if event.get("turn_id") == turn_id:
+                etype = event.get("event_type")
                 payload = event.get("payload", "")
-                user_action_text = payload.get("text", str(payload)) if isinstance(payload, dict) else str(payload)
+                txt = payload.get("text", str(payload)) if isinstance(payload, dict) else str(payload)
+                if etype == "user_input" and not user_action_text:
+                    user_action_text = txt
+                elif etype == "hero_intent" and not hero_action_text:
+                    hero_action_text = txt
             
             # Sub-history is everything BEFORE this turn
             if event.get("turn_id") < turn_id:
                 sub_history.append(event)
                  
         if not user_action_text:
-             user_action_text = "..." 
+            user_action_text = hero_action_text or "..." 
 
         # 2. Run a special regenerate worker
         from workers.regenerate_worker import RegenerateWorker
@@ -1499,9 +1507,8 @@ class TabletopView(HardcoreMixin, QWidget):
     def _resume_turn_id(self) -> None:
         """Read the highest existing turn_id from Event_Log to resume saves."""
         turn_id = get_max_turn_id(self._db_path, self._save_id)
-        if turn_id > 0:
-            self._turn_id = turn_id
-            self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        self._turn_id = max(0, int(turn_id or 0))
+        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
 
         current_time = get_current_time(self._db_path, self._save_id)
         self._time_label.setText(self._format_time(current_time))

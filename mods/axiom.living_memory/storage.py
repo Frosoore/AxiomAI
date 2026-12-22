@@ -38,6 +38,13 @@ def _remap_fact_sources(raw: Any, fact_map: dict[Any, Any]) -> str:
 def rewind_observations(conn: sqlite3.Connection, save_id: str, target_turn: int) -> None:
     from mods.axiom.living_memory.observations import rollback_observations
     rollback_observations(conn, save_id, target_turn)
+    # Clear any buffered future-turn narratives in the accumulator so a subsequent
+    # run_extract_now() cannot extract facts from deleted future turns (TICKET-102).
+    try:
+        from mods.axiom.living_memory.living_memory import clear_pending_for_save
+        clear_pending_for_save(save_id)
+    except Exception:
+        pass
 
 
 def fork_observations(

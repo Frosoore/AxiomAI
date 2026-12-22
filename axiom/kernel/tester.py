@@ -138,6 +138,16 @@ def validate_mod_static(target_dir: Path | str) -> ModTestResult:
         errors.append(f"Manifest requires axiom_api={manifest.axiom_api}; this kernel provides {KERNEL_API}.")
 
     own_slots = frozenset(manifest.provides_slots)
+    from axiom.kernel.api import _RESERVED_NAMESPACES, PUBLIC_SLOTS
+    for declared_slot in manifest.provides_slots:
+        if (
+            declared_slot.startswith(_RESERVED_NAMESPACES)
+            and declared_slot not in PUBLIC_SLOTS
+            and not manifest.id.startswith(_RESERVED_NAMESPACES)
+        ):
+            errors.append(
+                f"mod.toml [provides_slots]: '{declared_slot}' uses reserved namespace 'axiom.*'."
+            )
     for hook_name in manifest.contributes.hooks:
         msg = check_extension_point(hook_name, "hook", frozenset())
         if msg:
@@ -157,7 +167,8 @@ def validate_mod_static(target_dir: Path | str) -> ModTestResult:
         except Exception as err:
             errors.append(f"Cannot read '{rel}': {err}")
             continue
-        if "tests" in py_file.relative_to(target_dir).parts:
+        rel_parts = py_file.relative_to(target_dir).parts
+        if rel_parts and rel_parts[0] == "tests":
             continue
         for kind, name, line in _scan_extension_point_calls(py_file):
             msg = check_extension_point(name, kind, own_slots if kind == "slot" else frozenset())
@@ -327,8 +338,8 @@ def _test_mod_directory(
     tests_dir = target_dir / "tests"
     pytest_output = ""
     has_tests = tests_dir.is_dir() and any(
-        f.suffix == ".py" and (f.name.startswith("test_") or f.name.endswith("_test.py"))
-        for f in tests_dir.iterdir()
+        f.is_file() and f.suffix == ".py" and (f.name.startswith("test_") or f.name.endswith("_test.py"))
+        for f in tests_dir.rglob("*.py")
     )
 
     if has_tests:

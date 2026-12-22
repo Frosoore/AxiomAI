@@ -21,3 +21,6 @@ hooks = [
 ]
 slots = []
 patches = []
+
+[provides_slots]
+"axiom.turn:llm_backend" = { rule = "exclusive" }

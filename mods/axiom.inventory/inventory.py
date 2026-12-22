@@ -321,8 +321,17 @@ def move_item(
 
 
 def _subtree_height(
-    conn: sqlite3.Connection, instance_id: str, save_id: str | None = None
+    conn: sqlite3.Connection,
+    instance_id: str,
+    save_id: str | None = None,
+    _seen: set[str] | None = None,
 ) -> int:
+    seen = set(_seen) if _seen is not None else set()
+    if instance_id in seen:
+        raise InventoryError("Circular container nesting detected.")
+    seen.add(instance_id)
+    if len(seen) > MAX_NEST_DEPTH + 2:
+        raise InventoryError(f"Inventory nest exceeds {MAX_NEST_DEPTH} levels.")
     if save_id is not None:
         kids = conn.execute(
             "SELECT instance_id FROM Item_Instances "
@@ -337,7 +346,7 @@ def _subtree_height(
         ).fetchall()
     if not kids:
         return 0
-    return 1 + max(_subtree_height(conn, k[0], save_id=save_id) for k in kids)
+    return 1 + max(_subtree_height(conn, k[0], save_id=save_id, _seen=seen) for k in kids)
 
 
 def _maybe_merge(conn: sqlite3.Connection, save_id: str, instance_id: str) -> str:
@@ -467,6 +476,7 @@ def replace_inventory(
 ) -> None:
     """Replace a save's inventory with the given instance (or flat) rows."""
     conn.execute("DELETE FROM Item_Instances WHERE save_id = ?;", (save_id,))
+    inserted_ids: list[str] = []
     for it in items:
         qty = int(it.get("quantity", 1) or 0)
         if qty <= 0:
@@ -483,12 +493,19 @@ def replace_inventory(
         )
         if holder_kind not in HOLDER_KINDS or not holder_id:
             continue
+        if holder_kind == "instance" and holder_id == instance_id:
+            raise InventoryError("A container cannot contain itself.")
         conn.execute(
             "INSERT INTO Item_Instances "
             "(instance_id, save_id, item_id, quantity, holder_kind, holder_id) "
             "VALUES (?, ?, ?, ?, ?, ?);",
             (instance_id, save_id, item_id, qty, holder_kind, holder_id),
         )
+        inserted_ids.append(instance_id)
+    for iid in inserted_ids:
+        depth = _depth_of(conn, "instance", iid, save_id=save_id)
+        if depth > MAX_NEST_DEPTH:
+            raise InventoryError(f"Inventory nest exceeds {MAX_NEST_DEPTH} levels.")
 
 
 # ---------------------------------------------------------------------------
@@ -613,15 +630,21 @@ def format_inventory_prompt(tree: list[dict[str, Any]], names: dict[str, str] | 
     names = names or {}
     lines: list[str] = []
 
-    def _walk(nodes: list[dict[str, Any]], indent: int) -> None:
+    def _walk(nodes: list[dict[str, Any]], indent: int, seen: set[str]) -> None:
+        if indent > MAX_NEST_DEPTH + 2:
+            return
         pad = "  " * indent
         for n in nodes:
+            iid = str(n.get("instance_id") or "")
+            if iid and iid in seen:
+                continue
+            next_seen = seen | ({iid} if iid else set())
             label = n.get("name") or n.get("item_id") or ""
             qty = n.get("quantity", 1)
             extra = " [container]" if n.get("is_container") else ""
             q = f" x{qty}" if qty and qty != 1 else ""
             lines.append(f"{pad}- {label}{q}{extra}")
-            _walk(n.get("contents") or [], indent + 1)
+            _walk(n.get("contents") or [], indent + 1, next_seen)
 
     for root in tree:
         kind = root.get("holder_kind")
@@ -634,7 +657,7 @@ def format_inventory_prompt(tree: list[dict[str, Any]], names: dict[str, str] | 
         else:
             header = f"{title}:"
         lines.append(header)
-        _walk(root.get("contents") or [], 1)
+        _walk(root.get("contents") or [], 1, set())
     return "\n".join(lines) if lines else "(empty)"
 
 

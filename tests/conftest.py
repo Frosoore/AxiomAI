@@ -201,6 +201,38 @@ def isolated_axiom_data_dir(tmp_path, tmp_path_factory, monkeypatch):
     except Exception:
         pass
     try:
+        from axiom.kernel.registry import get_active_registry
+        _reg = get_active_registry()
+        _rag = _reg.get_service("rag") if _reg is not None else None
+        if _rag is not None and hasattr(_rag, "close_all"):
+            _rag.close_all()
+    except Exception:
+        pass
+    try:
+        from axiom.kernel import importer as _mod_importer
+        _basetemp = tmp_path_factory.getbasetemp()
+        for _mid, _root in list(_mod_importer._ROOTS.items()):
+            try:
+                if _basetemp in Path(_root).parents:
+                    _mod_importer.unregister_mod_root(_mid)
+                    _pfx = f"mods.{_mid}"
+                    _upfx = f"mods.{_mid.replace('.', '_')}"
+                    for _sn in [
+                        _n for _n in list(sys.modules)
+                        if _n == _pfx or _n.startswith(_pfx + ".")
+                        or _n == _upfx or _n.startswith(_upfx + ".")
+                    ]:
+                        sys.modules.pop(_sn, None)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    try:
+        from axiom.memory import close_all_vector_memories
+        close_all_vector_memories()
+    except Exception:
+        pass
+    try:
         from axiom.kernel.loader import set_safe_mode
         set_safe_mode(False)
     except Exception:
@@ -213,6 +245,38 @@ def isolated_axiom_data_dir(tmp_path, tmp_path_factory, monkeypatch):
 
     yield data_dir
 
+    try:
+        from axiom.kernel.registry import get_active_registry
+        _reg = get_active_registry()
+        _rag = _reg.get_service("rag") if _reg is not None else None
+        if _rag is not None and hasattr(_rag, "close_all"):
+            _rag.close_all()
+    except Exception:
+        pass
+    try:
+        from axiom.kernel import importer as _mod_importer
+        _basetemp = tmp_path_factory.getbasetemp()
+        for _mid, _root in list(_mod_importer._ROOTS.items()):
+            try:
+                if _basetemp in Path(_root).parents:
+                    _mod_importer.unregister_mod_root(_mid)
+                    _pfx = f"mods.{_mid}"
+                    _upfx = f"mods.{_mid.replace('.', '_')}"
+                    for _sn in [
+                        _n for _n in list(sys.modules)
+                        if _n == _pfx or _n.startswith(_pfx + ".")
+                        or _n == _upfx or _n.startswith(_upfx + ".")
+                    ]:
+                        sys.modules.pop(_sn, None)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    try:
+        from axiom.memory import close_all_vector_memories
+        close_all_vector_memories()
+    except Exception:
+        pass
     try:
         from axiom.kernel.loader import set_safe_mode
         set_safe_mode(False)

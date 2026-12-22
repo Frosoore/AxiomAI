@@ -118,6 +118,20 @@ def _runtime_free_cache_copy(cache_db: Path, tmp_dir: Path) -> Path:
             ).fetchone()
             if row:
                 conn.execute(f"DELETE FROM {table};")
+        # Also strip runtime-created entities (player / emergent NPCs) and their stats
+        # from the definition-only universe cache (TICKET-089).
+        try:
+            ent_cols = {
+                r[1].lower()
+                for r in conn.execute("PRAGMA table_info(Entities);").fetchall()
+            }
+            if "origin" in ent_cols:
+                conn.execute("DELETE FROM Entities WHERE origin = 'runtime';")
+                conn.execute(
+                    "DELETE FROM Entity_Stats WHERE entity_id NOT IN (SELECT entity_id FROM Entities);"
+                )
+        except sqlite3.OperationalError:
+            pass
         conn.commit()
         conn.execute("VACUUM;")
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")

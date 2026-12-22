@@ -130,11 +130,20 @@ def safe_extract_zip(archive_path: Path | str, dest_dir: Path | str) -> Path:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(zf.read(info.filename))
 
-    if (dest / "mod.toml").is_file():
-        return dest
-    subdirs = [p for p in dest.iterdir() if p.is_dir() and not p.name.startswith("__")]
-    if len(subdirs) == 1 and (subdirs[0] / "mod.toml").is_file():
-        return subdirs[0]
+    # Normalize case-variant MOD.TOML -> mod.toml for case-sensitive filesystems,
+    # and pick the shallowest directory containing mod.toml.
+    manifests = sorted(
+        (p for p in dest.rglob("*") if p.is_file() and p.name.lower() == "mod.toml"),
+        key=lambda p: (len(p.relative_to(dest).parts), p.as_posix()),
+    )
+    if manifests:
+        top_manifest = manifests[0]
+        if top_manifest.name != "mod.toml":
+            canonical = top_manifest.with_name("mod.toml")
+            if not canonical.exists():
+                top_manifest.rename(canonical)
+            top_manifest = canonical
+        return top_manifest.parent
     return dest
 
 

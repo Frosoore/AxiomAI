@@ -68,8 +68,8 @@ Le système de mods repose sur trois principes directeurs :
 | **`axiom.inventory`** | Arborescence d'objets et conteneurs imbriqués (profondeur max 5). | Service `inventory` ; Slot `output_fields` (`inventory_changes`). | `step_keyed_table` (`Inventory_Snapshots`) |
 | **`axiom.rag`** | Mémoire vectorielle locale via ChromaDB et Sentence-Transformers. | Hook `after_step` ; Slot `prompt_sections` ; Service `rag`. | `custom` (rollback/fork vectoriel chirurgical) |
 | **`axiom.living_memory`** | Distillation symbolique de faits, croyances (observations) et modèles mentaux d'entités. | Hook `after_step` (garde d'époque) ; Service `living_memory`. | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
-| **`axiom.providers`** | Pilotes d'inférence (Gemini, Ollama, OpenAI-compatible) et tests de connexion. | Slot `axiom.turn:llm_backend` ; Slot ouvert `axiom.providers:drivers`. | Aucune (stateless) |
-| **`axiom.illustrations`** | Génération visuelle par tour (Stable Diffusion / ComfyUI) avec garde d'époque. | Hook `after_step` (callback post-commit) ; Service `illustrations`. | `custom` (nettoyage/copie PNG au rewind/fork) |
+| **`axiom.providers`** | Pilotes d'inférence (Gemini, Claude, OpenAI, Venice, Fireworks, OpenRouter, Ollama, OpenAI-compatible) et tests de connexion. | Slot `axiom.turn:llm_backend` ; Slot ouvert `axiom.providers:drivers`. | Aucune (stateless) |
+| **`axiom.illustrations`** | Génération visuelle par tour (Stable Diffusion / ComfyUI / Gemini Image) avec garde d'époque. | Hook `after_step` (callback post-commit) ; Service `illustrations`. | `custom` (nettoyage/copie PNG au rewind/fork) |
 | **`axiom.ui.web`** | Serveur HTTP local et SPA Web Tabletop / Studio. | Service `web_ui` ; Slots ouverts `side_panel`, `settings_tab`, `action_button`. | Aucune |
 | **`axiom.ui.qt`** | Interface graphique desktop native PySide6. | Service `qt_ui` ; Slots ouverts `sidebar_widget`, `settings_tab`. | Aucune |
 | **`axiom.cli`** | Aventure textuelle interactive dans le terminal (`axiom play`). | Service `cli_play`. | Aucune |

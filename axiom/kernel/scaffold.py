@@ -155,8 +155,8 @@ def init(ctx: ModContext) -> None:
     def on_after_step(turn_ctx: Any) -> None:
         """Count the steps played: stored as save data, committed with the turn,
         rewound and forked with the save (ctx.store)."""
-        steps = ctx.store.get(turn_ctx, "{name_part}_steps", 0)
-        ctx.store.set(turn_ctx, "{name_part}_steps", steps + 1)
+        steps = ctx.store.get(turn_ctx, "{fn_part}_steps", 0)
+        ctx.store.set(turn_ctx, "{fn_part}_steps", steps + 1)
         logger.debug("[{mod_id}] %d steps recorded", steps + 1)
 
     ctx.register_hook("axiom.step:after_step", on_after_step)
@@ -216,7 +216,7 @@ def test_{safe_fn}_initialization() -> None:
     assert manifest.id == "{mod_id}"
     assert manifest.axiom_api == 1
 
-    registry = KernelRegistry()
+    registry = KernelRegistry(activate=False)
     ctx = ModContext(manifest, registry)
 
     spec = importlib.util.spec_from_file_location("mod_main", mod_root / "main.py")

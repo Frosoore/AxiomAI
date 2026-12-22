@@ -42,9 +42,8 @@ def _stage_source_change(universe_db: str, mutate: Callable[[str], Any]) -> dict
 
     stage_root = Path(tempfile.mkdtemp(prefix="axiom_stage_"))
     tmp_db = stage_root / "preview.db"
-    with closing(sqlite3.connect(universe_db)) as conn:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-    shutil.copyfile(universe_db, tmp_db)
+    with closing(sqlite3.connect(universe_db)) as s_conn, closing(sqlite3.connect(str(tmp_db))) as d_conn:
+        s_conn.backup(d_conn)
 
     def _synced_copy(name: str) -> Path:
         tree = stage_root / name

@@ -569,9 +569,35 @@ class Session:
         self._turn_id = get_max_turn_id(self._db_path, self._save_id)
         return summary
 
-    def load(self, save_id: str) -> None:
+    def load(self, save_id: str, db_path: str | Path | None = None) -> None:
         """Switch session to a different save, incrementing session epoch and rebinding vector memory."""
         self._epoch_manager.bump()
+        target_db = str(db_path) if db_path is not None else self._db_path
+        if db_path is None:
+            from axiom.savestore import find_save_db, is_separated_save_db
+            if is_separated_save_db(self._db_path):
+                # On separated saves, each save lives in its own save_<id>.db file.
+                try:
+                    from axiom.schema import get_connection
+                    with get_connection(self._db_path) as conn:
+                        has_here = conn.execute(
+                            "SELECT 1 FROM Saves WHERE save_id = ?;", (save_id,)
+                        ).fetchone() is not None
+                except Exception:
+                    has_here = False
+                if not has_here:
+                    sibling = Path(self._db_path).parent / f"save_{save_id}.db"
+                    if sibling.is_file():
+                        target_db = str(sibling)
+                    else:
+                        with paths.session_data_root(self._injected_data_root):
+                            found = find_save_db(save_id)
+                        if found:
+                            target_db = found
+        if target_db != self._db_path:
+            self._db_path = target_db
+            self._sourcer = EventSourcer(self._db_path)
+            self._checkpoints = CheckpointManager(self._db_path)
         self._save_id = save_id
         from axiom.epoch import get_session_epoch_manager
         self._epoch_manager = get_session_epoch_manager(self._save_id)
@@ -632,15 +658,19 @@ class Session:
             target_turn = at_turn if at_turn is not None else self._turn_id
         name = player_name or kwargs.pop("new_save_name", None)
         with paths.session_data_root(self._injected_data_root):
-            if is_separated_save_db(self._db_path) and not kwargs:
-                info = fork_save_separated(
-                    self._db_path,
-                    self._save_id,
-                    at_turn=target_turn,
-                    at_minute=at_minute,
-                    player_name=name,
-                )
-                return str(info["save_id"])
+            if is_separated_save_db(self._db_path):
+                ext = kwargs.pop("external", True)
+                if not kwargs:
+                    info = fork_save_separated(
+                        self._db_path,
+                        self._save_id,
+                        at_turn=target_turn,
+                        at_minute=at_minute,
+                        player_name=name,
+                        external=ext,
+                    )
+                    return str(info["save_id"])
+                kwargs["external"] = ext
             return fork_save(
                 self._db_path,
                 self._save_id,
@@ -694,6 +724,7 @@ class Session:
 
         from axiom.regenerate import regenerate_variant
 
+        captured_epoch = self.epoch
         text = regenerate_variant(
             self._llm,
             self._db_path,
@@ -714,10 +745,12 @@ class Session:
             mode=self._mode,
         )
         if self._vector_memory is not None and hasattr(self._vector_memory, "update_turn_narrative"):
-            try:
-                self._vector_memory.update_turn_narrative(self._save_id, turn_id, text)
-            except Exception as exc:
-                logger.debug("Could not update vector_memory after regenerate_variant: %s", exc)
+            with self._epoch_manager.guarded_write(captured_epoch) as valid:
+                if valid:
+                    try:
+                        self._vector_memory.update_turn_narrative(self._save_id, turn_id, text)
+                    except Exception as exc:
+                        logger.debug("Could not update vector_memory after regenerate_variant: %s", exc)
         return text
 
     def _read_state_cache(self) -> dict[str, dict[str, str]]:

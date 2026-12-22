@@ -79,7 +79,7 @@ def fork_item_instances(
 
     rows = inventory_at(conn, src_save_id, target_turn)
     if rows is None:
-        if target_turn < cur_turn or (target_turn == 0 and has_snapshots):
+        if target_turn < cur_turn:
             rows = []
         else:
             rows = [
@@ -97,6 +97,15 @@ def fork_item_instances(
                 ).fetchall()
             ]
 
+    remapped_rows = [_remap(r) for r in rows]
+    for m in remapped_rows:
+        iid_def = m["item_id"]
+        if not conn.execute("SELECT 1 FROM Item_Definitions WHERE item_id = ?;", (iid_def,)).fetchone():
+            conn.execute(
+                "INSERT OR IGNORE INTO Item_Definitions (item_id, name, is_container) VALUES (?, ?, 0);",
+                (iid_def, iid_def),
+            )
+
     conn.executemany(
         "INSERT INTO Item_Instances "
         "(instance_id, save_id, item_id, quantity, holder_kind, holder_id) "
@@ -110,7 +119,7 @@ def fork_item_instances(
                 m["holder_kind"],
                 m["holder_id"],
             )
-            for m in map(_remap, rows)
+            for m in remapped_rows
         ],
     )
 
@@ -230,6 +239,12 @@ def _apply_inventory_row(conn: sqlite3.Connection, save_id: str, it: dict[str, A
     if instance_id and conn.execute(
         "SELECT 1 FROM Item_Instances WHERE save_id = ? AND instance_id = ?;", (save_id, instance_id)
     ).fetchone():
+        if holder_kind == "instance":
+            from mods.axiom.inventory.inventory import MAX_NEST_DEPTH, InventoryError, _depth_of, _subtree_height, _would_cycle
+            if holder_id == instance_id or _would_cycle(conn, instance_id, holder_id, save_id=save_id):
+                raise InventoryError("Circular container nesting detected.")
+            if _depth_of(conn, holder_kind, holder_id, save_id=save_id) + 1 + _subtree_height(conn, instance_id, save_id=save_id) > MAX_NEST_DEPTH:
+                raise InventoryError(f"Inventory nest exceeds {MAX_NEST_DEPTH} levels.")
         conn.execute(
             "UPDATE Item_Instances SET quantity = ?, holder_kind = ?, holder_id = ?, item_id = ? "
             "WHERE save_id = ? AND instance_id = ?;",

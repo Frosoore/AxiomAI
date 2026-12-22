@@ -73,6 +73,7 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.ui.web:side_panel": ("collect", "Web side panels."),
     "axiom.ui.web:settings_tab": ("collect", "Web settings tabs."),
     "axiom.ui.web:action_button": ("collect", "Web action buttons."),
+    "axiom.help_system:contributions": ("collect", "In-app help system contributions."),
 }
 
 # Namespaces reserved to the public catalogue: a name there must be listed above
@@ -113,10 +114,26 @@ def _vtuple(v: str) -> tuple[int, ...]:
     return tuple(int(p) for p in core.split("."))
 
 
+def _split_semver_pre(v: str) -> tuple[tuple[int, ...], int, str]:
+    """Return (numeric_core, release_flag, prerelease_str) where release_flag=1 > prerelease=0."""
+    no_build = v.strip().split("+", 1)[0]
+    if "-" in no_build:
+        core_str, pre = no_build.split("-", 1)
+        return _vtuple(core_str), 0, pre
+    return _vtuple(no_build), 1, ""
+
+
 def _simple_match(version: str, op: str, target: str) -> bool:
-    a, b = _vtuple(version), _vtuple(target)
-    n = max(len(a), len(b))
-    a, b = a + (0,) * (n - len(a)), b + (0,) * (n - len(b))
+    try:
+        a_core, a_rel, a_pre = _split_semver_pre(version)
+        b_core, b_rel, b_pre = _split_semver_pre(target)
+    except ValueError:
+        return False
+    n = max(len(a_core), len(b_core))
+    a_pad = a_core + (0,) * (n - len(a_core))
+    b_pad = b_core + (0,) * (n - len(b_core))
+    a = (a_pad, a_rel, a_pre)
+    b = (b_pad, b_rel, b_pre)
     if op in ("==", "="):
         return a == b
     if op == "!=":
@@ -130,11 +147,10 @@ def _simple_match(version: str, op: str, target: str) -> bool:
     if op == "<":
         return a < b
     if op == "~=":
-        vt = _vtuple(target)
-        if len(vt) < 2:
+        if len(b_core) < 2:
             return False
-        prefix = vt[:-1]
-        return a >= b and a[: len(prefix)] == prefix
+        prefix = b_core[:-1]
+        return a >= b and a_pad[: len(prefix)] == prefix
     return False
 
 

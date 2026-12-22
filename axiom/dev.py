@@ -120,7 +120,10 @@ def refresh_definition(
                     "db_conn": conn,
                     "universe_toml": universe_toml,
                 }
-                kernel_registry.execute_hook("axiom.universe:refresh_definition", refresh_context)
+                from axiom.compile import _invoke_universe_hook_isolated
+                _invoke_universe_hook_isolated(
+                    kernel_registry, "axiom.universe:refresh_definition", conn, refresh_context
+                )
             conn.commit()
         except sqlite3.IntegrityError as exc:
             conn.rollback()
@@ -134,7 +137,7 @@ def refresh_definition(
     # Le hash de cache n'a de sens que pour le cache par défaut de la source :
     # rafraîchir une autre cible (ex. un save db, §7.6) ne doit pas marquer le
     # cache univers comme frais alors qu'il ne l'est pas.
-    if db_path == src_dir / CACHE_DIRNAME / CACHE_DB_NAME:
+    if db_path.resolve() == (src_dir / CACHE_DIRNAME / CACHE_DB_NAME).resolve():
         hash_file = src_dir / CACHE_DIRNAME / CACHE_HASH_NAME
         hash_file.parent.mkdir(parents=True, exist_ok=True)
         hash_file.write_text(hash_directory(src_dir), encoding="utf-8")

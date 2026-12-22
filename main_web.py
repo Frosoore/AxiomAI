@@ -325,6 +325,21 @@ def pick_ambiance_track(tag: str) -> str | None:
     files = [f.name for f in audio_dir.iterdir() if f.is_file() and f.suffix.lower() in _AUDIO_CONTENT_TYPES]
     return random.choice(files) if files else None
 
+def _validate_store_repo_url(repo: str | None) -> tuple[bool, str]:
+    """Allow None/empty, http(s) URLs, or existing local .json index files (reject file:// or non-JSON)."""
+    if not repo:
+        return True, ""
+    s = str(repo).strip()
+    if s.lower().startswith(("http://", "https://")):
+        return True, ""
+    if s.lower().startswith("file://") or "://" in s:
+        return False, "Unsupported store repo URI scheme"
+    p = Path(s).resolve()
+    if not p.is_file() or p.suffix.lower() != ".json":
+        return False, "Local store repo must be an existing .json index file"
+    return True, ""
+
+
 class AxiomWebHandler(BaseHTTPRequestHandler):
     
     def log_message(self, format, *args):
@@ -596,12 +611,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             return
         if self._reject_if_turn_busy():
             return
-        if ACTIVE_SESSION._kernel_registry and not ACTIVE_SESSION._kernel_registry.get_service("living_memory"):
+        reg = getattr(ACTIVE_SESSION, "kernel_registry", None)
+        if reg and not reg.get_service("living_memory"):
             self.send_json({"status": "disabled", "disabled": True, "error": "Living memory mod not loaded", "memory": build_memory_snapshot()})
             return
         action = (payload.get("action") or "").strip().lower()
-        db = ACTIVE_SESSION._db_path
-        sid = ACTIVE_SESSION._save_id
         try:
             from mods.axiom.living_memory.facts import Fact, delete_fact, insert_facts, update_fact
         except ImportError:
@@ -609,6 +623,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             return
 
         try:
+          with ACTIVE_SESSION_LOCK:
+            db = ACTIVE_SESSION._db_path
+            sid = ACTIVE_SESSION._save_id
             if action == "create":
                 statement = (payload.get("statement") or "").strip()
                 if not statement:
@@ -662,12 +679,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             return
         if self._reject_if_turn_busy():
             return
-        if ACTIVE_SESSION._kernel_registry and not ACTIVE_SESSION._kernel_registry.get_service("living_memory"):
+        reg = getattr(ACTIVE_SESSION, "kernel_registry", None)
+        if reg and not reg.get_service("living_memory"):
             self.send_json({"status": "disabled", "disabled": True, "error": "Living memory mod not loaded", "memory": build_memory_snapshot()})
             return
         action = (payload.get("action") or "").strip().lower()
-        db = ACTIVE_SESSION._db_path
-        sid = ACTIVE_SESSION._save_id
         try:
             from mods.axiom.living_memory.observations import delete_observation, update_observation
         except ImportError:
@@ -675,6 +691,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             return
 
         try:
+          with ACTIVE_SESSION_LOCK:
+            db = ACTIVE_SESSION._db_path
+            sid = ACTIVE_SESSION._save_id
             if action == "update":
                 oid = payload.get("observation_id")
                 if oid is None:
@@ -708,12 +727,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             return
         if self._reject_if_turn_busy():
             return
-        if ACTIVE_SESSION._kernel_registry and not ACTIVE_SESSION._kernel_registry.get_service("living_memory"):
+        reg = getattr(ACTIVE_SESSION, "kernel_registry", None)
+        if reg and not reg.get_service("living_memory"):
             self.send_json({"status": "disabled", "disabled": True, "error": "Living memory mod not loaded", "memory": build_memory_snapshot()})
             return
         action = (payload.get("action") or "").strip().lower()
-        db = ACTIVE_SESSION._db_path
-        sid = ACTIVE_SESSION._save_id
         try:
             from mods.axiom.living_memory.mental_models import delete_mental_model, update_mental_model
         except ImportError:
@@ -721,6 +739,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             return
 
         try:
+          with ACTIVE_SESSION_LOCK:
+            db = ACTIVE_SESSION._db_path
+            sid = ACTIVE_SESSION._save_id
             if action == "update":
                 mid = payload.get("model_id")
                 if mid is None:
@@ -808,6 +829,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 params = urllib.parse.parse_qs(query_str)
                 query = params.get("q", [""])[0]
                 repo = params.get("repo", [None])[0]
+                ok_repo, repo_err = _validate_store_repo_url(repo)
+                if not ok_repo:
+                    self.send_error_json(403, repo_err)
+                    return
                 results = search_store(query, repo_url=repo)
 
                 installed = {m.id: m.version for m, _ in discover_installed_mods()}
@@ -1612,8 +1637,12 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/universes/import":
             axiom_path = payload.get("path", "").strip()
-            if not axiom_path or not Path(axiom_path).exists():
+            p_ax = Path(axiom_path) if axiom_path else None
+            if not p_ax or not p_ax.is_file():
                 self.send_error_json(400, "Archive file does not exist")
+                return
+            if p_ax.suffix.lower() not in (".axiom", ".zip"):
+                self.send_error_json(403, "Universe import requires a .axiom or .zip archive file")
                 return
             try:
                 from axiom.package import unpack_universe
@@ -1631,8 +1660,12 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(403, "SillyTavern importer mod (axiom.sillytavern) is disabled or unavailable.")
                 return
             st_path = payload.get("path", "").strip()
-            if not st_path or not Path(st_path).exists():
+            p_st = Path(st_path) if st_path else None
+            if not p_st or not p_st.is_file():
                 self.send_error_json(400, "PNG/JSON card does not exist")
+                return
+            if p_st.suffix.lower() not in (".png", ".json"):
+                self.send_error_json(403, "SillyTavern import requires a .png or .json file")
                 return
             try:
                 data = parse_st_card(st_path)
@@ -1949,6 +1982,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not ACTIVE_SESSION:
                 self.send_error_json(400, "No active session loaded")
                 return
+            if self._reject_if_turn_busy():
+                return
             instance_id = payload.get("instance_id")
             dest_kind = payload.get("dest_kind") or payload.get("dest_holder_kind")
             dest_id = payload.get("dest_id") or payload.get("dest_holder_id")
@@ -1956,22 +1991,25 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing required parameters")
                 return
             try:
-                inv_service = ACTIVE_SESSION.kernel_registry.get_service("inventory") if getattr(ACTIVE_SESSION, "kernel_registry", None) else None
-                # Inventory rules belong to the axiom.inventory mod: no game write
-                # from the UI when it is not loaded.
-                if not (inv_service and hasattr(inv_service, "move")):
-                    self.send_error_json(409, "Inventory mod (axiom.inventory) is not loaded")
-                    return
-                inv_service.move(
-                    ACTIVE_SESSION._db_path, ACTIVE_SESSION._save_id, instance_id, dest_kind, dest_id,
-                    quantity=payload.get("quantity") or 1,
-                )
+                with ACTIVE_SESSION_LOCK:
+                    inv_service = ACTIVE_SESSION.kernel_registry.get_service("inventory") if getattr(ACTIVE_SESSION, "kernel_registry", None) else None
+                    # Inventory rules belong to the axiom.inventory mod: no game write
+                    # from the UI when it is not loaded.
+                    if not (inv_service and hasattr(inv_service, "move")):
+                        self.send_error_json(409, "Inventory mod (axiom.inventory) is not loaded")
+                        return
+                    inv_service.move(
+                        ACTIVE_SESSION._db_path, ACTIVE_SESSION._save_id, instance_id, dest_kind, dest_id,
+                        quantity=payload.get("quantity") or 1,
+                    )
                 self.send_json({"status": "ok"})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
 
         elif path == "/api/session/start":
+            if self._reject_if_turn_busy():
+                return
             uni_path = payload.get("universe_path", "")
             save_id = payload.get("save_id", "")
             difficulty = payload.get("difficulty", "Normal")
@@ -2024,15 +2062,22 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 snapshot["modpack_warning"] = ACTIVE_SESSION.modpack_warning
                 self.send_json(snapshot)
             except Exception as exc:
-                self.send_error_json(500, str(exc))
+                from axiom.backends.base import GenerationCancelled
+                if isinstance(exc, GenerationCancelled):
+                    self.send_error_json(409, str(exc))
+                else:
+                    self.send_error_json(500, str(exc))
 
         elif path == "/api/mods/action":
+            if self._reject_if_turn_busy():
+                return
             web = _web_ui_service()
             if web is None or not ACTIVE_SESSION:
                 self.send_error_json(400, "No active session or web UI mod")
                 return
             try:
-                message = web.run_action(str(payload.get("id", "")), ACTIVE_SESSION)
+                with ACTIVE_SESSION_LOCK:
+                    message = web.run_action(str(payload.get("id", "")), ACTIVE_SESSION)
                 self.send_json({"status": "success", "message": message})
             except KeyError:
                 self.send_error_json(404, "Unknown mod action")
@@ -2106,8 +2151,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/universe/params":
             uni_path = payload.get("universe_path") or payload.get("universe")
-            if uni_path and not _is_confined_universe_path(uni_path, allow_bundled=True):
-                self.send_error_json(403, "Universe path must stay within the universes directory")
+            if uni_path and not _is_confined_universe_path(uni_path, allow_bundled=False):
+                self.send_error_json(403, "Universe path must stay within the user universes directory")
                 return
             db_path = _resolve_universe_db_path(uni_path)
             if not db_path:
@@ -2136,6 +2181,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not ACTIVE_SESSION:
                 self.send_error_json(400, "No active session loaded")
                 return
+            if self._reject_if_turn_busy():
+                return
             preview = payload.get("preview", True)
             text = (payload.get("text") or "").strip()
             if not text:
@@ -2144,6 +2191,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "No narrative to canonize")
                 return
             llm = None
+            prev_cancel = None
             try:
                 from axiom.canonize import canonize_story
                 from axiom.backends.base import GenerationCancelled
@@ -2155,16 +2203,18 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 except Exception:
                     llm = getattr(ACTIVE_SESSION, "_llm", None)
                 if llm is not None:
+                    prev_cancel = getattr(llm, "cancel_event", None)
                     llm.cancel_event = TURN_CANCEL
                     TURN_CANCEL.clear()
-                info = canonize_story(
-                    ACTIVE_SESSION._db_path,
-                    text,
-                    preview=bool(preview),
-                    llm=llm,
-                    origin_turn=int(getattr(ACTIVE_SESSION, "_turn_id", 0) or 0),
-                    save_id=ACTIVE_SESSION._save_id,
-                )
+                with ACTIVE_SESSION_LOCK:
+                    info = canonize_story(
+                        ACTIVE_SESSION._db_path,
+                        text,
+                        preview=bool(preview),
+                        llm=llm,
+                        origin_turn=int(getattr(ACTIVE_SESSION, "_turn_id", 0) or 0),
+                        save_id=ACTIVE_SESSION._save_id,
+                    )
                 with LAST_CANONIZE_LOCK:
                     LAST_CANONIZE_PREVIEW.clear()
                     if info.get("staged_dir"):
@@ -2198,11 +2248,13 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(500, str(exc))
             finally:
                 if llm is not None:
-                    llm.cancel_event = None
+                    llm.cancel_event = prev_cancel
 
         elif path == "/api/session/canonize/apply":
             if not ACTIVE_SESSION:
                 self.send_error_json(400, "No active session loaded")
+                return
+            if self._reject_if_turn_busy():
                 return
             lore = payload.get("lore_entries")
             entities = payload.get("entities")
@@ -2320,7 +2372,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
                 self.send_json(build_session_snapshot())
             except Exception as exc:
-                self.send_error_json(500, str(exc))
+                from axiom.backends.base import GenerationCancelled
+                if isinstance(exc, GenerationCancelled):
+                    self.send_error_json(409, str(exc))
+                else:
+                    self.send_error_json(500, str(exc))
 
         elif path == "/api/session/regenerate":
             if not ACTIVE_SESSION:
@@ -2392,7 +2448,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
                 self.send_json(build_session_snapshot())
             except Exception as exc:
-                self.send_error_json(500, str(exc))
+                from axiom.backends.base import GenerationCancelled
+                if isinstance(exc, GenerationCancelled):
+                    self.send_error_json(409, str(exc))
+                else:
+                    self.send_error_json(500, str(exc))
             finally:
                 TURN_CANCEL.clear()
                 if llm is not None:
@@ -2490,7 +2550,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
                 self.send_json(snapshot)
             except Exception as exc:
-                self.send_error_json(500, str(exc))
+                from axiom.backends.base import GenerationCancelled
+                if isinstance(exc, GenerationCancelled):
+                    self.send_error_json(409, str(exc))
+                else:
+                    self.send_error_json(500, str(exc))
             finally:
                 TURN_CANCEL.clear()
                 if llm is not None:
@@ -2577,6 +2641,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             # Manual "extract now" / catch-up from Event_Log since last facts.
             if not ACTIVE_SESSION:
                 self.send_error_json(400, "No active session loaded")
+                return
+            if self._reject_if_turn_busy():
                 return
             try:
                 result = run_living_memory_extract_now(force_catchup=True)
@@ -2793,8 +2859,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path or not targets:
                 self.send_error_json(400, "Missing parameters")
                 return
-            if not _is_confined_universe_path(uni_path, allow_bundled=True):
-                self.send_error_json(403, "Universe path must stay within the universes directory")
+            if not _is_confined_universe_path(uni_path, allow_bundled=False):
+                self.send_error_json(403, "Universe path must stay within the user universes directory")
                 return
 
             db_path = _ensure_universe_db(uni_path)
@@ -2850,8 +2916,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not uni_path:
                 self.send_error_json(400, "Missing parameters")
                 return
-            if not _is_confined_universe_path(uni_path, allow_bundled=True):
-                self.send_error_json(403, "Universe path must stay within the universes directory")
+            if not _is_confined_universe_path(uni_path, allow_bundled=False):
+                self.send_error_json(403, "Universe path must stay within the user universes directory")
                 return
             try:
                 is_folder = Path(uni_path).is_dir()
@@ -2930,6 +2996,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             force = bool(payload.get("force"))
             if not archive or not uni_path:
                 self.send_error_json(400, "Missing path or universe_path")
+                return
+            p_arch = Path(archive)
+            if p_arch.exists() and (not p_arch.is_file() or p_arch.suffix.lower() not in (".axiomsave", ".zip")):
+                self.send_error_json(403, "Save archive must be a .axiomsave or .zip file")
                 return
             self._unpack_save_archive(archive, uni_path, force)
 
@@ -3045,6 +3115,20 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                             from axiom.kernel.loader import STATE_NEXT_LAUNCH
                             state.statuses[mod_id].state = STATE_NEXT_LAUNCH
                             state.statuses[mod_id].reason = "Disabled by the user. Takes effect at next launch (active web interface)."
+                            # Cascade STATE_NEXT_LAUNCH to dependents of axiom.ui.web (BFS).
+                            queue = list(state.dependents_of(mod_id))
+                            seen = {mod_id}
+                            while queue:
+                                dep_id = queue.pop(0)
+                                if dep_id in seen:
+                                    continue
+                                seen.add(dep_id)
+                                if dep_id in state.statuses and state.statuses[dep_id].is_loaded:
+                                    state.statuses[dep_id].state = STATE_NEXT_LAUNCH
+                                    state.statuses[dep_id].reason = (
+                                        f"Required dependency '{mod_id}' will be disabled at next launch."
+                                    )
+                                    queue.extend(state.dependents_of(dep_id))
                         hot_result = "next_launch"
                     else:
                         hot_result = disable_mod_hot(mod_id)
@@ -3081,6 +3165,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             dest = payload.get("dest")
             if not mod_id:
                 self.send_error_json(400, "Missing 'mod_id' in request payload")
+                return
+            ok_repo, repo_err = _validate_store_repo_url(repo)
+            if not ok_repo:
+                self.send_error_json(403, repo_err)
                 return
             try:
                 from axiom.kernel.loader import get_user_mods_dir
@@ -3571,7 +3659,7 @@ if __name__ == "__main__":
     if "--safe-mode" in sys.argv:
         from axiom.kernel.loader import set_safe_mode
         set_safe_mode(True)
-        print("Axiom AI Safe Mode active: interface + minimal chat only.")
+        print("Axiom AI Safe Mode active: interface + providers + minimal chat only.")
     port = 8000
     for arg in sys.argv[1:]:
         if arg.isdigit():

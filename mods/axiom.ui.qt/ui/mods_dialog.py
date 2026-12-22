@@ -582,7 +582,9 @@ class ModsDialog(QDialog):
         self._title_lbl.setText(f"{cat_icon} {mod_title}")
 
         state, reason = self._status_for(manifest.id, enabled, active)
-        currently_on = state != "next_launch_off" and (enabled or state == "active")
+        currently_on = enabled if is_safe_mode() else (
+            state != "next_launch_off" and (enabled or state == "active")
+        )
 
         # Toggle button
         if currently_on:
@@ -709,6 +711,17 @@ class ModsDialog(QDialog):
     def _toggle_current_mod(self) -> None:
         """Toggle enabled/disabled state of the selected mod."""
         if not self._current_manifest:
+            return
+        # Guard against hot-toggling mods while a narrative turn is in progress.
+        parent = self.parent()
+        tabletop = getattr(parent, "_tabletop_view", None) if parent is not None else None
+        nav_worker = getattr(tabletop, "_narrative_worker", None) if tabletop is not None else None
+        if nav_worker is not None and hasattr(nav_worker, "isRunning") and nav_worker.isRunning():
+            QMessageBox.warning(
+                self,
+                tr("mods_manager_title"),
+                "A turn is currently in progress. Please wait for it to finish before toggling mods.",
+            )
             return
 
         mod_id = self._current_manifest.id

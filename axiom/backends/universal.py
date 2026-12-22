@@ -179,8 +179,8 @@ class UniversalClient(LLMBackend):
         self,
         messages: list[LLMMessage],
         stream: bool = False,
-        temperature: float = 0.7,
-        top_p: float = 1.0,
+        temperature: float | None = None,
+        top_p: float | None = None,
         response_format: str | None = None,
         stop_sequences: list[str] | None = None,
         max_tokens: int | None = None,
@@ -201,10 +201,10 @@ class UniversalClient(LLMBackend):
                 floor = max(floor, 4096)
             budget = max(budget, floor)
         eff_temp = temperature
-        if getattr(self, "temperature", None) is not None and (temperature == 0.7 or temperature is None):
-            eff_temp = self.temperature
-        elif eff_temp is None:
-            eff_temp = getattr(self, "temperature", 1.12)
+        if eff_temp is None:
+            eff_temp = getattr(self, "temperature", None)
+        if eff_temp is None:
+            eff_temp = 1.12
 
         eff_top_p = top_p
         if getattr(self, "top_p", None) is not None and top_p is None:

@@ -220,7 +220,7 @@ def get_observations(
             ``None`` = no filter; ``""`` keeps the world-level beliefs.
         limit: Cap the number of rows returned.
     """
-    sql = "SELECT * FROM Observations WHERE save_id = ?"
+    sql = "SELECT * FROM Observations WHERE save_id = ? AND stale != 2"
     params: list[object] = [save_id]
     if max_turn_id is not None:
         sql += " AND created_turn_id <= ?"
@@ -250,7 +250,7 @@ def count_observations(db_path: str, save_id: str) -> int:
     with get_connection(db_path) as conn:
         ensure_observations_table(conn)
         row = conn.execute(
-            "SELECT COUNT(*) FROM Observations WHERE save_id = ?;", (save_id,)
+            "SELECT COUNT(*) FROM Observations WHERE save_id = ? AND stale != 2;", (save_id,)
         ).fetchone()
     return int(row[0])
 
@@ -262,7 +262,7 @@ def get_observation(
     with get_connection(db_path) as conn:
         ensure_observations_table(conn)
         row = conn.execute(
-            "SELECT * FROM Observations WHERE observation_id = ? AND save_id = ?;",
+            "SELECT * FROM Observations WHERE observation_id = ? AND save_id = ? AND stale != 2;",
             (int(observation_id), save_id),
         ).fetchone()
     return _row_to_observation(row) if row is not None else None
@@ -284,7 +284,7 @@ def update_observation(
     with get_connection(db_path) as conn:
         ensure_observations_table(conn)
         row = conn.execute(
-            "SELECT * FROM Observations WHERE observation_id = ? AND save_id = ?;",
+            "SELECT * FROM Observations WHERE observation_id = ? AND save_id = ? AND stale != 2;",
             (int(observation_id), save_id),
         ).fetchone()
         if row is None:
@@ -335,7 +335,7 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
     """
     ensure_observations_table(conn)
     rows = conn.execute(
-        "SELECT observation_id, statement, sources, history, created_turn_id, updated_turn_id "
+        "SELECT observation_id, statement, sources, history, created_turn_id, updated_turn_id, stale "
         "FROM Observations WHERE save_id = ?;",
         (save_id,),
     ).fetchall()
@@ -343,21 +343,28 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
     deleted = 0
     updated = 0
     for row in rows:
-        obs_id = row["observation_id"]
-        if int(row["created_turn_id"]) > target_turn_id:
+        obs_id = row[0]
+        cur_statement = row[1]
+        raw_sources = row[2]
+        raw_hist_str = row[3]
+        created_tid = int(row[4])
+        updated_tid = int(row[5])
+        cur_stale = int(row[6] or 0)
+
+        if created_tid > target_turn_id:
             conn.execute(
                 "DELETE FROM Observations WHERE observation_id = ?;", (obs_id,)
             )
             deleted += 1
             continue
-        sources = _normalise_sources(_loads_list(row["sources"]))
+        sources = _normalise_sources(_loads_list(raw_sources))
         live = [s for s in sources if s["turn_id"] <= target_turn_id]
-        raw_history = _loads_list(row["history"])
+        raw_history = _loads_list(raw_hist_str)
         live_history = [
             h for h in raw_history
             if not (isinstance(h, dict) and isinstance(h.get("turn"), (int, float)) and int(h["turn"]) > target_turn_id)
         ]
-        clamp_needed = int(row["updated_turn_id"]) > target_turn_id
+        clamp_needed = updated_tid > target_turn_id
         history_trimmed = len(live_history) != len(raw_history)
         if len(live) == len(sources) and not clamp_needed and not history_trimmed:
             continue  # untouched by this rewind
@@ -368,10 +375,11 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
             )
             deleted += 1
             continue
-        new_updated = min(int(row["updated_turn_id"]), target_turn_id)
-        # Text at the target turn: the one saved by the first update made after it
-        # (older saves recorded no text: the current one is kept, flagged stale).
-        statement = row["statement"]
+        new_updated = min(updated_tid, target_turn_id)
+        # Text at the target turn: the one saved by the first post-target update or
+        # soft-delete (older saves recorded no text: keep current text and mark stale=1).
+        statement = cur_statement
+        restored_from_history = False
         for h in raw_history:
             if (
                 isinstance(h, dict)
@@ -381,16 +389,28 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
                 and h["prev_statement"].strip()
             ):
                 statement = h["prev_statement"]
+                restored_from_history = True
                 break
+        still_deleted = any(
+            isinstance(h, dict) and h.get("action") == "delete"
+            for h in live_history
+        )
+        if still_deleted:
+            new_stale = 2
+        elif restored_from_history:
+            new_stale = 0
+        else:
+            new_stale = 1 if cur_stale != 2 else 0
         conn.execute(
             "UPDATE Observations SET statement = ?, sources = ?, history = ?, proof_count = ?, "
-            "updated_turn_id = ?, stale = 1 WHERE observation_id = ?;",
+            "updated_turn_id = ?, stale = ? WHERE observation_id = ?;",
             (
                 statement,
                 json.dumps(live, ensure_ascii=False),
                 json.dumps(live_history, ensure_ascii=False),
                 len(live),
                 new_updated,
+                new_stale,
                 obs_id,
             ),
         )
@@ -489,9 +509,19 @@ def apply_consolidation(
                 updated += 1
             elif kind == "delete":
                 obs_id = getattr(a, "observation_id", None)
-                cur = conn.execute(
-                    "DELETE FROM Observations WHERE observation_id = ? AND save_id = ?;",
+                row = conn.execute(
+                    "SELECT history, statement, stale FROM Observations "
+                    "WHERE observation_id = ? AND save_id = ? AND stale != 2;",
                     (obs_id, save_id),
+                ).fetchone()
+                if row is None:
+                    continue
+                history = _loads_list(row["history"])
+                history.append({"turn": turn_id, "action": "delete", "prev_statement": row["statement"]})
+                cur = conn.execute(
+                    "UPDATE Observations SET history = ?, updated_turn_id = ?, stale = 2 "
+                    "WHERE observation_id = ? AND save_id = ?;",
+                    (json.dumps(history, ensure_ascii=False), turn_id, obs_id, save_id),
                 )
                 deleted += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
         conn.commit()

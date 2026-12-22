@@ -182,4 +182,4 @@ def test_apply_then_rollback_acceptance(db_path: str):
     observations.rollback_observations_standalone(db_path, "s1", target_turn_id=5)
     o = observations.get_observations(db_path, "s1")[0]
     assert {s["turn_id"] for s in o.sources} == {3}   # turn-7 reinforcement undone
-    assert o.proof_count == 1 and o.stale is True
+    assert o.proof_count == 1 and o.statement == "Merchant wary" and o.stale is False

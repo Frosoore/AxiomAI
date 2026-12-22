@@ -157,28 +157,37 @@ def resolve_load_order(
     # 1. Missing / incompatible mandatory dependencies (with cascade)
     prune_dependencies()
 
-    # 2. Declared conflicts: the mod ranked first in the user order wins (§8)
+    # 2. Declared conflicts: always resolve highest-ranked winner first (§8) so a
+    # lower-ranked mod that loses to a higher-ranked one cannot eliminate an innocent
+    # third mod before being eliminated itself.
     changed = True
     while changed:
         changed = False
-        for mod_id in sorted(active, key=rank):
-            if mod_id not in active:
+        ordered = sorted(active, key=rank)
+        for winner in ordered:
+            if winner not in active:
                 continue
-            for conflict_id in active[mod_id].ordering.conflicts:
-                others = [p for p in providers_of(conflict_id) if p != mod_id]
-                if not others:
+            # Gather all lower-ranked active mods conflicting with `winner` in either direction.
+            losers: list[tuple[str, str]] = []
+            for conflict_id in active[winner].ordering.conflicts:
+                for other in providers_of(conflict_id):
+                    if other != winner and other in active and rank(winner) < rank(other):
+                        losers.append((other, f"'{winner}' declares a conflict with '{conflict_id}'"))
+            for other in ordered:
+                if other == winner or other not in active or rank(other) <= rank(winner):
                     continue
-                other = others[0]
-                winner, loser = sorted([mod_id, other], key=rank)
-                explanation = f"'{mod_id}' declares a conflict with '{conflict_id}'"
+                for conflict_id in active[other].ordering.conflicts:
+                    if winner in providers_of(conflict_id):
+                        losers.append((other, f"'{other}' declares a conflict with '{conflict_id}'"))
+                        break
+            if losers:
+                loser, explanation = min(losers, key=lambda item: rank(item[0]))
                 report.disabled_mods[loser] = (
                     f"Conflicts with '{winner}' ({explanation}); '{winner}' comes first in the mod order."
                 )
                 report.conflicts.append((loser, winner, explanation))
                 del active[loser]
                 changed = True
-                break
-            if changed:
                 break
         if changed:
             prune_dependencies()

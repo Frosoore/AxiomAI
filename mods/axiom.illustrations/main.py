@@ -49,6 +49,7 @@ class IllustrationsService:
         cfg: AppConfig | None = None,
         llm: Any = None,
         force: bool = False,
+        filename: str | None = None,
     ) -> Path | None:
         from mods.axiom.illustrations.image_generator import ImageGenerator
 
@@ -65,8 +66,8 @@ class IllustrationsService:
                 game_state_tag=game_state_tag,
             )
             assets_dir = self._root_for(save_id) / "assets" / save_id
-            filename = f"turn_{turn_id}.png"
-            res = img_gen.generate_image(visual_prompt, assets_dir, filename)
+            target_filename = filename or f"turn_{turn_id}.png"
+            res = img_gen.generate_image(visual_prompt, assets_dir, target_filename)
             return Path(res) if res else None
         except Exception as exc:
             logger.warning("[axiom.illustrations] Image generation failed: %s", exc)
@@ -161,7 +162,12 @@ def on_after_step(ctx: Any, mod_ctx: ModContext | None = None) -> None:
             logger.info("[axiom.illustrations] Discarding stale image task (epoch changed).")
             return
         try:
+            import uuid as _uuid
             from axiom.epoch import get_session_epoch_manager
+            # Write to a unique temporary filename first, then atomically rename to
+            # turn_<turn_id>.png ONLY inside guarded_write so a stale async job can
+            # never overwrite or delete a newer epoch's valid turn illustration.
+            tmp_name = f"turn_{turn_id}.tmp_{_uuid.uuid4().hex[:8]}.png" if captured_epoch is not None else f"turn_{turn_id}.png"
             img_path = svc.generate_turn_image(
                 save_id=save_id,
                 turn_id=turn_id,
@@ -171,8 +177,10 @@ def on_after_step(ctx: Any, mod_ctx: ModContext | None = None) -> None:
                 game_state_tag=game_state_tag,
                 cfg=config,
                 llm=llm,
+                filename=tmp_name,
             )
             if img_path is not None and captured_epoch is not None:
+                final_path = Path(img_path).with_name(f"turn_{turn_id}.png")
                 mgr = get_session_epoch_manager(save_id)
                 with mgr.guarded_write(captured_epoch, epoch_checker) as valid:
                     if not valid:
@@ -180,8 +188,11 @@ def on_after_step(ctx: Any, mod_ctx: ModContext | None = None) -> None:
                             Path(img_path).unlink(missing_ok=True)
                         except OSError:
                             pass
-                        logger.info("[axiom.illustrations] Removed stale image after epoch change.")
+                        logger.info("[axiom.illustrations] Discarded stale temp image after epoch change.")
                         return
+                    if Path(img_path) != final_path:
+                        Path(img_path).replace(final_path)
+                        img_path = final_path
             if hasattr(ctx, "image_path"):
                 ctx.image_path = img_path
             if hasattr(ctx, "result") and ctx.result is not None:

@@ -38,7 +38,7 @@ _TRAILING_FENCE = re.compile(r"\s*(?:~~~|```)(?:json)?\s*[\[{].*\Z", re.DOTALL |
 _TRAILING_OBJECT = re.compile(r'\s*\{\s*"[^"\n]+"\s*:.*\Z', re.DOTALL)
 
 # Mapping verbosité → plafond de tokens (aligné sur l'arbitrator).
-_VERBOSITY_TO_TOKENS = {"short": 150, "balanced": 400, "talkative": 1024}
+_VERBOSITY_TO_TOKENS = {"short": 300, "balanced": 600, "talkative": 1200}
 
 
 def _filter_kwargs(func: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -159,7 +159,8 @@ def regenerate_variant(
             dctx.vector_memory = None
             dctx.all_stats = {}
             dctx.entities = []
-            dctx.write_batch = None
+            from axiom.turn_batch import TurnWriteBatch
+            dctx.write_batch = TurnWriteBatch()
 
             for mod_id, contrib in registry.get_slot_entries("axiom.turn:prompt_sections"):
                 try:
@@ -234,6 +235,7 @@ def regenerate_variant(
         # Apply non-RAG prompt sections in the same order as axiom.turn.
         extra_sections.sort(key=lambda s: (s["order"], s["depth"]))
         pre_history_offset = 1
+        in_chat_sections: list[dict[str, Any]] = []
         for sec in extra_sections:
             pos, txt = sec["position"], sec["text"]
             if pos == "after_lore" and prompt:
@@ -281,8 +283,19 @@ def regenerate_variant(
                 else:
                     prompt[-1]["content"] += f"\n\n{txt}"
             elif pos == "in_chat" and prompt:
-                index = max(1, len(prompt) - max(0, sec["depth"]))
-                prompt.insert(index, {"role": "system", "content": txt})
+                in_chat_sections.append(sec)
+
+        if in_chat_sections and prompt:
+            base_len = len(prompt)
+            indexed = sorted(
+                enumerate(in_chat_sections),
+                key=lambda pair: (-max(0, pair[1]["depth"]), pair[0]),
+            )
+            inserted_so_far = 0
+            for _orig_idx, sec in indexed:
+                idx = max(1, base_len - max(0, sec["depth"])) + inserted_so_far
+                prompt.insert(idx, {"role": "system", "content": sec["text"]})
+                inserted_so_far += 1
 
     stops = ["\nUser:", "\nPlayer:", "\n[User]", "<|eot_id|>",
              f"\n{player_id}:", f"\n[{player_id}]"]
@@ -300,12 +313,17 @@ def regenerate_variant(
 
     call_kwargs = _filter_kwargs(llm.stream_tokens, extra_kwargs)
 
-    # Suppress any trailing ~~~json / ```json fence during live streaming (only in
-    # structured turn mode — minimal_chat may legitimately stream JSON blocks).
-    _json_fence_re = re.compile(r"(?:~~~|```)\s*json\b", re.IGNORECASE)
-    _keep_tail = 8
+    # Suppress any trailing ~~~json / ```json (or bare ``` / ~~~ followed by JSON)
+    # fence during live streaming (only in structured turn mode — minimal_chat may
+    # legitimately stream JSON blocks).
+    _json_fence_re = re.compile(r"(?:~~~|```)\s*(?:json\b|\r?\n\s*[\[{])", re.IGNORECASE)
+    _keep_tail = 14
     stream_buf = ""
     in_fence = False
+
+    from axiom.epoch import get_session_epoch_manager
+    epoch_mgr = get_session_epoch_manager(save_id)
+    captured_epoch = epoch_mgr.current
 
     def _emit_token(chunk: str) -> None:
         if on_token is None or not chunk:
@@ -319,7 +337,7 @@ def regenerate_variant(
 
     for token in llm.stream_tokens(
         prompt,
-        temperature=temperature if temperature is not None else 0.7,
+        temperature=temperature,
         top_p=top_p,
         stop_sequences=stops,
         max_tokens=max_tokens,
@@ -357,7 +375,15 @@ def regenerate_variant(
         filtered_final = registry.apply_slot_chain("axiom.turn:final_text_filter", narrative_text)
         if isinstance(filtered_final, str):
             narrative_text = filtered_final
-    append_variant(db_path, save_id, turn_id, narrative_text)
+    with epoch_mgr.guarded_write(captured_epoch) as valid:
+        if valid:
+            append_variant(db_path, save_id, turn_id, narrative_text)
+        else:
+            logger.info(
+                "Discarded regenerated variant for save %s turn %d (session epoch changed)",
+                save_id,
+                turn_id,
+            )
     return narrative_text
 
 

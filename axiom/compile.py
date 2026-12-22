@@ -553,14 +553,16 @@ def compile_universe(
     if not src_dir.is_dir():
         raise CompileError(f"Source folder not found: {src_dir}")
 
+    default_cache_db = src_dir / CACHE_DIRNAME / CACHE_DB_NAME
     if output_db is None:
-        output_db = src_dir / CACHE_DIRNAME / CACHE_DB_NAME
+        output_db = default_cache_db
     output_db = Path(output_db)
+    is_default_cache = output_db.resolve() == default_cache_db.resolve()
 
     src_hash = hash_directory(src_dir)
     hash_file = src_dir / CACHE_DIRNAME / CACHE_HASH_NAME
 
-    if not force and output_db.exists() and hash_file.exists():
+    if not force and is_default_cache and output_db.exists() and hash_file.exists():
         if hash_file.read_text(encoding="utf-8").strip() == src_hash:
             return output_db  # cache à jour
 
@@ -594,7 +596,9 @@ def compile_universe(
                 "db_conn": conn,
                 "universe_toml": universe_toml,
             }
-            kernel_registry.execute_hook("axiom.universe:compile", compile_context)
+            _invoke_universe_hook_isolated(
+                kernel_registry, "axiom.universe:compile", conn, compile_context
+            )
             conn.commit()
         # Vide le WAL dans le fichier principal avant la bascule (sinon le .db
         # déplacé serait incomplet et les sidecars -wal/-shm seraient orphelins).
@@ -605,16 +609,60 @@ def compile_universe(
         conn.close()
         _remove_db_files(tmp_db)
         raise CompileError(f"{src_dir.name}: invalid reference in source ({exc})") from exc
-    finally:
+    except BaseException:
         conn.close()
+        _remove_db_files(tmp_db)
+        raise
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
-    _remove_db_files(output_db)
+    _remove_db_files(output_db, keep_main=True)
     replace_with_retry(tmp_db, output_db)  # bascule atomique, retry anti-lock Windows
     _remove_db_files(tmp_db, keep_main=True)  # nettoie les sidecars -wal/-shm résiduels
 
-    hash_file.parent.mkdir(parents=True, exist_ok=True)
-    hash_file.write_text(src_hash, encoding="utf-8")
+    if is_default_cache:
+        hash_file.parent.mkdir(parents=True, exist_ok=True)
+        hash_file.write_text(src_hash, encoding="utf-8")
     return output_db
+
+
+def _invoke_universe_hook_isolated(
+    registry: Any,
+    hook_name: str,
+    conn: sqlite3.Connection,
+    context: dict[str, Any],
+) -> None:
+    """Invoke each registered callback of a universe hook inside its own SQLite SAVEPOINT."""
+    entries = getattr(registry, "_hooks", None)
+    if not isinstance(entries, dict):
+        registry.execute_hook(hook_name, context)
+        return
+    # Snapshot ordered entries using the registry's internal ordering helper if available.
+    ordered = (
+        registry._ordered_entries(entries.get(hook_name, []))
+        if hasattr(registry, "_ordered_entries")
+        else list(entries.get(hook_name, []))
+    )
+    disabled = getattr(registry, "_disabled_mods", ())
+    for idx, (mod_id, cb) in enumerate(ordered):
+        if mod_id in disabled:
+            continue
+        sp = f"sp_uni_hook_{idx}"
+        conn.execute(f"SAVEPOINT {sp};")
+        try:
+            cb(context)
+            conn.execute(f"RELEASE SAVEPOINT {sp};")
+        except Exception as err:
+            try:
+                conn.execute(f"ROLLBACK TO SAVEPOINT {sp};")
+                conn.execute(f"RELEASE SAVEPOINT {sp};")
+            except sqlite3.Error:
+                pass
+            if hasattr(registry, "report_fault"):
+                registry.report_fault(mod_id, f"hook '{hook_name}'", err)
 
 
 def _remove_db_files(db: Path, keep_main: bool = False) -> None:

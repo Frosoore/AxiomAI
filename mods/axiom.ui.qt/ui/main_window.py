@@ -129,6 +129,7 @@ class MainWindow(QMainWindow):
         """Dynamic text update for MainWindow elements."""
         self.setWindowTitle(tr("app_title"))
         self._setup_menu()
+        self.update_mod_visibility()
         if hasattr(self, "_vol_label"):
             self._vol_label.setText(tr("vol_fmt", val="50%").split("50%")[0].rstrip())
         self._status_bar.showMessage(tr("ready"))

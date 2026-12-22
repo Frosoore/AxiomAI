@@ -730,10 +730,11 @@ class SettingsDialog(QDialog):
         if not key and uses_builtin_keys(provider):
             key = get_builtin_keys(provider)
 
+        field_prefix = "anthropic" if provider == "claude" else provider
         kwargs = {
             "llm_backend": provider,
-            f"{provider}_api_key": key,
-            f"{provider}_model": model,
+            f"{field_prefix}_api_key": key,
+            f"{field_prefix}_model": model,
         }
         if provider == "gemini":
             kwargs["gemini_fallback_model"] = self._gemini_fallback.text().strip()
@@ -752,9 +753,10 @@ class SettingsDialog(QDialog):
             key = get_builtin_keys(provider)
             builtin = True
 
+        field_prefix = "anthropic" if provider == "claude" else provider
         cfg = AppConfig(
             llm_backend=provider,
-            **{f"{provider}_api_key": key},
+            **{f"{field_prefix}_api_key": key},
         )
         try:
             backend = resolve_llm_backend(cfg)

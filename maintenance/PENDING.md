@@ -57,14 +57,20 @@
 | TICKET-128| **Noyau : `axiom.minimal_chat` et `turn_pipeline` codés en dur dans `loader.py` (~30 occurrences)** — contraire à D2 | ouvert — décision utilisateur (tracer en §14 ou déplacer) |
 | TICKET-129| **Regenerate : mode de jeu perdu (toujours `"Normal"`) + état « après le tour » injecté dans la variante** (`axiom/regenerate.py`) | 🔄 partiel — pt 1 corrigé (Lot 16), pt 3 conforme au DOC §6.1, reste pt 2 |
 | TICKET-130| **Inventaire : événements écrits même quand l'application échoue ; validations multiples du même objet dans un tour** (`mods/axiom.inventory/main.py`) | ✅ résolu (Lot 16) |
-| TICKET-131| **Rewind/fork des croyances : le texte d'une croyance modifiée après N n'est pas restauré** (`observations.py:rollback_observations`) | ✅ résolu (Lot 16 ; les croyances mises à jour avant le correctif gardent l'ancien comportement) |
+| TICKET-131| **Rewind/fork des croyances : le texte d'une croyance modifiée après N n'est pas restauré** (`observations.py:rollback_observations`) | ✅ résolu (Lots 16 & 18 : texte restauré avec `stale=0`, soft-delete `stale=2` réversible) |
 | TICKET-132| **Politique de stockage `events` (réducteurs, DOC §10.2) acceptée par le manifeste mais non implémentée** | ouvert — spec manquante, non suivie |
 | TICKET-133| **Hooks hors tour (`on_state_edited`, `on_narrative_edited`, DOC §6.1) inexistants** | ouvert — spec manquante, non suivie |
 | TICKET-134| **Activation à chaud (D-5) absente : seul le retrait est à chaud** (`loader.py`, `/api/mods/toggle`) | ouvert — spec partielle |
-| TICKET-135| **Web : `/api/mods/toggle` et mutations mémoire non protégés contre un tour en cours** (`main_web.py`) | ✅ résolu (Lot 16, HTTP 409) |
+| TICKET-135| **Web : `/api/mods/toggle` et mutations mémoire non protégés contre un tour en cours** (`main_web.py`) | ✅ résolu (Lots 16 & 20 : 409 `TURN_BUSY` + `ACTIVE_SESSION_LOCK` sur toggle, memory, canonize, inventory/move, memory/extract, mods/action, start) |
 | TICKET-136| **Noyau : DDL et `ensure_*` des tables de mods encore dans `axiom/schema.py` et `storage_registry.py`** (M1 « étanchéité totale » surestimé) | ouvert — à rattacher à TICKET-111 |
-| TICKET-138| **Tests : un faux mod `axiom.minimal_chat` écrit par `test_lot2_k2` reste résolu par l'importeur du noyau pour les tests suivants** (dépendance d'ordre) | ouvert — fiabilité de la suite |
-| TICKET-137| **Petits écarts : `temperature == 0.7` écrasée dans `resolve_tick` ; docstring de `rollback_inventory` contraire au code** | ✅ résolu (Lot 16) — hors hygiène de `PENDING.md` |
+| TICKET-137| **Petits écarts : `temperature == 0.7` écrasée dans `resolve_tick` / `UniversalClient` / `ArbitratorEngine` ; docstring `rollback_inventory`** | ✅ résolu (Lots 16 & 18 : `resolve_tick`, `UniversalClient._get_payload` et `ArbitratorEngine.process_turn` préservent `0.7` explicite) |
+| TICKET-138| **Tests : un faux mod `axiom.minimal_chat` écrit par `test_lot2_k2` reste résolu par l'importeur du noyau pour les tests suivants** (dépendance d'ordre) | ✅ résolu (Lot 17 : `conftest.py` purge les racines `tmp_path` de `_ROOTS` et `sys.modules["mods.*"]`) |
+| TICKET-139| **Crashs critiques prod : `llm_creator.generate_mod` (JSON déplacé dans `tool_call`), mort Hardcore Qt (`_vector_worker`), Claude Qt Test/Browse (`claude_api_key`)** | ✅ résolu (Lot 17) |
+| TICKET-140| **Fuite massive de descripteurs de fichiers ChromaDB (`RagService._instances` → `Errno 24` à 93 % du lot principal sous `ulimit -n 1024`)** | ✅ résolu (Lot 17 : `VectorMemory.close()`, LRU 16 + éviction `RagService`, cleanup `conftest.py`) |
+| TICKET-141| **Intégrité persistance : perte WAL (`pack_save`/`fork`/`duplicate`/`canonize`), fuite `_pending` living au rewind, entités `runtime` dans `pack_universe`, `Session.fork`+`load`, `State_Cache`, `compile.py`, `regenerate.py`** | ✅ résolu (Lot 18) |
+| TICKET-142| **Inventaire : `_subtree_height`/éditeur sans garde anti-cycle, `remove` ignore les conteneurs, `fork_item_instances` crash FK sur objet émergent supprimé** | ✅ résolu (Lot 18) |
+| TICKET-143| **Noyau/Patcher/Résolveur/Store : `PUBLIC_SLOTS` (`axiom.help_system:contributions`), faute patch hors gel & `STATE_NEXT_LAUNCH`, conflits résolveur, `cancel_next_launch`, `_can_cascade_hot`, `[storage]` désactivé, `MOD.TOML`/`mods update`, `custom_rules` isolation, `timekeeper` cancel, `illustrations` race** | ✅ résolu (Lot 19) |
+| TICKET-144| **Web/Qt/Golden : confinement Web (`/import`, `/import-st`, `/unpack`, `/store`, `allow_bundled`), concurrence/`TURN_CANCEL`/409, `.tab-btn` SPA, `help_system` tooltips/retranslate, `ModsDialog` safe-mode, `TabletopView` rewind 0/regen Companion, angles morts `golden_harness`** | ✅ résolu (Lot 20) |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
 Réserves portées dans `DONE.md` : TICKET-058 (activer GitHub Pages — droits admin — puis
@@ -1086,3 +1092,52 @@ La suite complète passe, grâce à l'ordre de la CI. La fixture autouse de `con
 remettre à zéro les racines de l'importeur, `sys.modules["mods.*"]` et le registre de stockage des
 mods entre deux tests.
 **Priorité :** moyenne (fiabilité de la suite).
+
+---
+
+## TICKET-139 — Crashs critiques en production (audit 2026-12-22)
+
+- `axiom/kernel/llm_creator.py:291-297` : `generate_mod` lit uniquement `resp.content`/`resp.narrative_text`, alors que les 3 vrais backends (`GeminiClient`, `UniversalClient`, `OllamaClient`) déplacent le JSON dans `resp.tool_call` via `parse_tool_call()` → `JSONDecodeError` 100 % du temps.
+- `mods/axiom.ui.qt/ui/tabletop_hardcore.py:77-81` : référence `self._vector_worker` inexistant (`AttributeError` systématique à chaque mort Hardcore) ; test de mort plus étroit qu'`is_player_death_triggered`.
+- `mods/axiom.ui.qt/ui/settings_dialog.py:735-736,757` : `provider == "claude"` passe `claude_api_key`/`claude_model` à `AppConfig` au lieu d'`anthropic_api_key`/`anthropic_model` (`TypeError` sur Test Connection / Browse Models).
+
+---
+
+## TICKET-140 — Fuite massive de descripteurs de fichiers ChromaDB (`RagService._instances`)
+
+- `mods/axiom.rag/main.py:28,54-63` : `RagService._instances` conserve une référence forte permanente vers chaque `VectorMemory` ouvert dès que `base_dir` est passé (défait `WeakValueDictionary`), sans jamais fermer ni évincer les clients ChromaDB (même sur `delete_save` ou entre tests). Sous `ulimit -n 1024`, le lot principal plante à 93 % avec `OSError: [Errno 24] Trop de fichiers ouverts` (804 FDs ouverts en 197 tests).
+
+---
+
+## TICKET-141 — Intégrité persistance, WAL, mémoire vivante, compilation & `regenerate.py`
+
+- **WAL** (`savestore.py:737,1017,1078`, `canonize.py:45`) : `PRAGMA wal_checkpoint(TRUNCATE)` non vérifié + `shutil.copyfile` sans `-wal` → perte silencieuse des derniers tours si lecteur concurrent (utiliser `sqlite3.Connection.backup`).
+- **Mémoire vivante** : `LivingMemoryAccumulator._pending` non vidé au rewind (`TICKET-102`) ; `rollback_observations` force `stale=1` même après restauration de `prev_statement` (`TICKET-131`), cachant la croyance au rappel ; `DELETE` du consolidateur irréversible au rewind/fork ; `consolidate.py` ne parse pas les blocs JSON backtickés ; `rollback_observations` suppose `row_factory = sqlite3.Row`.
+- **Exports / Saves / Compile** : `pack_universe` (`package.py:92-124`) laisse fuiter `Entities WHERE origin = 'runtime'` (`TICKET-089`) ; `Session.fork()`+`Session.load()` cassé sur saves séparées + `kwargs` brise 1-save-par-fichier ; `State_Cache` divergences casse/aliases/entités inactives (`turn_batch.py` vs `events.py`) ; `compile.py` corrompt `cache_hash.txt` si `output_db` custom, supprime `output_db` avant `replace_with_retry`, hooks `axiom.universe:*` sans `SAVEPOINT` ; `epoch.set_epoch` sans `_write_lock` ; `apply_correction`/`import_save_state` multi-transactions.
+- **`regenerate.py`** : `dctx.write_batch = None` fait crasher/désactiver tout mod utilisant `ctx.store.get()` ; zéro garde d'époque + chunk Chroma orphelin si `append_variant` renvoie `False` ; filtre live rate les blocs JSON nus ; `UniversalClient:204` et `ArbitratorEngine.process_turn:339` écrasent encore `temperature == 0.7` (`TICKET-137`).
+
+---
+
+## TICKET-142 — Inventaire : garde anti-cycle, retrait en conteneur, fork objet émergent
+
+- `mods/axiom.inventory/inventory.py:323-341,616-625` : `_subtree_height` et `format_inventory_prompt` sans garde `seen` → `RecursionError` ; `replace_inventory` / `_apply_inventory_row` sans validation de cycle/profondeur.
+- `mods/axiom.inventory/main.py:233-250` : `action == "remove"` ignore `container_name`/`container_id`.
+- `mods/axiom.inventory/storage.py:80-136` : `fork_item_instances` ne recrée pas les `Item_Definitions` manquantes (crash FK si objet émergent purgé par `refresh_definition`).
+
+---
+
+## TICKET-143 — Noyau, patcher, résolveur, chargeur, store & mods métier
+
+- `axiom/kernel/api.py` : `axiom.help_system:contributions` absent de `PUBLIC_SLOTS` (rejeté par `validate_mod_static`/`test_mod`).
+- `axiom/kernel/patcher.py` : faute hors `step_patch_freeze` n'empêche pas la suite des patches du mod fautif dans le même appel ; `_SUSPENDED_*` sans `_freeze_lock` ; `AROUND` qui ré-emballe une exception interne ré-exécute `orig_func`.
+- `axiom/kernel/loader.py` & `resolver.py` : fautes de patch ignorées en `STATE_NEXT_LAUNCH` + `is_active`/`_dependency_loaded` ; `cancel_next_launch` ne vérifie pas le parent ; `_can_cascade_hot` cascade indirecte et `version_spec` ; `[storage]` des mods désactivés peut bloquer un mod actif ; ordre des conflits du résolveur (un mod perdant tue un innocent).
+- `registry.py`/`store.py`/`mods_cmd.py`/`manifest.py`/`scaffold.py`/`tester.py` : `undeclare_slot` sur `llm_backend`, `mods update` filtre `KERNEL_API`, `MOD.TOML` dans `safe_extract_zip`, `_MOD_ID_REGEX` (`..`/point final), `version_satisfies` pré-releases SemVer, `scaffold` tirets + `activate=False`, `tester` `rglob` + `_RESERVED_NAMESPACES`, chemins relatifs `parts`.
+- Mods métier : `axiom.world:custom_rules` isolation par mod + `_resolve_entity_id` sur `target` ; `axiom.time` re-raise `GenerationCancelled` dans `_ask_timekeeper` + tie-breaker `get_in_game_minutes_at` ; `axiom.illustrations` écriture atomique dans `guarded_write` ; `axiom.turn` décalage `in_chat`.
+
+---
+
+## TICKET-144 — Sécurité/concurrence Web, polish UI Qt/Web & harnais golden
+
+- **Web (`main_web.py`, `web/app.js`)** : confinement chemins `/api/universes/import`, `/import-st`, `/api/saves/unpack`, `/api/store/{search,install}` (`repo`), `allow_bundled=False` sur routes mutantes ; `_reject_if_turn_busy()` + `ACTIVE_SESSION_LOCK` sur `/canonize`, `/canonize/apply`, `/inventory/move`, `/memory/extract`, `/memory/*`, `/mods/action`, `/session/start` ; `GenerationCancelled` → 409 sur `/regenerate` & `/edit-message` ; `TURN_CANCEL` non écrasé dans `/canonize` ; cascade `STATE_NEXT_LAUNCH` sur `axiom.ui.web` ; sélecteur `.tab-btn` dans `web/app.js:4188`.
+- **Qt** : `axiom.help_system` efface les tooltips au retrait à chaud ; `MainWindow.retranslate_ui` préserve la visibilité du menu Aide ; `ModsDialog` inversion bouton safe-mode & garde tour en cours ; `TabletopView` `_resume_turn_id(0)` + `hero_intent` & garde `turn_id <= 0` en régénération.
+- **Harnais golden (`golden_harness.py`)** : collision clé `""` inventaire + tri `children`, lignes futures orphelines si `at_turn == present`, `Observations.history`/`updated_turn_id`, lecture thread-safe du registre, garde `int(o)` sur sources non numériques.

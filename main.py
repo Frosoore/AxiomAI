@@ -385,7 +385,7 @@ def main() -> None:
     if "--safe-mode" in sys.argv:
         from axiom.kernel.loader import set_safe_mode
         set_safe_mode(True)
-        logger.warning("Safe mode requested via command line: interface + minimal chat only.")
+        logger.warning("Safe mode requested via command line: interface + providers + minimal chat only.")
     logger.info("Application starting...")
     if is_debug():
         logger.debug("Debug mode enabled — verbose console output active.")

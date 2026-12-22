@@ -229,9 +229,10 @@ def _insert_after_lore(content: str, text: str) -> str:
 def _apply_prompt_sections(ctx: TurnContext, sections: list[dict[str, Any]]) -> None:
     """Insert the other sections into the assembled messages."""
     pre_history_offset = 1
+    in_chat_sections: list[dict[str, Any]] = []
+    messages = ctx.prompt_messages
     for sec in sections:
         pos, text = sec["position"], sec["text"]
-        messages = ctx.prompt_messages
         if pos == "after_lore" and messages:
             messages[0]["content"] = _insert_after_lore(messages[0]["content"], text)
         elif pos in ("system", "after_system") and messages:
@@ -271,9 +272,21 @@ def _apply_prompt_sections(ctx: TurnContext, sections: list[dict[str, Any]]) -> 
             else:
                 messages[-1]["content"] += f"\n\n{text}"
         elif pos == "in_chat" and messages:
-            # depth 0 = at the very end; never before the system message.
-            index = max(1, len(messages) - max(0, sec["depth"]))
-            messages.insert(index, {"role": "system", "content": text})
+            in_chat_sections.append(sec)
+
+    # Apply in_chat sections against the original message boundary count (base_len)
+    # in descending depth order so earlier insertions never shift later depths.
+    if in_chat_sections and messages:
+        base_len = len(messages)
+        indexed = sorted(
+            enumerate(in_chat_sections),
+            key=lambda pair: (-max(0, pair[1]["depth"]), pair[0]),
+        )
+        inserted_so_far = 0
+        for _orig_idx, sec in indexed:
+            idx = max(1, base_len - max(0, sec["depth"])) + inserted_so_far
+            messages.insert(idx, {"role": "system", "content": sec["text"]})
+            inserted_so_far += 1
 
 
 def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:

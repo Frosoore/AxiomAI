@@ -32,7 +32,7 @@ def get_mod_tree_signature(mod_dir: Path) -> tuple[tuple[str, float], ...]:
     for p in mod_dir.rglob("*"):
         if not p.is_file():
             continue
-        if any(part in _EXCLUDED_PARTS for part in p.parts):
+        if any(part in _EXCLUDED_PARTS for part in p.relative_to(mod_dir).parts):
             continue
         try:
             entries.append((p.relative_to(mod_dir).as_posix(), p.stat().st_mtime))
@@ -180,7 +180,7 @@ def watch_mod(
         raise FileNotFoundError(f"Mod directory does not exist: {path}")
 
     if registry is None:
-        registry = KernelRegistry()
+        registry = KernelRegistry(activate=False)
 
     config = load_config()
     current_ctx: ModContext | None = None

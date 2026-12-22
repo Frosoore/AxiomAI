@@ -200,6 +200,8 @@ class CheckpointManager:
             logger.debug("Could not delete assets for save %s: %s", save_id, exc)
 
         try:
+            from axiom.savestore import _evict_rag_save
+            _evict_rag_save(save_id)
             from axiom import paths
             vec_dir = paths.get_vector_dir() / save_id
             if vec_dir.is_dir():

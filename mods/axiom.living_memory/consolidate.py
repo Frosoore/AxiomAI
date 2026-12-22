@@ -194,10 +194,25 @@ def _payload_to_items(resp) -> list[dict]:
         candidates.append(tool_call)
     text = getattr(resp, "narrative_text", None)
     if isinstance(text, str) and text.strip():
+        stripped = text.strip()
         try:
-            candidates.append(json.loads(text.strip()))
+            candidates.append(json.loads(stripped))
         except (ValueError, TypeError):
-            pass
+            import re as _re
+            m = _re.search(r"(?:```|~~~)\s*(?:json)?\s*\n(.*?)(?:```|~~~)", stripped, _re.DOTALL | _re.IGNORECASE)
+            if m:
+                try:
+                    candidates.append(json.loads(m.group(1).strip()))
+                except (ValueError, TypeError):
+                    pass
+            else:
+                start_obj = stripped.find("{")
+                end_obj = stripped.rfind("}")
+                if start_obj != -1 and end_obj > start_obj:
+                    try:
+                        candidates.append(json.loads(stripped[start_obj : end_obj + 1]))
+                    except (ValueError, TypeError):
+                        pass
     for cand in candidates:
         if isinstance(cand, dict) and isinstance(cand.get("actions"), list):
             return [it for it in cand["actions"] if isinstance(it, dict)]

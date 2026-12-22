@@ -4185,9 +4185,9 @@ function applyWebModVisibility() {
     if (firstVisible) firstVisible.click();
   }
   // Same for sidebar mini-tabs (timeline/inventory hidden while active).
-  const activeMiniBtn = document.querySelector('.sidebar-mini-tabs .mini-tab-btn.active');
+  const activeMiniBtn = document.querySelector('.sidebar-mini-tabs .tab-btn.active');
   if (activeMiniBtn && activeMiniBtn.style.display === 'none') {
-    const firstMini = Array.from(document.querySelectorAll('.sidebar-mini-tabs .mini-tab-btn'))
+    const firstMini = Array.from(document.querySelectorAll('.sidebar-mini-tabs .tab-btn'))
       .find(b => b.style.display !== 'none');
     if (firstMini) firstMini.click();
   }

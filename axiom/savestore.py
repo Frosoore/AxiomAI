@@ -712,6 +712,12 @@ def extract_save(universe_db: str | Path, save_id: str) -> Path:
         raise
 
 
+def _sqlite_snapshot_copy(src: str | Path, dst: str | Path) -> None:
+    """Copy a SQLite database safely (including active WAL frames) via sqlite3.backup."""
+    with closing(sqlite3.connect(str(src))) as s_conn, closing(sqlite3.connect(str(dst))) as d_conn:
+        s_conn.backup(d_conn)
+
+
 def pack_save(universe_db: str | Path, save_id: str, output_path: str | Path) -> Path:
     """Export a save to a `.axiomsave` archive (zip: self-contained save.db + manifest).
 
@@ -732,13 +738,11 @@ def pack_save(universe_db: str | Path, save_id: str, output_path: str | Path) ->
         cleanup = extract_save(universe_db, save_id)
         db_path = str(cleanup)
 
+    snap_tmp: Path | None = None
     try:
-        # Fige le WAL pour zipper un fichier principal complet.
-        conn = sqlite3.connect(db_path)
-        try:
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-        finally:
-            conn.close()
+        # Copie cohérente WAL-safe via sqlite3.backup (aucune perte si un lecteur tient le WAL).
+        snap_tmp = Path(db_path).parent / f"pack_tmp_{uuid.uuid4().hex}.db"
+        _sqlite_snapshot_copy(db_path, snap_tmp)
 
         def _toml_str(value: str) -> str:
             # Chaîne TOML basique échappée (un nom d'univers peut porter " ou \).
@@ -752,7 +756,7 @@ def pack_save(universe_db: str | Path, save_id: str, output_path: str | Path) ->
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(str(output_path), "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.write(db_path, _ARCHIVE_DB_NAME)
+            zf.write(snap_tmp, _ARCHIVE_DB_NAME)
             zf.writestr(_MANIFEST_NAME, manifest)
             # Embed modpack manifest if present (K10)
             modpack = get_save_modpack(db_path)
@@ -765,6 +769,8 @@ def pack_save(universe_db: str | Path, save_id: str, output_path: str | Path) ->
                 for f in sorted(assets.glob("turn_*.png")):
                     zf.write(f, f"{_ARCHIVE_ASSETS_PREFIX}{f.name}")
     finally:
+        if snap_tmp is not None:
+            _remove_db_files(snap_tmp)
         if cleanup is not None:
             # L'extraction n'était qu'un intermédiaire d'export : on ne laisse pas
             # une copie séparée concurrente de la save embarquée d'origine.
@@ -986,6 +992,7 @@ def fork_save_separated(
     at_turn: int | None = None,
     at_minute: int | None = None,
     player_name: str | None = None,
+    external: bool = True,
 ) -> dict:
     """Fork a separated save into its own ``save_<new_id>.db`` file ("one save = one file").
 
@@ -1010,15 +1017,13 @@ def fork_save_separated(
             at_turn=at_turn,
             at_minute=at_minute,
             player_name=player_name,
+            external=external,
         )
         return {"save_id": new_id, "db_path": str(src_path)}
 
-    # Flush WAL so the copied file contains the complete source state.
-    with closing(sqlite3.connect(str(src_path))) as conn:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-
+    # WAL-safe snapshot copy via sqlite3.backup (immune to concurrent WAL readers).
     tmp = src_path.parent / f"save_tmp_{uuid.uuid4().hex}.db"
-    shutil.copyfile(src_path, tmp)
+    _sqlite_snapshot_copy(src_path, tmp)
     try:
         from axiom.saves import resolve_point
         resolved_turn = resolve_point(str(tmp), save_id, at_turn=at_turn, at_minute=at_minute)
@@ -1039,8 +1044,9 @@ def fork_save_separated(
     except BaseException:
         _remove_db_files(tmp)
         raise
-    from axiom.storage_registry import execute_external_fork
-    execute_external_fork(save_id, new_id, resolved_turn)
+    if external:
+        from axiom.storage_registry import execute_external_fork
+        execute_external_fork(save_id, new_id, resolved_turn)
     return {"save_id": new_id, "db_path": str(final_db)}
 
 
@@ -1074,16 +1080,9 @@ def duplicate_save(
         copy_save_assets(save_id, new_id)
         return {"save_id": new_id, "db_path": db_path}
 
-    # Fige le WAL pour copier un fichier principal complet.
-    conn = sqlite3.connect(db_path)
-    try:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-    finally:
-        conn.close()
-
     out_dir = saves_dir_for(universe_db)
     tmp = out_dir / f"save_tmp_{uuid.uuid4().hex}.db"
-    shutil.copyfile(db_path, tmp)
+    _sqlite_snapshot_copy(db_path, tmp)
 
     new_id = str(uuid.uuid4())
     try:
@@ -1152,6 +1151,7 @@ def delete_save(universe_db: str | Path, save_id: str) -> bool:
     if remaining == 0 and is_separated_save_db(db_path):
         _remove_db_files(Path(db_path))
     delete_save_assets(save_id)
+    _evict_rag_save(save_id)
     try:
         import shutil as _shutil
         from axiom import paths
@@ -1161,6 +1161,18 @@ def delete_save(universe_db: str | Path, save_id: str) -> bool:
     except Exception:
         pass
     return True
+
+
+def _evict_rag_save(save_id: str) -> None:
+    """Release any cached ChromaDB handles for ``save_id`` before deleting its folder."""
+    try:
+        from axiom.kernel.registry import get_active_registry
+        reg = get_active_registry()
+        rag = reg.get_service("rag") if reg is not None else None
+        if rag is not None and hasattr(rag, "evict"):
+            rag.evict(save_id)
+    except Exception:
+        pass
 
 
 def delete_universe_saves(universe_db: str | Path) -> None:
@@ -1175,6 +1187,7 @@ def delete_universe_saves(universe_db: str | Path) -> None:
         if sid:
             get_session_epoch_manager(sid).bump()
             delete_save_assets(sid)
+            _evict_rag_save(sid)
             try:
                 vec_dir = paths.get_vector_dir() / sid
                 if vec_dir.is_dir():

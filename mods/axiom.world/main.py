@@ -177,7 +177,7 @@ def on_gather_context(ctx: Any) -> None:
             pass
 
 
-def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None) -> None:
+def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_ctx: Any = None) -> None:
     """Hook: axiom.step:arbitrate_mutations.
 
     Validates raw state changes, applies them to all_stats and the write batch,
@@ -274,34 +274,56 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None) -> None:
         if callable(queue):
             queue("; ".join(rejection_messages))
 
-    # Rules Engine evaluation
+    # Rules Engine evaluation — isolate 3rd-party custom_rules per mod so a
+    # malformed rule faults only the offending mod, never axiom.world.
     base_rules = _load_rules(db_path)
-    custom_rules: list[dict[str, Any]] = []
-    for extra in (custom_rules_provider() if callable(custom_rules_provider) else None) or []:
-        if isinstance(extra, list):
-            custom_rules.extend(extra)
-        elif isinstance(extra, dict):
-            custom_rules.append(extra)
+    custom_rule_groups: list[tuple[str | None, list[dict[str, Any]]]] = []
+    raw_custom = custom_rules_provider() if callable(custom_rules_provider) else None
+    for item in raw_custom or []:
+        if isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], str):
+            mid, extra = item
+            if isinstance(extra, list):
+                custom_rule_groups.append((mid, [r for r in extra if isinstance(r, dict)]))
+            elif isinstance(extra, dict):
+                custom_rule_groups.append((mid, [extra]))
+        elif isinstance(item, list):
+            custom_rule_groups.append((None, [r for r in item if isinstance(r, dict)]))
+        elif isinstance(item, dict):
+            custom_rule_groups.append((None, [item]))
 
-    all_rules = base_rules + custom_rules
-    if all_rules and mutated_entities:
-        engine = RulesEngine(all_rules)
+    def _safe_eval_rules(entity_id: str, stats: dict[str, Any]) -> list[dict[str, Any]]:
+        out_actions: list[dict[str, Any]] = []
+        if base_rules:
+            out_actions.extend(RulesEngine(base_rules).evaluate(entity_id, stats))
+        for r_mod_id, r_list in list(custom_rule_groups):
+            if not r_list:
+                continue
+            try:
+                out_actions.extend(RulesEngine(r_list).evaluate(entity_id, stats))
+            except Exception as r_err:
+                if r_mod_id and mod_ctx is not None:
+                    mod_ctx.report_fault(r_mod_id, "slot 'axiom.world:custom_rules'", r_err)
+                else:
+                    logger.warning("[axiom.world] Custom rule failed: %s", r_err)
+                custom_rule_groups.remove((r_mod_id, r_list))
+        return out_actions
+
+    if (base_rules or custom_rule_groups) and mutated_entities:
         seen_signatures: set[str] = set()
 
         for depth in range(5):
             new_mutations: set[str] = set()
             for entity_id in list(mutated_entities):
                 stats = all_stats.get(entity_id, {})
-                triggered_actions = engine.evaluate(entity_id, stats)
+                triggered_actions = _safe_eval_rules(entity_id, stats)
 
                 for action in triggered_actions:
                     act_type = action.get("type", "")
                     raw_target = action.get("target")
-                    target_eid = (
-                        str(raw_target)
-                        if raw_target and str(raw_target) != "*"
-                        else entity_id
-                    )
+                    if raw_target and str(raw_target) != "*":
+                        target_eid = _resolve_entity_id(str(raw_target), all_stats, entity_meta) or str(raw_target)
+                    else:
+                        target_eid = entity_id
                     if act_type == "stat_change":
                         act_val = action.get("delta") if "delta" in action else action.get("value")
                     else:
@@ -375,6 +397,8 @@ def init(ctx: ModContext) -> None:
     ctx.register_hook(
         "axiom.step:arbitrate_mutations",
         lambda turn_ctx: on_arbitrate_mutations(
-            turn_ctx, lambda: ctx.get_slot("axiom.world:custom_rules")
+            turn_ctx,
+            lambda: ctx.get_slot_entries("axiom.world:custom_rules"),
+            mod_ctx=ctx,
         ),
     )

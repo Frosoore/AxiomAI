@@ -797,6 +797,13 @@ class LivingMemoryAccumulator:
         }
 
 
+    def clear_pending(self, save_id: str) -> None:
+        """Discard any buffered turn narratives for ``save_id`` (called on rewind)."""
+        with self._lock:
+            self._pending.pop(save_id, None)
+            self._counters.pop(save_id, None)
+
+
 _DEFAULT_ACCUMULATOR: LivingMemoryAccumulator | None = None
 
 
@@ -806,3 +813,18 @@ def get_living_memory_accumulator() -> LivingMemoryAccumulator:
     if _DEFAULT_ACCUMULATOR is None:
         _DEFAULT_ACCUMULATOR = LivingMemoryAccumulator()
     return _DEFAULT_ACCUMULATOR
+
+
+def clear_pending_for_save(save_id: str) -> None:
+    """Clear buffered narratives on both the default accumulator and active service."""
+    if _DEFAULT_ACCUMULATOR is not None:
+        _DEFAULT_ACCUMULATOR.clear_pending(save_id)
+    try:
+        from axiom.kernel.registry import get_active_registry
+        reg = get_active_registry()
+        svc = reg.get_service("living_memory") if reg is not None else None
+        acc = getattr(svc, "accumulator", None) if svc is not None else None
+        if acc is not None and acc is not _DEFAULT_ACCUMULATOR and hasattr(acc, "clear_pending"):
+            acc.clear_pending(save_id)
+    except Exception:
+        pass

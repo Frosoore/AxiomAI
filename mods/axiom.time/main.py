@@ -125,6 +125,9 @@ def _ask_timekeeper(ctx: Any) -> int | None:
         stop_seqs = ["<|eot_id|>", "<|im_end|>", "</s>"]
         resp = llm.complete(prompt, max_tokens=150, temperature=0.1, stop_sequences=stop_seqs)
     except Exception as err:
+        from axiom.backends.base import GenerationCancelled
+        if isinstance(err, GenerationCancelled):
+            raise
         logger.error("[axiom.time] Timekeeper failed: %s", err)
         return None
     data = getattr(resp, "tool_call", None) or {}

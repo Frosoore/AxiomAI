@@ -453,7 +453,7 @@ def install_tooltip_gate(app) -> None:
 
 
 def uninstall_tooltip_gate(app=None) -> None:
-    """Remove app-level event filter."""
+    """Remove app-level event filter and clear doc tooltips from live widgets."""
     global _tooltip_gate
     if _tooltip_gate is not None:
         from PySide6.QtWidgets import QApplication
@@ -464,6 +464,20 @@ def uninstall_tooltip_gate(app=None) -> None:
             except Exception:
                 pass
         _tooltip_gate = None
+    # Clear doc tooltips on live widgets/tabs so hot-disabling axiom.help_system
+    # does not leave tooltips visible (or un-mute them when tooltips were disabled).
+    for widget in list(_live_widgets):
+        if _is_qt_valid(widget):
+            try:
+                widget.setToolTip("")
+            except Exception:
+                pass
+    for tab_widget, idx in list(_live_tabs):
+        if _is_qt_valid(tab_widget):
+            try:
+                tab_widget.setTabToolTip(idx, "")
+            except Exception:
+                pass
 
 
 _tooltip_gate = None

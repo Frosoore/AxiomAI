@@ -21,7 +21,7 @@ class ManifestError(Exception):
     """Raised when a mod manifest is missing, malformed, or fails validation."""
 
 
-_MOD_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+$")
+_MOD_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)+$")
 _SEMVER_REGEX = re.compile(r"^\d+\.\d+\.\d+(-[a-zA-Z0-9_.-]+)?(\+[a-zA-Z0-9_.-]+)?$")
 
 
@@ -306,6 +306,8 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
     # Dependencies
     deps: dict[str, ModDependency] = {}
     deps_section = data.get("dependencies", {})
+    if not isinstance(deps_section, dict):
+        raise ManifestError(f"Invalid [dependencies]: expected a table, got {type(deps_section).__name__}.")
     if isinstance(deps_section, dict):
         for dep_name, dep_spec in deps_section.items():
             if isinstance(dep_spec, str):
@@ -337,6 +339,8 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
 
     # Ordering
     ordering_section = data.get("ordering", {})
+    if not isinstance(ordering_section, dict):
+        raise ManifestError(f"Invalid [ordering]: expected a table, got {type(ordering_section).__name__}.")
     after_list = _str_list(ordering_section, "after", "ordering")
     before_list = _str_list(ordering_section, "before", "ordering")
     conflicts_list = _str_list(ordering_section, "conflicts", "ordering")
@@ -350,6 +354,8 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
 
     # Contributes
     contrib_section = data.get("contributes", {})
+    if not isinstance(contrib_section, dict):
+        raise ManifestError(f"Invalid [contributes]: expected a table, got {type(contrib_section).__name__}.")
     hooks = _str_list(contrib_section, "hooks", "contributes")
     slots = _str_list(contrib_section, "slots", "contributes")
     patches = _str_list(contrib_section, "patches", "contributes")
@@ -362,6 +368,10 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
     # Provides slots (slot declarations)
     _VALID_SLOT_RULES = {"exclusive", "chain", "collect"}
     provides_slots_section = data.get("provides_slots", {})
+    if not isinstance(provides_slots_section, dict):
+        raise ManifestError(
+            f"Invalid [provides_slots]: expected a table, got {type(provides_slots_section).__name__}."
+        )
     provides_slots: dict[str, str] = {}
     if isinstance(provides_slots_section, dict):
         for slot_name, slot_spec in provides_slots_section.items():
@@ -382,6 +392,8 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
 
     # Python dependencies (Decision D-7)
     python_section = data.get("python", {})
+    if not isinstance(python_section, dict):
+        raise ManifestError(f"Invalid [python]: expected a table, got {type(python_section).__name__}.")
     if isinstance(python_section, dict) and "requires" in python_section:
         py_reqs = _str_list(python_section, "requires", "python")
     elif "python_requires" in data:

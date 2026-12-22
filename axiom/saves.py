@@ -355,7 +355,16 @@ def import_save_state(
             from axiom.storage_registry import record_initial_time
             record_initial_time(conn, save_id, in_game_minutes, "Save imported")
             conn.commit()
-    except (sqlite3.Error, KeyError) as exc:
+    except (sqlite3.Error, KeyError, Exception) as exc:
+        try:
+            with get_connection(db_path) as cleanup_conn:
+                cleanup_conn.execute("PRAGMA foreign_keys=ON;")
+                cleanup_conn.execute("DELETE FROM Saves WHERE save_id = ?;", (save_id,))
+                cleanup_conn.commit()
+        except sqlite3.Error:
+            pass
+        if isinstance(exc, SaveError):
+            raise
         raise SaveError(f"Import failed (invalid reference?): {exc}") from exc
 
     sourcer.take_snapshot(save_id, 0)
@@ -421,11 +430,17 @@ def apply_correction(
                 save_id, turn_id, "manual_edit", eid,
                 {"entity_id": eid, "stat_key": stat_key, "value": value},
             ))
-    if events:
-        sourcer.append_events_batch(events)
-
     try:
         with get_connection(db_path) as conn:
+            if events:
+                conn.executemany(
+                    "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                    "VALUES (?, ?, ?, ?, ?);",
+                    [
+                        (sid, tid, etype, tgt, json.dumps(pl, ensure_ascii=False))
+                        for (sid, tid, etype, tgt, pl) in events
+                    ],
+                )
             if "session_lore" in patch:
                 _replace_session_lore(
                     conn, save_id, list(patch.get("session_lore") or []), turn_id=turn_id
@@ -440,7 +455,9 @@ def apply_correction(
                     (save_id, turn_id),
                 )
             conn.commit()
-    except (sqlite3.Error, KeyError) as exc:
+    except (sqlite3.Error, KeyError, Exception) as exc:
+        if isinstance(exc, SaveError):
+            raise
         raise SaveError(f"Correction failed (invalid reference?): {exc}") from exc
 
     sourcer.rebuild_state_cache(save_id, force_full=True)

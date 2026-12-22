@@ -20,6 +20,7 @@ ID              : UUID string, generated per chunk
 """
 
 import json
+import weakref
 from typing import Any
 
 from axiom.retrieval import fusion, lexical
@@ -162,6 +163,28 @@ def chunk_id(save_id: str, turn_id: int, chunk_type: str, index: int) -> str:
     return f"{save_id}:{int(turn_id)}:{chunk_type}:{int(index)}"
 
 
+_LIVE_VECTOR_MEMORIES: "weakref.WeakSet[VectorMemory]" = weakref.WeakSet()
+
+
+def close_all_vector_memories() -> None:
+    """Close all live VectorMemory ChromaDB clients to release file descriptors."""
+    for vm in list(_LIVE_VECTOR_MEMORIES):
+        try:
+            vm.close()
+        except Exception:
+            pass
+    try:
+        from chromadb.api.shared_system_client import SharedSystemClient
+        for ident, system in list(SharedSystemClient._identifier_to_system.items()):
+            try:
+                system.stop()
+            except Exception:
+                pass
+            SharedSystemClient._identifier_to_system.pop(ident, None)
+    except Exception:
+        pass
+
+
 class VectorMemory:
     """Local semantic memory store backed by ChromaDB.
 
@@ -194,6 +217,29 @@ class VectorMemory:
         # narrative corpus changes its id-set each turn and correctly rebuilds.
         # (TICKET-078)
         self._bm25_cache: dict[str, tuple[int, Any, list[str]]] = {}
+        _LIVE_VECTOR_MEMORIES.add(self)
+
+    def close(self) -> None:
+        """Release the underlying ChromaDB client and its open SQLite/HNSW file descriptors."""
+        client = self._chroma_client
+        self._chroma_client = None
+        self._collection = None
+        self._bm25_cache.clear()
+        if client is None:
+            return
+        try:
+            system = getattr(client, "_system", None)
+            if system is not None and hasattr(system, "stop"):
+                system.stop()
+        except Exception:
+            pass
+        try:
+            ident = getattr(client, "_identifier", None)
+            if ident is not None:
+                from chromadb.api.shared_system_client import SharedSystemClient
+                SharedSystemClient._identifier_to_system.pop(ident, None)
+        except Exception:
+            pass
 
     def _ensure_connected(self) -> None:
         """Lazy-init ChromaDB only when first used.

@@ -231,6 +231,21 @@ def validate_inventory_change(
                     }
 
         elif action == "remove":
+            if container_target and holder_kind != "instance":
+                cid = _slug_item_id(container_target)
+                cont_row = conn.execute(
+                    "SELECT instance_id FROM Item_Instances "
+                    "WHERE save_id = ? AND item_id = ? AND holder_kind = ? AND holder_id = ? "
+                    "LIMIT 1;",
+                    (save_id, cid, holder_kind, holder_id),
+                ).fetchone()
+                if cont_row:
+                    holder_kind = "instance"
+                    holder_id = cont_row[0]
+                    change["holder_kind"] = holder_kind
+                    change["holder_id"] = holder_id
+                else:
+                    return False, f"Unknown container: {container_target}"
             row = conn.execute(
                 "SELECT instance_id, quantity FROM Item_Instances "
                 "WHERE save_id = ? AND item_id = ? AND holder_kind = ? AND holder_id = ? "

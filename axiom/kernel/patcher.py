@@ -472,18 +472,28 @@ def add_passthrough_exception(exc_type: type[BaseException]) -> None:
         _PASSTHROUGH.append(exc_type)
 
 
+def _is_record_live(record: PatchRecord) -> bool:
+    """True if `record` is still active (neither suspended nor removed from _ACTIVE_PATCHES)."""
+    with _freeze_lock:
+        if record.mod_id in _SUSPENDED_MODS or record in _SUSPENDED_RECORDS:
+            return False
+        return record in _ACTIVE_PATCHES.get(record.target_name, ())
+
+
 def _fault(record: PatchRecord, err: Exception) -> None:
     reason = f"Patch handler on '{record.target_name}' raised {type(err).__name__}: {err}"
     logger.error("Faulty mod '%s': %s", record.mod_id, reason, exc_info=err)
-    _SUSPENDED_MODS.add(record.mod_id)
+    with _freeze_lock:
+        _SUSPENDED_MODS.add(record.mod_id)
     for listener in list(_FAULT_LISTENERS):
         try:
             listener(record.mod_id, reason)
         except Exception as lerr:  # never let a listener break the call
             logger.debug("Patch fault listener failed: %s", lerr)
-    if not is_patching_locked():
-        _SUSPENDED_MODS.discard(record.mod_id)
-        _remove_records(lambda r, m=record.mod_id: r.mod_id == m)
+    with _freeze_lock:
+        if _freeze_depth == 0:
+            _SUSPENDED_MODS.discard(record.mod_id)
+            _remove_records(lambda r, m=record.mod_id: r.mod_id == m)
 
 
 def dispatch_patch(target: str, *args: Any, **kwargs: Any) -> Any:
@@ -509,7 +519,7 @@ def dispatch_patch(target: str, *args: Any, **kwargs: Any) -> Any:
 
     # --- Step 1: BEFORE patches ---
     for record in before_patches:
-        if record.mod_id in _SUSPENDED_MODS or record in _SUSPENDED_RECORDS:
+        if not _is_record_live(record):
             continue
         try:
             res = record.handler(*current_args, **current_kwargs)
@@ -541,7 +551,7 @@ def dispatch_patch(target: str, *args: Any, **kwargs: Any) -> Any:
 
     # --- Step 3: AFTER patches ---
     for record in after_patches:
-        if record.mod_id in _SUSPENDED_MODS or record in _SUSPENDED_RECORDS:
+        if not _is_record_live(record):
             continue
         try:
             new_result = record.handler(result, *current_args, **current_kwargs)
@@ -568,9 +578,10 @@ def _make_around_chain(
     inner_errors: list[BaseException],
 ) -> Callable[..., Any]:
     def _wrapped(*a: Any, **kw: Any) -> Any:
-        if record.mod_id in _SUSPENDED_MODS or record in _SUSPENDED_RECORDS:
+        if not _is_record_live(record):
             return next_func(*a, **kw)
         state: dict[str, Any] = {}
+        inner_err_count_before = len(inner_errors)
 
         def _next(*na: Any, **nkw: Any) -> Any:
             state["result"] = next_func(*na, **nkw)
@@ -584,5 +595,8 @@ def _make_around_chain(
             _fault(record, err)
             if "result" in state:
                 return state["result"]
+            if len(inner_errors) > inner_err_count_before:
+                # orig_func already executed and raised: do NOT re-execute it with side effects.
+                raise inner_errors[-1] from None
             return next_func(*a, **kw)
     return _wrapped

@@ -218,16 +218,29 @@ def _apply_events_to_state_cache(
 
     # When a stat has not been materialized in State_Cache yet, seed it from
     # the universe base stats (Entity_Stats) so a delta starts from the base value.
+    # Match rebuild_state_cache/load_definition_stats: active entities only,
+    # case-insensitive entity/stat matching without rewriting raw base stat keys.
+    lower_to_eid: dict[str, str] = {k.lower(): k for k in cache}
     try:
-        base_rows = conn.execute(
-            f"SELECT entity_id, stat_key, stat_value FROM Entity_Stats "
-            f"WHERE LOWER(entity_id) IN ({placeholders});",
-            (*lower_ids,),
-        ).fetchall()
+        try:
+            base_rows = conn.execute(
+                f"SELECT es.entity_id, es.stat_key, es.stat_value "
+                f"FROM Entity_Stats es "
+                f"JOIN Entities e ON e.entity_id = es.entity_id "
+                f"WHERE e.is_active = 1 AND LOWER(es.entity_id) IN ({placeholders});",
+                (*lower_ids,),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            base_rows = conn.execute(
+                f"SELECT entity_id, stat_key, stat_value FROM Entity_Stats "
+                f"WHERE LOWER(entity_id) IN ({placeholders});",
+                (*lower_ids,),
+            ).fetchall()
         for r in base_rows:
-            eid, sk, sv = r[0], r[1], r[2]
+            eid_raw, sk, sv = r[0], r[1], r[2]
+            eid = lower_to_eid.setdefault(str(eid_raw).lower(), eid_raw)
             ent_stats = cache.setdefault(eid, {})
-            canon_key = resolve_stat_key(sk, ent_stats.keys(), aliases=aliases)
+            canon_key = resolve_stat_key(sk, ent_stats.keys())
             if canon_key not in ent_stats:
                 ent_stats[canon_key] = str(sv)
     except sqlite3.OperationalError:

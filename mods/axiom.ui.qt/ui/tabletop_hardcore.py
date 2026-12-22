@@ -40,11 +40,8 @@ class HardcoreMixin:
             result: ArbitratorResult from the completed turn.
         """
         triggered = getattr(result, "triggered_rules", [])
-        death_triggered = any(
-            action.get("type") == "trigger_event"
-            and "player_death" in str(action.get("event", "")).lower()
-            for action in triggered
-        )
+        from axiom.session import is_player_death_triggered
+        death_triggered = is_player_death_triggered(triggered)
         if not death_triggered:
             return
 
@@ -75,9 +72,11 @@ class HardcoreMixin:
         # Garde hasattr : _db_worker est un QObject à pool, pas un QThread —
         # l'ancien `worker.isRunning()` aurait levé AttributeError ici.)
         for worker in [
-            self._narrative_worker,
-            self._db_worker,
-            self._vector_worker,
+            getattr(self, "_narrative_worker", None),
+            getattr(self, "_db_worker", None),
+            getattr(self, "_vector_init_worker", None),
+            getattr(self, "_vector_update_worker", None),
+            getattr(self, "_vector_worker", None),
         ]:
             if worker is not None and hasattr(worker, "isRunning") and worker.isRunning():
                 worker.quit()

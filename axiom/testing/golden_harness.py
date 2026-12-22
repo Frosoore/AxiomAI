@@ -189,10 +189,11 @@ class SessionStateCanonicalizer:
     @classmethod
     def _build_normalized_inventory_tree(cls, raw_inventory: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Construct a deterministic hierarchical tree of inventory items without instance UUIDs."""
-        # Index instances by instance_id
+        # Index instances by instance_id (never collide items lacking instance_id on "")
         items_by_id: dict[str, dict[str, Any]] = {}
-        for item in raw_inventory:
-            iid = str(item.get("instance_id") or "")
+        for idx, item in enumerate(raw_inventory):
+            raw_iid = str(item.get("instance_id") or "")
+            iid = raw_iid if raw_iid else f"__no_id_{idx}"
             items_by_id[iid] = {
                 "item_id": str(item.get("item_id") or ""),
                 "name": str(item.get("name") or item.get("item_id") or ""),
@@ -212,11 +213,11 @@ class SessionStateCanonicalizer:
                 key = (node["holder_kind"], node["holder_id"])
                 roots_by_holder.setdefault(key, []).append(node)
 
-        # Recursively clean and sort tree nodes
+        # Recursively clean and sort tree nodes (include children so identical containers sort deterministically)
         def _clean_node(n: dict[str, Any]) -> dict[str, Any]:
             sorted_kids = sorted(
                 [_clean_node(child) for child in n["children"]],
-                key=lambda c: (c["item_id"], c["name"], c["quantity"]),
+                key=lambda c: (c["item_id"], c["name"], c["quantity"], json.dumps(c["children"], sort_keys=True)),
             )
             return {
                 "item_id": n["item_id"],
@@ -231,7 +232,7 @@ class SessionStateCanonicalizer:
             raw_children = roots_by_holder[(h_kind, h_id)]
             sorted_items = sorted(
                 [_clean_node(c) for c in raw_children],
-                key=lambda c: (c["item_id"], c["name"], c["quantity"]),
+                key=lambda c: (c["item_id"], c["name"], c["quantity"], json.dumps(c["children"], sort_keys=True)),
             )
             result_roots.append({
                 "holder_kind": h_kind,
@@ -249,7 +250,7 @@ class SessionStateCanonicalizer:
     # rewind or a fork (``stale`` flag, clamped ``updated_turn_id``, history of
     # past updates): not observable game state, see rollback_observations.
     _BOOKKEEPING_COLUMNS = {
-        "Observations": frozenset({"stale", "updated_turn_id", "history"}),
+        "Observations": frozenset({"stale", "updated_turn_id"}),
         "Mental_Models": frozenset({"stale", "updated_turn_id"}),
     }
 
@@ -327,16 +328,17 @@ class SessionStateCanonicalizer:
         # 5. In-game time (diegetic integer minutes)
         in_game_time = int(raw_state.get("point", {}).get("in_game_minutes", 0))
 
-        # 6. Event_Log (unfiltered when at_turn is None so orphaned future rows show up as diffs)
+        # 6. Event_Log (unfiltered when at_turn is None or matches present so orphaned future rows show up)
+        filter_turn = None if (at_turn is None or at_turn == present) else at_turn
         normalized_events = []
         with get_connection(db_path_str) as conn:
             conn.row_factory = sqlite3.Row
-            if at_turn is not None:
+            if filter_turn is not None:
                 rows = conn.execute(
                     "SELECT turn_id, event_type, target_entity, payload "
                     "FROM Event_Log WHERE save_id = ? AND turn_id <= ? "
                     "ORDER BY turn_id ASC, event_id ASC;",
-                    (save_id, target_turn),
+                    (save_id, filter_turn),
                 ).fetchall()
             else:
                 rows = conn.execute(
@@ -360,10 +362,10 @@ class SessionStateCanonicalizer:
             "session_lore": normalized_lore,
             "in_game_time": in_game_time,
             "event_log": normalized_events,
-            "tables": cls._canonical_tables(db_path_str, save_id, at_turn),
+            "tables": cls._canonical_tables(db_path_str, save_id, filter_turn),
         }
         if vector_memory is not None:
-            state["vector_chunks"] = cls._vector_chunk_counts(vector_memory, save_id, at_turn)
+            state["vector_chunks"] = cls._vector_chunk_counts(vector_memory, save_id, filter_turn)
         return state
 
     # ------------------------------------------------------------------
@@ -438,15 +440,17 @@ class SessionStateCanonicalizer:
         from axiom.storage_registry import (
             CORE_STORAGE_REGISTRY,
             StoragePolicy,
+            _REGISTRY_LOCK,
             _ensure_mod_storage,
         )
 
         _ensure_mod_storage()
-        specs = [
-            s for s in CORE_STORAGE_REGISTRY
-            if s.is_runtime and s.save_scoped and not s.external
-            and s.table_name != "Event_Log"  # canonicalized above (payloads normalized)
-        ]
+        with _REGISTRY_LOCK:
+            specs = [
+                s for s in CORE_STORAGE_REGISTRY
+                if s.is_runtime and s.save_scoped and not s.external
+                and s.table_name != "Event_Log"  # canonicalized above (payloads normalized)
+            ]
         out: dict[str, Any] = {}
         with get_connection(db_path) as conn:
             conn.row_factory = sqlite3.Row
@@ -502,9 +506,13 @@ class SessionStateCanonicalizer:
                     )
                 elif name == "Mental_Models":
                     row.pop("model_id", None)
-                    row["sources"] = sorted(
-                        str(obs_keys.get(int(o))) for o in json.loads(r["sources"] or "[]")
-                    )
+                    mm_srcs = []
+                    for o in json.loads(r["sources"] or "[]"):
+                        try:
+                            mm_srcs.append(str(obs_keys.get(int(o))))
+                        except (TypeError, ValueError):
+                            mm_srcs.append(str(o))
+                    row["sources"] = sorted(mm_srcs)
                 elif name == "Active_Modifiers":
                     row.pop("modifier_id", None)
                 elif name == "Modifier_Snapshots":

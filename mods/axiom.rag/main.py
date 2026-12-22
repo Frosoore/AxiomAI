@@ -11,6 +11,7 @@ Provides:
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from pathlib import Path
 import weakref
 from typing import Any
@@ -23,9 +24,11 @@ from axiom.memory import VectorMemory
 class RagService:
     """Public service exposed by axiom.rag."""
 
+    _MAX_CACHED_INSTANCES = 16
+
     def __init__(self, base_dir: Path | str | None = None) -> None:
         self._base_dir = Path(base_dir) if base_dir is not None else None
-        self._instances: dict[str, VectorMemory] = {}
+        self._instances: "OrderedDict[str, VectorMemory]" = OrderedDict()
         # Memory of the running session for a save: the turn indexes into it and a
         # rewind/fork rolls back that same instance. Weak: a closed session's
         # memory is not kept alive by the service.
@@ -58,9 +61,37 @@ class RagService:
                 return vm
         target_base = Path(base_dir) if base_dir is not None else self.base_dir
         cache_key = f"{target_base}:{save_id}"
-        if cache_key not in self._instances:
-            self._instances[cache_key] = VectorMemory(persist_dir=str(target_base / save_id))
-        return self._instances[cache_key]
+        if cache_key in self._instances:
+            self._instances.move_to_end(cache_key)
+            return self._instances[cache_key]
+        vm = VectorMemory(persist_dir=str(target_base / save_id))
+        self._instances[cache_key] = vm
+        while len(self._instances) > self._MAX_CACHED_INSTANCES:
+            _old_key, old_vm = self._instances.popitem(last=False)
+            if not any(s_vm is old_vm for s_vm in list(self._session_memories.values())):
+                old_vm.close()
+        return vm
+
+    def evict(self, save_id: str) -> None:
+        """Close and remove any cached VectorMemory handles for ``save_id``."""
+        sid = str(save_id)
+        sess_vm = self._session_memories.pop(sid, None)
+        suffix = f":{sid}"
+        for k in [key for key in list(self._instances.keys()) if key.endswith(suffix)]:
+            vm = self._instances.pop(k, None)
+            if vm is not None:
+                vm.close()
+        if sess_vm is not None:
+            sess_vm.close()
+
+    def close_all(self) -> None:
+        """Close and clear all cached VectorMemory instances."""
+        for vm in list(self._instances.values()):
+            vm.close()
+        self._instances.clear()
+        for vm in list(self._session_memories.values()):
+            vm.close()
+        self._session_memories.clear()
 
     def query(
         self,
@@ -271,7 +302,7 @@ def init(ctx: ModContext) -> None:
 
     def _cleanup() -> None:
         global _RAG_SERVICE
-        svc._instances.clear()
+        svc.close_all()
         if _RAG_SERVICE is svc:
             _RAG_SERVICE = None
         try:

@@ -64,8 +64,9 @@ class SessionEpochManager:
             yield current == captured_epoch
 
     def set_epoch(self, val: int) -> None:
-        with self._lock:
-            self._epoch = val
+        with self._write_lock:
+            with self._lock:
+                self._epoch = val
 
     def validate(self, captured_epoch: int) -> bool:
         """Return True if captured_epoch matches current epoch."""

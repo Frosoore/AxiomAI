@@ -291,10 +291,25 @@ def generate_mod(
     resp = llm_backend.complete(messages, temperature=0.2)
     raw_content = resp.content or resp.narrative_text or ""
 
-    try:
-        data = _parse_llm_json(raw_content)
-    except Exception as err:
-        raise ValueError(f"LLM returned invalid or unparseable JSON: {err}\nRaw output:\n{raw_content}") from err
+    # Real LLM backends (GeminiClient, UniversalClient, OllamaClient) run
+    # parse_tool_call(), which strips the JSON object out of narrative_text and
+    # stores the parsed dict in resp.tool_call. Prefer a valid tool_call dict
+    # when raw_content has been stripped empty (or lacks the mod payload).
+    data: dict[str, Any] | None = None
+    if isinstance(getattr(resp, "tool_call", None), dict) and (
+        "mod_id" in resp.tool_call or "files" in resp.tool_call
+    ):
+        data = resp.tool_call
+    else:
+        try:
+            data = _parse_llm_json(raw_content)
+        except Exception as err:
+            if isinstance(getattr(resp, "tool_call", None), dict) and resp.tool_call:
+                data = resp.tool_call
+            else:
+                raise ValueError(
+                    f"LLM returned invalid or unparseable JSON: {err}\nRaw output:\n{raw_content}"
+                ) from err
 
     mod_id = data.get("mod_id")
     if not isinstance(mod_id, str) or not _MOD_ID_REGEX.match(mod_id) or ".." in mod_id:
