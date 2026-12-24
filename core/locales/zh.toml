@@ -651,6 +651,7 @@ diagnostic_view_failures = "查看失败的测试"
 diagnostic_copy_all = "全部复制"
 generating_image = "正在生成插图…"
 no_narrative_to_illustrate = "没有可供绘制插图的场景。"
+image_not_configured = "尚未设置图像服务。请在设置的“插图”标签页中选择一个。"
 
 # Embedding runtime / VC++ Redistributable warning (Windows GUI)
 vcredist_title = "缺少 Windows 组件"

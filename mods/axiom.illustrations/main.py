@@ -27,6 +27,8 @@ class IllustrationsService:
         # Data root of each save seen in a turn (a Session may inject its own
         # data_dir): rewind and fork then touch the right assets folder.
         self._save_roots: dict[str, Path] = {}
+        #: Why the last image asked for failed ("" = it did not).
+        self.last_error = ""
 
     def remember_root(self, save_id: str, root: Path | None) -> None:
         if save_id and root is not None:
@@ -63,6 +65,7 @@ class IllustrationsService:
             epochs = get_session_epoch_manager(save_id)
             started = epochs.current
             img_gen = ImageGenerator(config, llm=llm)
+            self.last_error = ""
             visual_prompt = img_gen.generate_prompt(
                 narrative_text=narrative_text,
                 location_desc=location_desc,
@@ -72,10 +75,12 @@ class IllustrationsService:
             assets_dir = self._root_for(save_id) / "assets" / save_id
             if filename:
                 res = img_gen.generate_image(visual_prompt, assets_dir, filename)
+                self.last_error = img_gen.last_error
                 return Path(res) if res else None
             # A rewind while the image is drawn: the turn is not the same any more.
             res = img_gen.generate_image(visual_prompt, assets_dir, f"turn_{turn_id}.tmp_{uuid.uuid4().hex[:8]}.png")
             if not res:
+                self.last_error = img_gen.last_error
                 return None
             final = Path(res).with_name(f"turn_{turn_id}.png")
             with epochs.guarded_write(started) as valid:
@@ -87,6 +92,7 @@ class IllustrationsService:
             return final
         except Exception as exc:
             logger.warning("[axiom.illustrations] Image generation failed: %s", exc)
+            self.last_error = str(exc)
             return None
 
     def truncate_assets(self, save_id: str, last_kept_turn_id: int, data_root: Path | None = None) -> int:

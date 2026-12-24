@@ -1,0 +1,20 @@
+{
+  "title": "Überleben",
+  "description": "Hunger, Durst und Müdigkeit: Mahlzeiten, Getränke und Nächte zählen, und du wirst gewarnt, wenn dein Körper sich meldet.",
+  "survival_food": "Hunger",
+  "survival_water": "Durst",
+  "survival_awake": "Schlaf",
+  "survival_food_0": "Alles gut",
+  "survival_food_1": "Du bekommst Hunger",
+  "survival_food_2": "Du bist sehr hungrig und geschwächt",
+  "survival_food_3": "Du verhungerst",
+  "survival_water_0": "Alles gut",
+  "survival_water_1": "Du hast Durst",
+  "survival_water_2": "Du hast großen Durst, der Kopf schmerzt",
+  "survival_water_3": "Du bist stark ausgetrocknet",
+  "survival_awake_0": "Ausgeruht",
+  "survival_awake_1": "Du wirst müde",
+  "survival_awake_2": "Du bist erschöpft",
+  "survival_awake_3": "Du brichst gleich zusammen",
+  "survival_title": "Überleben"
+}

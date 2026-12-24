@@ -16,6 +16,15 @@ from axiom.kernel.context import ModContext
 from axiom.logger import logger
 
 
+DEFAULT_PROMPT = (
+    "You are the Game Master and the characters of this world. "
+    "You MUST NOT act, speak, or think for the User/Player. "
+    "Wait for the User input."
+)
+#: About 1,500 tokens of lore.
+SHORT_BOOK_CHARS = 6000
+
+
 def parse_st_card(filepath: str | Path) -> dict:
     """Extract character data from a SillyTavern character card (PNG or JSON).
 
@@ -52,7 +61,8 @@ def parse_st_card(filepath: str | Path) -> dict:
         try:
             with Image.open(path) as img:
                 info = img.info
-                chara_base64 = info.get("chara")
+                # V3 cards may carry only the "ccv3" chunk.
+                chara_base64 = info.get("ccv3") or info.get("chara")
 
                 if not chara_base64:
                     raise ValueError("PNG does not contain 'chara' metadata (Not a valid ST card).")
@@ -76,6 +86,8 @@ def _clean_card(card: dict) -> dict:
     ``{{char}}`` replaced. ``{{user}}`` waits for the player's name."""
     from axiom.prompts import substitute_macros
 
+    if not any(str(card.get(key) or "").strip() for key in ("name", "description", "first_mes")):
+        raise ValueError("This file is not a character card: no name, description or first message.")
     card = dict(card)
     name = card["name"] = str(card.get("name") or "").strip() or "Unknown Character"
 
@@ -84,6 +96,13 @@ def _clean_card(card: dict) -> dict:
 
     for key in ("description", "personality", "scenario", "first_mes", "mes_example", "system_prompt"):
         card[key] = text(card.get(key))
+    # {{original}} stands for the app's own narrator instruction, and the card's
+    # "post history" reminder would otherwise be lost.
+    prompt = card["system_prompt"].strip()
+    reminder = text(card.get("post_history_instructions")).replace("{{original}}", "").strip()
+    if reminder:
+        prompt = f"{prompt or DEFAULT_PROMPT}\n\n{reminder}"
+    card["system_prompt"] = prompt.replace("{{original}}", DEFAULT_PROMPT)
     greetings = card.get("alternate_greetings")
     card["alternate_greetings"] = [
         text(g.get("message") if isinstance(g, dict) else g) for g in greetings or []
@@ -95,12 +114,20 @@ def _clean_card(card: dict) -> dict:
     for entry in entries if isinstance(entries, list) else []:
         if isinstance(entry, dict):
             keys = entry.get("keys")
+            if entry.get("enabled") is False or entry.get("disable") is True:
+                continue
             clean.append({
                 **entry,
                 "name": text(entry.get("name") or entry.get("comment")),
                 "content": text(entry.get("content")),
                 "keys": [text(k) for k in (keys if isinstance(keys, list) else [keys]) if k],
             })
+    # A short lore book is sent whole: its keywords alone miss "her gull" for "Old Tom",
+    # or a French player for English keywords. A long one keeps its keywords, except
+    # the entries its author marked "constant".
+    short = sum(len(e["content"]) for e in clean) <= SHORT_BOOK_CHARS
+    for entry in clean:
+        entry["constant"] = short or entry.get("constant") is True
     card["character_book"] = {"entries": clean}
     return card
 

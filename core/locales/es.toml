@@ -651,6 +651,7 @@ diagnostic_view_failures = "Ver pruebas fallidas"
 diagnostic_copy_all = "Copiar todo"
 generating_image = "Generando ilustración…"
 no_narrative_to_illustrate = "No hay ninguna escena para ilustrar."
+image_not_configured = "No hay ningún servicio de imágenes configurado. Elige uno en los ajustes, pestaña Ilustraciones."
 
 # Embedding runtime / VC++ Redistributable warning (Windows GUI)
 vcredist_title = "Falta un componente de Windows"

@@ -1,0 +1,20 @@
+{
+  "title": "生存",
+  "description": "饥饿、口渴与疲劳：吃饭、喝水和睡眠都很重要，身体发出信号时会提醒你。",
+  "survival_food": "饥饿",
+  "survival_water": "口渴",
+  "survival_awake": "睡眠",
+  "survival_food_0": "还好",
+  "survival_food_1": "你开始饿了",
+  "survival_food_2": "你饿得厉害，浑身无力",
+  "survival_food_3": "你快要饿死了",
+  "survival_water_0": "还好",
+  "survival_water_1": "你口渴了",
+  "survival_water_2": "你渴得厉害，头很痛",
+  "survival_water_3": "你严重脱水了",
+  "survival_awake_0": "精神很好",
+  "survival_awake_1": "你开始累了",
+  "survival_awake_2": "你筋疲力尽",
+  "survival_awake_3": "你快要撑不住了",
+  "survival_title": "生存"
+}

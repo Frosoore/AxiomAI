@@ -217,37 +217,28 @@ def test_community_survival_effectivity(test_env):
     assert len(sections) == 1
     save_id = create_new_save(test_env["db_path"], "Hero", "Normal")
 
-    # 2. Hook contribution on sustained exertion
+    # 2. A long turn without food or drink: the clocks move and the player is told
     class DummyCtx:
         def __init__(self, elapsed: int):
             self.db_path = test_env["db_path"]
             self.save_id = save_id
             self.turn_id = 2
-            self.new_time = 240
             self.elapsed_minutes = elapsed
             self.player_entity_id = "player"
+            self.narrative_text = "You walk."
             self.write_batch = TurnWriteBatch()
 
-    # Short activity
-    short_run = DummyCtx(30)
-    section_item = sections[0](short_run)
-    assert section_item["position"] == "system"
-    assert "SURVIVAL GUIDELINES" in section_item["text"] and "So far" not in section_item["text"]
-    registry.execute_hook("axiom.step:after_step", short_run)
-    assert len(short_run.write_batch.events) == 0
-
-    # Sustained activity (>= 120 mins)
-    long_run = DummyCtx(180)
-    registry.execute_hook("axiom.step:after_step", long_run)
-    assert len(long_run.write_batch.events) == 1
-    assert long_run.write_batch.events[0]["event_type"] == "mod.community.survival.fatigue"
-    assert "[Survival]" in long_run.write_batch.events[0]["payload"]["note"]
-    assert "So far: 3 h" in sections[0](long_run)["text"]
+    long_run = DummyCtx(9 * 60)
+    ctx.is_mod_active = lambda mod_id: True
+    registry.execute_hook("axiom.step:response_parsed", long_run)
+    assert long_run.write_batch.events[0]["event_type"] == "mod.community.survival.body"
+    assert "💧" in long_run.narrative_text
+    assert "thirsty" in sections[0](long_run)["text"]
 
     # Clean unregistration
     ctx.cleanup()
     assert len(registry.get_slot_contributions("axiom.turn:prompt_sections")) == 0
-    assert not registry.has_hook("axiom.step:after_step")
+    assert not registry.has_hook("axiom.step:response_parsed")
 
 
 def test_all_mods_declare_meaningful_contributions():

@@ -128,6 +128,66 @@ def _web_panels(session: Any, mod_id: str) -> list[tuple[str, str]]:
     return [(p["title"], p["text"]) for p in web.render_side_panels(session) if p["id"] in ours]
 
 
+#: What a narrator may put in a field instead of what was asked.
+_ODD_ANSWERS: tuple[Any, ...] = (None, "", "yes", -3, 2.5, True, [], {}, ["a"], {"a": 1})
+
+
+def _odd_answers(mod_id: str, db: str, save_id: str) -> list[str]:
+    """Problems of the mod's output fields and buttons: odd values and a click must not crash them."""
+    from axiom.kernel.registry import get_active_registry
+    from axiom.testing.mod_fakes import fake_turn
+    from axiom.turn_batch import TurnWriteBatch
+
+    registry = get_active_registry()
+    problems: list[str] = []
+    for owner, contrib in registry.get_slot_entries("axiom.turn:output_fields"):
+        if owner != mod_id:
+            continue
+        if isinstance(contrib, dict):
+            pairs = [(contrib["name"], contrib.get("handler"))] if "name" in contrib else list(contrib.items())
+        else:
+            pairs = [contrib]
+        for name, handler in pairs:
+            if not callable(handler):
+                continue
+            for value in _ODD_ANSWERS:
+                # A real turn of the test save that is never written.
+                turn = fake_turn(db_path=db, save_id=save_id, turn_id=99, all_stats={},
+                                 write_batch=TurnWriteBatch())
+                try:
+                    handler(value, turn)
+                except (TypeError, ValueError, KeyError, AttributeError, IndexError) as err:
+                    problems.append(
+                        f"The handler of the field '{name}' crashes when the AI answers {value!r} "
+                        f"({type(err).__name__}: {err}): the mod would be turned off in the middle of a game. "
+                        "Accept any value and ignore what it cannot use."
+                    )
+                    break
+                except Exception:
+                    continue
+    return problems
+
+
+def _click_buttons(session: Any, mod_id: str) -> list[str]:
+    registry = session.kernel_registry
+    web = registry.get_service("web_ui") if registry is not None else None
+    if web is None:
+        return []
+    problems = []
+    for owner, contrib in registry.get_slot_entries("axiom.ui.web:action_button"):
+        if owner != mod_id or not isinstance(contrib, dict):
+            continue
+        try:
+            message = web.run_action(str(contrib.get("id")), session)
+        except Exception:
+            status = registry.get_faulted_mods().get(mod_id, "")
+            return [f"Clicking the button '{contrib.get('label')}' crashed: {status}"]
+        if "**" in message or _HTML_TAG.search(message):
+            problems.append(f"The message of the button '{contrib.get('label')}' has Markdown or HTML, "
+                            "shown as is to the player: return plain text.")
+    return problems
+
+
 def _play(source: Path, work: Path) -> GameCheck:
     from axiom.compile import compile_universe
     from axiom.config import AppConfig
@@ -210,8 +270,13 @@ def _play(source: Path, work: Path) -> GameCheck:
         for title, text in shown:
             if _HTML_TAG.search(text) and not problems:
                 problems.append(f"The web panel '{title}' returns HTML, shown as is to the player: return plain text.")
+            elif "**" in text and not problems:
+                problems.append(f"The web panel '{title}' returns Markdown (**), shown as is to the player: "
+                                "return plain text.")
         if number == _BACK_TO:
             then = State.canonicalize(db, save_id)
+
+    problems += _click_buttons(session, manifest.id)
 
     known = engine_tables | {t.lower() for t in get_runtime_tables()}
     unknown = sorted(t for t in _tables(db) - known if not t.startswith("sqlite_"))
@@ -236,6 +301,7 @@ def _play(source: Path, work: Path) -> GameCheck:
     status = get_mod_status(manifest.id)
     if status is None or not status.is_loaded:
         problems.append(f"The mod was turned off after the rewind: {status.reason if status else ''}")
+    problems += _odd_answers(manifest.id, db, save_id)
     return GameCheck(problems)
 
 

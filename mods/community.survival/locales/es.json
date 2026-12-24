@@ -1,0 +1,20 @@
+{
+  "title": "Supervivencia",
+  "description": "Hambre, sed y cansancio: las comidas, las bebidas y las noches cuentan, y se te avisa cuando tu cuerpo protesta.",
+  "survival_food": "Hambre",
+  "survival_water": "Sed",
+  "survival_awake": "Sueño",
+  "survival_food_0": "Bien",
+  "survival_food_1": "Empiezas a tener hambre",
+  "survival_food_2": "Tienes mucha hambre y estás débil",
+  "survival_food_3": "Te mueres de hambre",
+  "survival_water_0": "Bien",
+  "survival_water_1": "Tienes sed",
+  "survival_water_2": "Tienes mucha sed y te duele la cabeza",
+  "survival_water_3": "Estás gravemente deshidratado",
+  "survival_awake_0": "Descansado",
+  "survival_awake_1": "Empiezas a cansarte",
+  "survival_awake_2": "Estás agotado",
+  "survival_awake_3": "Estás a punto de desplomarte",
+  "survival_title": "Supervivencia"
+}

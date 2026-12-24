@@ -158,7 +158,28 @@ if health is not None:  # not every world has it
 ```
 Count by the time elapsed (`elapsed_minutes`), not by the turn: a turn lasts from a minute to several days.
 
+### What makes a mod good for the player (they cannot read code):
+- Every text the player can see (name, description, panel titles and lines, button labels, messages, names of
+  things the mod invents) is written in the language of the request. Plain text only: no Markdown, no HTML.
+- Whatever the mod counts or remembers (a gauge, money owed, a reward list, the weather) is shown in an
+  `axiom.ui.web:side_panel`, with what it means and when something happens ("Bounty 15 / hunters at 50"),
+  from the first turn, before anything was saved.
+- The narrator only knows what you write to it: when a field expects an id or a fixed word, list every accepted
+  value in its instruction. A handler gets whatever the AI wrote, null and text included: ignore what it cannot
+  use, never let it raise (`try: n = int(value) except (TypeError, ValueError): return`).
+- Worlds differ: the money or health stat may have another name or not exist. Look it up in `turn_ctx.all_stats`
+  without assuming it, and when it is missing keep your own count or say so in the panel.
+- Things that happen "at" an amount or a date must happen by themselves: tell the narrator, in a prompt section,
+  what to make happen now.
+- A panel's `render(session)` and a button's `on_click(session)` have no date, stats or turn: only
+  `ctx.store.get(session, ...)`. Save in `after_step` whatever the panel must show (the day, a count).
+- What is used once (a dice roll, a warning) is deleted by the turn that used it.
+- A button's `on_click(session)` saves with `ctx.store.set(session, ...)` and returns a short sentence. In tests:
+  `ctx.slots["axiom.ui.web:action_button"][0]["on_click"](turn)`.
+
 ### Mods without code (preferred whenever they are enough):
+A character who follows the player, a tone, a house rule the narrator applies by himself need NO code: put them
+in `data/prompts/`. 
 When the request only adds content (lore, stats, rules, characters, places, objects, dated events, a narration style), write NO main.py, no tests, no
 `[contributes]`: only mod.toml and files under `data/` (no other file is accepted there). They apply to every universe.
 - `data/lore/<name>.md`: a header between two `+++` lines (TOML: name, category, keywords = "a, b"), then the text.

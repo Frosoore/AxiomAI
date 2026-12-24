@@ -116,7 +116,7 @@ def _decode(raw: Any, default: Any) -> Any:
 
 def _turn_fields(turn_ctx: Any, *, writing: bool = False) -> tuple[str, str, int, Any]:
     """(db_path, save_id, step, write_batch) of a turn context, or of a session (what a panel
-    or a button of an interface receives): outside a turn values can only be read. Before the turn starts (hook
+    or a button of an interface receives). Before the turn starts (hook
     `axiom.kernel:collect_intents`) there is no write batch: values can only be read."""
     db_path = getattr(turn_ctx, "db_path", "")
     save_id = getattr(turn_ctx, "save_id", "")
@@ -140,6 +140,11 @@ def _past_step(turn_ctx: Any) -> int | None:
     return turn_ctx.state_turn_id if getattr(turn_ctx, "is_regeneration", False) else None
 
 
+def _is_session(ctx: Any) -> bool:
+    """A session, not a turn: what a button of an interface receives."""
+    return callable(getattr(ctx, "take_turn", None))
+
+
 class ModStore:
     """Versioned key-value store of one mod (``ctx.store``)."""
 
@@ -158,12 +163,19 @@ class ModStore:
         return self.get_at(db_path, save_id, key, default, at_step=_past_step(turn_ctx))
 
     def set(self, turn_ctx: Any, key: str, value: Any) -> None:
-        """Stage ``key = value`` from this turn's step (committed with the turn)."""
+        """Stage ``key = value`` from this turn's step (committed with the turn). Given the
+        session (a button of the interface), the value is written at once, as of the last turn."""
+        if _is_session(turn_ctx):
+            self.set_at(turn_ctx.db_path, turn_ctx.save_id, key, value, step=turn_ctx.turn_id)
+            return
         _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
         batch.stage_kv(self.mod_id, key, json.dumps(value, ensure_ascii=False), step)
 
     def delete(self, turn_ctx: Any, key: str) -> None:
-        """Stage the deletion of ``key`` from this turn's step."""
+        """Stage the deletion of ``key`` from this turn's step (at once, given the session)."""
+        if _is_session(turn_ctx):
+            self.delete_at(turn_ctx.db_path, turn_ctx.save_id, key, step=turn_ctx.turn_id)
+            return
         _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
         batch.stage_kv(self.mod_id, key, None, step)
 

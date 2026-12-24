@@ -1,0 +1,20 @@
+{
+  "title": "Sobrevivência",
+  "description": "Fome, sede e cansaço: refeições, bebidas e noites contam, e você é avisado quando o corpo reclama.",
+  "survival_food": "Fome",
+  "survival_water": "Sede",
+  "survival_awake": "Sono",
+  "survival_food_0": "Tudo bem",
+  "survival_food_1": "Você começa a ter fome",
+  "survival_food_2": "Você está faminto e fraco",
+  "survival_food_3": "Você está morrendo de fome",
+  "survival_water_0": "Tudo bem",
+  "survival_water_1": "Você está com sede",
+  "survival_water_2": "Você está com muita sede e dor de cabeça",
+  "survival_water_3": "Você está gravemente desidratado",
+  "survival_awake_0": "Descansado",
+  "survival_awake_1": "O cansaço está chegando",
+  "survival_awake_2": "Você está exausto",
+  "survival_awake_3": "Você está prestes a desabar",
+  "survival_title": "Sobrevivência"
+}

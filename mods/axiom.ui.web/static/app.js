@@ -5604,6 +5604,11 @@ function updateMultiplayerLobby() {
 async function illustrateCurrentScene() {
   if (!STATE.activeSession) return;
   if (!isModUsable('axiom.illustrations')) return;
+  // "mock" (the default) draws a one-pixel test picture: say that nothing is set up.
+  if ((STATE.config || {}).image_backend === 'mock') {
+    alert(tr('image_not_configured'));
+    return;
+  }
   const btn = document.getElementById('btn-illustrate-scene');
   if (btn) btn.disabled = true;
   showImagePlaceholder();

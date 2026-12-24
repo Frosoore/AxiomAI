@@ -104,6 +104,7 @@ class AppConfig:
         image_cfg_scale:     Classifier Free Guidance scale.
         image_comfyui_workflow: Optional path to a ComfyUI workflow JSON file or a serialized workflow JSON string.
         image_gemini_model:  Gemini image model used by the "gemini" image backend.
+        image_venice_model:  Image model used by the "venice" image backend.
         image_timeout:       Max seconds to wait for a local image backend
                              (SD WebUI request / ComfyUI polling) per image.
     """
@@ -204,6 +205,7 @@ class AppConfig:
     image_cfg_scale: float = 7.0
     image_comfyui_workflow: str = ""
     image_gemini_model: str = "gemini-2.5-flash-image"
+    image_venice_model: str = "venice-sd35"
     image_timeout: int = 180
 
     # Mod configuration settings: open mapping of mod_id -> settings dict

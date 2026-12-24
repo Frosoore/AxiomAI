@@ -651,6 +651,7 @@ diagnostic_view_failures = "Показать неудавшиеся тесты"
 diagnostic_copy_all = "Копировать всё"
 generating_image = "Создание иллюстрации…"
 no_narrative_to_illustrate = "Нет сцены для иллюстрации."
+image_not_configured = "Служба изображений не настроена. Выберите её в настройках, вкладка «Иллюстрации»."
 
 # Embedding runtime / VC++ Redistributable warning (Windows GUI)
 vcredist_title = "Отсутствует компонент Windows"

@@ -55,6 +55,7 @@ class ImageSettingsTab(QWidget):
         self._image_backend_combo.addItem("Stable Diffusion (WebUI)", "stable_diffusion")
         self._image_backend_combo.addItem("ComfyUI", "comfyui")
         self._image_backend_combo.addItem("Google Gemini (cloud)", "gemini")
+        self._image_backend_combo.addItem("Venice (cloud)", "venice")
 
         self._image_url = doc(QLineEdit(), "settings.image_url")
         self._image_url.setPlaceholderText("e.g. http://127.0.0.1:7860")

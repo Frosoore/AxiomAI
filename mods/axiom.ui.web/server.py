@@ -1824,8 +1824,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                             keys = entry.get("keys", [])
                             keywords_str = ", ".join(keys) if isinstance(keys, list) else str(keys)
                             
-                            conn.execute("INSERT INTO Lore_Book (entry_id, category, name, keywords, content) VALUES (?, 'SillyTavern', ?, ?, ?);",
-                                         (str(uuid.uuid4()), entry_name, keywords_str, entry_content))
+                            category = "Constant" if entry.get("constant") else "SillyTavern"
+                            conn.execute("INSERT INTO Lore_Book (entry_id, category, name, keywords, content) VALUES (?, ?, ?, ?, ?);",
+                                         (str(uuid.uuid4()), category, entry_name, keywords_str, entry_content))
 
                     # Insert default player save turn 0
                     if all_variants:
@@ -2701,7 +2702,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     force=True,
                 )
                 if not img_path:
-                    self.send_error_json(502, "Image generation returned no image (check backend settings).")
+                    self.send_error_json(502, illus_svc.last_error or "Image generation returned no image (check backend settings).")
                     return
                 self.send_json({
                     "status": "success",

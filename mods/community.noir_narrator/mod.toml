@@ -1,0 +1,12 @@
+[mod]
+id = "community.noir_narrator"
+version = "1.0.0"
+axiom_api = 1
+name = "Film noir narrator"
+description = "The story is told like a hard-boiled detective novel: rain, short sentences, dry wit. No code."
+author = "Axiom Community"
+# Example of a mod without code: off until the player turns it on.
+enabled_by_default = false
+
+[contributes]
+slots = ["axiom.kernel:data_folders"]

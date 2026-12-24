@@ -1,0 +1,20 @@
+{
+  "title": "생존",
+  "description": "배고픔, 갈증, 피로: 식사와 음료, 잠이 중요하며 몸이 보내는 신호를 알려 줍니다.",
+  "survival_food": "배고픔",
+  "survival_water": "갈증",
+  "survival_awake": "수면",
+  "survival_food_0": "괜찮음",
+  "survival_food_1": "배가 고파지기 시작한다",
+  "survival_food_2": "몹시 배고프고 기운이 없다",
+  "survival_food_3": "굶어 죽을 지경이다",
+  "survival_water_0": "괜찮음",
+  "survival_water_1": "목이 마르다",
+  "survival_water_2": "몹시 목이 마르고 머리가 아프다",
+  "survival_water_3": "심한 탈수 상태다",
+  "survival_awake_0": "개운함",
+  "survival_awake_1": "피곤해지기 시작한다",
+  "survival_awake_2": "완전히 지쳤다",
+  "survival_awake_3": "곧 쓰러질 것 같다",
+  "survival_title": "생존"
+}

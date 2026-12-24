@@ -1,0 +1,20 @@
+{
+  "title": "サバイバル",
+  "description": "空腹・渇き・疲労：食事、飲み物、睡眠が意味を持ち、体が限界を訴えると知らせます。",
+  "survival_food": "空腹",
+  "survival_water": "渇き",
+  "survival_awake": "睡眠",
+  "survival_food_0": "大丈夫",
+  "survival_food_1": "お腹が空いてきた",
+  "survival_food_2": "ひどく空腹で力が出ない",
+  "survival_food_3": "飢え死にしそうだ",
+  "survival_water_0": "大丈夫",
+  "survival_water_1": "喉が渇いた",
+  "survival_water_2": "ひどく喉が渇き、頭が痛む",
+  "survival_water_3": "重い脱水状態だ",
+  "survival_awake_0": "元気",
+  "survival_awake_1": "疲れてきた",
+  "survival_awake_2": "疲れ果てている",
+  "survival_awake_3": "今にも倒れそうだ",
+  "survival_title": "サバイバル"
+}

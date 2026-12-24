@@ -50,6 +50,12 @@ class ImageGenerator:
     def __init__(self, config: AppConfig, llm: LLMBackend | None = None) -> None:
         self.config = config
         self._llm = llm
+        #: Why the last image failed, for the player.
+        self.last_error = ""
+
+    def _fail(self, message: str) -> None:
+        self.last_error = message
+        logger.warning(message)
 
     def generate_prompt(
         self,
@@ -140,8 +146,11 @@ class ImageGenerator:
         if backend == "gemini":
             return self._generate_gemini(prompt, save_path)
 
+        if backend == "venice":
+            return self._generate_venice(prompt, save_path)
+
         if backend not in ("stable_diffusion", "comfyui"):
-            logger.warning(f"Unknown image backend '{backend}': no image generated.")
+            self._fail(f"Unknown image backend '{backend}': no image generated.")
             return None
 
         # Local backends can be slow (first call loads the model, AMD/CPU rigs
@@ -165,7 +174,7 @@ class ImageGenerator:
                 if response.status_code == 404:
                     # The WebUI is up but its API is not: /sdapi/* only exists
                     # when the server was started with the --api flag.
-                    logger.warning(
+                    self._fail(
                         f"SD WebUI at {api_url} answered 404 on {url}: the server is "
                         f"running WITHOUT its API. Restart it with the --api option "
                         f"(e.g. ./webui.sh --api or COMMANDLINE_ARGS=\"--api\")."
@@ -180,15 +189,15 @@ class ImageGenerator:
                     logger.info(f"Successfully saved SD image to {save_path}")
                     return str(save_path.resolve())
                 else:
-                    logger.warning("No images returned from SD WebUI API.")
+                    self._fail("No images returned from SD WebUI API.")
             except requests.exceptions.Timeout:
-                logger.warning(
+                self._fail(
                     f"Stable Diffusion image generation timed out after {timeout_s}s. "
                     f"Increase the image timeout in the settings (slow hardware needs "
                     f"more, especially on the first image while the model loads)."
                 )
             except Exception as e:
-                logger.warning(
+                self._fail(
                     f"Stable Diffusion image generation failed: {e}. "
                     f"Please verify that Stable Diffusion WebUI is running at {api_url} and started with the --api option."
                 )
@@ -217,7 +226,7 @@ class ImageGenerator:
                         detail = "; ".join(p for p in parts if p)
                     except Exception:
                         detail = response.text[:300]
-                    logger.warning(
+                    self._fail(
                         f"ComfyUI rejected the workflow: {detail or 'invalid prompt'}. "
                         f"Check the model/node names in your workflow (settings, "
                         f"Illustration tab)."
@@ -228,7 +237,7 @@ class ImageGenerator:
                 res_data = response.json()
                 prompt_id = res_data.get("prompt_id")
                 if not prompt_id:
-                    logger.warning("ComfyUI response did not contain prompt_id.")
+                    self._fail("ComfyUI response did not contain prompt_id.")
                     return None
 
                 logger.info(f"ComfyUI prompt submitted. ID: {prompt_id}. Polling for completion...")
@@ -247,10 +256,10 @@ class ImageGenerator:
                                 completed_data = hist_data[prompt_id]
                                 break
                     except Exception as poll_err:
-                        logger.warning(f"Error polling ComfyUI history: {poll_err}")
+                        logger.debug(f"Error polling ComfyUI history: {poll_err}")
 
                 if not completed_data:
-                    logger.warning(
+                    self._fail(
                         f"ComfyUI generation not finished after {timeout_s}s. "
                         f"Increase the image timeout in the settings if your "
                         f"hardware needs more time per image."
@@ -269,7 +278,7 @@ class ImageGenerator:
                         break
 
                 if not image_info:
-                    logger.warning("Could not find generated image info in ComfyUI outputs.")
+                    self._fail("Could not find generated image info in ComfyUI outputs.")
                     return None
 
                 filename_param = image_info["filename"]
@@ -287,7 +296,7 @@ class ImageGenerator:
                 return str(save_path.resolve())
 
             except Exception as e:
-                logger.warning(
+                self._fail(
                     f"ComfyUI image generation failed: {e}. "
                     f"Please verify that ComfyUI is running at {api_url}."
                 )
@@ -305,7 +314,7 @@ class ImageGenerator:
         """
         api_key = (self.config.gemini_api_key or "").strip()
         if not api_key:
-            logger.warning(
+            self._fail(
                 "Gemini image backend selected but no Gemini API key is configured: "
                 "no image generated."
             )
@@ -334,19 +343,54 @@ class ImageGenerator:
             )
             img_data = client.generate_image_bytes(prompt, aspect_ratio=aspect_ratio)
             if not img_data:
-                logger.warning("Gemini response did not contain an image part.")
+                self._fail("Gemini response did not contain an image part.")
                 return None
 
             save_path.write_bytes(img_data)
             logger.info(f"Successfully saved Gemini image to {save_path}")
             return str(save_path.resolve())
         except Exception as e:
-            logger.warning(
+            self._fail(
                 f"Gemini image generation failed: {e}. "
                 f"Please verify the API key and the image model "
                 f"'{self.config.image_gemini_model}' in the settings."
             )
             return None
+
+    def _generate_venice(self, prompt: str, save_path: Path) -> str | None:
+        """Generate an image with the Venice API (cloud), with the Venice key of the text AI."""
+        import requests
+
+        api_key = (self.config.venice_api_key or "").strip()
+        if not api_key:
+            self._fail("Venice images need a Venice API key (Settings, cloud AI). No image generated.")
+            return None
+        payload = {
+            "model": self.config.image_venice_model,
+            "prompt": prompt[:1500],
+            "width": min(1280, self.config.image_width),
+            "height": min(1280, self.config.image_height),
+            "steps": min(30, self.config.image_steps),
+            "cfg_scale": self.config.image_cfg_scale,
+            "format": "png",
+            "return_binary": False,
+            "hide_watermark": True,
+        }
+        try:
+            response = requests.post(
+                "https://api.venice.ai/api/v1/image/generate",
+                json=payload,
+                headers={"Authorization": f"Bearer {api_key}"},
+                timeout=max(10, self.config.image_timeout),
+            )
+            if response.status_code != 200:
+                self._fail(f"Venice refused the image ({response.status_code}): {response.text[:200]}")
+                return None
+            save_path.write_bytes(base64.b64decode(response.json()["images"][0]))
+        except Exception as e:
+            self._fail(f"Venice image generation failed: {e}")
+            return None
+        return str(save_path.resolve())
 
     def _save_mock_image(self, save_path: Path) -> str:
         """Write the mock PNG data to the target path."""

@@ -1,0 +1,20 @@
+{
+  "title": "Sopravvivenza",
+  "description": "Fame, sete e stanchezza: pasti, bevande e notti contano, e vieni avvisato quando il corpo protesta.",
+  "survival_food": "Fame",
+  "survival_water": "Sete",
+  "survival_awake": "Sonno",
+  "survival_food_0": "Tutto bene",
+  "survival_food_1": "Cominci ad avere fame",
+  "survival_food_2": "Hai molta fame e sei debole",
+  "survival_food_3": "Stai morendo di fame",
+  "survival_water_0": "Tutto bene",
+  "survival_water_1": "Hai sete",
+  "survival_water_2": "Hai molta sete e mal di testa",
+  "survival_water_3": "Sei gravemente disidratato",
+  "survival_awake_0": "Riposato",
+  "survival_awake_1": "Cominci a essere stanco",
+  "survival_awake_2": "Sei esausto",
+  "survival_awake_3": "Stai per crollare",
+  "survival_title": "Sopravvivenza"
+}

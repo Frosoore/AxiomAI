@@ -286,8 +286,24 @@ class KernelRegistry:
         time, where calling every one would repeat a costly work."""
         for mod_id, callback in reversed(self._ordered(list(self._hooks.get(hook_name, [])))):
             if mod_id not in self._faulted:
-                return callback(*args, **kwargs)
+                try:
+                    return callback(*args, **kwargs)
+                except Exception as err:
+                    self._drop_broken_pipeline(mod_id, hook_name, err)
+                    raise
         return None
+
+    def _drop_broken_pipeline(self, mod_id: str, hook_name: str, err: Exception) -> None:
+        """A third-party mod that replaced the turn and crashes would fail every turn: it is
+        turned off, and the player is told which one (the AI's own errors are not its fault)."""
+        # By name: the kernel knows no AI provider (cancellation and the provider's errors).
+        passing = {"StepCancelled", "LLMConnectionError", "LLMParseError"}
+        if mod_id.startswith(("axiom.", "core.")) or passing & {c.__name__ for c in type(err).__mro__}:
+            return
+        self._on_fault(mod_id, f"hook '{hook_name}'", err)
+        raise RuntimeError(
+            f"The mod '{mod_id}' crashed and was turned off ({err}). Send your message again."
+        ) from err
 
     def has_hook(self, hook_name: str) -> bool:
         """Check if any callbacks are registered for a given hook."""

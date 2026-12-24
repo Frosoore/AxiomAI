@@ -79,20 +79,19 @@ def test_manifest_localized_name_and_description():
     assert "règles" in manifest.localized_description("fr").lower() or "entités" in manifest.localized_description("fr").lower()
 
 
-def test_community_mod_fallback_to_english():
+def test_community_mod_fallback_to_english(tmp_path: Path):
     """A community mod with only an English locale falls back gracefully to English for other app languages."""
-    manifest = parse_manifest_file("mods/community.survival/mod.toml")
+    mod_dir = tmp_path / "community.english_only"
+    (mod_dir / "locales").mkdir(parents=True)
+    (mod_dir / "mod.toml").write_text(
+        '[mod]\nid = "community.english_only"\nversion = "1.0.0"\naxiom_api = 1\n'
+        'name = "raw name"\ndescription = "raw description"\n'
+    )
+    (mod_dir / "locales" / "en.json").write_text('{"title": "Survival", "description": "A survival extension mod."}')
+    manifest = parse_manifest_file(mod_dir / "mod.toml")
 
-    # community.survival only has locales/en.json
-    assert "en" in manifest.locales
-    assert manifest.localized_name("en") == "Survival"
-
-    # Querying other languages should fall back to English
-    assert manifest.localized_name("fr") == "Survival"
-    assert manifest.localized_name("es") == "Survival"
-    assert manifest.localized_name("ja") == "Survival"
-    assert manifest.localized_name("de") == "Survival"
-
+    for lang in ("en", "fr", "es", "ja", "de"):
+        assert manifest.localized_name(lang) == "Survival"
     assert "survival extension mod" in manifest.localized_description("fr").lower()
     assert "survival extension mod" in manifest.localized_description("ja").lower()
 

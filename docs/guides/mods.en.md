@@ -4,7 +4,7 @@
 
 Axiom AI uses an **extensible micro-kernel architecture**: most gameplay mechanics, narrative orchestration, cognitive memory, AI inference providers, help tooling, SillyTavern import, and user interfaces live in modular **mods** (folders or `.axmod` ZIP archives), while the core (`axiom/`) provides the kernel, SQLite persistence, event sourcing, transactional turns and the universe format.
 
-This guide documents the architecture, the **17 official mods + 1 bundled example** (`community.survival`), the authoring workflow, CLI commands, and current boundaries.
+This guide documents the architecture, the **17 official mods + 3 bundled examples** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), the authoring workflow, CLI commands, and current boundaries.
 
 ---
 
@@ -56,7 +56,7 @@ The modding system is built around three core principles:
 
 ---
 
-## 3. Directory of the 17 Official Mods (+ 1 Bundled Example)
+## 3. Directory of the 17 Official Mods (+ 3 Bundled Examples)
 
 | Mod ID | Role & Responsibility | Key Anchor Points | Persistence Policy |
 | --- | --- | --- | --- |
@@ -77,7 +77,9 @@ The modding system is built around three core principles:
 | **`axiom.cli`** | Interactive terminal-based text adventure (`axiom play`). | Service `cli_play`. | None |
 | **`axiom.help_system`** | Integrated documentation dialogs, tooltips, and F1 help bridge (headless-safe). | Service `help_system`; Slot `axiom.help_system:contributions`. | None |
 | **`axiom.sillytavern`** | SillyTavern character card (`.png` / `.json`) importer. | Service `sillytavern`. | None |
-| **`community.survival`** *(example, off by default)* | Reference community hook mod adding survival guidelines and fatigue events. | Slot `axiom.turn:prompt_sections`; Hooks `gather_context`, `after_step`. | `events` (`Event_Log`) |
+| **`community.survival`** *(example, off by default)* | Hunger, thirst and sleep: the narrator reports meals and nights, the engine keeps the clocks and tells the player. | Slots `prompt_sections`, `output_fields`, `side_panel`; Hook `response_parsed`. | `events` (`Event_Log`) |
+| **`community.stray_dog`** *(example, no code, off by default)* | A three-legged dog that follows the player in any universe. | `data/entities`, `data/prompts` | None |
+| **`community.noir_narrator`** *(example, no code, off by default)* | The narrator tells the story like a noir novel. | `data/prompts` | None |
 
 ---
 

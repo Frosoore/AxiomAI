@@ -4,7 +4,7 @@
 
 Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et le format des univers.
 
-Ce guide présente l'architecture, les **17 mods officiels + 1 exemple fourni** (`community.survival`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
+Ce guide présente l'architecture, les **17 mods officiels + 3 exemples fournis** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
 
 ---
 
@@ -56,7 +56,7 @@ Le système de mods repose sur trois principes directeurs :
 
 ---
 
-## 3. Répertoire des 17 Mods Officiels (+ 1 Exemple Fourni)
+## 3. Répertoire des 17 Mods Officiels (+ 3 Exemples Fournis)
 
 | Mod ID | Rôle & Responsabilité | Points d'ancrage clés | Politique de Persistance |
 | --- | --- | --- | --- |
@@ -77,7 +77,9 @@ Le système de mods repose sur trois principes directeurs :
 | **`axiom.cli`** | Aventure textuelle interactive dans le terminal (`axiom play`). | Service `cli_play`. | Aucune |
 | **`axiom.help_system`** | Fenêtres d'aide intégrée, infobulles et raccourci F1 (compatible headless sans PySide6). | Service `help_system` ; Slot `axiom.help_system:contributions`. | Aucune |
 | **`axiom.sillytavern`** | Importateur de fiches personnages SillyTavern (`.png` / `.json`). | Service `sillytavern`. | Aucune |
-| **`community.survival`** *(exemple, désactivé par défaut)* | Mod communautaire de référence ajoutant directives de survie et événements de fatigue. | Slot `axiom.turn:prompt_sections` ; Hooks `gather_context`, `after_step`. | `events` (`Event_Log`) |
+| **`community.survival`** *(exemple, désactivé par défaut)* | Faim, soif et sommeil : le narrateur signale repas et nuits, le moteur tient les compteurs et prévient le joueur. | Slots `prompt_sections`, `output_fields`, `side_panel` ; Hook `response_parsed`. | `events` (`Event_Log`) |
+| **`community.stray_dog`** *(exemple sans code, désactivé par défaut)* | Un chien à trois pattes qui suit le joueur dans n'importe quel univers. | `data/entities`, `data/prompts` | Aucune |
+| **`community.noir_narrator`** *(exemple sans code, désactivé par défaut)* | Le narrateur raconte comme dans un polar. | `data/prompts` | Aucune |
 
 ---
 

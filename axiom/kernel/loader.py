@@ -508,13 +508,13 @@ def _load_mod_root(
             sys.modules[module_name] = module
             try:
                 spec.loader.exec_module(module)
-            except Exception as err:
+            except (Exception, SystemExit) as err:  # a mod's sys.exit() must not close Axiom
                 raise ModLoadError(f"Failed to execute mod '{manifest.id}' code: {err}") from err
 
             if hasattr(module, "init") and callable(module.init):
                 try:
                     module.init(mod_ctx)
-                except Exception as err:
+                except (Exception, SystemExit) as err:
                     raise ModLoadError(f"Error during init() of mod '{manifest.id}': {err}") from err
 
         _check_custom_storage_registered(manifest)

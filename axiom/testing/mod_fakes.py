@@ -33,6 +33,12 @@ class FakeStore:
     def delete(self, turn_ctx: Any, key: str) -> None:
         self.values.pop(key, None)
 
+    def get_at(self, db_path: str, save_id: str, key: str, default: Any = None, **_kw: Any) -> Any:
+        return self.get(None, key, default)
+
+    def set_at(self, db_path: str, save_id: str, key: str, value: Any, **_kw: Any) -> None:
+        self.set(None, key, value)
+
 
 class FakeJournal:
     """`ctx.journal` in memory; `events` holds the (type, payload) emitted."""
@@ -64,6 +70,7 @@ class FakeContext:
         self.hooks: dict[str, list[Callable[..., Any]]] = {}
         self.slots: dict[str, list[Any]] = {}
         self.services: dict[str, Any] = {}
+        self.config: dict[str, Any] = {}
 
     def register_hook(self, hook_name: str, callback: Callable[..., Any]) -> None:
         self.hooks.setdefault(hook_name, []).append(callback)
@@ -85,6 +92,9 @@ class FakeContext:
 
     def spawn_job(self, target: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
         target(*args, **kwargs)
+
+    def is_mod_active(self, mod_id: str) -> bool:
+        return True
 
     def should_stop(self) -> bool:
         return False

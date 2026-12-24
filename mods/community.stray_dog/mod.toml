@@ -1,0 +1,12 @@
+[mod]
+id = "community.stray_dog"
+version = "1.0.0"
+axiom_api = 1
+name = "Three-legged dog"
+description = "A stray dog with three legs, a good nose and no manners follows you in any world. No code."
+author = "Axiom Community"
+# Example of a mod without code: off until the player turns it on.
+enabled_by_default = false
+
+[contributes]
+slots = ["axiom.kernel:data_folders"]
