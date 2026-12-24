@@ -111,3 +111,12 @@
     narrateur, tous les lieux de la carte donnés, faux échecs supprimés, « Régénérer » garde les résultats du tour ;
   - création : univers peuplé par l'IA jouable (joueur avec stats et lieu, personnages placés, règles possibles, événements
     étalés), relance sans doublons, vrai aperçu dans le web, `axiom populate -t all` ; le Mini-Dico garde les secrets.
+- Mémoire longue activée d'office avec une IA en ligne (« auto »). Sept agents, un domaine chacun ; intégré après relecture :
+  - tour : seconde lecture du récit pour tenir les comptes, issue des actions risquées tirée par le moteur, objets renommés
+    reconnus, tics signalés, réponse vide redemandée une fois ;
+  - contenu : trois nouveaux univers, Myria enrichie (mort en Hardcore, guérison fixe), textes de départ en 10 langues ;
+  - web refait (téléphone, résumé de l'histoire, changements du tour), bureau simplifié, panneaux des mods au bureau ;
+  - démarrage : Ollama lit le tour entier (TICKET-164), pannes d'IA en langage courant, `axiom setup`, TICKET-063 ;
+  - sauvegardes : réécriture interrompue restaurée, partie ouverte deux fois, archives abîmées refusées ;
+  - mods : survie jouable, mods de l'IA essayés avant installation, images Venice (TICKET-064), deux exemples sans code.
+  Tickets fermés : 063, 064, 163, 164, 165 ; restes regroupés dans 166.

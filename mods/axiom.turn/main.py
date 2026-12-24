@@ -295,6 +295,9 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
 
     # Step 4: Parse Response & output_fields routing & final_text_filter chain
     engine.step_4_parse_response(ctx)
+    if not ctx.narrative_text.strip():  # it happens now and then: ask once more before giving up
+        engine.step_3_execute_inference(ctx, stream_cb=filtered_stream_cb if base_stream_cb else None)
+        engine.step_4_parse_response(ctx)
     if not ctx.narrative_text.strip():
         # A turn without a story would be saved with the player's words in its place.
         from axiom.backends.failures import failure

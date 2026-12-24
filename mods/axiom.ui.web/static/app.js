@@ -1440,6 +1440,7 @@ function describeChanges(before, after) {
       const label = statInfo(k).name || k;
       const delta = Number(p.stats[k]) - Number(old.stats[k]);
       const numeric = a !== '' && b !== '' && !isNaN(delta);
+      if (numeric && Math.abs(delta) < 0.5) return; // slow healing: not news
       out.push({
         kind: numeric ? (delta > 0 ? 'up' : 'down') : 'word',
         text: numeric ? `${who}${label} ${delta > 0 ? '+' : '−'}${fmtNum(String(Math.abs(delta)))} (${b})` : `${who}${label}: ${b}`

@@ -196,3 +196,8 @@ def test_the_narrator_reads_what_the_player_carries_next_to_the_action(game):
     InventoryService.add(*game, "crown", holder_id="maela")
     asked = _turn(game, json.loads(EMPTY))[1].prompts[0][-2]["content"]
     assert "carries Sack (Rope x2), their clothes. Nothing else" in asked and "Crown" not in asked
+
+
+def test_an_empty_answer_is_asked_once_more(game):
+    narrator = Narrator(["", f"She smiles.\n~~~json\n{EMPTY}\n~~~"])
+    assert _play(game, narrator).take_turn("Hello").narrative_text == "She smiles."

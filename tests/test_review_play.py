@@ -71,7 +71,7 @@ def test_stream_errors_cuts_and_stop_are_seen():
 
 def test_a_turn_without_story_is_not_recorded(save):  # noqa: F811
     session = _session(save)
-    session._llm.answers = [""]
+    session._llm.answers = ["", ""]  # an empty answer is asked once more
     with pytest.raises(LLMConnectionError):
         session.take_turn("I open the door")
     assert _turns(save) == [] and session.turn_id == 0

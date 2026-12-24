@@ -13,8 +13,6 @@
 | TICKET-059| Test threadé flaky : `test_generation_cancel.py::test_registre_cancel_active_generations` (passe en isolation, flanche sous charge) | ouvert — fiabilité de la suite |
 | TICKET-061| i18n : placeholders/titres encore en dur dans les éditeurs du Studio | ouvert — mineur (textes traduits le 2026-12-24 ; il reste environ 25 infobulles en anglais dans les éditeurs) |
 | TICKET-062| 🚀 **Préparation bêta publique** : items 1/2/4 ✅ **validés GUI (2026-06-13)** ; reste **check Windows** + **screens/GIF** | ouvert — chantier, priorité haute |
-| TICKET-063| Backend `openai` : modèles reasoning (gpt-5/o-series) incompatibles avec le payload actuel (`max_tokens`→`max_completion_tokens`, `temperature` figée à 1) | ouvert — suite de `feature-cloud-text-providers` |
-| TICKET-064| Backend d'**images** Venice AI (`POST /image/generate`, clé `venice_api_key` déjà en config) | ouvert — idée feature |
 | TICKET-065| `world_tension_level` : **deux casses de clé** (`World_Tension_Level` seedée/lue par le Chronicler vs `world_tension_level` écrite par Studio/compilateur) → le curseur de tension du Studio est sans effet réel | ouvert — bug latent |
 | TICKET-067| Suite de tests : **segfault** quand `test_ambiance_manager.py` (Qt multimédia) précède `test_arbitrator.py` (import torch→triton) — `pytest tests/` plante, chaque moitié passe seule | ouvert — fiabilité de la suite, environnement (Python 3.14/Fedora) |
 | TICKET-069| **Validation Windows sur machine réelle** : 🔄 **gros lot fait les 2026-06-14** (crash WinError 32 résolu, classe connexion-non-fermée corrigée moteur+app, suite 753✅, **`run.bat`/startup_check OK + `main.py` atteint la boucle d'événements sans crash**, **audio requalifié quasi nul** : Ogg/FLAC/AAC supportés sur Win11 + aucun asset audio embarqué — cf. `TICKET-062-windows-support/CHANGELOG.md`). Reste : **un vrai tour de jeu GUI** + génération d'images locale | ouvert — bien allégé |
@@ -125,38 +123,6 @@ en « dette assumée » côté doc) :
 À faire : clés i18n ×10 langues + branchement `tr()` (+ retranslate si l'éditeur reste vivant au
 changement de langue). Les placeholders purement techniques (URLs, noms de modèles dans les
 settings) sont volontairement exclus.
-
----
-
-## TICKET-063 — Backend `openai` : modèles reasoning (gpt-5 / o-series) incompatibles
-
-**Constat (2026-06-12, en livrant `feature-cloud-text-providers` ; ex-061 renuméroté au merge).**
-Le backend `openai` passe par `UniversalClient`, dont le payload utilise `max_tokens` et
-`temperature=0.7`. Les modèles « reasoning » d'OpenAI (famille gpt-5, o-series) **refusent ce
-payload en 400** : ils exigent `max_completion_tokens` à la place de `max_tokens` et n'acceptent
-que `temperature=1` (défaut). Le défaut livré (`gpt-4.1-mini`, paramètres classiques) fonctionne ;
-c'est le choix manuel d'un modèle reasoning qui casse.
-
-**Piste.** Détection du préfixe de modèle (`gpt-5`, `o1`/`o3`/`o4`) dans `UniversalClient` ou un
-paramètre de construction supplémentaire dans `build_llm_from_config` (comme `max_stop_sequences`) :
-basculer `max_tokens`→`max_completion_tokens` et omettre `temperature`/`top_p`.
-
-**Priorité :** basse tant que le défaut documenté reste un modèle classique.
-
----
-
-## TICKET-064 — Backend d'images Venice AI
-
-**Idée (2026-06-12, sortie du malentendu initial de la session cloud-providers ; ex-062 renuméroté
-au merge).** Venice AI expose une API d'images native `POST https://api.venice.ai/api/v1/image/generate`
-(Bearer, JSON `{model, prompt, negative_prompt, width≤1280, height≤1280, steps, cfg_scale, format,
-return_binary}` → `{"images": ["<base64>"]}`), qui mappe **exactement** les paramètres existants de
-la config image (`image_width/height/steps/cfg_scale`). La clé `venice_api_key` existe déjà depuis
-`feature-cloud-text-providers`. Ajouter un backend `venice` dans `mods/axiom.illustrations/image_generator.py` (même
-patron que `_generate_gemini` : échec → None, TICKET-045) + entrée combo dans l'onglet Illustration
-+ champ modèle (`image_venice_model`, ex. `venice-sd35`, steps max 30).
-
-**Priorité :** moyenne (feature, rend l'illustration utilisable sans GPU local ni clé Google).
 
 ---
 
@@ -316,29 +282,33 @@ sur le corpus lore figé ; négligeable sur petits volumes. À ne faire que si u
 - **154** : déplacer `main_web.py` et `web/` dans `mods/axiom.ui.web/`, puis `workers/` et les parties Qt de `core/`
   dans `mods/axiom.ui.qt/`. Déplacement mécanique, mais large.
 
-## TICKET-161 — Livre de lore SillyTavern écrit en anglais, joueur français (relevé le 2026-12-24)
+## TICKET-161 — Livre de lore SillyTavern long écrit en anglais, joueur français (relevé le 2026-12-24)
 
-Une entrée venue d'une carte SillyTavern n'est donnée à l'IA que si un de ses mots-clés est écrit dans la conversation. Avec
-des mots-clés anglais (« Drowned Bell ») et un joueur français (« la Cloche Noyée »), elle ne l'est jamais : l'IA invente.
-Le filtre strict est voulu (ne pas parler de personnages que personne n'a nommés). Piste : accepter aussi les entrées très
-proches par le sens (mod de recherche), ou faire traduire les mots-clés à l'import. À décider.
+Réglé pour les livres courts (6 000 caractères au plus) : ils sont envoyés en entier. Un livre plus long garde le filtre par
+mots-clés : avec des mots anglais et un joueur français, ses entrées ne sont jamais données. Piste : traduire les mots-clés
+à l'import, ou accepter les entrées proches par le sens.
 
-## TICKET-163 — Les morts guérissent (relevé le 2026-12-24)
+## TICKET-166 — Reste après le passage des sept agents (2026-12-24)
 
-Un personnage mort à 0 de santé remonte tout seul (0,02, 0,1…) : la guérison naturelle ne connaît pas la mort. Bloquer à 0
-bloquerait aussi le mana et l'énergie : il faut un vrai état « mort ». Voisin : santé affichée « 85.00074405 », à arrondir.
+Relecture hostile de l'ensemble : pas encore faite (en attente du feu vert de l'utilisateur).
 
-## TICKET-164 — IA locales (Ollama) : fenêtre trop petite (relevé le 2026-12-24)
+À essayer sur une vraie machine : Ollama / LM Studio / KoboldCpp réels ; `run.bat` (Windows) ; services Claude, OpenAI, Gemini
+avec une vraie clé ; Firefox, Safari et un vrai téléphone ; une partie menée jusqu'à une fin ; l'écran de mort Hardcore.
 
-`axiom/backends/ollama.py` demande une fenêtre de 8 192 jetons. Une demande au narrateur en fait 11 000 à 18 000 : le début
-de la conversation est coupé sans prévenir. Agrandir coûte de la mémoire vidéo : à essayer sur une vraie machine, puis à
-rendre réglable.
+Récit et comptes :
+- une partie anglaise est passée au chinois au tour 11 (vu une fois) ;
+- `Eleven_Minutes` : la stat `Proof` reste parfois à 0 malgré des indices ; `Kettle_Station` : coque réparée pas toujours notée ;
+- petit modèle (mistral-small) : gain de la relecture des comptes non mesuré ;
+- soins à 0 de santé en mode Normal : consigne ajoutée, non rejouée.
 
-## TICKET-165 — Petits restes des essais du 2026-12-24
+Interfaces :
+- bureau : la colonne de gauche liste tous les personnages du monde (le web sépare les présents des autres) ; réponses des
+  questions de départ saisies en liste JSON ; quelques infobulles du studio en anglais ; « tu » et « vous » mélangés dans l'aide ;
+- web : lieux superposés sur la carte de Myria (pas de zoom) ; `turn_N.png` demandé à chaque tour (404) ; aide qui décrit
+  l'ancien écran ; renommer, dupliquer, exporter, importer et rejouer un ancien tour jamais cliqués ;
+- noms des lieux et des stats des univers fournis en anglais.
 
-- `community.survival` compte le sommeil et l'attente comme un effort (« 176 h of sustained exertion »).
-- Mort en mode Hardcore : aucune règle de Myria n'émet `Player_Death`, donc on n'y meurt jamais. Décision de l'utilisateur.
-- Mémoire : le résumé de l'histoire n'est pas visible dans l'interface ; croyances et profils font peut-être double emploi.
-- Carte SillyTavern : une fiche n'est trouvée que par ses mots exacts ; envoyer tout le lore quand il est court.
-- Fenêtre « Populate » du bureau : pas de case « carte ».
-- La vitesse de guérison de Myria est devinée par l'IA à chaque partie : à fixer dans l'univers.
+Sauvegardes : 10 copies de secours peuvent peser 160 Mo sur une très longue partie ; messages « disque plein » et « jouée dans
+une autre fenêtre » en anglais ; mémoire sémantique non reconstruite après une réécriture interrompue.
+
+Mods : un `mod.toml` mal écrit est ignoré sans message dans l'interface ; les mods écrits par l'IA restent inégaux.
