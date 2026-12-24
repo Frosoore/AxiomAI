@@ -26,6 +26,8 @@ class TimelineView(QWidget):
 
     widget_id: str = "timeline"
     title_key: str = "timeline"
+    order: int = 20
+    help_ref: str = "tabletop.sidebar_timeline"
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)

@@ -39,6 +39,8 @@ class InventoryTreeView(QWidget):
 
     widget_id: str = "inventory"
     title_key: str = "inventory"
+    order: int = 10
+    help_ref: str = "tabletop.sidebar_inventory"
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -82,7 +84,7 @@ class InventoryTreeView(QWidget):
         if isinstance(inventory_data, list):
             # Nested tree format
             tree_widget = QTreeWidget()
-            tree_widget.setHeaderLabels([tr("inventory"), tr("quantity") if tr("quantity") != "quantity" else "Qty"])
+            tree_widget.setHeaderLabels([tr("inventory"), tr("quantity")])
             tree_widget.setColumnCount(2)
             tree_widget.setColumnWidth(0, 180)
             self._populate_tree_nodes(tree_widget.invisibleRootItem(), inventory_data)

@@ -54,11 +54,11 @@ class StorySetupEditorWidget(QWidget):
         input_group = QHBoxLayout()
         
         self._in_id = QLineEdit()
-        self._in_id.setPlaceholderText("Tag ID (e.g., race)")
+        self._in_id.setPlaceholderText(tr("setup_tag_placeholder"))
         self._in_id.setToolTip("The ID used for @id replacements in the first message.")
         
         self._in_question = QLineEdit()
-        self._in_question.setPlaceholderText("Question Text")
+        self._in_question.setPlaceholderText(tr("setup_question_placeholder"))
         self._in_question.setToolTip("The question shown to the player.")
         
         self._in_type = QComboBox()
@@ -93,11 +93,13 @@ class StorySetupEditorWidget(QWidget):
 
     def retranslate_ui(self) -> None:
         self._header.setText(f"<b>{tr('tab_setup')}</b>")
+        self._in_id.setPlaceholderText(tr("setup_tag_placeholder"))
+        self._in_question.setPlaceholderText(tr("setup_question_placeholder"))
         self._add_btn.setText(f"{tr('add')} +")
         self._del_btn.setText(tr("delete"))
         self._table.setHorizontalHeaderLabels([
-            "ID", tr("question") if "question" in tr("ready") else "Question", 
-            tr("type") if "type" in tr("ready") else "Type", 
+            "ID", tr("question"), 
+            tr("type"), 
             "Options (JSON)", "Max Sel", tr("priority")
         ])
 

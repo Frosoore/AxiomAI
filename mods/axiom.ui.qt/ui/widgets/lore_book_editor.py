@@ -63,7 +63,7 @@ class LoreBookEditorWidget(QWidget):
         self._in_category.setToolTip("Select the category for the new lore entry")
         
         self._add_cat_btn = QPushButton("+")
-        self._add_cat_btn.setToolTip(tr("add_category_tooltip") if "add_category_tooltip" in tr("ready") else "Define a new lore category")
+        self._add_cat_btn.setToolTip(tr("add_category_tooltip"))
         self._add_cat_btn.setFixedWidth(40)
         self._add_cat_btn.clicked.connect(self._on_add_category)
         
@@ -99,12 +99,12 @@ class LoreBookEditorWidget(QWidget):
         # Bottom Actions
         bottom_row = QHBoxLayout()
         self._del_btn = QPushButton(tr("delete"))
-        self._del_btn.setToolTip(f"{tr('delete_lore_tooltip') if 'delete_lore_tooltip' in tr('ready') else 'Remove selected lore entries'} (Del)")
+        self._del_btn.setToolTip(f"{tr('delete_lore_tooltip')} (Del)")
         bottom_row.addWidget(self._del_btn)
         
         bottom_row.addStretch()
         
-        self._populate_btn = QPushButton(f"{tr('populate') if 'populate' in tr('ready') else 'Populate'} ✨")
+        self._populate_btn = QPushButton(f"{tr('populate')}")
         self._populate_btn.setToolTip("Use AI to generate lore based on your current universe settings")
         self._populate_btn.clicked.connect(lambda: self.populate_requested.emit("lore", None))
         bottom_row.addWidget(self._populate_btn)
@@ -123,7 +123,7 @@ class LoreBookEditorWidget(QWidget):
         self._del_btn.setText(tr("delete"))
         self._in_name.setPlaceholderText(tr("name"))
         self._add_cat_btn.setText("+")
-        self._add_cat_btn.setToolTip(tr("add_category_tooltip") if "add_category_tooltip" in tr("ready") else "Add new category")
+        self._add_cat_btn.setToolTip(tr("add_category_tooltip"))
         self._table.setHorizontalHeaderLabels([tr("type"), tr("name"), tr("description")])
 
     def populate(self, entries: list[dict]) -> None:

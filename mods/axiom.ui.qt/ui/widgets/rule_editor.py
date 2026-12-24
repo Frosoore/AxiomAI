@@ -156,7 +156,7 @@ class RuleEditorWidget(QWidget):
 
         # Global delete
         self._del_rule_btn = QPushButton(tr("delete"))
-        self._del_rule_btn.setToolTip(f"{tr('delete_rule_tooltip') if 'delete_rule_tooltip' in tr('ready') else 'Remove selected rules'} (Del)")
+        self._del_rule_btn.setToolTip(f"{tr('delete_rule_tooltip')} (Del)")
         self._del_rule_btn.clicked.connect(self._on_delete_rule)
         layout.addWidget(self._del_rule_btn)
 

@@ -127,7 +127,7 @@ class ScientificDistanceEntryDialog(QDialog):
     """Dialog to input distances with a power-of-10 helper for sci-fi scales."""
     def __init__(self, parent=None, initial_val=10):
         super().__init__(parent)
-        self.setWindowTitle("Distance (km)")
+        self.setWindowTitle(tr("map_distance_title"))
         layout = QVBoxLayout(self)
         
         form = QFormLayout()
@@ -311,7 +311,7 @@ class MapEditorWidget(QWidget):
             name_item.setData(loc["location_id"], Qt.UserRole)
             
             scale_key = f"scale_{loc['scale']}"
-            scale_item = QStandardItem(tr(scale_key) if scale_key in tr("ready") else loc["scale"])
+            scale_item = QStandardItem(tr(scale_key, default=loc["scale"]))
             scale_item.setEditable(False)
             
             parent_item.appendRow([name_item, scale_item])

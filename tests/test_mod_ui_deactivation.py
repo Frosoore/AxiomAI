@@ -20,6 +20,13 @@ from mods.axiom.ui.qt.ui.settings_dialog import SettingsDialog
 from mods.axiom.ui.qt.ui.tabletop_view import TabletopView
 
 
+@pytest.fixture(autouse=True)
+def _mods_loaded():
+    """The tabs come from the mods: load them."""
+    from axiom.kernel.loader import get_kernel_registry
+    get_kernel_registry(AppConfig())
+
+
 def test_1_default_config_has_image_and_memory_tabs(qtbot) -> None:
     """Test 1: With default config (all mods enabled), SettingsDialog contains
     the 'Génération d'images' tab and 'Mémoire' tab.
@@ -29,8 +36,8 @@ def test_1_default_config_has_image_and_memory_tabs(qtbot) -> None:
     qtbot.addWidget(dialog)
 
     # 1. Check widget references in tabs
-    assert dialog._tabs.indexOf(dialog._image_widget) != -1
-    assert dialog._tabs.indexOf(dialog._memory_widget) != -1
+    assert dialog._tabs.indexOf(dialog.mod_tab("illustrations")) != -1
+    assert dialog._tabs.indexOf(dialog.mod_tab("living_memory")) != -1
 
     # 2. Check tab titles
     tab_titles = [dialog._tabs.tabText(i).lower() for i in range(dialog._tabs.count())]
@@ -50,9 +57,8 @@ def test_2_illustrations_disabled_removes_tab_and_hides_tabletop_button(qtbot, m
     dialog = SettingsDialog(cfg)
     qtbot.addWidget(dialog)
 
-    assert dialog._tabs.indexOf(dialog._image_widget) == -1
+    assert dialog.mod_tab("illustrations") is None
     for i in range(dialog._tabs.count()):
-        assert dialog._tabs.widget(i) != dialog._image_widget
         t = dialog._tabs.tabText(i).lower()
         assert not ("illustration" in t or "image" in t)
 
@@ -76,9 +82,8 @@ def test_3_living_memory_disabled_removes_tab_and_hides_memory_button(qtbot, mon
     dialog = SettingsDialog(cfg)
     qtbot.addWidget(dialog)
 
-    assert dialog._tabs.indexOf(dialog._memory_widget) == -1
+    assert dialog.mod_tab("living_memory") is None
     for i in range(dialog._tabs.count()):
-        assert dialog._tabs.widget(i) != dialog._memory_widget
         t = dialog._tabs.tabText(i).lower()
         assert not ("mémoire" in t or "memory" in t)
 
@@ -113,9 +118,8 @@ def test_5_inventory_disabled_omits_inventory_tab_in_sidebar(qtbot, monkeypatch)
     sidebar = ConstantsSidebar(config=cfg)
     qtbot.addWidget(sidebar)
 
-    assert sidebar._tabs.indexOf(sidebar._inv_scroll) == -1
+    assert sidebar._mod_tabs.get("inventory") is None and sidebar._mod_tabs.get("timeline") is not None
     for i in range(sidebar._tabs.count()):
-        assert sidebar._tabs.widget(i) != sidebar._inv_scroll
         t = sidebar._tabs.tabText(i).lower()
         assert not ("inventaire" in t or "inventory" in t)
 
@@ -127,12 +131,12 @@ def test_6_reenabling_illustrations_restores_tab(qtbot) -> None:
 
     dialog = SettingsDialog(cfg)
     qtbot.addWidget(dialog)
-    assert dialog._tabs.indexOf(dialog._image_widget) == -1
+    assert dialog.mod_tab("illustrations") is None
 
     # Re-enable via update_mod_tabs
     cfg.mod_settings["axiom.illustrations"] = {"enabled": True}
     dialog.update_mod_tabs(cfg)
-    assert dialog._tabs.indexOf(dialog._image_widget) != -1
+    assert dialog._tabs.indexOf(dialog.mod_tab("illustrations")) != -1
 
     tab_titles = [dialog._tabs.tabText(i).lower() for i in range(dialog._tabs.count())]
     assert any("illustration" in t or "image" in t for t in tab_titles)
@@ -140,4 +144,4 @@ def test_6_reenabling_illustrations_restores_tab(qtbot) -> None:
     # Also verify re-enabling in a fresh dialog instance
     dialog_fresh = SettingsDialog(cfg)
     qtbot.addWidget(dialog_fresh)
-    assert dialog_fresh._tabs.indexOf(dialog_fresh._image_widget) != -1
+    assert dialog_fresh._tabs.indexOf(dialog_fresh.mod_tab("illustrations")) != -1

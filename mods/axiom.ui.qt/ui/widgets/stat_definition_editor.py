@@ -58,7 +58,7 @@ class StatDefinitionEditorWidget(QWidget):
         self._preset_combo = QComboBox()
         self._preset_combo.addItems(list(STAT_PRESETS.keys()))
         self._preset_btn = QPushButton(tr("apply_preset"))
-        self._preset_btn.setToolTip(tr("apply_preset_tooltip") if "apply_preset_tooltip" in tr("ready") else "Add a set of predefined stats")
+        self._preset_btn.setToolTip(tr("apply_preset_tooltip"))
         top_row.addWidget(self._preset_combo)
         top_row.addWidget(self._preset_btn)
         self._preset_btn.clicked.connect(self._on_apply_preset)
@@ -109,7 +109,7 @@ class StatDefinitionEditorWidget(QWidget):
         # Bottom Actions
         bottom_row = QHBoxLayout()
         self._del_btn = QPushButton(tr("delete"))
-        self._del_btn.setToolTip(f"{tr('delete_stat_tooltip') if 'delete_stat_tooltip' in tr('ready') else 'Remove selected stat definitions'} (Del)")
+        self._del_btn.setToolTip(f"{tr('delete_stat_tooltip')} (Del)")
         bottom_row.addWidget(self._del_btn)
         bottom_row.addStretch()
         layout.addLayout(bottom_row)

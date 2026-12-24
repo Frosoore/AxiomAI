@@ -726,9 +726,15 @@ def test_lot10_web_and_qt_guards(tmp_path: Path) -> None:
 
         cfg = AppConfig()
         cfg.llm_backend = "gemini"
+        from axiom.kernel.loader import get_kernel_registry
+        get_kernel_registry(AppConfig())
         dlg = SettingsDialog(cfg)
         try:
-            assert dlg._selected_provider_mode == "cloud"
+            assert dlg._tabs.currentWidget() is dlg.mod_tab("cloud_llm")
+            dlg._tabs.setCurrentWidget(dlg._univ_params_widget)
+            assert dlg.collect_config().llm_backend == "gemini"
+            dlg._tabs.setCurrentWidget(dlg.mod_tab("universal_llm"))
+            assert dlg.collect_config().llm_backend == "universal"
         finally:
             dlg.close()
     finally:

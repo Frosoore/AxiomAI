@@ -124,7 +124,10 @@ class TestViewCoverage:
     def test_settings_documented(self, qtbot) -> None:
         from axiom.config import AppConfig
         from mods.axiom.ui.qt.ui.settings_dialog import SettingsDialog
+        from axiom.kernel.loader import get_kernel_registry
+        get_kernel_registry(AppConfig())
         dialog = SettingsDialog(AppConfig())
+        assert dialog.mod_tab("cloud_llm") is not None
         qtbot.addWidget(dialog)
         assert help_system.audit_undocumented(dialog, skip=(dialog._persona_editor,)) == []
 

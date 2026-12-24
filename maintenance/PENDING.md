@@ -11,7 +11,7 @@
 | TICKET-017| Temps causal : `major_event_description` ignoré + **time-skip Chronicler** (spec §6.4) | ouvert (partiellement couvert par TICKET-018, domaine Pilier 5/Gemini) |
 | TICKET-057| 📋 Doc intégrée à l'app GUI (tooltips, bouton « explique cette page », quick tour, annuaire) | 🔄 ouvert — **contenu jugé trop succinct (2026-06-13), à enrichir** (cf. [[project-doc-chantier]]) |
 | TICKET-059| Test threadé flaky : `test_generation_cancel.py::test_registre_cancel_active_generations` (passe en isolation, flanche sous charge) | ouvert — fiabilité de la suite |
-| TICKET-061| i18n : placeholders/titres encore en dur dans les éditeurs du Studio | ouvert — quick win |
+| TICKET-061| i18n : placeholders/titres encore en dur dans les éditeurs du Studio | ✅ résolu (2026-12-24, avec TICKET-107 ; il reste des infobulles anglaises dans les éditeurs) |
 | TICKET-062| 🚀 **Préparation bêta publique** : items 1/2/4 ✅ **validés GUI (2026-06-13)** ; reste **check Windows** + **screens/GIF** | ouvert — chantier, priorité haute |
 | TICKET-063| Backend `openai` : modèles reasoning (gpt-5/o-series) incompatibles avec le payload actuel (`max_tokens`→`max_completion_tokens`, `temperature` figée à 1) | ouvert — suite de `feature-cloud-text-providers` |
 | TICKET-064| Backend d'**images** Venice AI (`POST /image/generate`, clé `venice_api_key` déjà en config) | ouvert — idée feature |
@@ -33,7 +33,7 @@
 | TICKET-104| **`regenerate.py` : `.replace` d'une consigne absente** → bloc JSON stocké dans les variantes et renvoyé au LLM | ✅ résolu (strip JSON, prompt sections des mods et format `minimal_chat`) |
 | TICKET-105| **`_pending_correction` non remise à zéro au rewind** (indice d'un tour annulé réinjecté une fois) | ✅ résolu (`correction_hint` dans `Event_Log`, rembobinable) |
 | TICKET-106| **Audit et alignement de l'encapsulation / détachement total du noyau sur l'ensemble des autres mods officiels** | ✅ résolu (Phase 2 vrai déplacement) |
-| TICKET-107| **11 clés de traduction manquantes dans les réglages et éditeurs Qt** (`settings_dialog`, `stat_editor`, `entity_editor`) | ouvert — i18n, repéré audit oct. 2026 |
+| TICKET-107| **11 clés de traduction manquantes dans les réglages et éditeurs Qt** (`settings_dialog`, `stat_editor`, `entity_editor`) | ✅ résolu (2026-12-24 : 20 textes ajoutés dans les 10 langues, test de garde) |
 | TICKET-108| **Robustesse petits LLM (Stheno 8B / KoboldCPP)** : usurpation joueur, fuite macros {{char}}, anti-duplication RAG, sampler min_p | ✅ résolu (agency reminders, règle Epistemic Boundary, macro substitution lore/ST, RAG filtering, tests validés) |
 | TICKET-109| **Samplers DRY, initiative physique PNJ & formatage roman** (Stheno v3.4 / KoboldCPP) : samplers DRY, initiative PNJ, novel format | ✅ résolu (DRY sampler params, temp 1.12, format roman sans astérisques, trim_stop, non-blocage des actions physiques PNJ) |
 | TICKET-110| **`axiom.minimal_chat` : violation d'encapsulation via accès à `mod_ctx._registry`** | ✅ résolu (interface publique ModContext utilisée) |
@@ -50,7 +50,7 @@
 | TICKET-121| **UI Web : 100% de code mort dans les routes de mutation de la mémoire vivante (`main_web.py:356-495`)** | ✅ résolu (désindentation hors du except ImportError, tests passants) |
 | TICKET-122| **UI Web : `/api/session/inventory/move` échoue systématiquement en HTTP 400 (`main_web.py:1601` vs `web/app.js:1079`)** | ✅ résolu (compatibilité dest_holder_kind / dest_holder_id, test web validé) |
 | TICKET-123| **Pipeline du tour : injection des sections de prompt M6 erronée (`pos == "user"` écrase le reminder système, `"system"` collé après le JSON)** | ✅ résolu (ciblage vrai message user, system avant json, positions de prompt complètes) |
-| TICKET-124| **UI Qt : widgets des mods ignorés par `continue` dans `settings_dialog.py:312` et `constants_sidebar.py:131`** | ouvert — intégration slots UI |
+| TICKET-124| **UI Qt : widgets des mods ignorés par `continue` dans `settings_dialog.py:312` et `constants_sidebar.py:131`** | ✅ résolu (2026-12-24 : les onglets Qt viennent des emplacements des mods, plus de copie en dur) |
 | TICKET-125| **Providers : `ProvidersService` incomplet pour 5 providers cloud (`claude`, `venice`, `fireworks`, `openai`, `openrouter`)** | ✅ résolu (drivers cloud enregistrés dans ProvidersService) |
 | TICKET-126| **Paquet PyPI `export_engine.py` inutilisable sans `mods/`** (note : la vulnérabilité Zip Slip dans `store.py` est **corrigée** via `safe_extract_zip`, Lots 3 & 9) | ouvert (partiel — S5 PyPI seul restant) |
 | TICKET-127| **Export d'univers `.axiom` sans modpack recommandé/requis** (`axiom/package.py`) | ✅ résolu (2026-12-24 : `[mods]` dans `universe.toml`, message au début d'une partie) |

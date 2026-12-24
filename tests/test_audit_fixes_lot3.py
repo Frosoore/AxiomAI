@@ -403,6 +403,10 @@ def test_settings_dialog_respects_is_mod_usable_and_config_toggle():
     state = ModLoadState(reg, ModpackPlan())
     state.statuses["axiom.illustrations"] = ModStatus("axiom.illustrations", STATE_ACTIVE)
     state.statuses["axiom.living_memory"] = ModStatus("axiom.living_memory", STATE_FAILED, reason="broken")
+    from mods.axiom.illustrations.ui.image_settings_tab import ImageSettingsTab
+    from mods.axiom.living_memory.ui.memory_settings_tab import MemorySettingsTab
+    reg.add_to_slot("axiom.ui.qt:settings_tab", "axiom.illustrations", ImageSettingsTab)
+    reg.add_to_slot("axiom.ui.qt:settings_tab", "axiom.living_memory", MemorySettingsTab)
     reg.load_state = state
 
     prev_reg = get_active_registry()
@@ -412,15 +416,15 @@ def test_settings_dialog_respects_is_mod_usable_and_config_toggle():
         cfg = AppConfig()
         dlg = SettingsDialog(cfg)
         # Active mod tab is mounted, failed mod tab is NOT mounted
-        assert dlg._image_widget is not None
-        assert dlg._memory_widget is None
+        assert dlg.mod_tab("illustrations") is not None
+        assert dlg.mod_tab("living_memory") is None
         # Live config toggle unmounts and re-mounts the active mod tab
         cfg.mod_settings["axiom.illustrations"] = {"enabled": False}
         dlg.update_mod_tabs(cfg)
-        assert dlg._image_widget is None
+        assert dlg.mod_tab("illustrations") is None
         cfg.mod_settings["axiom.illustrations"] = {"enabled": True}
         dlg.update_mod_tabs(cfg)
-        assert dlg._image_widget is not None
+        assert dlg.mod_tab("illustrations") is not None
         dlg.close()
     finally:
         set_active_registry(prev_reg)

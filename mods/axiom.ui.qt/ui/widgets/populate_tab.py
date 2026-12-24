@@ -39,12 +39,12 @@ class PopulateTabWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setSpacing(15)
 
-        self._header = QLabel(f"<b>{tr('populate')} ✨</b>")
+        self._header = QLabel(f"<b>{tr('populate')}</b>")
         self._header.setStyleSheet("font-size: 18px;")
         layout.addWidget(self._header)
 
         # --- Target Group ---
-        self._target_group = QGroupBox(tr("generation_target") if "generation_target" in tr("ready") else "What to generate?")
+        self._target_group = QGroupBox(tr("generation_target"))
         target_layout = QVBoxLayout(self._target_group)
         
         self._check_meta = QCheckBox(tr("tab_meta"))
@@ -64,20 +64,20 @@ class PopulateTabWidget(QWidget):
         layout.addWidget(self._target_group)
 
         # --- Source Group ---
-        self._source_group = QGroupBox(tr("generation_source") if "generation_source" in tr("ready") else "Information Source")
+        self._source_group = QGroupBox(tr("generation_source"))
         source_layout = QVBoxLayout(self._source_group)
         
         self._source_btn_group = QButtonGroup(self)
         
-        self._radio_auto = QRadioButton(tr("populate_auto") if "populate_auto" in tr("ready") else "Automatic: Infer from existing tabs (Lore, Stats, Rules)")
+        self._radio_auto = QRadioButton(tr("populate_auto"))
         self._radio_auto.setChecked(True)
         self._source_btn_group.addButton(self._radio_auto)
         
-        self._radio_custom = QRadioButton(tr("populate_custom") if "populate_custom" in tr("ready") else "Custom: Use a specific narrative prompt")
+        self._radio_custom = QRadioButton(tr("populate_custom"))
         self._source_btn_group.addButton(self._radio_custom)
         
         self._custom_text = QPlainTextEdit()
-        self._custom_text.setPlaceholderText("e.g. 'Add a group of 3 rival merchants in the capital city...'")
+        self._custom_text.setPlaceholderText(tr("populate_example_placeholder"))
         self._custom_text.setEnabled(False)
         self._custom_text.setMaximumHeight(150)
         
@@ -108,8 +108,8 @@ class PopulateTabWidget(QWidget):
         layout.addWidget(self._start_btn)
 
     def retranslate_ui(self) -> None:
-        self._header.setText(f"<b>{tr('populate')} ✨</b>")
-        self._target_group.setTitle(tr("generation_target") if "generation_target" in tr("ready") else "What to generate?")
+        self._header.setText(f"<b>{tr('populate')}</b>")
+        self._target_group.setTitle(tr("generation_target"))
         self._check_meta.setText(tr("tab_meta"))
         self._check_stats.setText(tr("stats"))
         self._check_entities.setText(tr("tab_entities"))
@@ -117,10 +117,11 @@ class PopulateTabWidget(QWidget):
         self._check_events.setText(tr("tab_events"))
         self._check_lore.setText(tr("tab_lore"))
         
-        self._source_group.setTitle(tr("generation_source") if "generation_source" in tr("ready") else "Information Source")
-        self._radio_auto.setText(tr("populate_auto") if "populate_auto" in tr("ready") else "Automatic: Infer from existing tabs")
-        self._radio_custom.setText(tr("populate_custom") if "populate_custom" in tr("ready") else "Custom: Use a specific narrative prompt")
+        self._source_group.setTitle(tr("generation_source"))
+        self._radio_auto.setText(tr("populate_auto"))
+        self._radio_custom.setText(tr("populate_custom"))
         
+        self._custom_text.setPlaceholderText(tr("populate_example_placeholder"))
         self._warning_label.setText(f"<i>{tr('populate_warning')}</i>")
         self._start_btn.setText(f"{tr('start_generation')} ✨")
         self._preview_check.setText(tr("populate_preview_check"))

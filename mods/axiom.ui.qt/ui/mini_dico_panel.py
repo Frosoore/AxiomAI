@@ -80,12 +80,7 @@ class MiniDicoPanel(QWidget):
         self._question_input.setPlaceholderText(tr("lore_search"))
         layout.addWidget(self._question_input)
 
-        self._ask_button = doc(QPushButton(tr("send")), "tabletop.mini_dico") # Reuse "Send" or add "Ask"
-        if "ask" in tr("ready"):
-             self._ask_button.setText(tr("ask"))
-        else:
-             self._ask_button.setText("Ask")
-             
+        self._ask_button = doc(QPushButton(tr("ask")), "tabletop.mini_dico")
         layout.addWidget(self._ask_button)
 
         self._ask_button.clicked.connect(self._on_ask_clicked)
@@ -99,11 +94,7 @@ class MiniDicoPanel(QWidget):
         """Refresh all UI text."""
         self._header.setText(f"<b>{tr('tab_lore')}</b>")
         self._question_input.setPlaceholderText(tr("lore_search"))
-        
-        ask_text = tr("send")
-        if "ask" in tr("ready"):
-             ask_text = tr("ask")
-        self._ask_button.setText(ask_text)
+        self._ask_button.setText(tr("ask"))
 
     def configure(
         self,

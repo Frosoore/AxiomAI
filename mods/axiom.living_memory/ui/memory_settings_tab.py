@@ -36,6 +36,9 @@ class MemorySettingsTab(QWidget):
 
     tab_id: str = "living_memory"
     title_key: str = "tab_memory"
+    order: int = 51
+    help_ref: str = "settings.tab_memory"
+    help_page: int = 5
 
     extract_now_requested = Signal()
     view_memory_requested = Signal()
@@ -119,7 +122,9 @@ class MemorySettingsTab(QWidget):
         living = self._memory_mode_combo.currentData() == "living"
         self._memory_interval_spin.setEnabled(living)
         self._memory_model_edit.setEnabled(living)
+        self._memory_reranker_cb.setEnabled(living)
         self._memory_beliefs_cb.setEnabled(living)
+        self._memory_prompt_cache_cb.setEnabled(living)
         self._memory_mental_models_cb.setEnabled(living and self._memory_beliefs_cb.isChecked())
         self._memory_extract_btn.setEnabled(living and bool(self._db_path))
         self._memory_browse_btn.setEnabled(self._can_browse_memory)

@@ -4,4 +4,4 @@
 - [x] Le repli (ex. `axiom.minimal_chat`) s'efface quand le vrai mod revient
 - [x] Patches et code brut : au prochain lancement, et l'interface le dit
 - [x] La partie ouverte reçoit les tables et migrations du mod
-- [ ] Qt : les panneaux ajoutés par un mod n'apparaissent qu'au prochain lancement (lié à TICKET-124)
+- [x] Qt : les panneaux ajoutés par un mod apparaissent tout de suite (TICKET-124)

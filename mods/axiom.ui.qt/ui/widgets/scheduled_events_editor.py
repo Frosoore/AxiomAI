@@ -83,7 +83,7 @@ class ScheduledEventsEditorWidget(QWidget):
         right_form = QFormLayout()
         self._month_label = QLabel("Month Names:")
         self._month_edit = QLineEdit()
-        self._month_edit.setPlaceholderText("Month 1, Month 2, ...")
+        self._month_edit.setPlaceholderText(tr("month_names_placeholder"))
         self._month_edit.setToolTip("Comma-separated list of month names (e.g., 'Aries, Taurus, ...')")
         
         self._preview_start_title_label = QLabel("Preview Start:")
@@ -132,7 +132,7 @@ class ScheduledEventsEditorWidget(QWidget):
         bot_layout.addWidget(self._table)
         
         self._del_btn = QPushButton(tr("delete"))
-        self._del_btn.setToolTip(f"{tr('delete_event_tooltip') if 'delete_event_tooltip' in tr('ready') else 'Remove selected events'} (Del)")
+        self._del_btn.setToolTip(f"{tr('delete_event_tooltip')} (Del)")
         self._del_btn.clicked.connect(self._on_delete_clicked)
         bot_layout.addWidget(self._del_btn)
 
@@ -153,6 +153,7 @@ class ScheduledEventsEditorWidget(QWidget):
         self._start_hour_label.setText(tr("start_hour"))
         self._start_minute_label.setText(tr("start_minute"))
         self._month_label.setText(tr("month_names_label"))
+        self._month_edit.setPlaceholderText(tr("month_names_placeholder"))
         self._preview_start_title_label.setText(tr("preview_start"))
         self._add_btn.setText(f"{tr('add_event')} +")
         self._status_label.setText(tr("events_info"))

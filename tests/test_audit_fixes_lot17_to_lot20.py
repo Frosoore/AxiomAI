@@ -118,14 +118,14 @@ def test_lot17_hardcore_deletion_does_not_crash_without_vector_worker(tmp_path: 
 
 
 def test_lot17_settings_dialog_maps_claude_to_anthropic_fields():
-    """SettingsDialog._test_cloud / _browse_models must read anthropic_api_key for claude."""
-    import inspect
-    from mods.axiom.ui.qt.ui.settings_dialog import SettingsDialog
+    """The Cloud tab tests and lists models with anthropic_api_key for claude."""
+    from mods.axiom.providers.ui.providers_settings_tabs import CloudSettingsTab
 
-    src_test = inspect.getsource(SettingsDialog._test_cloud)
-    src_browse = inspect.getsource(SettingsDialog._browse_models)
-    assert '"anthropic"' in src_test and '"claude"' in src_test
-    assert '"anthropic"' in src_browse and '"claude"' in src_browse
+    tab = CloudSettingsTab()
+    tab._cloud_provider_combo.setCurrentIndex(tab._cloud_provider_combo.findData("claude"))
+    tab._cloud_key.setText("k")
+    cfg, builtin = tab._draft_config()
+    assert (cfg.llm_backend, cfg.anthropic_api_key, builtin) == ("claude", "k", False)
 
 
 def test_lot17_vector_memory_close_and_rag_lru_eviction(tmp_path: Path):

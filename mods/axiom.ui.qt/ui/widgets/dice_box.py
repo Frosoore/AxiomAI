@@ -33,7 +33,7 @@ class DiceBoxWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
 
-        box = QGroupBox(tr("dice_box_title") if tr("dice_box_title") != "dice_box_title" else "Dice Box")
+        box = QGroupBox(tr("dice_box_title"))
         box_layout = QVBoxLayout(box)
 
         # Quantity / Modifier row

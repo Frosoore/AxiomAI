@@ -112,7 +112,7 @@ class EntityEditorWidget(QWidget):
         left_layout.addWidget(self._table)
 
         self._del_btn = QPushButton(tr("delete"))
-        self._del_btn.setToolTip(f"{tr('delete_entity_tooltip') if 'delete_entity_tooltip' in tr('ready') else 'Remove selected entities'} (Del)")
+        self._del_btn.setToolTip(f"{tr('delete_entity_tooltip')} (Del)")
         self._del_btn.clicked.connect(self._on_delete_entity)
         left_layout.addWidget(self._del_btn)
 
@@ -133,7 +133,7 @@ class EntityEditorWidget(QWidget):
         self._add_stat_btn = QPushButton(f"{tr('add_stat')} +")
         self._add_stat_btn.setToolTip("Add a single custom stat row")
         
-        self._add_all_stats_btn = QPushButton(f"{tr('bulk_add_stats') if 'bulk_add_stats' in tr('ready') else 'Bulk Add Stats'}...")
+        self._add_all_stats_btn = QPushButton(f"{tr('bulk_add_stats')}...")
         self._add_all_stats_btn.setToolTip("Open a dialog to select multiple stats to add at once")
         
         self._rem_stat_btn = QPushButton(tr("remove_stat"))
@@ -199,7 +199,7 @@ class EntityEditorWidget(QWidget):
         
         self._stats_group.setTitle(tr("initial_stats"))
         self._add_stat_btn.setText(f"{tr('add_stat')} +")
-        self._add_all_stats_btn.setText(f"{tr('bulk_add_stats') if 'bulk_add_stats' in tr('ready') else 'Bulk Add Stats'}...")
+        self._add_all_stats_btn.setText(f"{tr('bulk_add_stats')}...")
         self._rem_stat_btn.setText(tr("remove_stat"))
         self._stats_table.setHorizontalHeaderLabels([tr("stat_name"), tr("initial_value")])
 
@@ -393,7 +393,7 @@ class EntityEditorWidget(QWidget):
         from PySide6.QtWidgets import QDialog, QListWidget, QListWidgetItem, QVBoxLayout, QDialogButtonBox
         
         dlg = QDialog(self)
-        dlg.setWindowTitle(tr("select_stats") if "select_stats" in tr("ready") else "Select Stats to Add")
+        dlg.setWindowTitle(tr("select_stats"))
         dlg.resize(300, 400)
         dlg_layout = QVBoxLayout(dlg)
         

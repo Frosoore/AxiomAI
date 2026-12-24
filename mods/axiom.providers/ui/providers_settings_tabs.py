@@ -7,15 +7,21 @@ UI settings tabs for axiom.providers:
 
 from __future__ import annotations
 
+import html
 from typing import Any
 
-from PySide6.QtCore import Slot
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -25,9 +31,9 @@ from PySide6.QtWidgets import (
 from axiom.config import (
     AppConfig,
     CLOUD_BACKENDS,
-    OPENAI_COMPAT_PROVIDERS,
     build_llm_from_config,
     get_builtin_keys,
+    uses_builtin_keys,
 )
 from core.localization import tr
 
@@ -57,11 +63,40 @@ _CLOUD_MODEL_PLACEHOLDERS: dict[str, str] = {
 }
 
 
+def _status(ok: bool, msg: str) -> str:
+    return f'<span style="color:{"#27ae60" if ok else "#c0392b"};">{html.escape(msg)}</span>'
+
+
+def _fireworks_model_entries(models: list[str], builtin: bool) -> list[tuple[str, str]]:
+    """(model id, display label) pairs for the Fireworks model picker.
+
+    The /models listing is incomplete (it omits serverless models like
+    gpt-oss-20b that do answer), so it is merged with the hand-maintained
+    price table; on the shared beta keys, only affordable models remain
+    (TICKET-062).
+    """
+    from core.builtin_keys import FIREWORKS_MODEL_PRICES, is_affordable_on_builtin
+
+    ids = sorted(set(models) | set(FIREWORKS_MODEL_PRICES))
+    if builtin:
+        ids = [m for m in ids if is_affordable_on_builtin(m)]
+    entries = []
+    for mid in ids:
+        prices = FIREWORKS_MODEL_PRICES.get(mid)
+        label = (f"{mid}   (${prices[0]:.2f} in / ${prices[1]:.2f} out per 1M)"
+                 if prices else mid)
+        entries.append((mid, label))
+    return entries
+
+
 class UniversalLLMSettingsTab(QWidget):
     """Settings tab for OpenAI-compatible local or custom endpoints."""
 
     tab_id: str = "universal_llm"
     title_key: str = "tab_llm"
+    order: int = -20
+    help_ref: str = "settings.tab_llm"
+    help_page: int = 0
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -153,6 +188,9 @@ class UniversalLLMSettingsTab(QWidget):
             t_model = config.get("time_model", "")
         self._time_model.setText(str(t_model or "llama3.2:1b"))
 
+    def wants_focus(self, config: Any) -> bool:
+        return getattr(config, "llm_backend", "") not in CLOUD_BACKENDS
+
     def collect_config(
         self,
         config: Any = None,
@@ -207,8 +245,8 @@ class UniversalLLMSettingsTab(QWidget):
         )
         try:
             llm = build_llm_from_config(cfg)
-        except ValueError as exc:
-            self._univ_status.setText(f"{tr('failed')} {exc}")
+        except Exception as exc:
+            self._univ_status.setText(_status(False, str(exc)))
             self._univ_test_btn.setEnabled(True)
             return
 
@@ -218,8 +256,7 @@ class UniversalLLMSettingsTab(QWidget):
 
     @Slot(bool, str)
     def _on_test_result(self, ok: bool, msg: str) -> None:
-        color = "#27ae60" if ok else "#c0392b"
-        self._univ_status.setText(f'<span style="color:{color};">{msg}</span>')
+        self._univ_status.setText(_status(ok, msg))
         self._univ_test_btn.setEnabled(True)
 
 
@@ -228,6 +265,9 @@ class CloudSettingsTab(QWidget):
 
     tab_id: str = "cloud_llm"
     title_key: str = "tab_cloud"
+    order: int = -10
+    help_ref: str = "settings.tab_cloud"
+    help_page: int = 1
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -237,6 +277,7 @@ class CloudSettingsTab(QWidget):
             provider: {"key": "", "model": ""} for _, provider in _CLOUD_PROVIDERS
         }
         self._cloud_current_provider: str | None = None
+        self._in_use = False  # the player's choice between this tab and the universal one
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -318,6 +359,17 @@ class CloudSettingsTab(QWidget):
         self._cloud_form.setRowVisible(self._gemini_fallback, is_gemini)
         self._cloud_form.setRowVisible(self._llm_rpm_spin, is_gemini)
 
+    def wants_focus(self, config: Any) -> bool:
+        return getattr(config, "llm_backend", "") in CLOUD_BACKENDS
+
+    def on_tab_selected(self, tab: QWidget) -> None:
+        """Opening one of the two provider tabs picks that kind of provider; the other
+        tabs of the dialog leave the choice alone."""
+        if tab is self:
+            self._in_use = True
+        elif getattr(tab, "tab_id", "") == "universal_llm":
+            self._in_use = False
+
     @Slot()
     def _on_cloud_provider_changed(self) -> None:
         self._stash_cloud_fields()
@@ -354,6 +406,7 @@ class CloudSettingsTab(QWidget):
         }
         backend = getattr(config, "llm_backend", "gemini")
         provider = backend if backend in CLOUD_BACKENDS else "gemini"
+        self._in_use = self.wants_focus(config)
         self._cloud_current_provider = None
         idx = self._cloud_provider_combo.findData(provider)
         if idx >= 0:
@@ -376,7 +429,7 @@ class CloudSettingsTab(QWidget):
         cloud = self._cloud_values
 
         data = {
-            "llm_backend": self._cloud_provider_combo.currentData() or "gemini",
+            "llm_backend": (self._cloud_provider_combo.currentData() or "gemini") if self._in_use else "universal",
             "gemini_api_key": cloud["gemini"]["key"],
             "gemini_model": cloud["gemini"]["model"] or "gemini-2.0-flash",
             "anthropic_api_key": cloud["claude"]["key"],
@@ -412,45 +465,55 @@ class CloudSettingsTab(QWidget):
         self._stash_cloud_fields()
         self._sync_cloud_fields()
 
+    def _draft_config(self) -> tuple[AppConfig, bool]:
+        """The displayed provider's settings, and whether they use the shared built-in key."""
+        self._stash_cloud_fields()
+        provider = self._cloud_provider_combo.currentData()
+        values = self._cloud_values[provider]
+        key = values["key"]
+        builtin = not key and uses_builtin_keys(provider)
+        if builtin:
+            key = get_builtin_keys(provider)
+        prefix = "anthropic" if provider == "claude" else provider
+        fields = {"llm_backend": provider, f"{prefix}_api_key": key}
+        if values["model"]:
+            fields[f"{prefix}_model"] = values["model"]
+        if provider == "gemini":
+            fields["gemini_fallback_model"] = self._gemini_fallback.text().strip()
+            fields["llm_requests_per_minute"] = self._llm_rpm_spin.value()
+        return AppConfig(**fields), builtin
+
     @Slot()
     def _test_cloud(self) -> None:
-        self._cloud_status.setText(tr("testing"))
-        self._cloud_test_btn.setEnabled(False)
         from workers.connection_test_worker import ConnectionTestWorker
 
-        data = self.collect_config()
-        cfg = AppConfig(**{k: v for k, v in data.items() if hasattr(AppConfig, k)})
-        cfg.llm_backend = self._cloud_provider_combo.currentData()
         try:
-            llm = build_llm_from_config(cfg)
-        except ValueError as exc:
-            self._cloud_status.setText(f"{tr('failed')} {exc}")
-            self._cloud_test_btn.setEnabled(True)
+            llm = build_llm_from_config(self._draft_config()[0])
+        except Exception as exc:
+            self._cloud_status.setText(_status(False, str(exc)))
             return
-
-        probe = cfg.llm_backend in OPENAI_COMPAT_PROVIDERS
-        self._test_worker = ConnectionTestWorker(llm, probe_model=probe)
+        self._cloud_status.setText(tr("testing"))
+        self._cloud_test_btn.setEnabled(False)
+        self._test_worker = ConnectionTestWorker(llm, probe_model=True)
         self._test_worker.result_ready.connect(self._on_test_result)
         self._test_worker.start()
 
     @Slot(bool, str)
     def _on_test_result(self, ok: bool, msg: str) -> None:
-        color = "#27ae60" if ok else "#c0392b"
-        self._cloud_status.setText(f'<span style="color:{color};">{msg}</span>')
+        self._cloud_status.setText(_status(ok, msg))
         self._cloud_test_btn.setEnabled(True)
 
     @Slot()
     def _browse_models(self) -> None:
         from workers.model_list_worker import ModelListWorker
 
-        data = self.collect_config()
-        cfg = AppConfig(**{k: v for k, v in data.items() if hasattr(AppConfig, k)})
-        cfg.llm_backend = self._cloud_provider_combo.currentData()
         try:
+            cfg, self._listing_builtin = self._draft_config()
             llm = build_llm_from_config(cfg)
-        except ValueError as exc:
-            self._cloud_status.setText(f"{tr('failed')} {exc}")
+        except Exception as exc:
+            self._cloud_status.setText(_status(False, str(exc)))
             return
+        self._listing_provider = cfg.llm_backend
         self._cloud_status.setText(tr("loading_models"))
         self._browse_models_btn.setEnabled(False)
         self._model_worker = ModelListWorker(llm)
@@ -461,15 +524,48 @@ class CloudSettingsTab(QWidget):
     def _on_models_listed(self, models: list) -> None:
         self._browse_models_btn.setEnabled(True)
         self._cloud_status.setText("")
-        if not models:
+        if self._cloud_provider_combo.currentData() != self._listing_provider:
+            return  # another provider was picked meanwhile
+        if self._listing_provider == "fireworks":
+            entries = _fireworks_model_entries(models, self._listing_builtin)
+        else:
+            entries = [(m, m) for m in sorted(models)]
+        if not entries:
+            QMessageBox.information(self, tr("browse_models"), tr("no_models_found"))
             return
-        from PySide6.QtWidgets import QInputDialog
-        current_model = self._cloud_model.text().strip()
-        items = [str(m) for m in models]
-        initial_idx = items.index(current_model) if current_model in items else 0
-        chosen, ok = QInputDialog.getItem(
-            self, tr("browse_models"), tr("model_name"), items, initial_idx, False
-        )
-        if ok and chosen:
+        chosen = self._pick_model(entries)
+        if chosen:
             self._cloud_model.setText(chosen)
             self._stash_cloud_fields()
+
+    def _pick_model(self, entries: list[tuple[str, str]]) -> str | None:
+        dlg = QDialog(self)
+        dlg.setWindowTitle(tr("select_model"))
+        dlg.resize(480, 420)
+        layout = QVBoxLayout(dlg)
+        search = QLineEdit()
+        search.setPlaceholderText(tr("filter_models_placeholder"))
+        layout.addWidget(search)
+        listing = QListWidget()
+        current = self._cloud_model.text().strip()
+        for model_id, label in entries:
+            item = QListWidgetItem(label)
+            item.setData(Qt.UserRole, model_id)
+            listing.addItem(item)
+            if model_id == current:
+                listing.setCurrentItem(item)
+        layout.addWidget(listing)
+
+        def _filter(text: str) -> None:
+            for i in range(listing.count()):
+                listing.item(i).setHidden(text.lower() not in listing.item(i).text().lower())
+
+        search.textChanged.connect(_filter)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        layout.addWidget(buttons)
+        listing.itemDoubleClicked.connect(lambda _: dlg.accept())
+        if dlg.exec() == QDialog.Accepted and listing.currentItem():
+            return listing.currentItem().data(Qt.UserRole)
+        return None

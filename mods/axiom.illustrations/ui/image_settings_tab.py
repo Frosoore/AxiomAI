@@ -34,6 +34,9 @@ class ImageSettingsTab(QWidget):
 
     tab_id: str = "illustrations"
     title_key: str = "tab_image"
+    order: int = 50
+    help_ref: str = "settings.tab_image"
+    help_page: int = 4
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
