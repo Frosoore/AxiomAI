@@ -484,10 +484,11 @@ def get_spatial_context(db_path: str, location_id: str) -> dict:
                 (location_id,)
             ).fetchall()
             neighbors = [dict(r) for r in n_rows]
-            if not breadcrumb and location_id:  # improvised by the story: not on the map
+            near = {location_id, *(n["location_id"] for n in neighbors)}
+            if location_id:  # the routes are rarely all drawn: the narrator must know every ID
                 known_places = [dict(r) for r in conn.execute(
-                    "SELECT location_id, name FROM Locations ORDER BY rowid LIMIT 25;"
-                )]
+                    "SELECT location_id, name FROM Locations ORDER BY rowid LIMIT 40;"
+                ) if r["location_id"] not in near]
 
     except Exception as e:
         logger.error(f"[DB_HELPERS] Error fetching spatial context for {location_id}: {e}")
@@ -596,7 +597,16 @@ def resolve_entity_id(
             return players[0]
         if "player" in all_stats or "player" in meta:
             return "player"
-    return raw
+    # "docteur_voss" for "Doctor Sereth Voss": every word but the title is in one single name.
+    words = _place_words(raw) - _TITLES
+    named = [eid for eid, info in meta.items() if words and words <= _place_words(f"{eid} {info.get('name') or ''}")]
+    return named[0] if len(named) == 1 else raw
+
+
+_TITLES = frozenset(
+    "npc doctor docteur dr captain capitaine sir lord lady king queen roi reine emperor empereur mister mr mrs miss "
+    "monsieur madame mademoiselle maitre master sergeant sergent father mother pere mere".split()
+)
 
 
 def load_defined_stat_names(db_path: str) -> set[str]:

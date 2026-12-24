@@ -312,10 +312,10 @@ def test_an_event_of_a_mod_happens_once(world, config, tmp_path):
     session.take_turn("I sleep.")
     llm.prompts.clear()
     session.take_turn("I wake up.")
-    assert "moon goes out" in " ".join(llm.prompts)
+    assert "HAPPENING NOW" in llm.prompts[-1] and "moon goes out" in " ".join(llm.prompts)
     llm.prompts.clear()
-    session.take_turn("I go out.")
-    assert "moon disappears for an hour" not in " ".join(llm.prompts)
+    session.take_turn("I go out.")  # a fact from now on
+    assert "HAPPENING NOW" not in " ".join(llm.prompts) and "ALREADY HAPPENED" in " ".join(llm.prompts)
 
 
 def test_a_copy_and_an_export_keep_or_drop_the_right_things(world, config, tmp_path):

@@ -137,28 +137,28 @@ def _arbitrate_modifiers(ctx: Any) -> None:
         stat_key = resolve_stat_key(str(mod.get("stat_key", "")), ctx.all_stats.get(entity_id, {}))
         if mod.get("clear"):
             if not entity_id or not stat_key:
-                ctx.queue_correction("Modifier clear missing entity_id or stat_key")
+                getattr(ctx, "queue_data_error", ctx.queue_correction)("Modifier clear missing entity_id or stat_key")
                 continue
             _stage_clear(ctx, entity_id, stat_key)
             ctx.applied_modifiers.append({"entity_id": entity_id, "stat_key": stat_key, "clear": True})
             continue
         if not entity_id or entity_id not in valid_fk_entities:
-            ctx.queue_correction(f"Modifier {entity_id}.{stat_key}: unknown entity")
+            getattr(ctx, "queue_data_error", ctx.queue_correction)(f"Modifier {entity_id}.{stat_key}: unknown entity")
             continue
         try:
             delta = float(mod.get("delta"))
         except (TypeError, ValueError):
-            ctx.queue_correction(f"Modifier {entity_id}.{stat_key}: delta must be a number")
+            getattr(ctx, "queue_data_error", ctx.queue_correction)(f"Modifier {entity_id}.{stat_key}: delta must be a number")
             continue
         try:
             minutes = int(mod.get("minutes", mod.get("minutes_remaining", 0)))
         except (TypeError, ValueError):
             minutes = 0
         if minutes < 1:
-            ctx.queue_correction(f"Modifier {entity_id}.{stat_key}: minutes must be >= 1")
+            getattr(ctx, "queue_data_error", ctx.queue_correction)(f"Modifier {entity_id}.{stat_key}: minutes must be >= 1")
             continue
         if defined and stat_key.lower() not in defined:
-            ctx.queue_correction(f"Modifier {entity_id}.{stat_key}: unknown stat")
+            getattr(ctx, "queue_data_error", ctx.queue_correction)(f"Modifier {entity_id}.{stat_key}: unknown stat")
             continue
         _stage_add(ctx, entity_id, stat_key, delta, minutes)
         ctx.applied_modifiers.append(

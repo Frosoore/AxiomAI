@@ -107,7 +107,7 @@ def test_a_place_is_recognised_by_its_name(places, said, place):
 def test_a_place_out_of_the_map_shows_the_way_back(places):
     context = get_spatial_context(places, "moon_base")
     assert context["breadcrumb"] == "moon base" and len(context["known_places"]) == 5
-    assert get_spatial_context(places, "highport")["known_places"] == []
+    assert len(get_spatial_context(places, "highport")["known_places"]) == 4  # all but this one
 
 
 @pytest.mark.parametrize("text, language", [
@@ -528,3 +528,48 @@ def test_moves_as_narrators_write_them(bag):
     lost = {**move, "item_id": "crown", "dest_holder_kind": "location", "dest_holder_id": "inn"}
     items, hints = _carry(bag, {"inventory_changes": [lost]})  # one cannot put down what one has not
     assert "crown" not in [i[0] for i in items] and hints == 1
+
+
+# --- The world around the player (36 scripted games with a real AI) ---
+
+
+def _at_ten_health(save):  # noqa: F811
+    with closing(sqlite3.connect(save[0])) as conn, conn:
+        conn.execute("INSERT OR IGNORE INTO Stat_Definitions (stat_id, name, value_type, parameters) "
+                     "VALUES ('health', 'Health', 'numeric', '{\"min\": 0, \"max\": 100}')")
+        conn.execute("INSERT OR IGNORE INTO Stat_Definitions (stat_id, name, value_type, parameters) "
+                     "VALUES ('coin', 'Coin', 'numeric', '{\"min\": 0}')")
+        for stat in ("Health", "Coin"):
+            conn.execute("INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) VALUES (?, 0, 'stat_set', 'player', ?)",
+                         (save[1], json.dumps({"stat_key": stat, "value": "10"})))
+            conn.execute("INSERT OR REPLACE INTO State_Cache (save_id, entity_id, stat_key, stat_value) VALUES (?, 'player', ?, '10')", (save[1], stat))
+
+
+def test_a_deadly_blow_is_counted_but_money_is_not_owed(save):  # noqa: F811
+    _at_ten_health(save)
+    changes = [{"entity_id": "player", "stat_key": stat, "delta": -20} for stat in ("Health", "Coin")]
+    _play(save, Narrator([f"Ouch.\n~~~json\n{json.dumps({'state_changes': changes, 'elapsed_minutes': 1})}\n~~~"])).take_turn("I jump")
+    stats = EventSourcer(save[0]).read_all_stats(save[1])["player"]
+    assert float(stats["Health"]) == 0 and float(stats["Coin"]) == 10
+
+
+def test_the_clock_follows_the_story_after_a_night(save):  # noqa: F811
+    from mods.axiom.time.main import TimeService
+
+    system = TimeService.time_system(save[0])
+    evening = system.minutes_until_clock(0, 1, 21, 0)
+    # "720 minutes" of sleep from 21:00, but the story wakes at 6:30; a week of waiting stays a week.
+    for minutes, clock in ((720, (6, 30)), (7 * 1440, (8, 0))):
+        until = system.minutes_until_clock(evening, minutes, *clock)
+        at = system.get_time_components(evening + until)
+        assert (at.hour, at.minute) == clock and abs(until - minutes) <= 720
+
+
+def test_the_narrator_knows_the_news_and_what_is_planned(save):  # noqa: F811
+    with closing(sqlite3.connect(save[0])) as conn, conn:
+        conn.execute("INSERT INTO Timeline (save_id, turn_id, in_game_time, description) VALUES (?, 0, 0, '[WORLD NEWS] The bridge fell.')", save[1:2])
+        conn.execute("INSERT INTO Scheduled_Events (event_id, title, description, trigger_minute) VALUES ('e', 'The Eclipse', 'Dark.', 99999)")
+    narrator = Narrator(['...\n~~~json\n{"elapsed_minutes": 1}\n~~~'])
+    _play(save, narrator).take_turn("I read the newspaper")
+    told = " ".join(m["content"] for m in narrator.prompts[0])
+    assert "The bridge fell." in told and "The Eclipse (in 69 days)" in told and "HAPPENING NOW" not in told

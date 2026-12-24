@@ -432,7 +432,8 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
             valid_changes.append((dict(change), clean_change))
         else:
             msg = f"Inventory change rejected: {reason}"
-            rejections.append(msg)
+            if not (change.get("action") == "remove" and "has 0," in reason):  # a prop never recorded
+                rejections.append(msg)
             logger.debug("[axiom.inventory] Change rejected: %s (%s)", change, reason)
 
     batch = getattr(ctx, "write_batch", None)
@@ -537,7 +538,9 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
         batch.stage_op(_apply_inventory_op)
 
     if rejections:
-        queue = getattr(ctx, "queue_correction", None)
+        lacking = all("Insufficient" in r for r in rejections)
+        queue = getattr(ctx, "queue_correction" if lacking else "queue_data_error", None) or getattr(
+            ctx, "queue_correction", None)
         if callable(queue):
             queue("; ".join(rejections))
 

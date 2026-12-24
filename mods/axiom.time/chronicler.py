@@ -161,7 +161,7 @@ class ChroniclerEngine:
             return ChroniclerResult(world_tension_used=tension)
 
         # Step 3 — Build prompt
-        messages = build_chronicler_prompt(off_screen, tension)
+        messages = build_chronicler_prompt(off_screen, tension, self._context(save_id, turn_id))
 
         # Step 4 — Call LLM
         if epoch is not None and epoch_checker is not None:
@@ -328,6 +328,42 @@ class ChroniclerEngine:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _context(self, save_id: str, turn_id: int) -> str:
+        """How long the world was left alone, what it already did, what must not happen yet, and
+        the player's language (the news are shown as they are)."""
+        from axiom.config import load_config
+        from axiom.db_helpers import get_current_time
+        from axiom.textfmt import guess_language
+        now = get_current_time(self._db_path, save_id)
+        lines = []
+        try:
+            with get_connection(self._db_path) as conn:
+                old = conn.execute(
+                    "SELECT in_game_time, description FROM Timeline WHERE save_id = ? AND description LIKE "
+                    "'[WORLD NEWS]%' ORDER BY event_id DESC LIMIT 9;", (save_id,)).fetchall()
+                coming = [r[0] for r in conn.execute(
+                    "SELECT title FROM Scheduled_Events WHERE trigger_minute > ? ORDER BY trigger_minute LIMIT 5;",
+                    (now,))]
+                said = [json.loads(r[0]).get("text", "") for r in conn.execute(
+                    "SELECT payload FROM Event_Log WHERE save_id = ? AND event_type = 'user_input' "
+                    "ORDER BY event_id DESC LIMIT 5;", (save_id,))]
+        except (sqlite3.Error, ValueError, AttributeError):
+            return ""
+        days = (now - (old[0][0] if old else 0)) / 1440
+        lines.append(f"TIME PASSED SINCE THE LAST NEWS: about {days:.1f} days. What happens must fit that length.")
+        if old:
+            lines.append("PAST NEWS (go on from them or tell something else, never the same again):")
+            lines += [r[1][len("[WORLD NEWS] "):] for r in reversed(old)]
+        if coming:
+            lines.append("PLANNED LATER BY THE AUTHOR (it must not happen now): " + "; ".join(coming))
+        lines.append("A stat keeps the length it has now: replace its words, never pile up.")
+        lines.append("2 or 3 news, at least one that people of the player's town would talk about.")
+        names = {"fr": "French", "es": "Spanish", "de": "German", "it": "Italian", "pt": "Portuguese", "ru": "Russian"}
+        language = guess_language(" ".join(said)) or names.get(getattr(load_config(), "language", "en"))
+        if language and language != "English":
+            lines.append(f"Write world_news in {language}; the stat values stay in the language they have.")
+        return "\n".join(lines)
+
     def _fetch_world_tension(self) -> float:
         """Read World_Tension_Level from Universe_Meta.
 
@@ -345,6 +381,15 @@ class ChroniclerEngine:
             return float(row[0])
         except Exception:
             return _DEFAULT_TENSION
+
+    def _place(self, save_id: str, entity_id: str, starting: dict[str, dict[str, str]]) -> str:
+        stats = {**starting.get(entity_id, {}), **self._event_sourcer.get_current_stats(save_id, entity_id)}
+        return next((str(v).lower() for k, v in stats.items() if k.lower() == "location" and v), "")
+
+    def _player_place(self, save_id: str, starting: dict[str, dict[str, str]]) -> str:
+        with get_connection(self._db_path) as conn:
+            players = [r[0] for r in conn.execute("SELECT entity_id FROM Entities WHERE entity_type = 'player';")]
+        return next((p for eid in players if (p := self._place(save_id, eid, starting))), "")
 
     def _fetch_off_screen_entities(self, save_id: str) -> list[dict[str, Any]]:
         """Fetch all active non-player entities and their current stats.
@@ -372,8 +417,11 @@ class ChroniclerEngine:
         from axiom.db_helpers import load_definition_stats
         starting = load_definition_stats(self._db_path)
         snapshots: list[dict[str, Any]] = []
+        here = self._player_place(save_id, starting)
         for row in rows:
             entity_id, name, entity_type = row[0], row[1], row[2]
+            if entity_type == "npc" and here and self._place(save_id, entity_id, starting) == here:
+                continue  # with the player: the story moves them
             # The cache only holds what changed since the start of the game.
             stats = {**starting.get(entity_id, {}), **self._event_sourcer.get_current_stats(save_id, entity_id)}
             snapshots.append({

@@ -90,6 +90,21 @@ def _is_numeric_stat(db_path: str, stat_key: str) -> bool:
         return False
 
 
+def _is_gauge(db_path: str, stat_key: str) -> bool:
+    """True for a stat with a maximum (health, stamina): it stops at zero. Without one
+    (money, ammunition) it is something the character may not have enough of."""
+    import json
+    try:
+        with get_connection(db_path) as conn:
+            row = conn.execute(
+                "SELECT parameters FROM Stat_Definitions WHERE LOWER(name) = LOWER(?) OR LOWER(stat_id) = LOWER(?);",
+                (stat_key, stat_key),
+            ).fetchone()
+        return bool(row and row[0]) and json.loads(row[0]).get("max") is not None
+    except (sqlite3.Error, ValueError, AttributeError):
+        return False
+
+
 def _travel_distance(db_path: str, source_id: str, target_id: str) -> int:
     """Distance in km between two connected locations (0 if unknown)."""
     try:
@@ -123,7 +138,7 @@ def _validate_change(
         return False, f"Unknown entity: {entity_id}"
     if stat_key.lower() not in ("description", "location"):
         if stat_key.lower() not in defined_stats:
-            return False, f"Stat '{stat_key}' is not defined in this universe. Custom stats are forbidden."
+            return False, f"Stat '{stat_key}' is not defined in this universe. Custom stats are forbidden. Exact names: {', '.join(sorted(defined_stats))}"
         if not _stat_allowed_for_entity(db_path, entity_id, stat_key):
             return False, f"Stat '{stat_key}' is not linked to this entity's type."
 
@@ -226,7 +241,8 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
         if stat_key.lower() == "location" and isinstance(value, str) and value:
             value = change["value"] = resolve_location_id(db_path, value)
 
-        is_plot_armor = companion and hero_id is not None and entity_id == hero_id
+        # A blow stronger than what is left brings to zero; refused, the character was immortal.
+        is_plot_armor = (companion and hero_id is not None and entity_id == hero_id) or _is_gauge(db_path, stat_key)
         valid, reason = _validate_change(
             db_path, entity_id, stat_key, delta, value, all_stats, defined_stats,
             plot_armor=is_plot_armor,
@@ -238,6 +254,8 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
                 try:
                     curr = float(all_stats.get(entity_id, {}).get(stat_key, 0))
                     new_val = curr + float(delta)
+                    if is_plot_armor and curr >= 0.5 and 0 < new_val < 0.5:
+                        new_val = -1  # 10.01 - 10: the narrator read 10, it is zero
                     if is_plot_armor and curr >= 0 and new_val < 0:
                         # Clamp Companion hero resource to 0 instead of going negative (H4).
                         new_val = 0.0
@@ -286,10 +304,13 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
             rejection_messages.append(msg)
 
     # Correction loop: the narrator is told about the rejection on the next turn.
-    if rejection_messages:
-        queue = getattr(ctx, "queue_correction", None)
-        if callable(queue):
-            queue("; ".join(rejection_messages))
+    # Lacking something is a failure of the story; the rest is only a wrong entry.
+    lacking = [m for m in rejection_messages if "does not have enough" in m]
+    wrong = [m for m in rejection_messages if m not in lacking]
+    for messages, name in ((lacking, "queue_correction"), (wrong, "queue_data_error")):
+        queue = getattr(ctx, name, None) or getattr(ctx, "queue_correction", None)
+        if messages and callable(queue):
+            queue("; ".join(messages))
 
     # Rules Engine evaluation — isolate 3rd-party custom_rules per mod so a
     # malformed rule faults only the offending mod, never axiom.world.

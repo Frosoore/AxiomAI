@@ -31,6 +31,7 @@ from axiom.schema import create_universe_db
 from axiom.session import Session
 
 HINT = "[NARRATOR HINT:"
+DATA_NOTE = "[DATA NOTE:"
 
 
 class _ScriptLLM(LLMBackend):
@@ -229,7 +230,8 @@ def test_correction_hint_reaches_next_turn_and_is_rewound(game):
     assert [e["turn_id"] for e in staged] == [1]
 
     sess.take_turn("I look around.", player_id="hero")
-    assert HINT in llm.prompt_text(1) and "ghost_zz" in llm.prompt_text(1)
+    # A wrong entry, not a failure of the story: to be given again, never told.
+    assert DATA_NOTE in llm.prompt_text(1) and "ghost_zz" in llm.prompt_text(1) and HINT not in llm.prompt_text(1)
 
     # A fresh Session (new engine) still sees it: nothing lives on `self`.
     sess.rewind(1)
@@ -237,7 +239,7 @@ def test_correction_hint_reaches_next_turn_and_is_rewound(game):
     sess2 = _session(game, llm2)
     llm2.queue(_resp("Again."))
     sess2.take_turn("I look around.", player_id="hero")
-    assert HINT in llm2.prompt_text(0)
+    assert DATA_NOTE in llm2.prompt_text(0)
 
     # Rewind before turn 1: the rejected turn and its hint are gone.
     sess2.rewind(0)
@@ -245,7 +247,7 @@ def test_correction_hint_reaches_next_turn_and_is_rewound(game):
     sess3 = _session(game, llm3)
     llm3.queue(_resp("Calm."))
     sess3.take_turn("I look around.", player_id="hero")
-    assert HINT not in llm3.prompt_text(0)
+    assert DATA_NOTE not in llm3.prompt_text(0)
     events = EventSourcer(game[0]).get_events(game[1])
     assert not [e for e in events if e["event_type"] == CORRECTION_EVENT]
 

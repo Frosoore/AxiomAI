@@ -252,7 +252,10 @@ def build_narrative_prompt(
         
         known = spatial_context.get("known_places", [])
         if known:
-            sc_lines.append("This place is not on the map. Places of the map (when the player goes to one, use its ID):")
+            sc_lines.append(
+                "Other places of the map. When the player reaches one of them, or a spot inside it (its station, a room "
+                "of it), set Location to its exact ID; invent an ID only for a place that is in none of them:"
+            )
             sc_lines.extend(f"- {n['name']} (ID: {n['location_id']})" for n in known)
 
         parts.append("\n".join(sc_lines))
@@ -330,6 +333,11 @@ def build_narrative_prompt(
         address = f' The narration calls the player "{_french_address(capped)}", never by name.' if language == "French" and mode != "Multiplayer" else ""
         messages[-1]["content"] += f"\n\n(Narration and dialogue in {language}.{address})"
     final_instr = f"CRITICAL REMINDER: {language_rule}Response must be {cur_len}. {remind_actors} Format all narrative actions and descriptions inside *asterisks* and all spoken dialogue inside \"double quotes\".{group_reminder}"
+    if scheduled_events:
+        final_instr += (
+            " HAPPENING NOW, to be told or learnt in this very answer, true whatever was said or expected before: "
+            + " / ".join(f"{ev.get('title', 'Event')}: {ev.get('description', '')}" for ev in scheduled_events)
+        )
     if "~~~json" in answer_format:
         final_instr += (
             " AFTER the story, ALWAYS end your answer with the ~~~json block described in your instructions, about THIS "

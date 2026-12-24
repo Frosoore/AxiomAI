@@ -62,6 +62,7 @@ _TENSION_THRESHOLD: float = 0.5
 def build_chronicler_prompt(
     off_screen_entities: list[dict],
     world_tension_level: float,
+    context: str = "",
 ) -> list[LLMMessage]:
     """Assemble the message list for a Chronicler world-simulation run.
 
@@ -96,6 +97,8 @@ def build_chronicler_prompt(
         "Simulate the world's independent evolution based on the following state:\n\n"
         f"{world_state_json}"
     )
+    if context:
+        user_content += f"\n\n{context}"
 
     return [
         {"role": "system", "content": system_content},

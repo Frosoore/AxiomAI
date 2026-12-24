@@ -149,9 +149,9 @@ class TimeSystem:
 
         # Simple phase detection based on fractional day → clé stable (non traduite).
         day_progress = (hour * cfg.minutes_per_hour + minute) / cfg.minutes_per_day
-        if 0.2 < day_progress < 0.35:
+        if 0.2 < day_progress < 1 / 3:
             phase_key = "dawn"
-        elif 0.35 <= day_progress < 0.5:
+        elif 1 / 3 <= day_progress < 0.5:
             phase_key = "morning"
         elif 0.5 <= day_progress < 0.7:
             phase_key = "afternoon"
@@ -171,6 +171,16 @@ class TimeSystem:
         c = self.get_time_components(total_minutes)
         phase = _PHASE_LABELS_EN.get(c.phase_key, c.phase_key)
         return f"Year {c.year}, {c.month_name} {c.day}, {c.hour:02d}:{c.minute:02d} ({phase})"
+
+    def minutes_until_clock(self, total_minutes: int, elapsed: int, hour: int, minute: int) -> int:
+        """Minutes to the moment the clock shows ``hour:minute``, the nearest one to
+        ``total_minutes + elapsed`` that is after ``total_minutes``."""
+        cfg = self.config
+        now = total_minutes + cfg.start_hour * cfg.minutes_per_hour + cfg.start_minute
+        day = cfg.minutes_per_day
+        first = (hour * cfg.minutes_per_hour + minute - now) % day or day
+        days = max(0, (elapsed - first + day // 2) // day)  # the later one when both are as near
+        return first + days * day
 
     def components_to_minutes(self, day: int, hour: int, minute: int) -> int:
         """Convert a simplified (Day, Hour, Min) UI input back to cumulative session minutes."""

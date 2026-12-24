@@ -208,6 +208,17 @@ class TurnContext:
                 "Describe this failure naturally in the story. Do not mention this hint.]"
             )
 
+    def queue_data_error(self, reason: str) -> None:
+        """A change the engine could not record, though the story is right: to be given again,
+        not told as a failure."""
+        reason = str(reason or "").strip()
+        if reason:
+            self.correction_hints.append(
+                f"[DATA NOTE: your last data block had an entry that could not be recorded ({reason}). The story stands: "
+                "nothing failed in it. If it is still true, give the corrected entry in the data block of this answer. "
+                "Do not mention this note.]"
+            )
+
     @property
     def turn_id(self) -> int:
         return self.step_id

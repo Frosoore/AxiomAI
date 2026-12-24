@@ -45,6 +45,10 @@ def resolve_stat_key(
     for key in keys:
         if str(key).lower() == lower:
             return str(key)
+    plain = " ".join(lower.replace("_", " ").split())
+    for key in keys:  # "arcane_focus" for "Arcane Focus"
+        if " ".join(str(key).lower().replace("_", " ").split()) == plain:
+            return str(key)
     if aliases:
         canon = aliases.get(lower)
         if canon:

@@ -168,7 +168,37 @@ def _ask_timekeeper(ctx: Any) -> int | None:
         return None
 
 
+#: From this many minutes on, a turn is a jump (sleep, journey, days of waiting).
+JUMP_MINUTES = 120
+
+
+def on_clock(val: Any, ctx: Any) -> None:
+    """Output field `clock`: the time of day the story reached after a jump."""
+    match = re.fullmatch(r"\s*(\d{1,2})\s*[:hH]\s*(\d{2})\s*", str(val or ""))
+    ctx.told_clock = (int(match[1]), int(match[2])) if match else None
+
+
+def _follow_told_clock(ctx: Any) -> None:
+    """A night's sleep is "720 minutes" for the narrator whatever the hour it starts at: the
+    story said it is morning, the clock would say evening for the rest of the game."""
+    told = getattr(ctx, "told_clock", None)
+    if not told or not getattr(ctx, "db_path", ""):
+        return
+    system = TimeService.time_system(ctx.db_path)
+    if told[0] < system.config.hours_per_day and told[1] < system.config.minutes_per_hour:
+        until = system.minutes_until_clock(ctx.total_mins, ctx.elapsed_minutes, *told)
+        if ctx.elapsed_minutes < JUMP_MINUTES and not JUMP_MINUTES <= until <= 16 * 60:
+            return  # no jump: the count of minutes is right, the clock is a copy of the old one
+        ctx.elapsed_minutes = until
+        ctx.new_time = ctx.total_mins + ctx.elapsed_minutes
+
+
 def on_response_parsed(ctx: Any) -> None:
+    _find_elapsed(ctx)
+    _follow_told_clock(ctx)
+
+
+def _find_elapsed(ctx: Any) -> None:
     """The narrator gave no time: ask the Timekeeper, else use the scene pace default."""
     if getattr(ctx, "time_from_narrator", False):
         return
@@ -261,8 +291,67 @@ ELAPSED_FIELD = {
 }
 
 
+CLOCK_FIELD = {
+    "name": "clock",
+    "schema": "",
+    "instruction": (
+        "Only when this answer jumps in time (a night's sleep, a long journey, days of waiting): the time of day at "
+        "its LAST line, as HH:MM on 24 hours (waking at dawn: \"06:30\"). Else leave it empty."
+    ),
+    "handler": on_clock,
+}
+
+NEWS_MARK = "[WORLD NEWS] "
+
+
+def _ago(minutes: int, per_hour: int, per_day: int) -> str:
+    if minutes >= per_day:
+        return f"{minutes // per_day} days ago" if minutes >= 2 * per_day else "yesterday"
+    return f"{max(1, minutes // per_hour)} h ago"
+
+
+def world_news_section(ctx: Any) -> dict[str, Any] | None:
+    """What the Chronicler decided, and what the author planned: without it the narrator invents
+    other news, and tells the planned events before their time."""
+    db_path = getattr(ctx, "db_path", "")
+    if not db_path:
+        return None
+    from axiom.schema import get_connection
+    with get_connection(db_path) as conn:
+        now = ctx.total_mins or 0
+        news = conn.execute(
+            "SELECT in_game_time, description FROM Timeline WHERE save_id = ? AND turn_id < ? AND description LIKE ? "
+            "ORDER BY event_id DESC LIMIT 6;", (ctx.save_id, ctx.turn_id, NEWS_MARK + "%")).fetchall()
+        coming = conn.execute(
+            "SELECT title, trigger_minute FROM Scheduled_Events WHERE trigger_minute > ? "
+            "ORDER BY trigger_minute LIMIT 3;", (now,)).fetchall()
+        fired = conn.execute(
+            "SELECT e.title, e.description FROM Fired_Scheduled_Events f JOIN Scheduled_Events e "
+            "ON e.event_id = f.event_id WHERE f.save_id = ? AND f.fired_turn_id < ? "
+            "ORDER BY f.fired_turn_id DESC LIMIT 3;", (ctx.save_id, ctx.turn_id)).fetchall()
+    cfg = TimeService.get_calendar(db_path)
+    lines = []
+    if fired:
+        lines.append("ALREADY HAPPENED (a fact, whatever was told before; do not make it happen again):")
+        lines += [f"- {title}: {text}" for title, text in reversed(fired)]
+    if news:
+        lines.append(
+            "WORLD NEWS (true in this world; rumours, newspapers and informed people may speak of it when it fits. "
+            "Never contradict it, never list it):")
+        lines += [f"- {_ago(max(0, now - t), cfg.minutes_per_hour, cfg.minutes_per_day)}: {d[len(NEWS_MARK):]}"
+                  for t, d in reversed(news)]
+    if coming:
+        lines.append(
+            "PLANNED, NOT HAPPENED YET (the game tells you when it does; until then characters may fear or expect "
+            "it, but it must NOT happen in the story, not even as a rumour said true):")
+        lines += [f"- {title} (in {max(1, (t - now) // cfg.minutes_per_day)} days)" for title, t in coming]
+    return {"position": "system", "depth": 0, "text": "\n".join(lines)} if lines else None
+
+
 def init(ctx: ModContext) -> None:
     """Mod entry point."""
+    ctx.contribute_slot("axiom.turn:output_fields", CLOCK_FIELD)
+    ctx.contribute_slot("axiom.turn:prompt_sections", world_news_section)
     ctx.register_service("time", TimeService())
     ctx.contribute_slot("axiom.turn:output_fields", ELAPSED_FIELD)
     ctx.contribute_slot("axiom.turn:prompt_sections", hour_note)

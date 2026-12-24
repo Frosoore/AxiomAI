@@ -99,6 +99,40 @@ def _read_scene(ctx: TurnContext, step_context: TurnStepContext, mod_ctx: ModCon
     return ctx.id_to_name or {}
 
 
+def _recorded_facts(ctx: TurnContext) -> str:
+    """What the turn changed: the game keeps it, so the new text must tell the same results."""
+    import json
+
+    from axiom.schema import get_connection
+
+    kinds = ("stat_change", "stat_set", "inventory_add", "inventory_remove", "inventory_move")
+    lines: list[str] = []
+    with get_connection(ctx.db_path) as conn:
+        rows = conn.execute(
+            f"SELECT event_type, target_entity, payload FROM Event_Log WHERE save_id = ? AND turn_id = ? "
+            f"AND event_type IN ({','.join('?' * len(kinds))}) ORDER BY event_id;",
+            (ctx.save_id, ctx.turn_id, *kinds),
+        ).fetchall()
+    for kind, target, raw in rows:
+        data = json.loads(raw)
+        if data.get("source") == "dynamics" or data.get("source_rule"):
+            continue
+        who = ctx.id_to_name.get(data.get("entity_id") or target, data.get("entity_id") or target)
+        if kind == "stat_change":
+            lines.append(f"- {who}: {data.get('stat_key')} {float(data.get('delta') or 0):+g}")
+        elif kind == "stat_set":
+            lines.append(f"- {who}: {data.get('stat_key')} is now {data.get('value')}")
+        else:
+            where = data.get("dest_holder_id") or data.get("holder_id") or who
+            lines.append(f"- {kind[10:]} {data.get('quantity', 1)} {data.get('item_id')} ({ctx.id_to_name.get(where, where)})")
+    if not lines:
+        return "ALREADY RECORDED: this turn changed no stat, no place and no object. Your new text must not change any."
+    return (
+        "ALREADY RECORDED (the game keeps these results of the turn; your new text must tell the same results, with "
+        "other words and other details, and no other gain, loss, wound or journey; never quote this list or its numbers in the story):\n" + "\n".join(lines)
+    )
+
+
 def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) -> list[dict[str, Any]]:
     """Narration prompt of the turn, with the prose-only instruction instead of the JSON schema."""
     intents = dict(step_context.intents)
@@ -124,6 +158,24 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         is_regeneration=True,
     )
     names = _read_scene(ctx, step_context, mod_ctx)
+    facts = ""
+    try:
+        from axiom.db_helpers import get_spatial_context
+        from axiom.schema import get_connection
+        from mods.axiom.time.storage import get_in_game_minutes_at
+
+        place = ctx.all_stats.get(ctx.player_entity_id, {}).get("Location")
+        ctx.spatial_context = get_spatial_context(ctx.db_path, place) if place else {}
+        with get_connection(ctx.db_path) as conn:
+            ctx.total_mins = get_in_game_minutes_at(conn, ctx.save_id, ctx.state_turn_id)
+            ctx.triggered_events = [dict(r) for r in conn.execute(
+                "SELECT e.event_id, e.title, e.description FROM Scheduled_Events e JOIN Fired_Scheduled_Events f "
+                "ON e.event_id = f.event_id WHERE f.save_id = ? AND f.fired_turn_id = ?;", (ctx.save_id, ctx.turn_id))]
+        clock = mod_ctx.get_service("time")
+        ctx.time_ctx = clock.format_time(ctx.db_path, ctx.total_mins) if clock is not None else ""
+        facts = _recorded_facts(ctx)
+    except (sqlite3.Error, FileNotFoundError, ValueError):
+        logger.warning("Regeneration without the moment of the turn.", exc_info=True)
     sections = _collect_prompt_sections(ctx, mod_ctx)
     _add_memory_sections(ctx, sections)
     ctx.prompt_messages = build_narrative_prompt(
@@ -150,6 +202,9 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         global_lore=ctx.global_lore,
         hero_entity_id=names.get(ctx.hero_entity_id, ctx.hero_entity_id) if ctx.hero_entity_id else None,
         verbosity_level=ctx.verbosity,
+        current_time_str=ctx.time_ctx or None,
+        scheduled_events=ctx.triggered_events,
+        spatial_context=ctx.spatial_context or None,
         mode=ctx.mode,
         basic_prompt=getattr(config, "basic_prompt", "") or "",
         negative_prompt=getattr(config, "negative_prompt", "") or "",
@@ -164,6 +219,8 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
             content = content.replace("You MUST end your response with a JSON block", _VARIANT_INSTRUCTION)
             msg["content"] = re.sub(r"~~~json.*?~~~", _VARIANT_INSTRUCTION, content, flags=re.DOTALL)
     _apply_prompt_sections(ctx, sections, tail_marker=_VARIANT_INSTRUCTION)
+    if facts:
+        ctx.prompt_messages.append({"role": "system", "content": facts})
     return ctx.prompt_messages
 
 
