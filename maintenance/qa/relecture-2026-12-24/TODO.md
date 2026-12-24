@@ -10,20 +10,20 @@ Chaque ligne a été prouvée par un script ou un tracé complet. Ordre : perte 
 - [x] A5 Univers du même nom : l'un écrase l'autre, ou partage puis efface ses parties
 - [x] A6 `pack` / `compile` effacent les parties enregistrées dans le cache de l'univers
 - [x] A7 `pack` publie les copies de secours (parties privées)
-- [ ] A8 Rewind ou fork en mode sans échec : données des mods ignorées
-- [ ] A9 Corriger une partie re-date tout son lore ; le rewind suivant l'efface
-- [ ] A10 Rewind pendant un tour (bureau) : trou dans l'historique
-- [ ] A11 settings.json illisible remplacé par les réglages par défaut (clés perdues)
+- [x] A8 Rewind ou fork en mode sans échec : données des mods ignorées
+- [x] A9 Corriger une partie re-date tout son lore ; le rewind suivant l'efface
+- [x] A10 Rewind pendant un tour (bureau) : trou dans l'historique
+- [x] A11 settings.json illisible remplacé par les réglages par défaut (clés perdues)
 - [x] A12 Web : suppressions du Studio qui reviennent
-- [ ] A13 Web : une action part sur la dernière partie chargée, pas celle de l'onglet
-- [ ] A14 Web : modifier un message perd la suite si l'IA échoue
-- [ ] A15 Web : requête incomplète = tout effacer (rewind, studio, personas)
+- [x] A13 Web : une action part sur la dernière partie chargée, pas celle de l'onglet
+- [x] A14 Web : modifier un message perd la suite si l'IA échoue
+- [x] A15 Web : requête incomplète = tout effacer (rewind, studio, personas)
 - [x] A16 Studio : conditions imbriquées d'une règle détruites
 - [x] A17 Studio : carte (renommage, positions, distance, connexion en double)
 - [x] A18 Studio : onglet Fichiers périmé, écrase l'enregistrement
-- [ ] A19 Populate : valeurs de l'IA non vérifiées, contenu perdu ou univers qui ne compile plus
-- [ ] A20 Personnages canonisés gardés après un rewind ou dans un fork
-- [ ] A21 Correction « au tour N » qui écrase la suite
+- [x] A19 Populate : valeurs de l'IA non vérifiées, contenu perdu ou univers qui ne compile plus
+- [x] A20 Personnages canonisés gardés après un rewind ou dans un fork
+- [x] A21 Correction « au tour N » qui écrase la suite
 - [x] A22 Web : l'aperçu de Populate écrit déjà dans l'univers
 
 ## B. Le jeu se trompe
@@ -43,16 +43,16 @@ Chaque ligne a été prouvée par un script ou un tracé complet. Ordre : perte 
 - [ ] B14 Réglage « modèle pour les faits » ignoré
 - [ ] B15 Température et top-p d'un univers sans effet
 - [ ] B16 Créateur de mods limité à 1024 mots-machine
-- [ ] B17 `Session.load` lit l'ancienne partie
+- [x] B17 `Session.load` lit l'ancienne partie
 - [ ] B18 Myria : carte à sens unique ; trois stats jamais déclarées
 - [ ] B19 Cartes SillyTavern : `{{user}}` affiché tel quel, champs vides, univers à moitié créé
 - [ ] B20 Affichage du bureau coupé si un morceau commence par `{`
-- [ ] B21 Souvenirs ignorés dès qu'un message court (« oui ») s'y retrouve
+- [x] B21 Souvenirs ignorés dès qu'un message court (« oui ») s'y retrouve
 
 ## C. Sécurité
-- [ ] C1 Un univers importé peut lire n'importe quel fichier du disque
-- [ ] C2 Un site web ouvert peut lancer les tests ou l'IA du joueur
-- [ ] C3 Web : un texte de l'IA ou d'une carte importée peut exécuter un script (vol des clés)
+- [x] C1 Un univers importé peut lire n'importe quel fichier du disque
+- [x] C2 Un site web ouvert peut lancer les tests ou l'IA du joueur
+- [x] C3 Web : un texte de l'IA ou d'une carte importée peut exécuter un script (vol des clés)
 
 ## D. Mods et outils
 - [ ] D1 `mods pack .` se met lui-même dans l'archive sans fin (et `pack`)
@@ -83,11 +83,11 @@ Chaque ligne a été prouvée par un script ou un tracé complet. Ordre : perte 
 - [ ] F2 Promesses de la vision sans test : régénération sans effets des mods, données dormantes, aucun patch officiel
 
 ## G. Écran de jeu du bureau
-- [ ] G1 Mort en Hardcore jamais appliquée ; supprime l'univers si la partie est dedans
-- [ ] G2 Tour encore en cours après retour à l'accueil : versé dans la partie suivante, ou plantage
-- [ ] G3 Curseur de verbosité pendant un tour : chat effacé, numéros décalés
-- [ ] G4 Régénérer deux fois : plantage ; retour forcé à l'écran de jeu
-- [ ] G5 Panneau latéral de la partie précédente à l'ouverture
-- [ ] G6 Erreur de chargement : écran d'attente sans issue
-- [ ] G7 Fenêtre figée : IA appelée au moment du clic
-- [ ] G8 Mémoire utilisée même mod éteint ; action du héros effacée du chat ; « Régénérer » mort au tour 0 ; volume remis à 50 %
+- [x] G1 Mort en Hardcore jamais appliquée ; supprime l'univers si la partie est dedans
+- [x] G2 Tour encore en cours après retour à l'accueil : versé dans la partie suivante, ou plantage
+- [x] G3 Curseur de verbosité pendant un tour : chat effacé, numéros décalés
+- [x] G4 Régénérer deux fois : plantage ; retour forcé à l'écran de jeu
+- [x] G5 Panneau latéral de la partie précédente à l'ouverture
+- [x] G6 Erreur de chargement : écran d'attente sans issue
+- [x] G7 Fenêtre figée : IA appelée au moment du clic
+- [x] G8 Mémoire utilisée même mod éteint ; action du héros effacée du chat ; « Régénérer » mort au tour 0 ; volume remis à 50 %

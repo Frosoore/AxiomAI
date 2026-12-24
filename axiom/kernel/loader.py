@@ -1325,8 +1325,8 @@ def bootstrap_all_mods(
         key=lambda item: (0 if item[0].id in load_rank else 1, load_rank.get(item[0].id, 0), item[0].id),
     )
     for manifest, path in ordered_installed:
-        if is_safe_mode() and not is_safe_mode_eligible(manifest, path):
-            continue
+        if is_safe_mode() and path.resolve().parent != get_official_mods_dir():
+            continue  # the recovery mode runs no code of a third-party mod
         st = plan.statuses.get(manifest.id)
         try:
             root = path if path.is_dir() else _extract_archive(path, manifest)

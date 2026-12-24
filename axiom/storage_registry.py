@@ -337,6 +337,7 @@ def execute_rewind(
 
     deleted_count = 0
     specs = [s for s in _specs() if not s.external]
+    forget_canon_after(conn, save_id, target_turn_id)
 
     # 1. EVENTS (Event_Log)
     for spec in specs:
@@ -364,6 +365,30 @@ def execute_rewind(
         execute_external_rewind(save_id, target_turn_id)
 
     return {"deleted_events": deleted_count, "rebuilt_to_turn": target_turn_id}
+
+
+CANON_ENTITY_EVENT = "canon_entity"
+
+
+def forget_canon_after(conn: sqlite3.Connection, save_id: str, turn_id: int) -> None:
+    """Remove the characters canonized into this game after ``turn_id``.
+
+    ``Entities`` holds the definition, which never rewinds: each canonized character is
+    dated by an event of the journal. Call it before that journal is cut.
+    """
+    if not _table_exists(conn, "Event_Log"):
+        return
+    later = conn.execute(
+        "SELECT target_entity FROM Event_Log WHERE save_id = ? AND event_type = ? "
+        "GROUP BY target_entity HAVING MIN(turn_id) > ?;",
+        (save_id, CANON_ENTITY_EVENT, turn_id),
+    ).fetchall()
+    for (entity_id,) in [tuple(row) for row in later]:
+        cur = conn.execute(
+            "DELETE FROM Entities WHERE entity_id = ? AND origin = 'runtime';", (entity_id,)
+        )
+        if cur.rowcount:
+            conn.execute("DELETE FROM Entity_Stats WHERE entity_id = ?;", (entity_id,))
 
 
 def get_state_sections() -> list[TableStorageSpec]:

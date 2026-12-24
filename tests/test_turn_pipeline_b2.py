@@ -192,7 +192,7 @@ def test_qt_worker_shows_llm_unreachable_message(game):
 
     sess = _session(game, _UnreachableLLM(_resp("never")))
     action = PlayerAction("hero", "Hello?", game[1], 1, "", [])
-    worker = NarrativeWorker(sess, action)
+    worker = NarrativeWorker(lambda: sess, action)
     errors: list[str] = []
     worker.error_occurred.connect(errors.append)
     worker.run()  # synchronously, in this thread

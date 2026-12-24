@@ -33,35 +33,34 @@ class HardcoreMixin:
         _vector_memory, _chat, _main_window, _hardcore_worker
     """
 
-    def _check_for_player_death(self, result: object) -> None:
-        """Check triggered rules for Player_Death and handle Hardcore mode.
+    def _check_for_player_death(self, result: object) -> bool:
+        """Check triggered rules for Player_Death; True if the Hardcore game is over.
 
         Args:
             result: TurnResult from the completed turn.
         """
-        triggered = getattr(result, "triggered_rules", [])
         from axiom.session import is_player_death_triggered
-        death_triggered = is_player_death_triggered(triggered)
+        death_triggered = is_player_death_triggered(result)
         if not death_triggered:
-            return
+            return False
 
         saves = load_saves(self._db_path)
         save_info = next(
             (s for s in saves if s["save_id"] == self._save_id), None
         )
         if not save_info or save_info.get("difficulty") != "Hardcore":
-            return  # Normal mode - no automatic deletion
+            return False  # Normal mode - no automatic deletion
 
         # Hardcore death confirmed
         self._chat.set_send_enabled(False)
-        reply = QMessageBox.critical(
+        QMessageBox.critical(
             self,
             tr("death_title"),
             tr("death_text"),
             QMessageBox.Ok,
         )
-        if reply == QMessageBox.Ok:
-            self._start_hardcore_deletion()
+        self._start_hardcore_deletion()
+        return True
 
     def _start_hardcore_deletion(self) -> None:
         """Safely release all connections and start HardcoreWorker."""

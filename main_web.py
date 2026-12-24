@@ -413,7 +413,13 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             return False
 
         if self.command not in self._MUTATING_METHODS:
-            return True
+            # Some reads cost something (diagnostic, questions to the AI): a page of
+            # another site must not trigger them with an <img>.
+            fetch_site = self.headers.get("Sec-Fetch-Site", "")
+            if fetch_site in ("cross-site", "same-site") and urllib.parse.urlparse(self.path).path.startswith("/api/"):
+                self.send_error_json(403, "Cross-site request refused")
+                return False
+            return self._same_game_guard()
 
         allowed_origins = {
             f"http://127.0.0.1:{port}", f"http://localhost:{port}", f"http://[::1]:{port}",
@@ -442,6 +448,16 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(403, "Content-Type must be application/json")
                 return False
 
+        return self._same_game_guard()
+
+    def _same_game_guard(self) -> bool:
+        """409 when the page shows another game than the open one (a second tab opened it):
+        its rewind or its message would land in the wrong save."""
+        shown = self.headers.get("X-Axiom-Save", "")
+        session = ACTIVE_SESSION
+        if shown and session is not None and shown != session._save_id:
+            self.send_error_json(409, "Another game was opened in another tab. Reload this page.")
+            return False
         return True
 
     def do_OPTIONS(self):
@@ -538,7 +554,14 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     self.send_error_json(400, "Invalid JSON payload")
                     return
 
-            self.handle_api_post(path, payload)
+            if not isinstance(payload, dict):
+                self.send_error_json(400, "The payload must be a JSON object")
+                return
+            try:
+                self.handle_api_post(path, payload)
+            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+                logger.exception("Invalid payload for %s", path)
+                self.send_error_json(400, f"Invalid payload: {exc}")
         else:
             self.send_error_json(404, "Not Found")
 
@@ -1599,7 +1622,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 load_config()
                 from axiom.config import _resolve_global_db_file
                 GLOBAL_DB_FILE = _resolve_global_db_file()
-                personas = payload.get("personas", [])
+                personas = payload.get("personas")
+                if not isinstance(personas, list):
+                    self.send_error_json(400, "'personas' must be a list")
+                    return
                 with get_connection(str(GLOBAL_DB_FILE)) as conn:
                     conn.execute("DELETE FROM Global_Personas;")
                     for p in personas:
@@ -2337,7 +2363,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/session/rewind":
-            target_turn = payload.get("target_turn_id", 0)
+            target_turn = payload.get("target_turn_id")
+            if not isinstance(target_turn, int) or isinstance(target_turn, bool) or target_turn < 0:
+                self.send_error_json(400, "'target_turn_id' must be a turn number")
+                return
             try:
                 with ACTIVE_SESSION_LOCK:
                     if not ACTIVE_SESSION:
@@ -2510,9 +2539,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                         # Rewind to just before this turn, then resubmit the corrected
                         # text as a new turn -- mirrors
                         # ui/tabletop_view.py::_on_edit_message_requested.
-                        ACTIVE_SESSION.rewind(turn_id - 1)
-                        res = ACTIVE_SESSION.take_turn(
-                            new_text,
+                        res = ACTIVE_SESSION.replace_player_message(
+                            turn_id, new_text,
                             player_id=resolve_player_entity_id(ACTIVE_SESSION),
                             verbosity_level=resolve_session_verbosity(),
                         )
@@ -2682,6 +2710,15 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             if not _is_confined_universe_path(uni_path, allow_bundled=False):
                 self.send_error_json(403, "Universe path must stay within the user universes directory")
+                return
+
+            # Each list replaces the stored one: a missing list is a bug of the caller, not "empty".
+            missing = [
+                k for k in ("entities", "stats", "rules", "lore", "locations", "connections", "events", "setup_questions")
+                if not isinstance(payload.get(k), list)
+            ]
+            if missing:
+                self.send_error_json(400, f"Missing lists: {', '.join(missing)}")
                 return
 
             db_path = Path(uni_path)

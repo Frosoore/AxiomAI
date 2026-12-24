@@ -116,7 +116,7 @@ class MainWindow(QMainWindow):
         
         self._volume_slider = QSlider(Qt.Horizontal)
         self._volume_slider.setRange(0, 100)
-        self._volume_slider.setValue(50)
+        self._volume_slider.setValue(round(self._ambiance_manager._global_volume * 100))
         self._volume_slider.setFixedWidth(80) # Keep slider compact
         self._volume_slider.valueChanged.connect(self._on_volume_changed)
         from .help_bridge import doc

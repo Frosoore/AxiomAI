@@ -63,7 +63,7 @@ def test_run_forwards_session_args_and_callbacks_to_signals():
     on_token/on_status/on_hero_decision en signaux Qt + turn_complete avec le résultat."""
     session = _FakeSession(result="THE_RESULT", hero="Hero strikes.")
     worker = NarrativeWorker(
-        session, _Action(text="J'attaque", player_id="p1"),
+        lambda: session, _Action(text="J'attaque", player_id="p1"),
         temperature=0.5, top_p=0.9, verbosity="talkative",
     )
     caps = _wire(worker)
@@ -89,7 +89,7 @@ def test_run_emits_error_signal_on_llm_connection_error():
     """Une LLMConnectionError dans take_turn est convertie en error_occurred +
     statut 'LLM connection error.' (pas de turn_complete, pas d'exception)."""
     session = _FakeSession(raises=LLMConnectionError("down"))
-    worker = NarrativeWorker(session, _Action(text="x", player_id="p1"))
+    worker = NarrativeWorker(lambda: session, _Action(text="x", player_id="p1"))
     caps = _wire(worker)
 
     worker.run()
@@ -103,7 +103,7 @@ def test_run_emits_error_signal_on_llm_connection_error():
 def test_run_emits_error_signal_on_unexpected_error():
     """Toute autre exception devient un error_occurred générique + statut 'Error.'."""
     session = _FakeSession(raises=ValueError("boom"))
-    worker = NarrativeWorker(session, _Action(text="x", player_id="p1"))
+    worker = NarrativeWorker(lambda: session, _Action(text="x", player_id="p1"))
     caps = _wire(worker)
 
     worker.run()

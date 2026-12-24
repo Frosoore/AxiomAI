@@ -476,9 +476,18 @@ def _replace_session_lore(
     *,
     turn_id: int = 0,
 ) -> None:
-    """Replace this save's Session_Lore with the given entries."""
+    """Replace this save's Session_Lore up to ``turn_id`` with the given entries, which keep
+    the turn they were learned at."""
     try:
-        conn.execute("DELETE FROM Session_Lore WHERE save_id = ?;", (save_id,))
+        dates = {
+            str(r[0]): int(r[1] or 0) for r in conn.execute(
+                "SELECT entry_id, origin_turn FROM Session_Lore WHERE save_id = ?;", (save_id,)
+            )
+        }
+        # What was learned after the corrected turn is not in `entries`: it stays.
+        conn.execute(
+            "DELETE FROM Session_Lore WHERE save_id = ? AND origin_turn <= ?;", (save_id, turn_id)
+        )
     except sqlite3.Error:
         return
     for entry in entries:
@@ -487,8 +496,11 @@ def _replace_session_lore(
         if not name and not content:
             continue
         entry_id = str(entry.get("entry_id") or "").strip() or str(uuid.uuid4())
+        origin_turn = entry.get("origin_turn")
+        if origin_turn in (None, ""):
+            origin_turn = dates.get(entry_id, turn_id)
         conn.execute(
-            "INSERT INTO Session_Lore "
+            "INSERT OR REPLACE INTO Session_Lore "
             "(entry_id, save_id, category, name, keywords, content, origin_turn) "
             "VALUES (?, ?, ?, ?, ?, ?, ?);",
             (
@@ -498,7 +510,7 @@ def _replace_session_lore(
                 name,
                 str(entry.get("keywords") or ""),
                 content,
-                int(entry.get("origin_turn") or turn_id or 0),
+                int(origin_turn or 0),
             ),
         )
 

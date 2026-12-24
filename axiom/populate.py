@@ -66,6 +66,33 @@ def _sync_source(db_path: str) -> None:
     sync_source_if_any(db_path)
 
 
+def _entries(batch: Any, **defaults: Any) -> list[dict]:
+    """The usable entries of an AI answer: dicts whose fields have the kind of their default.
+
+    An AI may answer null, a sentence where a number is expected, or a bare string in the
+    list: stored as is, such a value makes a universe that no longer compiles.
+    """
+    entries = []
+    for raw in batch if isinstance(batch, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        entry = dict(raw)
+        for key, default in defaults.items():
+            value = entry.get(key)
+            if isinstance(default, str):
+                usable = isinstance(value, (str, int, float)) and not isinstance(value, bool)
+                entry[key] = str(value).strip() if usable else default
+            elif isinstance(default, int):
+                try:
+                    entry[key] = int(float(value))
+                except (TypeError, ValueError, OverflowError):
+                    entry[key] = default
+            elif not isinstance(value, type(default)):
+                entry[key] = default
+        entries.append(entry)
+    return entries
+
+
 def _safe_id(raw: str) -> str:
     out = re.sub(r"[^a-z0-9]", "_", raw.lower())
     return re.sub(r"_+", "_", out).strip("_")
@@ -168,8 +195,8 @@ def populate_stats(
         # Deux noms différents peuvent produire le même id via _safe_id
         # (« Force! » / « Force? ») : stat_id est PRIMARY KEY, on désambiguïse.
         existing_ids = {r[0] for r in conn.execute("SELECT stat_id FROM Stat_Definitions;")}
-        for s in batch:
-            name = s.get("name")
+        for s in _entries(batch, name="", description="", value_type="numeric", parameters={}):
+            name = s["name"]
             if not name or name in existing_stats:
                 continue
             stat_id = _safe_id(name) or uuid.uuid4().hex[:8]
@@ -179,8 +206,8 @@ def populate_stats(
             conn.execute(
                 "INSERT INTO Stat_Definitions (stat_id, name, description, value_type, parameters) "
                 "VALUES (?, ?, ?, ?, ?);",
-                (stat_id, name, s.get("description", ""), s.get("value_type", "numeric"),
-                 json.dumps(s.get("parameters", {}))))
+                (stat_id, name, s["description"], s["value_type"],
+                 json.dumps(s["parameters"])))
             existing_stats.append(name)
             inserted += 1
         conn.commit()
@@ -231,15 +258,15 @@ def populate_rules(
 
     inserted = 0
     with get_connection(db_path) as conn:
-        for r in batch:
-            rule_id = r.get("rule_id") or uuid.uuid4().hex[:8]
+        for r in _entries(batch, rule_id="", priority=0, actions=[], target_entity="*"):
+            rule_id = r["rule_id"] or uuid.uuid4().hex[:8]
             if rule_id in existing_rules:
                 continue
             conn.execute(
                 "INSERT INTO Rules (rule_id, priority, conditions, actions, target_entity) "
                 "VALUES (?, ?, ?, ?, ?);",
-                (rule_id, r.get("priority", 0), json.dumps(_normalize_conditions(r.get("conditions", {}))),
-                 json.dumps(r.get("actions", [])), r.get("target_entity", "*")))
+                (rule_id, r["priority"], json.dumps(_normalize_conditions(r.get("conditions", {}))),
+                 json.dumps(r["actions"]), r["target_entity"] or "*"))
             existing_rules.append(rule_id)
             inserted += 1
         conn.commit()
@@ -281,15 +308,15 @@ def populate_events(
         # (la liste passée au prompt n'est qu'indicative), on saute la ligne
         # au lieu de crasher en IntegrityError (idempotence, TICKET-035).
         existing_ids = {r[0] for r in conn.execute("SELECT event_id FROM Scheduled_Events;")}
-        for ev in batch:
-            event_id = ev.get("event_id") or _safe_id(ev.get("title", "event")) or uuid.uuid4().hex[:8]
+        for ev in _entries(batch, event_id="", title="Event", description="", trigger_minute=0):
+            event_id = ev["event_id"] or _safe_id(ev["title"]) or uuid.uuid4().hex[:8]
             if event_id in existing_ids:
                 continue
             conn.execute(
                 "INSERT INTO Scheduled_Events (event_id, title, description, trigger_minute) "
                 "VALUES (?, ?, ?, ?);",
-                (event_id, ev.get("title", "Event"), ev.get("description", ""),
-                 ev.get("trigger_minute", 0)))
+                (event_id, ev["title"], ev["description"],
+                 ev["trigger_minute"]))
             existing_ids.add(event_id)
             inserted += 1
         conn.commit()
@@ -389,14 +416,14 @@ def populate_entities(
             continue
 
         with get_connection(db_path) as conn:
-            for ent in batch:
-                name = str(ent.get("name", "")).strip()
+            for ent in _entries(batch, name="", entity_type="npc", description="", stats={}):
+                name = ent["name"]
                 if not name:
                     continue
                 eid = entity_id_for(name)
                 if eid in existing_ids:
                     continue
-                etype = str(ent.get("entity_type", "npc")).lower()
+                etype = ent["entity_type"].lower()
                 if etype not in ("npc", "faction"):
                     etype = "npc"
                 from axiom.schema import ensure_entity_type
@@ -404,19 +431,17 @@ def populate_entities(
                 conn.execute(
                     "INSERT INTO Entities (entity_id, name, entity_type, description, is_active) "
                     "VALUES (?, ?, ?, ?, 1);",
-                    (eid, name, etype, str(ent.get("description", "")).strip()))
+                    (eid, name, etype, ent["description"]))
                 existing_ids.add(eid)
                 existing_names.append(name)
 
-                stats_dict = ent.get("stats", {})
-                if isinstance(stats_dict, dict):
-                    for skey, sval in stats_dict.items():
-                        real_name = valid_stat_names.get(skey.lower())
-                        if real_name:
-                            conn.execute(
-                                "INSERT INTO Entity_Stats (entity_id, stat_key, stat_value) "
-                                "VALUES (?, ?, ?);",
-                                (eid, real_name, str(sval)))
+                for skey, sval in ent["stats"].items():
+                    real_name = valid_stat_names.get(skey.lower())
+                    if real_name and isinstance(sval, (str, int, float)):
+                        conn.execute(
+                            "INSERT OR REPLACE INTO Entity_Stats (entity_id, stat_key, stat_value) "
+                            "VALUES (?, ?, ?);",
+                            (eid, real_name, str(sval)))
                 inserted_count += 1
             conn.commit()
 
@@ -459,14 +484,14 @@ def populate_lore(
 
     inserted = 0
     with get_connection(db_path) as conn:
-        for entry in batch:
-            name = entry.get("name")
+        for entry in _entries(batch, name="", category="General", content=""):
+            name = entry["name"]
             if not name or name in existing_entries:
                 continue
             conn.execute(
                 "INSERT INTO Lore_Book (entry_id, category, name, content) VALUES (?, ?, ?, ?);",
-                (uuid.uuid4().hex, entry.get("category", "General"), name,
-                 entry.get("content", "")))
+                (uuid.uuid4().hex, entry["category"], name,
+                 entry["content"]))
             existing_entries.append(name)
             inserted += 1
         conn.commit()
@@ -515,35 +540,35 @@ def populate_map(
     with get_connection(db_path) as conn:
         existing_ids = {str(r[0]) for r in conn.execute("SELECT location_id FROM Locations;")}
 
-        for loc in new_locs:
-            lid = loc.get("location_id")
+        parents: dict[str, str] = {}
+        for loc in _entries(new_locs, location_id="", name="", scale="zone", parent_id="", description="", x=0, y=0):
+            lid = loc["location_id"]
             if not lid or lid in existing_ids:
                 continue
-            name = str(loc.get("name", "")).strip()
-            scale = str(loc.get("scale", "zone")).lower()
+            name = loc["name"]
+            scale = loc["scale"].lower()
             if not name:
                 name = scale.capitalize()
-            pid = loc.get("parent_id")
-            if isinstance(pid, str) and pid.lower() in ("none", "null", ""):
-                pid = None
+            parents[lid] = loc["parent_id"]
             conn.execute(
                 "INSERT INTO Locations (location_id, name, scale, parent_id, description, x, y) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?);",
-                (lid, name, scale, pid, loc.get("description", ""),
-                 loc.get("x", 0), loc.get("y", 0)))
+                "VALUES (?, ?, ?, NULL, ?, ?, ?);",
+                (lid, name, scale, loc["description"], loc["x"], loc["y"]))
             existing_ids.add(lid)
             added_locs += 1
 
-        for c in new_conns:
-            src, tgt = c.get("source_id"), c.get("target_id")
+        # Once every place exists: an AI may name a parent after its child, or an unknown one.
+        for lid, pid in parents.items():
+            if pid in existing_ids and pid != lid:
+                conn.execute("UPDATE Locations SET parent_id = ? WHERE location_id = ?;", (pid, lid))
+
+        for c in _entries(new_conns, source_id="", target_id="", distance_km=10):
+            src, tgt = c["source_id"], c["target_id"]
             if not src or not tgt:
                 continue
             if src not in existing_ids or tgt not in existing_ids:
                 continue  # connexion vers un nœud inexistant (sécurité)
-            try:
-                dist = int(c.get("distance_km", 10))
-            except (TypeError, ValueError):
-                continue
+            dist = c["distance_km"]
             # Bi-directional insert
             conn.execute(
                 "INSERT OR IGNORE INTO Location_Connections (source_id, target_id, distance_km) "

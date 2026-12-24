@@ -1098,8 +1098,10 @@ def fork_save_separated(
             player_name=player_name,
             external=False,
         )
+        from axiom.storage_registry import forget_canon_after
         with closing(sqlite3.connect(str(tmp))) as conn:
             conn.execute("PRAGMA foreign_keys=ON;")
+            forget_canon_after(conn, save_id, resolved_turn)
             conn.execute("DELETE FROM Saves WHERE save_id != ?;", (new_id,))
             _purge_mod_kv_for_save(conn, new_id, keep_only=True)
             conn.commit()

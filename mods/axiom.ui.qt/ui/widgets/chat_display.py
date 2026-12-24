@@ -541,7 +541,7 @@ class ChatDisplayWidget(QWidget):
             edit_text = tr("edit")
             nav_parts.append(f"<a href='edit:narrative_text:{turn_id}' style='color: #888888; text-decoration: none;'>[{edit_text}]</a>")
 
-        if is_latest:
+        if is_latest and turn_id > 0:  # turn 0 is written by the universe, not the AI
             reg_text = tr("regenerate")
             nav_parts.append(f"<a href='regenerate:{turn_id}' style='color: #FFB000; text-decoration: none;'>[⟳ {reg_text}]</a>")
             

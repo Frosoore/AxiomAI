@@ -391,7 +391,7 @@ def test_lot18_session_fork_and_load_separated_save(tmp_path: Path):
     sess.load(new_id)
     assert sess._save_id == new_id
     assert Path(sess._db_path).name == f"save_{new_id}.db"
-    assert sess._sourcer._db_path == sess._db_path
+    assert sess._events._db_path == sess._db_path
 
 
 def test_lot18_regenerate_has_write_batch_and_epoch_guard(tmp_path: Path):

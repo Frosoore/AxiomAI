@@ -226,7 +226,7 @@ def build_rag_prompt_section(ctx: Any, mod_ctx: ModContext | None = None) -> dic
         c_str = str(c).strip()
         if not c_str:
             continue
-        if any(c_str in h or h in c_str or (len(c_str) > 30 and c_str[:50] in h) for h in history_contents if h):
+        if any(c_str in h or (len(h) > 30 and h in c_str) or (len(c_str) > 30 and c_str[:50] in h) for h in history_contents if h):
             continue
         filtered_chunks.append(c_str)
 

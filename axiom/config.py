@@ -13,6 +13,7 @@ by workers and backend code safely.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -289,7 +290,7 @@ def load_config() -> AppConfig:
         return copy.deepcopy(cached[1])
 
     try:
-        raw = json.loads(config_file.read_text(encoding="utf-8"))
+        raw = json.loads(config_file.read_text(encoding="utf-8-sig"))
         # Migrate old ollama settings if universal is missing
         if "ollama_base_url" in raw and "universal_base_url" not in raw:
             old_url = raw.pop("ollama_base_url")
@@ -334,6 +335,12 @@ def load_config() -> AppConfig:
         return config
     except Exception as exc:
         logger.warning("Failed to load config from %s (%s); using defaults.", config_file, exc)
+        # The next save will overwrite the file: keep what the user wrote (keys included).
+        try:
+            import shutil
+            shutil.copyfile(config_file, config_file.with_name(config_file.name + ".unreadable"))
+        except OSError:
+            logger.warning("Could not keep a copy of %s.", config_file)
         return AppConfig()
 
 
@@ -371,10 +378,10 @@ def save_config(config: AppConfig) -> None:
     """
     _resolve_config_dir().mkdir(parents=True, exist_ok=True)
     cfg_file = _resolve_config_file()
-    cfg_file.write_text(
-        json.dumps(asdict(config), indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    from axiom.fsutil import replace_with_retry
+    tmp = cfg_file.with_name(f"{cfg_file.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(asdict(config), indent=2, ensure_ascii=False), encoding="utf-8")
+    replace_with_retry(tmp, cfg_file)
     _CONFIG_CACHE.pop(str(cfg_file), None)
 
 

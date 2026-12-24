@@ -69,6 +69,19 @@ const STATE = {
 };
 
 // ── Application Initialization ──
+// The server has one open game: every request about it names the game this page shows, so
+// that a game opened in another tab is never touched by mistake (409).
+const _plainFetch = window.fetch.bind(window);
+window.fetch = (url, options = {}) => {
+  const shown = STATE.activeSession && STATE.activeSession.save_id;
+  if (shown && typeof url === 'string' && url.startsWith('/api/session/') && url !== '/api/session/start') {
+    options = Object.assign({}, options, {
+      headers: Object.assign({}, options.headers, { 'X-Axiom-Save': shown })
+    });
+  }
+  return _plainFetch(url, options);
+};
+
 document.addEventListener('DOMContentLoaded', async () => {
   await loadTranslations();
   await loadConfig();
@@ -1905,18 +1918,22 @@ function formatMarkdown(text) {
   // Escape raw HTML first -- text comes from the LLM/DB and must not be able
   // to inject markup; the markdown-ish substitutions below then reintroduce
   // only the specific tags we intend (img/a/b/i/br).
-  let html = escapeHtml(text == null ? '' : String(text));
+  // Each generated tag is put aside at once: a later substitution must never run inside
+  // an attribute already written (that is how a crafted text could add a script).
+  const tags = [];
+  const keep = tag => `\u0000${tags.push(tag) - 1}\u0000`;
+  let html = escapeHtml(text == null ? '' : String(text).replace(/\u0000/g, ''));
   // Images: ![alt](url)
-  html = html.replace(/!\[(.*?)\]\((.*?)\)/g, (_m, alt, url) => `<img src="${safeUrl(url)}" alt="${alt}" style="max-width: 100%; max-height: 400px; border-radius: var(--border-radius); margin: 8px 0; display: block;">`);
+  html = html.replace(/!\[([^\]\u0000]*)\]\(([^)\u0000]*)\)/g, (_m, alt, url) => keep(`<img src="${safeUrl(url)}" alt="${alt}" style="max-width: 100%; max-height: 400px; border-radius: var(--border-radius); margin: 8px 0; display: block;">`));
   // Links: [text](url)
-  html = html.replace(/\[(.*?)\]\((.*?)\)/g, (_m, label, url) => `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" style="color: var(--blue); text-decoration: underline;">${label}</a>`);
+  html = html.replace(/\[([^\]]*)\]\(([^)\u0000]*)\)/g, (_m, label, url) => keep(`<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" style="color: var(--blue); text-decoration: underline;">`) + label + keep('</a>'));
   // Bold
   html = html.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
   // Italics
   html = html.replace(/\*(.*?)\*/g, '<i>$1</i>');
   // Newlines
   html = html.replace(/\n/g, '<br>');
-  return html;
+  return html.replace(/\u0000(\d+)\u0000/g, (_m, i) => tags[Number(i)]);
 }
 
 // ── Mini-Dico & RAG Lore Search ──

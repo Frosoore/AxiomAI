@@ -122,10 +122,12 @@ def _insert_session_canon(
     """Write canonize picks into the save only (Session_Lore + runtime entities)."""
     from axiom.populate import entity_id_for
     from axiom.schema import ensure_entity_type, migrate_schema
+    from axiom.storage_registry import CANON_ENTITY_EVENT
 
     migrate_schema(save_db)
     inserted = {"entities": 0, "lore": 0}
     with get_connection(save_db) as conn:
+        target_save_id = save_id or _first_save_id(conn)
         existing_ids = {str(r[0]).lower() for r in conn.execute("SELECT entity_id FROM Entities;")}
         for ent in entities or []:
             name = str(ent.get("name", "")).strip()
@@ -143,10 +145,14 @@ def _insert_session_canon(
                 "VALUES (?, ?, ?, ?, 1, 'runtime');",
                 (eid, name, etype, str(ent.get("description", "")).strip()),
             )
+            conn.execute(
+                "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                "VALUES (?, ?, ?, ?, '{}');",
+                (target_save_id, int(origin_turn), CANON_ENTITY_EVENT, eid),
+            )
             existing_ids.add(eid)
             inserted["entities"] += 1
 
-        target_save_id = save_id or _first_save_id(conn)
         existing_lore = set()
         try:
             existing_lore = {

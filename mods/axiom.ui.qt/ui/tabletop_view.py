@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
-from PySide6.QtCore import Qt, Signal, Slot, QUrl, QTimer
+from PySide6.QtCore import QThread, Qt, Signal, Slot, QUrl, QTimer
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -62,6 +62,11 @@ def _service(name: str):
 def _time_service():
     """The `time` service of the axiom.time mod in the process modpack (None if off)."""
     return _service("time")
+
+
+# A QThread destroyed while it runs aborts the application: those the view has let go of
+# are kept here until they end.
+_ENDING_WORKERS: list = []
 
 
 class TabletopView(HardcoreMixin, QWidget):
@@ -122,6 +127,11 @@ class TabletopView(HardcoreMixin, QWidget):
         self._vector_init_worker: VectorInitWorker | None = None
         self._hardcore_worker: HardcoreWorker | None = None
         self._image_worker = None
+        self._regen_worker = None
+        self._rewind_in_progress: bool = False
+        self._edit_rollback_pending_input: str | None = None
+        self._session_ready: bool = False
+        self._replacing_message: bool = False
         self._canon_busy: bool = False
 
         # Multiplayer (hotseat) turn accumulation: each player submits an intent
@@ -504,6 +514,8 @@ class TabletopView(HardcoreMixin, QWidget):
         setup_answers: dict[str, str] | None = None,
     ) -> None:
         """Initialise the tabletop session; constructs workers, never blocks the UI."""
+        self._leave_session()
+        self._let_go("_db_worker")
         self._db_path = db_path
         self._save_id = save_id
         self._warn_if_other_modpack(db_path)
@@ -549,22 +561,33 @@ class TabletopView(HardcoreMixin, QWidget):
         self._lore_loaded = False
         self._history_loaded = False
         self._vector_loaded = False
+        self._session_ready = False
+
+        # Nothing of the previous game stays on screen.
+        self._history = []
+        self._chat.rebuild_from_history([])
+        self._sidebar.refresh([])
+        self._sidebar.refresh_inventory({})
+        self._sidebar.refresh_timeline([])
 
         self._chat.set_send_enabled(False)
         self._save_label.setText(tr("loading_universe"))
         self._turn_label.setText(tr("turn_fmt", count=0))
 
-        # Start Vector Memory Init
-        from axiom import paths
-        vector_dir = str(paths.get_vector_dir() / self._save_id)
-        self._vector_init_worker = VectorInitWorker(vector_dir)
-        self._vector_init_worker.ready.connect(self._on_vector_ready)
-        self._vector_init_worker.error_occurred.connect(lambda msg: QMessageBox.critical(self, tr("error"), msg))
-        self._vector_init_worker.status_update.connect(self.loading_status.emit)
-        self._vector_init_worker.start()
+        # Start Vector Memory Init (only with the mod that uses it)
+        self._vector_memory = None
+        if _service("rag") is None:
+            self._vector_loaded = True
+        else:
+            from axiom import paths
+            vector_dir = str(paths.get_vector_dir() / self._save_id)
+            self._vector_init_worker = VectorInitWorker(vector_dir)
+            self._vector_init_worker.ready.connect(self._on_vector_ready)
+            self._vector_init_worker.error_occurred.connect(self._on_vector_failed)
+            self._vector_init_worker.status_update.connect(self.loading_status.emit)
+            self._vector_init_worker.start()
 
         # Start History Load immediately
-        self._rewind_in_progress: bool = False
         self._db_worker = DbWorker(self._db_path)
         self._db_worker.history_loaded.connect(self._on_history_loaded)
         self._db_worker.universe_meta_loaded.connect(self._on_meta_loaded)
@@ -574,15 +597,54 @@ class TabletopView(HardcoreMixin, QWidget):
         self._db_worker.entities_loaded.connect(self._on_entities_loaded)
         self._db_worker.lore_book_loaded.connect(self._on_lore_book_loaded)
         self._db_worker.integrity_validated.connect(self._on_integrity_validated)
-        self._db_worker.save_complete.connect(self._refresh_after_variant_switch)
+        self._db_worker.variant_updated.connect(self._refresh_after_variant_switch)
         self._db_worker.rewind_complete.connect(self._on_rewind_done)
         self._db_worker.event_payload_updated.connect(self._on_event_payload_updated)
         self._db_worker.error_occurred.connect(self._on_aux_worker_error)
 
         
-        self._db_worker.load_session_history(save_id)
-        self._db_worker.load_full_universe(save_id) # Fetch lore_book + entities + etc
-        
+        # Lore, entities, meta AND the history: loading it again here would erase from the
+        # screen a first message sent in between.
+        self._db_worker.load_full_universe(save_id)
+        self._db_worker.load_full_game_state(save_id)
+
+    # ------------------------------------------------------------------
+    # Background work belongs to one game
+    # ------------------------------------------------------------------
+
+    def _is_busy(self) -> bool:
+        """A rewind, a turn or a regeneration is running: nothing else may change the game."""
+        return self._rewind_in_progress or any(
+            w is not None and w.isRunning() for w in (self._narrative_worker, self._regen_worker)
+        )
+
+    def _let_go(self, attr: str) -> None:
+        """Stop listening to a worker; it is kept alive until it ends."""
+        worker = getattr(self, attr, None)
+        setattr(self, attr, None)
+        if worker is None:
+            return
+        worker.blockSignals(True)
+        _ENDING_WORKERS[:] = [w for w in _ENDING_WORKERS if w.isRunning()]
+        if hasattr(worker, "isRunning") and worker.isRunning():
+            _ENDING_WORKERS.append(worker)
+
+    def _leave_session(self) -> None:
+        """Drop the turn being written, if any, and stop listening to this game's workers."""
+        if self._narrative_worker is not None and self._narrative_worker.isRunning():
+            from axiom.epoch import get_session_epoch_manager
+            get_session_epoch_manager(self._save_id).bump()  # the engine will not commit it
+        for attr in ("_narrative_worker", "_regen_worker", "_image_worker", "_vector_init_worker"):
+            self._let_go(attr)
+        self._chat.clear_image_placeholder()
+        self._rewind_in_progress = False
+        self._edit_rollback_pending_input = None
+
+    def _is_stale(self, attr: str) -> bool:
+        """True in a slot called by a worker the view has let go of (signal already queued)."""
+        sender = self.sender()
+        return isinstance(sender, QThread) and sender is not getattr(self, attr, None)
+
     def reload_llm(self) -> None:
         """Construct a fresh LLM instance from the latest settings.json."""
         if not self._db_path:
@@ -717,12 +779,26 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot(object)
     def _on_vector_ready(self, vm: "VectorMemory") -> None:
         """Vector memory initialisation finished."""
+        if self._is_stale("_vector_init_worker"):
+            return
         self._vector_memory = vm
+        self._vector_loaded = True
+        self._check_all_loaded()
+
+    @Slot(str)
+    def _on_vector_failed(self, message: str) -> None:
+        """The game is playable without its semantic memory: say it and go on."""
+        if self._is_stale("_vector_init_worker"):
+            return
+        QMessageBox.warning(self, tr("error"), message)
         self._vector_loaded = True
         self._check_all_loaded()
 
     def _check_all_loaded(self) -> None:
         """Check if all four background fetches are complete."""
+        if self._session_ready:  # a mere reload of the history
+            self._chat.set_send_enabled(True)
+            return
         if self._db_loaded and self._lore_loaded and self._history_loaded and self._vector_loaded:
             # Re-read name from DB path
             self._active_session_name = Path(self._db_path).stem.replace("_", " ").title()
@@ -754,6 +830,7 @@ class TabletopView(HardcoreMixin, QWidget):
                 self._first_message_shown = True
                 self._show_initial_narrative()
 
+            self._session_ready = True
             self.session_loaded.emit()
 
     def _show_initial_narrative(self) -> None:
@@ -809,8 +886,11 @@ class TabletopView(HardcoreMixin, QWidget):
     # ------------------------------------------------------------------
 
     @Slot()
-    def _on_send_message(self, text: str) -> None:
-        """Handle user input: send to Arbitrator, then trigger NarrativeWorker."""
+    def _on_send_message(self, text: str, replace_turn: int | None = None) -> None:
+        """Handle user input: send to Arbitrator, then trigger NarrativeWorker.
+
+        ``replace_turn``: the message replaces the one of that turn, and drops what follows.
+        """
         if not text:
             return
 
@@ -821,6 +901,12 @@ class TabletopView(HardcoreMixin, QWidget):
             return
 
         self._chat.set_send_enabled(False)
+
+        self._replacing_message = replace_turn is not None
+        if replace_turn is not None:
+            self._history = [e for e in self._history if e.get("turn_id", 0) < replace_turn]
+            self._turn_id = replace_turn - 1
+            self._chat.rebuild_from_history(self._history)
 
         # Advance turn count FIRST (aligning memory turn_id with engine/database turn_id)
         self._turn_id += 1
@@ -838,13 +924,7 @@ class TabletopView(HardcoreMixin, QWidget):
         # history from the Event_Log, and decides the Companion hero action. It
         # is rebuilt each turn (like the previous per-turn ArbitratorEngine), so
         # its internal turn_id re-anchors on the Event_Log — no desync to track.
-        session = Session(
-            self._db_path,
-            self._save_id,
-            llm=self._llm,
-            vector_memory=self._vector_memory,
-            mode=self._mode,
-        )
+        make_session = self._session_maker()
 
         player_id = self._player_selector.currentData() or "player_1"
         action = PlayerAction(
@@ -862,22 +942,40 @@ class TabletopView(HardcoreMixin, QWidget):
         )
 
         from workers.narrative_worker import NarrativeWorker
+        self._let_go("_narrative_worker")
         self._narrative_worker = NarrativeWorker(
-            session,
+            make_session,
             action,
+            replace_turn=replace_turn,
             temperature=self._llm_temperature,
             top_p=self._llm_top_p,
             verbosity=self._llm_verbosity,
             min_p=self._llm_min_p,
             dry_multiplier=self._llm_dry_multiplier,
         )
-        self._narrative_worker.hero_decision_received.connect(self._chat.append_hero_intent)
+        self._narrative_worker.hero_decision_received.connect(self._on_hero_decision)
         self._narrative_worker.token_received.connect(self._chat.append_token)
         self._narrative_worker.turn_complete.connect(self._on_turn_complete)
         self._narrative_worker.error_occurred.connect(self._on_worker_error)
         self._narrative_worker.status_update.connect(self._main_window.on_status_update)
         self._narrative_worker.status_update.connect(self._on_turn_status)
         self._narrative_worker.start()
+
+    def _session_maker(self):
+        """How the worker builds the Session, off the main thread (it may contact the AI)."""
+        from functools import partial
+        return partial(
+            Session, self._db_path, self._save_id,
+            llm=self._llm, vector_memory=self._vector_memory, mode=self._mode,
+        )
+
+    @Slot(str)
+    def _on_hero_decision(self, text: str) -> None:
+        """Show the companion's action, and keep it for the next rebuild of the chat."""
+        if self._is_stale("_narrative_worker"):
+            return
+        self._chat.append_hero_intent(text, turn_id=self._turn_id)
+        self._history.append({"turn_id": self._turn_id, "event_type": "hero_intent", "payload": {"text": text}})
 
     def _handle_multiplayer_input(self, text: str) -> None:
         """Queue the selected player's intent; resolve once everyone has played."""
@@ -923,17 +1021,12 @@ class TabletopView(HardcoreMixin, QWidget):
             "payload": combined,
         })
 
-        session = Session(
-            self._db_path,
-            self._save_id,
-            llm=self._llm,
-            vector_memory=self._vector_memory,
-            mode=self._mode,
-        )
+        make_session = self._session_maker()
 
         from workers.narrative_worker import NarrativeWorker
+        self._let_go("_narrative_worker")
         self._narrative_worker = NarrativeWorker(
-            session,
+            make_session,
             None,
             intents=dict(self._pending_intents),
             temperature=self._llm_temperature,
@@ -968,6 +1061,8 @@ class TabletopView(HardcoreMixin, QWidget):
         The Chronicler is now triggered inside the engine (Session.take_turn),
         not here — this slot only reflects the turn's outcome in the UI.
         """
+        if self._is_stale("_narrative_worker"):
+            return
         # Phase 8 Audit: Force-flush the typewriter buffer once turn logic finishes
         self._chat.flush_final_buffer()
 
@@ -1020,7 +1115,8 @@ class TabletopView(HardcoreMixin, QWidget):
                 4000,
             )
 
-        self._check_for_player_death(result)
+        if self._check_for_player_death(result):
+            return
         self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
 
         # Multiplayer: the pool resolved, clear it for the next round and hand the
@@ -1044,6 +1140,8 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot(int, int)
     def _on_variant_requested(self, turn_id: int, variant_index: int) -> None:
         """Switch the active narrative variant in the DB and rebuild chat."""
+        if self._is_busy():
+            return
         self._chat.set_send_enabled(False)
         self._db_worker.switch_narrative_variant(self._save_id, turn_id, variant_index)
         # On completion, _refresh_after_variant_switch will be called
@@ -1051,6 +1149,8 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot()
     def _refresh_after_variant_switch(self) -> None:
         """Reload history and rebuild display after a variant switch."""
+        if self._is_stale("_regen_worker"):
+            return
         self._db_worker.load_session_history(self._save_id)
 
     @Slot(int)
@@ -1059,7 +1159,7 @@ class TabletopView(HardcoreMixin, QWidget):
         if not self._history or not self._db_path:
             return
             
-        if turn_id <= 0:
+        if turn_id <= 0 or self._is_busy():
             return
         self._chat.set_send_enabled(False)
         self._main_window.on_status_update(tr("generating"))
@@ -1105,6 +1205,7 @@ class TabletopView(HardcoreMixin, QWidget):
             dry_multiplier=self._llm_dry_multiplier,
         )
 
+        self._let_go("_regen_worker")
         self._regen_worker = RegenerateWorker(
             llm=self._llm,
             db_path=self._db_path,
@@ -1127,7 +1228,7 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot(str, int)
     def _on_edit_message_requested(self, event_type: str, turn_id: int) -> None:
         """Handle editing a message from the history."""
-        if not self._db_path or not self._history:
+        if not self._db_path or not self._history or self._is_busy():
             return
 
         # Find the event in the history list
@@ -1175,7 +1276,10 @@ class TabletopView(HardcoreMixin, QWidget):
 
         # Handle user input edit (reverts and regenerates)
         if event_type == "user_input":
-            if turn_id is None or int(turn_id) <= 0 or self._rewind_in_progress:
+            if turn_id is None or int(turn_id) <= 0:
+                return
+            if self._mode != "Multiplayer":
+                self._on_send_message(new_text, replace_turn=int(turn_id))
                 return
             self._rewind_in_progress = True
             self._edit_rollback_pending_input = new_text
@@ -1224,7 +1328,7 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot()
     def _on_rewind_clicked(self) -> None:
         """Open CheckpointDialog and trigger RewindWorker."""
-        if self._rewind_in_progress or getattr(self, "_loading_checkpoints", False):
+        if self._is_busy() or getattr(self, "_loading_checkpoints", False):
             return
         self._loading_checkpoints = True
         # Connect BEFORE launching background task so fast completions are never missed.
@@ -1251,7 +1355,7 @@ class TabletopView(HardcoreMixin, QWidget):
         dialog = CheckpointDialog(turn_ids, parent=self)
         if dialog.exec() == QDialog.Accepted:
             target_id = dialog.selected_turn_id()
-            if target_id is not None and not self._rewind_in_progress:
+            if target_id is not None and not self._is_busy():
                 self._rewind_in_progress = True
                 self._chat.set_send_enabled(False)
                 self._main_window.on_status_update(f"{tr('rewind')}...")
@@ -1291,15 +1395,7 @@ class TabletopView(HardcoreMixin, QWidget):
     def _on_hub_clicked(self) -> None:
         """Stop all workers and return to HubView."""
         self._chat.set_send_enabled(False)
-        for attr in ("_narrative_worker", "_regen_worker", "_image_worker"):
-            w = getattr(self, attr, None)
-            if w is not None and hasattr(w, "isRunning") and w.isRunning():
-                if hasattr(w, "cancel"):
-                    try:
-                        w.cancel()
-                    except Exception:
-                        pass
-                w.requestInterruption()
+        self._leave_session()
         self._main_window.show_hub()
 
     # ------------------------------------------------------------------
@@ -1333,6 +1429,7 @@ class TabletopView(HardcoreMixin, QWidget):
         self._canon_busy = True
         self._canonize_btn.setEnabled(False)
         self._main_window.on_status_update(tr("canonize_running"))
+        self._canon_save_db = self._db_path
         self._canon_worker = DbWorker(self._db_path)
         self._canon_worker.story_canonized.connect(self._on_story_canonized)
         self._canon_worker.error_occurred.connect(self._on_canon_error)
@@ -1421,7 +1518,7 @@ class TabletopView(HardcoreMixin, QWidget):
             lambda: self._main_window.on_status_update(f"{tr('canon_applied_msg')} {summary}"))
         self._canon_apply_worker.error_occurred.connect(self._on_canon_error)
         self._canon_apply_worker.apply_staged(
-            info["staged_dir"], info["src_dir"], save_db=self._db_path)
+            info["staged_dir"], info["src_dir"], save_db=self._canon_save_db)
 
     @Slot(str)
     def _on_canon_error(self, message: str) -> None:
@@ -1436,6 +1533,14 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot(str)
     def _on_aux_worker_error(self, message: str) -> None:
         """Display non-turn (DB / regenerate) background errors without popping committed history (H4)."""
+        if self._is_stale("_regen_worker"):
+            return
+        if not self._session_ready:  # the loading screen has no other way out
+            self._leave_session()
+            self._db_worker.blockSignals(True)  # one message, not one per failed query
+            QMessageBox.critical(self, tr("error"), message)
+            self.loading_failed.emit()
+            return
         self._rewind_in_progress = False
         self._loading_checkpoints = False
         self._edit_rollback_pending_input = None
@@ -1447,6 +1552,8 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot(str)
     def _on_worker_error(self, message: str) -> None:
         """Display background turn error to the user and roll back optimistic turn UI."""
+        if self._is_stale("_narrative_worker"):
+            return
         self._chat.set_send_enabled(True)
         # A failed turn must not leave queued multiplayer intents behind, or the
         # next attempt (or next save) would resolve with stale actions.
@@ -1456,13 +1563,14 @@ class TabletopView(HardcoreMixin, QWidget):
                 self._player_selector.setCurrentIndex(0)
 
         # Roll back UI state that was advanced optimistically for this failed turn
-        if self._history and self._history[-1].get("turn_id") == self._turn_id:
-            self._history.pop()
+        self._history = [e for e in self._history if e.get("turn_id") != self._turn_id]
         self._turn_id = max(0, self._turn_id - 1)
         self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
         from axiom import paths
         assets_dir = (paths.get_assets_dir() / self._save_id) if self._save_id else None
         self._chat.rebuild_from_history(self._history, assets_dir=assets_dir)
+        if self._replacing_message:  # the engine put the game back: so does the screen
+            self._db_worker.load_session_history(self._save_id)
 
         self._main_window.on_status_update(tr("error") + ": " + message)
 

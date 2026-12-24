@@ -120,6 +120,9 @@ def _resolve_text(src_dir: Path, data: dict, inline_key: str, file_key: str) -> 
     """Résout un texte fourni soit inline (`inline_key`) soit via fichier (`file_key`)."""
     if data.get(file_key):
         target = src_dir / str(data[file_key])
+        # A shared universe must not show the content of another file of the disk.
+        if not target.resolve().is_relative_to(src_dir.resolve()):
+            raise CompileError(f"universe.toml: '{file_key}' must stay in the universe folder: {data[file_key]}")
         try:
             # newline="" : pas de traduction de fin de ligne (fidélité LF).
             # Via open() et non read_text(newline=) : ce dernier exige Python 3.13+ (TICKET-049).
@@ -533,22 +536,31 @@ def _populate(conn: sqlite3.Connection, parsed: dict[str, Any]) -> None:
 
 def _parse_tree(src_dir: Path) -> dict[str, Any]:
     """Parse l'arborescence source complète en structures Python prêtes pour la DB."""
-    meta, referenced = _parse_universe(src_dir)
-    locations, connections = _parse_locations(src_dir)
-    stat_defs, stat_links = _parse_stat_definitions(src_dir)
+    def part(where: str, parse, *args):
+        """A value of the wrong kind is told with the place to look at, not as a crash."""
+        try:
+            return parse(src_dir, *args)
+        except CompileError:
+            raise
+        except (AttributeError, TypeError, ValueError, KeyError) as exc:
+            raise CompileError(f"Invalid content in {where}: {exc}") from exc
+
+    meta, referenced = part("universe.toml", _parse_universe)
+    locations, connections = part("locations/", _parse_locations)
+    stat_defs, stat_links = part("stats/definitions.toml", _parse_stat_definitions)
     return {
         "meta": meta,
         "stat_definitions": stat_defs,
         "stat_type_links": stat_links,
-        "entity_types": _parse_entity_types(src_dir),
-        "entities": _parse_entities(src_dir),
-        "rules": _parse_rules(src_dir),
+        "entity_types": part("entities/", _parse_entity_types),
+        "entities": part("entities/", _parse_entities),
+        "rules": part("rules/", _parse_rules),
         "locations": locations,
         "connections": connections,
-        "lore": _parse_lore(src_dir, referenced),
-        "events": _parse_events(src_dir),
-        "setup": _parse_setup(src_dir),
-        "items": _parse_items(src_dir),
+        "lore": part("lore/", _parse_lore, referenced),
+        "events": part("events/", _parse_events),
+        "setup": part("setup/", _parse_setup),
+        "items": part("items/", _parse_items),
     }
 
 

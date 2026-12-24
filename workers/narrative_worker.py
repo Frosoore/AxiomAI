@@ -17,6 +17,9 @@ executed on this thread — never on the main thread.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
+
 from PySide6.QtCore import QThread, Signal
 
 from axiom.backends.base import LLMConnectionError
@@ -45,10 +48,11 @@ class NarrativeWorker(QThread):
 
     def __init__(
         self,
-        session: Session,
+        make_session: Callable[[], Session],  # called on this thread: it may contact the AI
         action: object,  # PlayerAction (.text, .player_id) — solo/Companion
         *,
         intents: dict[str, str] | None = None,  # Multiplayer: {player_id: text}
+        replace_turn: int | None = None,  # the action replaces the message of that turn
         temperature: float | None = None,
         top_p: float | None = None,
         min_p: float | None = None,
@@ -56,7 +60,8 @@ class NarrativeWorker(QThread):
         verbosity: str = "balanced",
     ) -> None:
         super().__init__()
-        self._session = session
+        self._make_session = make_session
+        self._replace_turn = replace_turn
         self._action = action
         self._intents = intents
         self._temperature = temperature
@@ -75,8 +80,9 @@ class NarrativeWorker(QThread):
         single simultaneous tick. We forward callbacks to Qt signals either way.
         """
         try:
+            session = self._make_session()
             if self._intents is not None:
-                result = self._session.take_turn_multiplayer(
+                result = session.take_turn_multiplayer(
                     self._intents,
                     on_token=self.token_received.emit,
                     on_status=self.status_update.emit,
@@ -87,7 +93,11 @@ class NarrativeWorker(QThread):
                     verbosity_level=self._verbosity,
                 )
             else:
-                result = self._session.take_turn(
+                play = (
+                    session.take_turn if self._replace_turn is None
+                    else partial(session.replace_player_message, self._replace_turn)
+                )
+                result = play(
                     self._action.text,
                     player_id=self._action.player_id,
                     on_token=self.token_received.emit,

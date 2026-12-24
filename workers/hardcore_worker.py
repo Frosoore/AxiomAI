@@ -139,21 +139,23 @@ class HardcoreWorker(QThread):
         from axiom.savestore import delete_save_assets
         delete_save_assets(self._save_id)
 
-        # Step 5 — Delete the .db file if no other saves remain
+        # Step 5 — Delete the file of the save (never a universe that holds its saves)
+        from axiom.savestore import is_separated_save_db
         try:
             remaining = self._count_remaining_saves(self._db_path)
         except sqlite3.Error:
             remaining = 1  # Assume others exist if we can't check
+        if not is_separated_save_db(self._db_path):
+            remaining = 1
 
         if remaining == 0:
-            # Last save gone — delete the universe .db file entirely
             db = Path(self._db_path)
             if db.exists():
                 try:
                     db.unlink()
                 except OSError as exc:
                     self.deletion_failed.emit(
-                        f"Could not delete universe file: {exc}"
+                        f"Could not delete save file: {exc}"
                     )
                     return
 

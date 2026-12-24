@@ -34,6 +34,8 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `engine`/`ui`/`web` · fix: hostile review, part 2 — a rewind during a turn, a failed message edit, a second tab or an unreadable settings file no longer damage a game; hardcore death works on desktop; a shared universe can no longer read other files of the disk.
+- **2026-12-24** · `engine`/`ui`/`web` · fix: hostile review, part 1 — saving, packing or naming a universe no longer loses content or saves.
 - **2026-12-24** · `mods`/`ui` · add: AI mod creator in the desktop app; a mod created there or in the web app starts at once, no restart.
 - **2026-12-24** · `mods`/`ui`/`engine` · add: the first launch asks which mods to use (everything, a bare chat, or one by one), also `axiom mods preset`; fix: a rule no longer fires for a character that lacks the stat it tests.
 - **2026-12-24** · `mods`/`engine` · feat: mods without code — lore, gauges, rules and narrator instructions in text files, added to every game (`axiom mod new --type content`).

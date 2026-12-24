@@ -389,6 +389,9 @@ class Session:
         """Resolve every intent currently in the pool as a single tick."""
         _emit(on_status, "Generating narrative…")
 
+        # A rewind while the AI writes makes this turn obsolete: checked before the commit.
+        started_epoch = self.epoch
+
         # Capture current pool and step turn_id
         old_turn_id = self._turn_id
         intents = dict(self._intent_pool)
@@ -459,11 +462,20 @@ class Session:
             # Atomic commit of all turn mutations in a single SQLite transaction
             if getattr(result, "batch", None) is not None:
                 from axiom.schema import get_connection
-                with get_connection(self._db_path) as conn:
-                    result.batch.commit_all(conn, self._save_id, self._turn_id)
+                with self._epoch_manager.guarded_write(started_epoch) as valid:
+                    if not valid:
+                        from axiom.backends.base import GenerationCancelled
+                        raise GenerationCancelled(
+                            "The game went back while this turn was being written: the turn is dropped."
+                        )
+                    with get_connection(self._db_path) as conn:
+                        result.batch.commit_all(conn, self._save_id, self._turn_id)
         except BaseException:
             if not getattr(getattr(result, "batch", None), "committed", False):
-                self._turn_id = old_turn_id
+                self._turn_id = (
+                    old_turn_id if self.epoch == started_epoch
+                    else get_max_turn_id(self._db_path, self._save_id)
+                )
                 self._intent_pool.update(intents)
             raise
 
@@ -650,6 +662,47 @@ class Session:
         self._turn_id = get_max_turn_id(self._db_path, self._save_id)
         return summary
 
+    def replace_player_message(self, turn_id: int, player_input: str, **turn_options: Any) -> TurnResult:
+        """Play turn ``turn_id`` again with another message; the turns after it are dropped.
+
+        If the new turn fails or is cancelled, the game is put back as it was.
+        """
+        import tempfile
+        from axiom.savestore import _sqlite_snapshot_copy
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            before = Path(tmp) / "before.db"
+            _sqlite_snapshot_copy(Path(self._db_path), before)
+            self.rewind(turn_id - 1)
+            try:
+                return self.take_turn(player_input, **turn_options)
+            except BaseException:
+                self._epoch_manager.bump()
+                _sqlite_snapshot_copy(before, Path(self._db_path))
+                self._intent_pool.clear()
+                self._entity_names = None
+                self._turn_id = get_max_turn_id(self._db_path, self._save_id)
+                self._remember_turns_after(turn_id - 1)
+                raise
+
+    def _remember_turns_after(self, turn_id: int) -> None:
+        """Put back in the semantic memory the narratives a rewind had removed from it."""
+        if self._vector_memory is None:
+            return
+        for event in self._events.get_events(self._save_id, start_turn_id=turn_id):
+            payload = event["payload"]
+            if event["event_type"] != "narrative_text" or not isinstance(payload, dict):
+                continue
+            variants = payload.get("variants") or [payload.get("text", "")]
+            active = payload.get("active") or 0
+            text = variants[active] if 0 <= active < len(variants) else variants[0]
+            try:
+                self._vector_memory.embed_chunk(
+                    self._save_id, event["turn_id"], text, chunk_type="narrative", chunk_index=0
+                )
+            except Exception as exc:
+                logger.warning("Semantic memory of turn %s not restored: %s", event["turn_id"], exc)
+
     def load(self, save_id: str, db_path: str | Path | None = None) -> None:
         """Switch session to a different save, incrementing session epoch and rebinding vector memory."""
         self._epoch_manager.bump()
@@ -677,7 +730,9 @@ class Session:
                             target_db = found
         if target_db != self._db_path:
             self._db_path = target_db
-            self._sourcer = EventSourcer(self._db_path)
+            self._events = EventSourcer(self._db_path)
+            self._mod_schema = ()  # another file: check its tables again
+            self._mod_data_folders = None
             self._checkpoints = CheckpointManager(self._db_path)
         self._save_id = save_id
         from axiom.epoch import get_session_epoch_manager

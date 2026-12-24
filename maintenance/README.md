@@ -128,6 +128,7 @@ sans code), `Mods/` (🔄 pas fusionné ; reste TICKET-150 à 156, licence, stor
 ### qa/
 | Sous-dossier | Statut | Description |
 |--------------|--------|-------------|
+| `relecture-2026-12-24` | 🔄 | Relecture hostile de tout le code (12 relecteurs) : pertes de données, sécurité et écran de jeu du bureau corrigés ; le reste est dans son `TODO.md` |
 | `QA-fixes-034-042` | ✅ | QA des features récentes + correction en lot TICKET-034→042 |
 | `QA-fixes-043-048` | ✅ | Correction en lot des 6 tickets QA post-merge TICKET-043→048 |
 | `QA-post-merge-companion-images` | ✅ | QA post-merge Companion+images (TICKET-043→048 ouverts) |

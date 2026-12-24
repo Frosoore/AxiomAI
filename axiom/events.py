@@ -195,7 +195,8 @@ class EventSourcer:
                 query += " AND turn_id <= ?"
                 params.append(up_to_turn_id)
 
-            query += " ORDER BY event_id ASC;"
+            # A correction of an earlier turn is written last but belongs to that turn.
+            query += " ORDER BY turn_id ASC, event_id ASC;"
             rows = conn.execute(query, params).fetchall()
 
         events: list[dict[str, Any]] = []
