@@ -468,6 +468,19 @@ class TabletopView(HardcoreMixin, QWidget):
         if hasattr(self._chat, "retranslate_ui"): self._chat.retranslate_ui()
         if hasattr(self._mini_dico, "retranslate_ui"): self._mini_dico.retranslate_ui()
 
+    def _warn_if_recommended_mods_missing(self, db_path: str, save_id: str) -> None:
+        """A new game in a universe that recommends mods the player does not have (DOC §14, D-9)."""
+        from axiom.savestore import describe_missing_recommended_mods
+        try:
+            details = describe_missing_recommended_mods(db_path, save_id)
+        except Exception:
+            logger.exception("Recommended mods check failed for %s", db_path)
+            return
+        if details:
+            QMessageBox.information(
+                self, tr("mods_manager_title"), tr("recommended_mods_warning", details=details)
+            )
+
     def _warn_if_other_modpack(self, db_path: str) -> None:
         """A save opened with another modpack: warn, then let the player go on (DOC §10.3, D15)."""
         from axiom.savestore import check_save_modpack_compatibility, describe_modpack_differences
@@ -494,6 +507,7 @@ class TabletopView(HardcoreMixin, QWidget):
         self._db_path = db_path
         self._save_id = save_id
         self._warn_if_other_modpack(db_path)
+        self._warn_if_recommended_mods_missing(db_path, save_id)
         # We no longer reset _turn_id and _history to 0/empty here;
         # the DB task load_session_history will provide them.
         self._last_chronicle_time = 0

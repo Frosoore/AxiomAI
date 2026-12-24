@@ -48,6 +48,8 @@ _META_WORLD_TENSION = "world_tension_level"
 _META_CALENDAR = "calendar_config"
 _META_COMPANION_ENABLED = "companion_mode_enabled"
 _META_COMPANION_HERO = "companion_hero_id"
+# Mods the universe recommends: JSON {mod id: version spec} (DOC §14, D-9).
+META_RECOMMENDED_MODS = "recommended_mods"
 
 _STRUCTURED_META_KEYS = frozenset({
     _META_NAME,
@@ -59,6 +61,7 @@ _STRUCTURED_META_KEYS = frozenset({
     _META_CALENDAR,
     _META_COMPANION_ENABLED,
     _META_COMPANION_HERO,
+    META_RECOMMENDED_MODS,
 })
 
 
@@ -141,6 +144,21 @@ def _toml_files(directory: Path):
 # Parsers (chacun tolérant à l'absence du fichier/dossier)
 # ---------------------------------------------------------------------------
 
+def _parse_recommended_mods(section: Any) -> dict[str, str]:
+    from axiom.kernel.api import validate_version_spec
+
+    if not isinstance(section, dict):
+        raise CompileError("universe.toml: [mods] must be a table of \"mod.id\" = \"version\".")
+    for mod_id, spec in section.items():
+        try:
+            if not isinstance(spec, str):
+                raise ValueError("expected a version string such as \">=1.0\" or \"*\"; quote the mod id")
+            validate_version_spec(spec)
+        except ValueError as err:
+            raise CompileError(f"universe.toml: [mods] '{mod_id}': {err}") from err
+    return dict(section)
+
+
 def _parse_universe(src_dir: Path) -> tuple[dict[str, str], set[str]]:
     """Parse universe.toml → dict {clé Universe_Meta: valeur str}.
 
@@ -191,6 +209,10 @@ def _parse_universe(src_dir: Path) -> tuple[dict[str, str], set[str]]:
             meta[_META_COMPANION_ENABLED] = "1" if companion["enabled"] else "0"
         if "hero_id" in companion:
             meta[_META_COMPANION_HERO] = str(companion["hero_id"])
+
+    mods = data.get("mods")
+    if mods is not None:
+        meta[META_RECOMMENDED_MODS] = json.dumps(_parse_recommended_mods(mods), sort_keys=True)
 
     # Passthrough verbatim des clés inconnues (lossless).
     for key, value in data.get("extra", {}).items():

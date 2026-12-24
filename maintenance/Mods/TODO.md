@@ -37,9 +37,9 @@
   - [x] Route `/api/session/inventory/move` compatible avec `dest_holder_kind` / `dest_holder_id` [TICKET-122]
 - [x] 0c. Rewind unique + registre (`axiom/storage_registry.py`, `axiom/checkpoint.py`) [TICKET-088, 100, 103, 120 partiel]
 - [x] 0d. Tour transactionnel + époques (`axiom/turn_batch.py`, `axiom/session.py`) : normalisation des stats via `resolve_stat_key` dans `_apply_events_to_state_cache` ; `commit_all` inclus dans le bloc `try/except` protégeant `_turn_id`
-- [~] 0e. Config/schéma ouverts (`axiom/session.py`, `axiom/kernel/manifest.py`) [TICKET-113] :
+- [x] 0e. Config/schéma ouverts (`axiom/session.py`, `axiom/kernel/manifest.py`) [TICKET-113] :
   - [x] Appeler `apply_registered_mod_migrations` **après** `get_kernel_registry()` dans `Session.__init__` (Lot 1, 2026-11-21)
-  - [ ] Parser la section déclarative `[schema]` dans `axiom/kernel/manifest.py` (TICKET-113)
+  - [x] Parser la section déclarative `[schema]` dans `axiom/kernel/manifest.py` (TICKET-113)
 - [x] 0f. Découpage du tour — orchestration unique via `axiom.turn`, `gather_context` appelé une seule fois
 
 ## Phase 1 — Noyau

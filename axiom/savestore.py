@@ -628,6 +628,23 @@ def check_save_modpack_compatibility(
     return result
 
 
+def describe_missing_recommended_mods(save_db: str | Path, save_id: str, registry: Any = None) -> str:
+    """The mods the universe recommends (`[mods]` of universe.toml) that are not active, one
+    per line. Advice for a game that starts (DOC §14, D-9): "" once a turn was played."""
+    from axiom.kernel.loader import describe_missing_mods
+    from axiom.schema import get_connection
+    from axiom.universe_format import recommended_mods_from_meta
+
+    with get_connection(str(save_db)) as conn:
+        row = conn.execute("SELECT value FROM Universe_Meta WHERE key = 'recommended_mods';").fetchone()
+        wanted = recommended_mods_from_meta(row[0] if row else None)
+        if not wanted or conn.execute(
+            "SELECT 1 FROM Event_Log WHERE save_id = ? AND turn_id > 0 LIMIT 1;", (save_id,)
+        ).fetchone():
+            return ""
+    return describe_missing_mods(wanted, registry)
+
+
 def describe_modpack_differences(compat: dict[str, Any]) -> str:
     """One line per difference of :func:`check_save_modpack_compatibility` (empty if none)."""
     lines = [f"- missing: {mid}" for mid in compat.get("missing_mods", [])]

@@ -74,6 +74,9 @@ class ModManifest:
     contributes: ModContributes = field(default_factory=ModContributes)
     provides_slots: dict[str, str] = field(default_factory=dict)
     storage: dict[str, Any] = field(default_factory=dict)
+    # `[schema]`: version of the mod's save data, and the function that upgrades it.
+    schema_version: int = 0
+    schema_migrate: str | None = None
     python_requires: list[str] = field(default_factory=list)
     raw_data: dict[str, Any] = field(default_factory=dict)
     locales: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -278,6 +281,28 @@ def _parse_storage_section(section: Any) -> dict[str, dict[str, Any]]:
     return storage
 
 
+def _parse_schema_section(section: Any) -> tuple[int, str | None]:
+    """Validate `[schema]`: ``version`` (int >= 1) and optionally ``migrate = "module:function"``.
+
+    ``function(conn, from_version)`` brings the mod's data from ``from_version`` to the next
+    version (a save that never had the mod starts at 0). Without ``migrate``, ``init()``
+    declares the steps itself with ``ctx.register_migrations``."""
+    if section in (None, {}):
+        return 0, None
+    if not isinstance(section, dict):
+        raise ManifestError(f"Invalid [schema]: expected a table, got {type(section).__name__}.")
+    unknown = set(section) - {"version", "migrate"}
+    if unknown:
+        raise ManifestError(f"Invalid [schema]: unknown key(s) {', '.join(sorted(unknown))}.")
+    version = section.get("version")
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        raise ManifestError(f"Invalid [schema] 'version': expected an integer >= 1, got {version!r}.")
+    migrate = section.get("migrate")
+    if migrate is not None and (not isinstance(migrate, str) or not _HANDLER_RE.match(migrate)):
+        raise ManifestError(f"Invalid [schema] 'migrate': expected \"module:function\" of the mod, got {migrate!r}.")
+    return version, migrate
+
+
 def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | None = None) -> ModManifest:
     """Parse and strictly validate a TOML string as a ModManifest."""
     try:
@@ -388,6 +413,8 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
     # Storage (DOC §10.2): one declared policy per save data
     storage = _parse_storage_section(data.get("storage", {}))
 
+    schema_version, schema_migrate = _parse_schema_section(data.get("schema"))
+
     # Provides slots (slot declarations)
     _VALID_SLOT_RULES = {"exclusive", "chain", "collect"}
     provides_slots_section = data.get("provides_slots", {})
@@ -436,6 +463,8 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
         contributes=contributes,
         provides_slots=provides_slots,
         storage=storage,
+        schema_version=schema_version,
+        schema_migrate=schema_migrate,
         python_requires=py_reqs,
         raw_data=data,
         locales=locales or {},

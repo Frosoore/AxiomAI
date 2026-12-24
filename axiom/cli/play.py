@@ -350,6 +350,12 @@ def run_play(args: argparse.Namespace) -> int:
         )
 
     session = Session(db_path, save_id, llm=llm, mode=mode)
+    if session.recommended_mods_warning:
+        print(
+            "Note: this universe recommends mods that are not active:\n"
+            f"{session.recommended_mods_warning}\n",
+            file=sys.stderr,
+        )
     if session.modpack_warning:
         print(
             "Warning: this save was created with a different modpack:\n"

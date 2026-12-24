@@ -26,6 +26,7 @@ from axiom.compile import (
     _META_CALENDAR,
     _META_COMPANION_ENABLED,
     _META_COMPANION_HERO,
+    META_RECOMMENDED_MODS,
     _META_DESCRIPTION,
     _META_FIRST_MESSAGE,
     _META_GLOBAL_LORE,
@@ -279,6 +280,14 @@ def _build_universe_toml(meta: dict[str, str], src_dir: Path) -> None:
         if _META_COMPANION_HERO in meta:
             comp["hero_id"] = meta[_META_COMPANION_HERO]
         doc["companion"] = comp
+
+    from axiom.universe_format import recommended_mods_from_meta
+    mods = recommended_mods_from_meta(meta.get(META_RECOMMENDED_MODS))
+    if mods:
+        mods_tbl = tomlkit.table()
+        for mod_id, spec in mods.items():
+            mods_tbl[mod_id] = spec
+        doc["mods"] = mods_tbl
 
     extra = {k: v for k, v in meta.items() if k not in _STRUCTURED_META_KEYS}
     if extra:

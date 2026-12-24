@@ -145,6 +145,18 @@ def init(ctx: ModContext) -> None:
     ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
+### D. Save data
+```toml
+[storage]
+hunger = { policy = "versioned_kv" }   # small values: ctx.store
+meals = { policy = "events" }          # a history: ctx.journal
+
+[schema]                               # only for a mod with its own SQL tables
+version = 2
+migrate = "tables:migrate"             # migrate(conn, from_version): one step at a time
+```
+Values and events follow rewinds and forks, with no code in the mod.
+
 ---
 
 ## 5. Dependencies and Licensing Boundary

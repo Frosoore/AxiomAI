@@ -894,6 +894,7 @@ mods_not_loaded_notice = "Dieser Mod ist aktiviert, kann aber nicht geladen werd
 mods_dependents_disabled = "„{mod_id}“ ist deaktiviert. Diese Mods hängen davon ab und wurden mit deaktiviert: {dependents}."
 mods_panels_title = "Mods"
 modpack_mismatch_warning = "Dieser Spielstand wurde mit einem anderen Modpack erstellt:\n{details}\n\nSie können auf eigenes Risiko weiterspielen: Inhalte dieser Mods können sich anders verhalten."
+recommended_mods_warning = "Dieses Universum empfiehlt Mods, die nicht aktiv sind:\n{details}\n\nSie können ohne sie spielen oder sie in der Mod-Verwaltung aktivieren."
 image_gen_btn = "Illustration"
 mods_disable_active_ui_title = "Aktuelle Benutzeroberfläche deaktivieren?"
 mods_disable_active_ui_prompt = "Das Deaktivieren von '{mod_name}' ({mod_id}) schließt die Anwendung und verhindert den Start der Qt-Desktop-Oberfläche.\n\nUm sie später wieder zu aktivieren, verwenden Sie das Terminal:\n    axiom mod enable {mod_id}\n\nOder starten Sie die Weboberfläche:\n    python main_web.py\n\nMöchten Sie diese Benutzeroberfläche wirklich deaktivieren und beenden?"

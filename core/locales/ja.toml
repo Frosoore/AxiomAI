@@ -895,6 +895,7 @@ mods_not_loaded_notice = "このModは有効ですが読み込めません: {rea
 mods_dependents_disabled = "「{mod_id}」は無効です。これに依存する次のModも一緒に無効化されました: {dependents}。"
 mods_panels_title = "Mod"
 modpack_mismatch_warning = "このセーブは別のModパックで作成されました:\n{details}\n\n自己責任でプレイを続けられますが、これらのModに関わる内容は異なる動作をする可能性があります。"
+recommended_mods_warning = "このユニバースが推奨するModのうち、有効になっていないものがあります:\n{details}\n\nそのままプレイすることも、Modマネージャーで有効にすることもできます。"
 image_gen_btn = "イラスト"
 mods_disable_active_ui_title = "現在のインターフェースを無効化しますか？"
 mods_disable_active_ui_prompt = "「{mod_name}」({mod_id}) を無効化するとアプリケーションが終了し、Qt デスクトップ GUI の起動ができなくなります。\n\n後で再度有効化するには、ターミナルで以下を実行してください:\n    axiom mod enable {mod_id}\n\nまたは Web インターフェースを起動してください:\n    python main_web.py\n\n本当にこのインターフェースを無効化して終了しますか？"

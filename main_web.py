@@ -2063,6 +2063,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 from axiom.session import get_auto_canonize
                 snapshot["auto_canonize"] = get_auto_canonize(cfg)
                 snapshot["modpack_warning"] = ACTIVE_SESSION.modpack_warning
+                snapshot["recommended_mods_warning"] = ACTIVE_SESSION.recommended_mods_warning
                 self.send_json(snapshot)
             except Exception as exc:
                 from axiom.backends.base import GenerationCancelled

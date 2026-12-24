@@ -74,12 +74,18 @@ start_minute = 0
 enabled = true
 hero_id = "hero"
 
+[mods]                   # optional: mods this universe recommends (never required)
+"axiom.inventory" = ">=1.0"
+"community.survival" = "*"
+
 [extra]                  # free-form keys, preserved verbatim
 my_custom_key = "value"
 ```
 
 `global_lore` / `first_message` may be given inline or via a `*_file` path;
 referenced files are excluded from the lore book.
+
+A player who starts a game without a mod of `[mods]` is told so, and can play anyway.
 
 ## Entities — `entities/*.toml`
 

@@ -39,7 +39,7 @@
 | TICKET-110| **`axiom.minimal_chat` : violation d'encapsulation via accès à `mod_ctx._registry`** | ✅ résolu (interface publique ModContext utilisée) |
 | TICKET-111| **Noyau neutre (K12) : résidus JDR et imports LLM dans `axiom/kernel/`** (`KernelStepContext`, `registry.py`, `context.py`, `llm_creator.py`) | ✅ résolu (2026-12-24 : `TurnStepContext`, `StepCancelled`, `kernel/settings.py`, mod `axiom.mod_creator`) |
 | TICKET-112| **Harnais Golden : `_canonical_tables` omet les tables déclarées par les mods si appelé isolément** (`golden_harness.py:422`) | ✅ résolu (`_ensure_mod_storage()` appelé au préalable) |
-| TICKET-113| **Manifeste de mod : section déclarative `[schema]` du `mod.toml` ignorée au parsing** (`manifest.py`) | ouvert — complétude spec 0e |
+| TICKET-113| **Manifeste de mod : section déclarative `[schema]` du `mod.toml` ignorée au parsing** (`manifest.py`) | ✅ résolu (2026-12-24 : `[schema]` : `version` et `migrate`, vérifiés au chargement) |
 | TICKET-114| **Harnais Golden : omission des tables de stockage `custom` (`Observations`, `Mental_Models`, `Item_Instances`, `Active_Modifiers`)** (`golden_harness.py:429`) | ✅ résolu (13 tables peuplées et comparées, fork tour 8, mock 3e réponse, fix CHECK modifiers expirés) |
 | TICKET-115| **`Mod_KV` : crash `UNIQUE constraint failed` sur réinsertion après delete + écritures anti-chronologiques permises** (`kv_store.py:46-85`) | ✅ résolu (frontière temporelle max et update sécurisé) |
 | TICKET-116| **Tabletop Qt : désynchronisation de l'UI (`_turn_id` incrémenté, historique et chat pollués) en cas de tour échoué** (`tabletop_view.py:760-770`, `1329`) | ✅ résolu (restauration UI dans `_on_worker_error`) |
@@ -53,7 +53,7 @@
 | TICKET-124| **UI Qt : widgets des mods ignorés par `continue` dans `settings_dialog.py:312` et `constants_sidebar.py:131`** | ouvert — intégration slots UI |
 | TICKET-125| **Providers : `ProvidersService` incomplet pour 5 providers cloud (`claude`, `venice`, `fireworks`, `openai`, `openrouter`)** | ✅ résolu (drivers cloud enregistrés dans ProvidersService) |
 | TICKET-126| **Paquet PyPI `export_engine.py` inutilisable sans `mods/`** (note : la vulnérabilité Zip Slip dans `store.py` est **corrigée** via `safe_extract_zip`, Lots 3 & 9) | ouvert (partiel — S5 PyPI seul restant) |
-| TICKET-127| **Export d'univers `.axiom` sans modpack recommandé/requis** (`axiom/package.py`) | ouvert — intégrité des univers moddés |
+| TICKET-127| **Export d'univers `.axiom` sans modpack recommandé/requis** (`axiom/package.py`) | ✅ résolu (2026-12-24 : `[mods]` dans `universe.toml`, message au début d'une partie) |
 | TICKET-128| **Noyau : `axiom.minimal_chat` et `turn_pipeline` codés en dur dans `loader.py` (~30 occurrences)** — contraire à D2 | ✅ résolu (2026-12-24 : `[ordering] fallback_for`) |
 | TICKET-129| **Regenerate : mode de jeu perdu (toujours `"Normal"`) + état « après le tour » injecté dans la variante** (`axiom/regenerate.py`) | ✅ résolu (2026-12-24 : `TurnContext.state_turn_id` / `is_regeneration` ; inventaire et mémoires lus au tour précédent) |
 | TICKET-130| **Inventaire : événements écrits même quand l'application échoue ; validations multiples du même objet dans un tour** (`mods/axiom.inventory/main.py`) | ✅ résolu (Lot 16) |

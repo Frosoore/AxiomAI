@@ -242,5 +242,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `phase-2-hooks-hors-tour` | ✅ | Les mods sont prévenus des éditions hors tour (2026-12-24), `axiom/edits.py` (TICKET-133) |
 | `phase-2-activation-a-chaud` | ✅ | Activer un mod sans relancer (2026-12-24), `enable_mod_hot` (TICKET-134) |
 | `phase-2-journal-des-mods` | ✅ | Événements typés et réducteurs des mods (2026-12-24), `ctx.journal` (TICKET-132) |
+| `phase-2-schema-et-mods-recommandes` | ✅ | Version des données d'un mod et mods recommandés par un univers (2026-12-24, TICKET-113, TICKET-127) |
 
 

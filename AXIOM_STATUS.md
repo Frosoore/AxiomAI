@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `mods`/`engine` · change: `[schema]` in `mod.toml` (`TICKET-113`); a universe can recommend mods with `[mods]` (`TICKET-127`).
 - **2026-12-24** · `engine`/`cli`/`docs` · fix: a rewind from the command line now makes a backup first (`TICKET-120`); reloading a mod keeps the patches of the others (`TICKET-147`); API docs no longer list moved modules (`TICKET-146`).
 - **2026-12-24** · `engine`/`mods` · change: mods can keep typed events and derive a state from them (`ctx.journal`, `TICKET-132`); fix: rewriting a past turn now reads the mods' values of that time.
 - **2026-12-24** · `engine`/`mods`/`ui`/`web` · change: a mod can be enabled without relaunching (`enable_mod_hot`, `TICKET-134`); mods with patches or raw code still wait for the next launch.

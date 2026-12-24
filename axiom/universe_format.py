@@ -107,3 +107,12 @@ def fold_stat_parameters(entry: dict[str, Any]) -> dict[str, Any]:
         if "temporary" not in params:
             params["temporary"] = True
     return params
+
+
+def recommended_mods_from_meta(raw: str | None) -> dict[str, str]:
+    """``Universe_Meta['recommended_mods']`` -> {mod id: version spec} ({} when absent or unreadable)."""
+    try:
+        data = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}

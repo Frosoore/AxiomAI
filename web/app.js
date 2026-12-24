@@ -871,6 +871,9 @@ async function startSession(universePath, saveId, difficulty) {
       }
       showScreen('view-tabletop');
       showStatus('Ready.');
+      if (STATE.activeSession.recommended_mods_warning) {
+        alert(tr('recommended_mods_warning', { details: STATE.activeSession.recommended_mods_warning }));
+      }
       if (STATE.activeSession.modpack_warning) {
         alert(tr('modpack_mismatch_warning', { details: STATE.activeSession.modpack_warning }));
       }

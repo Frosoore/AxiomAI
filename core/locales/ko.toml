@@ -896,6 +896,7 @@ mods_not_loaded_notice = "이 모드는 활성화되었지만 로드할 수 없�
 mods_dependents_disabled = "'{mod_id}'이(가) 비활성화되었습니다. 이 모드에 의존하는 다음 모드도 함께 비활성화되었습니다: {dependents}."
 mods_panels_title = "모드"
 modpack_mismatch_warning = "이 세이브는 다른 모드팩으로 만들어졌습니다:\n{details}\n\n위험을 감수하고 계속 플레이할 수 있지만, 이 모드들과 관련된 내용은 다르게 동작할 수 있습니다."
+recommended_mods_warning = "이 유니버스가 권장하는 모드 중 활성화되지 않은 것이 있습니다:\n{details}\n\n그대로 플레이하거나 모드 관리자에서 켤 수 있습니다."
 image_gen_btn = "일러스트"
 mods_disable_active_ui_title = "현재 인터페이스를 비활성화하시겠습니까?"
 mods_disable_active_ui_prompt = "'{mod_name}' ({mod_id})을(를) 비활성화하면 애플리케이션이 종료되고 Qt 데스크톱 GUI가 시작되지 않습니다.\n\n나중에 다시 활성화하려면 터미널에서 다음을 실행하십시오:\n    axiom mod enable {mod_id}\n\n또는 웹 인터페이스를 시작하십시오:\n    python main_web.py\n\n정말로 이 인터페이스를 비활성화하고 종료하시겠습니까?"

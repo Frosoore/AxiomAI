@@ -254,9 +254,17 @@ class Session:
         # The save records its modpack; opening it with another one warns (DOC §10.3, D15).
         self.modpack_compatibility: dict[str, Any] = {"compatible": True}
         self.modpack_warning: str = ""
+        self.recommended_mods_warning: str = ""
         try:
             from axiom.kernel.loader import get_active_modpack
-            from axiom.savestore import check_save_modpack_compatibility, describe_modpack_differences
+            from axiom.savestore import (
+                check_save_modpack_compatibility,
+                describe_missing_recommended_mods,
+                describe_modpack_differences,
+            )
+            self.recommended_mods_warning = describe_missing_recommended_mods(
+                self._db_path, self._save_id, self._kernel_registry
+            )
             compat = check_save_modpack_compatibility(
                 self._db_path, get_active_modpack(self._kernel_registry)
             )

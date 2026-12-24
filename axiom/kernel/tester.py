@@ -302,6 +302,8 @@ def _test_mod_directory(
                     rule = SlotRule.COLLECT
                 ctx.declare_slot(slot_name, rule)
 
+            from axiom.kernel.loader import check_manifest_schema, register_manifest_schema
+            register_manifest_schema(manifest, target_dir, ctx)
             spec = importlib.util.spec_from_file_location(
                 module_name, main_py, submodule_search_locations=[str(target_dir)]
             )
@@ -314,6 +316,7 @@ def _test_mod_directory(
 
                 if hasattr(module, "init") and callable(module.init):
                     module.init(ctx)
+                check_manifest_schema(manifest)
         except Exception as err:
             errors.append(f"Runtime initialization init(ctx) error: {err}")
         finally:

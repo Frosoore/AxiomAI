@@ -89,6 +89,8 @@ def reload_mod_instance(
     from axiom.kernel.importer import register_mod_root
     register_mod_root(manifest.id, mod_dir)
 
+    from axiom.kernel.loader import check_manifest_schema, register_manifest_schema
+
     main_py = mod_dir / "main.py"
     module = None
     if main_py.is_file():
@@ -115,9 +117,11 @@ def reload_mod_instance(
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
         try:
+            register_manifest_schema(manifest, mod_dir, new_ctx)
             spec.loader.exec_module(module)
             if hasattr(module, "init") and callable(module.init):
                 module.init(new_ctx)
+            check_manifest_schema(manifest)
         except BaseException:
             new_ctx.cleanup()  # a broken edit must not leave half a mod registered
             _purge_mod_sys_modules()

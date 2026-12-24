@@ -460,6 +460,7 @@ def _load_mod_root(
         # Declarative storage policies of the manifest (DOC §10.2, K9); already done
         # at bootstrap for every installed mod, done here for a mod loaded alone.
         declare_mod_storage(manifest, root)
+        register_manifest_schema(manifest, root, mod_ctx)
 
         main_py = root / "main.py"
         if main_py.is_file():
@@ -482,6 +483,7 @@ def _load_mod_root(
                     raise ModLoadError(f"Error during init() of mod '{manifest.id}': {err}") from err
 
         _check_custom_storage_registered(manifest)
+        check_manifest_schema(manifest)
     except BaseException:
         # I4 / K5: nothing of a failed mod stays registered (including submodules & import root).
         try:
@@ -505,7 +507,7 @@ def _load_mod_root(
 _DECLARED_STORAGE: dict[str, list[Any]] = {}
 
 
-def _resolve_storage_handler(manifest: ModManifest, root: Path, ref: str) -> Any:
+def _resolve_storage_handler(manifest: ModManifest, root: Path, ref: str, section: str = "storage") -> Any:
     """``"module:function"`` of the mod. Only that module is imported (as
     ``mods.<mod_id>.<module>``): no hook, prompt or UI of the mod runs."""
     module_name, func_name = ref.split(":", 1)
@@ -513,11 +515,36 @@ def _resolve_storage_handler(manifest: ModManifest, root: Path, ref: str) -> Any
     try:
         module = importlib.import_module(f"mods.{manifest.id}.{module_name}")
     except Exception as err:
-        raise ModLoadError(f"[storage] cannot import '{module_name}' of mod '{manifest.id}': {err}") from err
+        raise ModLoadError(f"[{section}] cannot import '{module_name}' of mod '{manifest.id}': {err}") from err
     func = getattr(module, func_name, None)
     if not callable(func):
-        raise ModLoadError(f"[storage] '{ref}' of mod '{manifest.id}' is not a function.")
+        raise ModLoadError(f"[{section}] '{ref}' of mod '{manifest.id}' is not a function.")
     return func
+
+
+def register_manifest_schema(manifest: ModManifest, root: Path, mod_ctx: ModContext) -> None:
+    """Register the migrations named by `[schema]` (before ``init``; undone with the context)."""
+    if manifest.schema_migrate is None:
+        return
+    migrate = _resolve_storage_handler(manifest, root, manifest.schema_migrate, "schema")
+    mod_ctx.register_migrations(manifest.schema_version, {
+        step: (lambda conn, step=step: migrate(conn, step)) for step in range(manifest.schema_version)
+    })
+
+
+def check_manifest_schema(manifest: ModManifest) -> None:
+    """The version of `[schema]` is the one really registered once ``init`` has run (D13)."""
+    from axiom.storage_registry import get_registered_mod_migrations
+
+    if not manifest.schema_version:
+        return
+    found = [e.target_version for e in get_registered_mod_migrations() if e.mod_id == manifest.id]
+    if found != [manifest.schema_version]:
+        raise ModLoadError(
+            f"[schema] version {manifest.schema_version} is declared but init() registered "
+            f"{'version ' + str(found[0]) if found else 'no migration'} "
+            "(set `migrate` in [schema], or call ctx.register_migrations)."
+        )
 
 
 def declare_mod_storage(manifest: ModManifest, root: Path) -> list[Any]:
@@ -1561,6 +1588,23 @@ def get_active_modpack(registry: KernelRegistry | None = None) -> list[dict[str,
             "hash": _status_hash(st),
         })
     return out
+
+
+def describe_missing_mods(wanted: dict[str, str], registry: KernelRegistry | None = None) -> str:
+    """One line per mod of ``wanted`` ({id: version spec}) that is not active as asked ("" if none)."""
+    from axiom.kernel.api import version_satisfies
+
+    lines = []
+    for mod_id, spec in wanted.items():
+        st = get_mod_status(mod_id, registry)
+        label = mod_id if spec in ("", "*") else f"{mod_id} ({spec})"
+        if st is None:
+            lines.append(f"- {label}: not installed")
+        elif st.manifest is not None and not version_satisfies(st.manifest.version, spec or "*"):
+            lines.append(f"- {label}: version {st.manifest.version} installed")
+        elif not st.is_loaded:
+            lines.append(f"- {label}: turned off")
+    return "\n".join(lines)
 
 
 def interface_unavailable_message(mod_id: str, registry: KernelRegistry | None = None) -> str | None:

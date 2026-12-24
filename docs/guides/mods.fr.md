@@ -145,6 +145,18 @@ def init(ctx: ModContext) -> None:
     ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
+### D. Données de sauvegarde
+```toml
+[storage]
+faim = { policy = "versioned_kv" }     # petites valeurs : ctx.store
+repas = { policy = "events" }          # un historique : ctx.journal
+
+[schema]                               # seulement si le mod a ses propres tables SQL
+version = 2
+migrate = "tables:migrate"             # migrate(conn, from_version) : une étape à la fois
+```
+Valeurs et événements suivent les retours en arrière et les copies de partie, sans code dans le mod.
+
 ---
 
 ## 5. Gestion des Dépendances et Licence
