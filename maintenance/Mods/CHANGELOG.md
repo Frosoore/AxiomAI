@@ -100,3 +100,5 @@
   - bloc de données oublié un tour sur deux dès le 9e tour → un sur dix en normal, un sur cinq en Compagnon (tout l'historique est remontré avec son bloc) ;
   - mémoire : elle lit aussi ce que dit le joueur, écrit dans la langue du récit et retrouve les vieux souvenirs liés au
     message du joueur ; le héros Compagnon y a accès ; il est raconté à la troisième personne.
+- Inventaire en partie réelle : objet repris = déplacé et non dédoublé (TICKET-162) ; accroché à la ceinture = accepté (l'IA
+  recevait l'ordre de raconter un échec) ; cachette créée dans le lieu ; destination à moitié donnée comprise.

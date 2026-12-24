@@ -443,3 +443,88 @@ def test_the_memory_reads_the_player_and_finds_old_facts_again(save):  # noqa: F
     assert facts_about(*save[:2], 30, "Te souviens-tu du nom de ma sœur ?", 5)[0] == "La sœur du joueur s'appelle Élodie."
     assert facts_about(*save[:2], 30, "Où ai-je laissé ma corde ?", 5) == ["Le joueur a caché sa corde sous une dalle."]
     assert facts_about(*save[:2], 0, "ma corde", 5) == []  # never from the future
+
+
+def _carry(bag, *blocks):
+    """Play one turn per list of inventory changes; (item, root holder) of each instance after it."""
+    session = _play(bag, Narrator([f"Done.\n~~~json\n{json.dumps({'elapsed_minutes': 1, **b})}\n~~~" for b in blocks]))
+    for _ in blocks:
+        session.take_turn("I do it")
+    with closing(sqlite3.connect(bag[0])) as conn:
+        rows = {r[0]: r[1:] for r in conn.execute("SELECT instance_id, item_id, holder_kind, holder_id, quantity FROM Item_Instances")}
+        hints = conn.execute("SELECT COUNT(*) FROM Event_Log WHERE event_type = 'correction_hint'").fetchone()[0]
+
+    def root(kind, holder):
+        return root(*rows[holder][1:3]) if kind == "instance" else holder
+
+    return sorted((r[0], root(r[1], r[2]), r[3]) for r in rows.values()), hints
+
+
+def _add(item, holder="player", place="", **extra):
+    return {"entity_id": holder, "location_id": place, "item_id": item, "action": "add", "quantity": 1, **extra}
+
+
+def test_an_object_found_again_is_not_a_second_one(bag):
+    """Seen in a game of 40 turns: the rope was in its hiding place and on the player."""
+    hide = [{"item_id": "rope", "action": "remove", "entity_id": "player", "quantity": 1},
+            _add("rope", "", "inn", container_name="floorboard")]
+    items, _ = _carry(bag, {"inventory_changes": [_add("rope")]}, {"inventory_changes": hide}, {"inventory_changes": [_add("rope")]})
+    assert ("rope", "player", 1) in items and [i[0] for i in items].count("rope") == 1
+
+
+def test_an_object_put_down_by_an_add_leaves_the_player(bag):
+    items, _ = _carry(bag, {"inventory_changes": [_add("arrow", quantity=5)]}, {"inventory_changes": [_add("arrow", "", "inn", quantity=2)]})
+    assert items == [("arrow", "inn", 2), ("arrow", "player", 3)]
+
+
+def test_someone_who_pays_gets_a_second_one(bag):
+    pay = [{"entity_id": "player", "stat_key": "Coin", "delta": -5}]
+    items, _ = _carry(bag, {"inventory_changes": [_add("rope", "", "inn")]}, {"inventory_changes": [_add("rope")], "state_changes": pay})
+    assert items == [("rope", "inn", 1), ("rope", "player", 1)]
+
+
+def test_hanging_an_object_on_a_belt_is_not_a_failure(bag):
+    move = {"entity_id": "player", "item_id": "rope", "action": "move", "quantity": 1, "container_name": "belt"}
+    items, hints = _carry(bag, {"inventory_changes": [_add("rope")]}, {"inventory_changes": [move]})
+    assert items == [("belt", "player", 1), ("rope", "player", 1)] and hints == 0
+
+
+def test_an_object_handed_over_leaves_its_owner(bag):
+    with closing(sqlite3.connect(bag[0])) as conn, conn:
+        conn.execute("INSERT INTO Entities (entity_id, entity_type, name, description) VALUES ('m', 'npc', 'Maela', 'Innkeeper.')")
+        conn.executemany("INSERT OR REPLACE INTO State_Cache (save_id, entity_id, stat_key, stat_value) VALUES (?, ?, 'Location', 'inn')",
+                         [(bag[1], "player"), (bag[1], "m")])
+        conn.executemany("INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) VALUES (?, 0, 'stat_set', ?, ?)",
+                         [(bag[1], e, '{"stat_key": "Location", "value": "inn"}') for e in ("player", "m")])
+    from mods.axiom.inventory.main import InventoryService
+    InventoryService.add(*bag[:2], "locket", holder_id="m")
+    items, _ = _carry(bag, {"inventory_changes": [_add("locket")]})
+    assert items == [("locket", "player", 1)]
+
+
+def test_moves_as_narrators_write_them(bag):
+    """Seen with DeepSeek and Mistral: the taker is named, not the place; half of the destination is given."""
+    with closing(sqlite3.connect(bag[0])) as conn, conn:
+        conn.execute("INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                     "VALUES (?, 0, 'stat_set', 'player', '{\"stat_key\": \"Location\", \"value\": \"inn\"}')", bag[1:2])
+        conn.execute("INSERT OR REPLACE INTO State_Cache (save_id, entity_id, stat_key, stat_value) VALUES (?, 'player', 'Location', 'inn')", bag[1:2])
+    move = {"entity_id": "player", "item_id": "rope", "action": "move", "quantity": 1}
+    hide = {**move, "location_id": "inn", "container_name": "floorboard", "dest_holder_kind": "location", "dest_holder_id": "inn"}
+    take = {**move, "dest_holder_kind": "entity", "dest_holder_id": "player"}
+    items, hints = _carry(bag, {"inventory_changes": [_add("rope")]}, {"inventory_changes": [hide]})
+    assert items == [("floorboard", "inn", 1), ("rope", "inn", 1)] and hints == 0
+    items, hints = _carry(bag, {"inventory_changes": [take]})
+    assert items == [("floorboard", "inn", 1), ("rope", "player", 1)] and hints == 0
+    items, hints = _carry(bag, {"inventory_changes": [{**move, "location_id": "inn", "dest_holder_kind": "location"}]})
+    assert items == [("floorboard", "inn", 1), ("rope", "inn", 1)] and hints == 0
+    items, hints = _carry(bag, {"inventory_changes": [{**move, "location_id": "inn"}]})  # picked up...
+    assert ("rope", "player", 1) in items and hints == 0
+    items, hints = _carry(bag, {"inventory_changes": [{**move, "location_id": "inn"}]})  # ... and put down
+    assert ("rope", "inn", 1) in items and hints == 0
+    items, hints = _carry(bag, {"inventory_changes": [{**take, "action": "remove"}]})
+    assert ("rope", "player", 1) in items and hints == 0
+    items, hints = _carry(bag, {"inventory_changes": [{**take, "item_id": "locket"}]})  # never written down before
+    assert ("locket", "player", 1) in items and hints == 0
+    lost = {**move, "item_id": "crown", "dest_holder_kind": "location", "dest_holder_id": "inn"}
+    items, hints = _carry(bag, {"inventory_changes": [lost]})  # one cannot put down what one has not
+    assert "crown" not in [i[0] for i in items] and hints == 1

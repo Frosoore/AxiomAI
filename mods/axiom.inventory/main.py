@@ -110,6 +110,73 @@ def _find_nested(
     ).fetchone()
 
 
+def _the_same_object(
+    conn: sqlite3.Connection, save_id: str, change: dict[str, Any], actor: str, paid: bool = False
+) -> tuple[str, str, str] | None:
+    """(instance, holder kind, holder) of the object that an "add" brings back, None if it is
+    a new one. Narrators often write "add" for something found again or handed over, which
+    would leave one where it was. ``paid``: someone who pays gets a new one."""
+    item_id, quantity = change["item_id"], int(change.get("quantity", 1))
+    rows = {r["instance_id"]: r for r in conn.execute(
+        "SELECT instance_id, item_id, quantity, holder_kind, holder_id FROM Item_Instances WHERE save_id = ?;", (save_id,)
+    )}
+
+    def owner(kind: str, holder: str) -> tuple[str, str]:
+        for _ in rows:
+            if kind != "instance" or holder not in rows:
+                break
+            kind, holder = rows[holder]["holder_kind"], rows[holder]["holder_id"]
+        return kind, holder
+
+    copies = [r for r in rows.values() if r["item_id"] == item_id]
+    to = owner(str(change["holder_kind"]), str(change["holder_id"]))
+    found = [
+        (r["instance_id"], *at) for r in copies
+        if int(r["quantity"] or 0) >= quantity and (at := owner(r["holder_kind"], r["holder_id"])) != to
+    ]
+    for source in found:
+        if source[1:] == ("entity", actor):  # the player puts it down or gives it
+            return source
+    if to[0] != "entity":
+        return None
+    places = dict(conn.execute(
+        "SELECT entity_id, stat_value FROM State_Cache WHERE save_id = ? AND stat_key = 'Location';", (save_id,)
+    ).fetchall())
+    here = places.get(to[1])
+    for source in found:
+        if here and source[1:] == ("location", here) and not paid:
+            return source
+    if len(copies) != 1 or not found or int(copies[0]["quantity"] or 0) != quantity:
+        return None
+    if here and found[0][1] == "entity" and places.get(found[0][2]) == here:
+        return found[0]
+    had_it = conn.execute(
+        "SELECT 1 FROM Event_Log WHERE save_id = ? AND target_entity = ? AND event_type LIKE 'inventory_%' "
+        "AND json_extract(payload, '$.entity_id') = ? LIMIT 1;", (save_id, item_id, to[1]),
+    ).fetchone()
+    return found[0] if had_it and not paid else None
+
+
+def _take_instead_of_add(db_path: str, save_id: str, change: dict[str, Any], actor: str, paid: bool) -> None:
+    """Turn an "add" into a "move" when the object is already in the game."""
+    from mods.axiom.inventory.inventory import MAX_NEST_DEPTH, _depth_of, _subtree_height, _would_cycle
+
+    with get_connection(db_path) as conn:
+        source = _the_same_object(conn, save_id, change, actor, paid)
+        if source is None:
+            return
+        to = (str(change["holder_kind"]), str(change["holder_id"]))
+        depth = _depth_of(conn, *to, save_id=save_id) + (2 if "_pending_container" in change else 1)
+        if _would_cycle(conn, source[0], *to, save_id=save_id) or (
+            depth + _subtree_height(conn, source[0], save_id=save_id) > MAX_NEST_DEPTH
+        ):
+            return
+    change.update(
+        action="move", instance_id=source[0], holder_kind=source[1], holder_id=source[2], entity_id=source[2],
+        dest_holder_kind=to[0], dest_holder_id=to[1],
+    )
+
+
 def validate_inventory_change(
     db_path: str,
     save_id: str,
@@ -126,6 +193,8 @@ def validate_inventory_change(
 
     change["item_id"] = _slug_item_id(str(item_id))
     item_id = change["item_id"]
+    if action == "remove" and change.get("dest_holder_id"):
+        action = change["action"] = "move"  # taken from somewhere to be put elsewhere
     try:
         quantity = int(change.get("quantity", 1))
     except (ValueError, TypeError):
@@ -164,27 +233,40 @@ def validate_inventory_change(
     # so an aborted turn leaves no definition behind.
     with get_connection(db_path) as conn:
         if action == "move":
+            # Where it goes, as far as the narrator says it ("location" alone: the place it gives).
+            to_kind = str(change.get("dest_holder_kind") or ("entity" if change.get("dest_holder_id") else ""))
+            to_id = str(change.get("dest_holder_id") or "")
+            if not to_id and to_kind in ("entity", "location"):
+                to_id = str(change.get(f"{to_kind}_id") or "")
+            if not to_id and not container_target and owner and change.get("location_id"):  # between the two
+                to_kind = "location" if holder_kind == "entity" else "entity"
+                to_id = str(change["location_id"]) if to_kind == "location" else owner
+            to_known = bool(to_id) and _holder_exists(conn, to_kind, to_id, save_id=save_id)
             if container_target:
                 cid = _slug_item_id(container_target)
-                # The container of the same character first, then any other.
-                found = find_in_holder(conn, save_id, cid, holder_kind, holder_id)
+                near = (to_kind, to_id) if to_known else (holder_kind, holder_id)
+                # The container that is there first, then any other.
+                found = find_in_holder(conn, save_id, cid, *near)
                 row = (found,) if found else conn.execute(
                     "SELECT instance_id FROM Item_Instances "
                     "WHERE save_id = ? AND (instance_id = ? OR item_id = ?);",
                     (save_id, container_target, cid),
-                ).fetchone()
+                ).fetchone() if not to_known else None
                 if row:
                     change["dest_holder_kind"] = "instance"
                     change["dest_holder_id"] = row[0]
+                elif near[0] != "instance":  # made on the way, as for an "add" ("belt", "floorboard")
+                    change["dest_holder_kind"], change["dest_holder_id"] = near
+                    change["_pending_container"] = {
+                        "item_id": cid, "name": container_target, "holder_kind": near[0], "holder_id": near[1],
+                    }
                 else:
                     return False, f"Target container not found: {container_target}"
-            elif change.get("dest_holder_id"):
-                dest_kind = str(change.get("dest_holder_kind") or "entity")
-                dest_id = str(change["dest_holder_id"])
-                if not _holder_exists(conn, dest_kind, dest_id, save_id=save_id):
-                    return False, f"Unknown destination holder: {dest_kind}:{dest_id}"
-                change["dest_holder_kind"] = dest_kind
-                change["dest_holder_id"] = dest_id
+            elif to_id:
+                if not to_known:
+                    return False, f"Unknown destination holder: {to_kind}:{to_id}"
+                change["dest_holder_kind"] = to_kind
+                change["dest_holder_id"] = to_id
             else:
                 return False, "Move action missing destination container or holder."
 
@@ -200,6 +282,17 @@ def validate_inventory_change(
                     "LIMIT 1;",
                     (save_id, item_id, holder_kind, holder_id),
                 ).fetchone() or _find_nested(conn, save_id, item_id, holder_kind, holder_id)
+                taker = (change["dest_holder_kind"], change["dest_holder_id"])
+                if not inst_row:  # the narrator names the one who takes it, not the place it was in
+                    source = _the_same_object(
+                        conn, save_id, {**change, "holder_kind": taker[0], "holder_id": taker[1]}, default_entity_id
+                    )
+                    if source:
+                        inst_row = (source[0], quantity)
+                        change["holder_kind"], change["holder_id"] = source[1:]
+                    elif taker == (holder_kind, holder_id) and holder_kind == "entity" and "_pending_container" not in change:
+                        change["action"] = "add"  # not known to the game yet: received now
+                        return True, ""
                 if inst_row:
                     if int(inst_row[1] or 0) < quantity:
                         return False, f"Insufficient quantity to move {item_id} (has {inst_row[1]}, needs {quantity})."
@@ -233,7 +326,7 @@ def validate_inventory_change(
                 extra = _subtree_height(conn, inst_i, save_id=save_id)
             except InventoryError as exc:
                 return False, str(exc)
-            if dest_depth + 1 + extra > MAX_NEST_DEPTH:
+            if dest_depth + 1 + ("_pending_container" in change) + extra > MAX_NEST_DEPTH:
                 return False, f"Inventory nest exceeds {MAX_NEST_DEPTH} levels."
 
         elif action == "add":
@@ -313,6 +406,15 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     # state before the turn; the event is written only once it is really applied.
     valid_changes: list[tuple[dict[str, Any], dict[str, Any]]] = []
     placed: set[tuple[str, str]] = set()
+    # An object that the same answer also takes away or moves needs no guess; nor one already guessed.
+    settled = {
+        _slug_item_id(str(c.get("item_id") or "")) for c in raw_changes
+        if isinstance(c, dict) and c.get("action") in ("remove", "move")
+    }
+    buyers = {
+        str(c.get("entity_id")) for c in getattr(ctx, "raw_state_changes", None) or []
+        if isinstance(c, dict) and str(c.get("delta") or "").strip().startswith("-")
+    }
     for raw_change in raw_changes:
         if not isinstance(raw_change, dict):
             continue
@@ -321,6 +423,10 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
         if valid:
             if change["action"] == "add" and change["holder_kind"] == "location":
                 placed.add((change["item_id"], str(change["holder_id"])))
+            if change["action"] == "add" and change["item_id"] not in settled:
+                _take_instead_of_add(db_path, save_id, change, default_player, str(change["entity_id"]) in buyers)
+                if change["action"] == "move":
+                    settled.add(change["item_id"])
             clean_change = {k: v for k, v in change.items() if not str(k).startswith("_")}
             ctx.inventory_changes.append(clean_change)
             valid_changes.append((dict(change), clean_change))
@@ -368,9 +474,12 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                                 name=pending["name"],
                                 is_container=True,
                             )
-                        holder_kind, holder_id = "instance", inst
-                        ch["holder_kind"] = holder_kind
-                        ch["holder_id"] = holder_id
+                        if action == "move":
+                            ch["dest_holder_kind"], ch["dest_holder_id"] = "instance", inst
+                        else:
+                            holder_kind, holder_id = "instance", inst
+                            ch["holder_kind"] = holder_kind
+                            ch["holder_id"] = holder_id
                     if action == "add":
                         add_item(
                             conn,

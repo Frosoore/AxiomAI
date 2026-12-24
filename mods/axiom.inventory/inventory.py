@@ -678,7 +678,9 @@ def format_inventory_prompt(tree: list[dict[str, Any]], names: dict[str, str] | 
             qty = n.get("quantity", 1)
             extra = " [container]" if n.get("is_container") else ""
             q = f" x{qty}" if qty and qty != 1 else ""
-            lines.append(f"{pad}- {label}{q}{extra}")
+            iid_name = n.get("item_id") or label
+            known_as = f" ({iid_name})" if iid_name != label else ""
+            lines.append(f"{pad}- {label}{known_as}{q}{extra}")
             _walk(n.get("contents") or [], indent + 1, next_seen)
 
     for root in tree:

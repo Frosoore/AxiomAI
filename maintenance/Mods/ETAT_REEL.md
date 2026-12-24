@@ -53,7 +53,7 @@ du tour n'est enregistré ; rappel ajouté (2 blocs sur 3 essais, contre 0 sur 3
 **Longues parties réelles (2026-12-24) :** 40 tours en mode normal, 30 en Compagnon (DeepSeek V4 Flash, environ 0,10 $
 et 5 minutes chacune), 30 avec Mistral Small, avec retour en arrière et réouverture au milieu. Aucun tour perdu. Un
 secret confié au 2e tour et une corde cachée au 8e sont retrouvés après plus de 30 tours (non avant correction).
-Restent des oublis de l'IA : arrivées ou objets non notés, objet repris compté deux fois (TICKET-162).
+Restent des oublis de l'IA : arrivées ou objets non notés.
 
 **Jamais vérifié :** une partie de plusieurs centaines de tours, une vraie génération d'image, le mod de
 recherche avec son modèle réel, un essai à la main par un joueur, Windows, un mod écrit par quelqu'un d'extérieur.
