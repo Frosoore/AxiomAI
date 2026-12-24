@@ -118,7 +118,7 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
             }
             for r in conn.execute(
                 "SELECT rule_id, priority, conditions, actions, target_entity "
-                "FROM Rules ORDER BY rule_id;"
+                "FROM Rules WHERE rule_id NOT LIKE 'mod:%' ORDER BY rule_id;"
             )
         ]
 
@@ -142,7 +142,7 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
             }
             for r in conn.execute(
                 "SELECT stat_id, name, description, value_type, parameters "
-                "FROM Stat_Definitions ORDER BY stat_id;"
+                "FROM Stat_Definitions WHERE stat_id NOT LIKE 'mod:%' ORDER BY stat_id;"
             )
         ]
 
@@ -180,7 +180,7 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
         lore = [
             dict(r) for r in conn.execute(
                 "SELECT entry_id, category, name, keywords, content FROM Lore_Book "
-                "ORDER BY entry_id;"
+                "WHERE entry_id NOT LIKE 'mod:%' ORDER BY entry_id;"
             )
         ]
         events = [

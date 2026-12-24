@@ -460,6 +460,11 @@ def _load_mod_root(
                 if isinstance(strings, dict):
                     mod_ctx.contribute_slot("axiom.kernel:locales", (lang_code, strings))
 
+        # Content without code (DOC §6): read by the engine, removed with the mod.
+        data_dir = root / "data"
+        if data_dir.is_dir():
+            mod_ctx.contribute_slot("axiom.kernel:data_folders", data_dir)
+
         # Declarative storage policies of the manifest (DOC §10.2, K9); already done
         # at bootstrap for every installed mod, done here for a mod loaded alone.
         declare_mod_storage(manifest, root)

@@ -83,7 +83,7 @@ Le système de mods repose sur trois principes directeurs :
 
 ## 4. Guide de Référence pour l'Auteur de Mod
 
-Pour concevoir un mod, l'auteur dispose de trois méthodes complémentaires :
+Pour concevoir un mod, l'auteur dispose de quatre méthodes complémentaires :
 
 ### A. Génération assistée par LLM
 ```bash
@@ -91,7 +91,23 @@ axiom mod generate "Ajoute une mécanique de soif qui augmente lors des déplace
 ```
 Le moteur prépare les fichiers dans un dossier temporaire (`<cache>/staged_mods/`, ou `<AXIOM_DATA_DIR>/staged_mods/` si `AXIOM_DATA_DIR` est défini), valide le manifeste et affiche le diff coloré avant confirmation. À l'application (`apply_generated_mod`), `test_mod` (validation statique, tests unitaires du mod, courte partie scriptée) est exécuté avant l'installation dans le dossier des mods utilisateur.
 
-### B. Échafaudage manuel & développement en direct
+### B. Sans aucun code
+```bash
+axiom mod new monauteur.horreur --type content
+```
+crée un mod fait uniquement de fichiers texte, écrits comme ceux d'un univers (voir `universe-format.md`) :
+```
+monauteur.horreur/
+├── mod.toml
+└── data/
+    ├── lore/moon.md             # du lore
+    ├── stats/definitions.toml   # des jauges ; parameters.start = valeur de départ
+    ├── rules/madness.toml       # « quand Sanity tombe à 0, Mind devient Mad »
+    └── prompts/style.md         # des consignes au narrateur
+```
+Le contenu s'ajoute à toutes les parties tant que le mod est actif, quel que soit l'univers ; les fichiers de l'univers ne changent jamais. Sur le même identifiant, l'univers gagne, puis le premier mod de l'ordre. Quand le mod est éteint, son contenu n'est plus utilisé ; ses jauges reviennent avec leur valeur quand on le rallume. Tout autre fichier dans `data/` est refusé par `axiom mod test`. Un mod avec du code peut aussi avoir un dossier `data/`. Les objets, personnages et lieux ne sont pas encore pris en charge.
+
+### C. Échafaudage manuel & développement en direct
 ```bash
 # 1. Créer le squelette de projet
 axiom mod new monauteur.mafeature --type slot
@@ -105,7 +121,7 @@ axiom mod test mods/monauteur.mafeature/
 axiom mod pack mods/monauteur.mafeature/
 ```
 
-### C. Modèle canonique d'un fichier `main.py`
+### D. Modèle canonique d'un fichier `main.py`
 ```python
 from axiom.kernel.context import ModContext
 
@@ -145,7 +161,7 @@ def init(ctx: ModContext) -> None:
     ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
-### D. Données de sauvegarde
+### E. Données de sauvegarde
 ```toml
 [storage]
 faim = { policy = "versioned_kv" }     # petites valeurs : ctx.store
@@ -157,10 +173,10 @@ migrate = "tables:migrate"             # migrate(conn, from_version) : une étap
 ```
 Valeurs et événements suivent les retours en arrière et les copies de partie, sans code dans le mod.
 
-### E. Suivre ce qui change hors d'un tour
+### F. Suivre ce qui change hors d'un tour
 Le hook `axiom.session:on_narrative_edited` prévient quand un texte déjà joué est modifié, régénéré ou remplacé par une autre variante ; `axiom.session:on_state_edited` quand une sauvegarde est corrigée ou une histoire canonisée.
 
-### F. Recommander des mods pour un univers
+### G. Recommander des mods pour un univers
 ```toml
 # universe.toml
 [mods]
@@ -169,7 +185,6 @@ Le hook `axiom.session:on_narrative_edited` prévient quand un texte déjà jou�
 Le joueur est prévenu au début de la partie s'il en manque un ; rien n'est imposé.
 
 ### Limites actuelles
-- Un mod doit avoir un peu de code Python : un mod fait seulement de fichiers de données est accepté mais n'a **aucun effet**.
 - Le créateur de mods par IA est disponible en web et en terminal, pas dans l'application de bureau.
 - Les parties de test utilisent une fausse IA scriptée : essayez aussi votre mod avec un vrai modèle.
 

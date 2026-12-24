@@ -10,6 +10,7 @@ from typing import Any
 
 from axiom.backends.base import GenerationCancelled
 from axiom.kernel.context import ModContext
+from axiom.mod_data import DATA_FOLDERS_SLOT, read_prompts
 from mods.axiom.turn.arbitrator import TurnContext
 
 
@@ -125,6 +126,9 @@ def _collect_prompt_sections(ctx: TurnContext, mod_ctx: ModContext) -> list[dict
         )
         if ok and section is not None:
             sections.append(section)
+    for mod_id, folder in mod_ctx.get_slot_entries(DATA_FOLDERS_SLOT):
+        ok, texts = _call_contribution(mod_ctx, mod_id, "data/prompts", read_prompts, folder)
+        sections += [{"position": "system", "depth": 0, "text": text, "order": 0} for text in (texts or []) if ok]
     # Stable sort: by order, then depth; equal keys keep the load order of the mods.
     sections.sort(key=lambda s: (s["order"], s["depth"]))
     return sections

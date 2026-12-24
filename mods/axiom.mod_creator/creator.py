@@ -28,6 +28,7 @@ from axiom.kernel.api import KERNEL_API, PUBLIC_HOOKS, PUBLIC_SLOTS
 from axiom.kernel.manifest import _MOD_ID_REGEX, ModManifest, load_manifest
 from axiom.kernel.tester import ModTestResult, test_mod, validate_mod_static
 from axiom.logger import logger
+from axiom.mod_data import check_mod
 
 
 class ModTestsFailedError(RuntimeError):
@@ -140,6 +141,18 @@ def init(ctx: ModContext) -> None:
     ctx.register_hook("axiom.step:after_step", on_after_step)
 ```
 
+### Mods without code (preferred whenever they are enough):
+When the request only adds content (lore, stats, rules, a narration style), write NO main.py, no tests, no
+`[contributes]`: only mod.toml and files under `data/` (no other file is accepted there). They apply to every universe.
+- `data/lore/<name>.md`: a header between two `+++` lines (TOML: name, category, keywords = "a, b"), then the text.
+- `data/stats/definitions.toml`: `[[definitions]]` with stat_id, name, description, value_type = "numeric" or
+  "categorical", applies_to = ["player"], temporary = false, parameters = { min = 0, max = 100, start = 100 }.
+- `data/rules/<name>.toml`: rule_id, target_entity = "player", `[conditions]` with stat, comparator
+  (<=, >=, ==, !=, <, >), value; one `[[actions]]` or more: type = "stat_change" (stat, delta), "stat_set" or
+  "set_status" (stat, value).
+- `data/prompts/<name>.md`: instructions for the narrator, in plain text.
+Something that changes by itself every turn, or a new button or panel, needs code.
+
 ### Output Format Requirement:
 You MUST respond with a single valid JSON object containing:
 {
@@ -150,6 +163,7 @@ You MUST respond with a single valid JSON object containing:
     "tests/test_<name>.py": "<content of unit test>"
   }
 }
+(a mod without code has "data/..." files instead of main.py and tests)
 Do NOT wrap the JSON in commentary or extra text outside the JSON.
 """
 
@@ -352,7 +366,7 @@ def generate_mod(
     if validation.manifest is None:
         raise ValueError("Generated manifest is invalid: " + "; ".join(validation.errors))
     manifest = validation.manifest
-    errors = list(validation.errors)
+    errors = validation.errors + check_mod(staged_dir)
     if manifest.id != mod_id:
         errors.append(f"mod_id '{mod_id}' does not match the manifest id '{manifest.id}'.")
 
@@ -415,8 +429,9 @@ def apply_generated_mod(
 
     # Run static validation and enforce mod_id match BEFORE executing any code in test_mod (C1).
     static = validate_mod_static(src_dir)
-    if static.manifest is None or static.errors:
-        raise ModTestsFailedError("\n".join(static.errors) or "Static validation failed.")
+    errors = static.errors + check_mod(src_dir)
+    if static.manifest is None or errors:
+        raise ModTestsFailedError("\n".join(errors) or "Static validation failed.")
     manifest = static.manifest
 
     # Enforce mod_id == manifest.id when caller specifies expected_mod_id or when

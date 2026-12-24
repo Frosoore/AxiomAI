@@ -312,18 +312,51 @@ def load_definition_stats(db_path: str) -> dict[str, dict[str, str]]:
     """
     try:
         with get_connection(db_path) as conn:
-            rows = conn.execute(
-                "SELECT es.entity_id, es.stat_key, es.stat_value "
-                "FROM Entity_Stats es "
-                "JOIN Entities e ON e.entity_id = es.entity_id "
-                "WHERE e.is_active = 1;"
-            ).fetchall()
-        out: dict[str, dict[str, str]] = {}
-        for r in rows:
-            out.setdefault(r["entity_id"], {})[r["stat_key"]] = r["stat_value"]
-        return out
+            return definition_stats(conn)
     except (sqlite3.Error, FileNotFoundError):
         return {}
+
+
+def definition_stats(conn: sqlite3.Connection, entity_ids: Any = None) -> dict[str, dict[str, str]]:
+    """Initial stats of the active entities: `Entity_Stats`, completed by the ``start``
+    parameter of the stat definitions. ``entity_ids`` (lower case) limits the entities."""
+    wanted, args = "", ()
+    if entity_ids is not None:
+        args = tuple(entity_ids)
+        wanted = f" AND LOWER(entity_id) IN ({','.join('?' * len(args))})"
+    out: dict[str, dict[str, str]] = {}
+    try:
+        types = dict(conn.execute(f"SELECT entity_id, entity_type FROM Entities WHERE is_active = 1{wanted};", args).fetchall())
+    except sqlite3.OperationalError:  # minimal database: no Entities table
+        types = None
+    try:
+        rows = conn.execute(
+            f"SELECT entity_id, stat_key, stat_value FROM Entity_Stats WHERE 1 = 1{wanted};", args
+        ).fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    for entity_id, key, value in rows:
+        if types is None or entity_id in types:
+            out.setdefault(entity_id, {})[key] = str(value)
+    if types:
+        try:
+            for stat_id, name, params in conn.execute(
+                "SELECT stat_id, name, parameters FROM Stat_Definitions WHERE parameters LIKE '%\"start\"%';"
+            ).fetchall():
+                start = json.loads(params).get("start")
+                if start is None:
+                    continue
+                allowed = {r[0] for r in conn.execute(
+                    "SELECT type_id FROM Stat_Type_Links WHERE stat_id = ?;", (stat_id,)
+                )}
+                for entity_id, entity_type in types.items():
+                    stats = out.get(entity_id, {})
+                    if (allowed and entity_type not in allowed) or name.lower() in {k.lower() for k in stats}:
+                        continue
+                    out.setdefault(entity_id, {})[name] = str(start)
+        except (sqlite3.OperationalError, ValueError, AttributeError):
+            pass
+    return out
 
 
 def get_max_turn_id(db_path: str, save_id: str) -> int:

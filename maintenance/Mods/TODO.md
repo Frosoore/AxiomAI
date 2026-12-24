@@ -74,7 +74,8 @@
   - [x] Repli par défaut `default=` sur `tr()` et ajout de `no_narrative_to_illustrate` dans les 10 fichiers de locales
   - [x] Écran Web Mod Manager (`web/index.html`, `web/app.js`, `main_web.py`) + UI d'ordre de priorité & conflits exclusifs dans Qt `ModsDialog` + corrections mode Web (`mods-ui-web-and-qt-order`)
   - [ ] Sortir `main_web.py` et `web/` vers `axiom.ui.web`, `workers/` vers `axiom.ui.qt` (TICKET-154)
-- [ ] Mods « données seules » : lire `data/` (TICKET-152)
+- [x] Mods sans code : lore, stats, règles, consignes (`phase-2-mods-sans-code/`)
+  - [ ] Objets, personnages, lieux, événements (TICKET-152)
 - [ ] Installation tous / aucun / au choix (TICKET-153)
 - [x] Mod « chat minimal » `axiom.minimal_chat` (installation « tout décoché ») [M3] : respect de `step_context.auto_commit`
 - [x] Emplacements du tour (`output_fields` & `prompt_sections`) [M5, M6, TICKET-123] :

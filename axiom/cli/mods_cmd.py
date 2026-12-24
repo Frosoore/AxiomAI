@@ -87,9 +87,9 @@ def add_mod_arguments(parser: argparse.ArgumentParser) -> None:
     new_p.add_argument("mod_id", help="Namespaced mod identifier (e.g. 'author.my_mod').")
     new_p.add_argument(
         "--type",
-        choices=["hook", "slot", "data"],
+        choices=["hook", "slot", "data", "content"],
         default="hook",
-        help="Template archetype for the mod (default: 'hook').",
+        help="Template archetype for the mod (default: 'hook'; 'content' = no code: lore, stats, rules, prompts).",
     )
     new_p.add_argument(
         "--dir",
@@ -263,7 +263,8 @@ def run_mod_validate(args: argparse.Namespace) -> int:
             return 1
 
         manifest = static.manifest
-        errors = list(static.errors)
+        from axiom.mod_data import check_mod
+        errors = static.errors + check_mod(inspect_dir)
 
         # Verify that all declared patch targets exist AND are patchable Python functions (H5).
         for patch_target in manifest.contributes.patches:
@@ -383,7 +384,7 @@ def run_mod_new(args: argparse.Namespace) -> int:
         print(f"Successfully scaffolded new '{args.type}' mod '{args.mod_id}' at:")
         print(f"  {created_dir}")
         print("\nNext steps:")
-        print(f"  1. Edit {created_dir}/main.py")
+        print(f"  1. Edit {created_dir}/{'data/' if args.type == 'content' else 'main.py'}")
         print(f"  2. Run tests: axiom mod test {created_dir}")
         print(f"  3. Enable mod: axiom mod enable {args.mod_id}")
         return 0

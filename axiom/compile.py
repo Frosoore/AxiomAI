@@ -347,7 +347,10 @@ def _parse_lore(src_dir: Path, referenced: set[str]) -> list[tuple]:
             continue
         # open(newline="") et non read_text(newline=) : ce dernier exige Python 3.13+ (TICKET-049).
         with path.open("r", encoding="utf-8", newline="") as fh:
-            front, body = _split_frontmatter(fh.read())
+            try:
+                front, body = _split_frontmatter(fh.read())
+            except CompileError as err:
+                raise CompileError(f"{path.name}: {err}") from err
         default_id = path.relative_to(lore_dir).with_suffix("").as_posix().replace("/", "_")
         rows.append((
             str(front.get("entry_id", default_id)),

@@ -76,6 +76,10 @@ def check_mod_in_game(mod_path: Path | str) -> GameCheck:
         if source.is_file():
             from axiom.kernel.store import safe_extract_zip
             source = safe_extract_zip(source, work / "archive")
+        from axiom.mod_data import check_mod
+        problems = check_mod(source)
+        if problems:
+            return GameCheck(problems)
         env = {
             **os.environ,
             "AXIOM_CONFIG_DIR": str(work / "config"),

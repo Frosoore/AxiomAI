@@ -66,6 +66,11 @@ PUBLIC_HOOKS: dict[str, str] = {
 # slot name -> (rule, description)
 PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.kernel:locales": ("collect", "(lang_code, {key: text}) translation tables."),
+    "axiom.kernel:data_folders": (
+        "collect",
+        "Folder (Path) of content without code: lore, stats, rules, prompts. The `data/` folder of a "
+        "mod is contributed automatically.",
+    ),
     "axiom.kernel:help_entries": ("collect", "In-app help entries."),
     "axiom.turn:prompt_sections": (
         "collect",

@@ -83,7 +83,7 @@ The modding system is built around three core principles:
 
 ## 4. Mod Author Reference Guide
 
-Mod authors have three complementary approaches to develop official or third-party mods:
+Mod authors have four complementary approaches to develop official or third-party mods:
 
 ### A. Via LLM-assisted generation
 ```bash
@@ -91,7 +91,23 @@ axiom mod generate "Add a thirst mechanic that increases when traveling through 
 ```
 The engine stages the generated files in a preparation folder (`<cache>/staged_mods/`, or `<AXIOM_DATA_DIR>/staged_mods/` when `AXIOM_DATA_DIR` is set), validates the manifest, and prints a color-coded diff before asking for confirmation. When you apply the staged mod, `apply_generated_mod` runs `test_mod` (static validation + mod unit tests) before installing it into your user mods folder.
 
-### B. Via manual scaffolding & live development
+### B. Without any code
+```bash
+axiom mod new myauthor.horror --type content
+```
+creates a mod made of text files only, written like those of a universe (see `universe-format.md`):
+```
+myauthor.horror/
+├── mod.toml
+└── data/
+    ├── lore/moon.md             # lore entries
+    ├── stats/definitions.toml   # gauges; parameters.start = value at the start
+    ├── rules/madness.toml       # "when Sanity falls to 0, Mind becomes Mad"
+    └── prompts/style.md         # instructions for the narrator
+```
+The content is added to every game while the mod is on, whatever the universe; the files of the universe never change. On the same identifier, the universe wins, then the first mod of the order. When the mod is turned off its content is no longer used; its gauges come back with their value when it is turned on again. Any other file in `data/` is refused by `axiom mod test`. A mod with code may have a `data/` folder too. Items, characters and places are not supported yet.
+
+### C. Via manual scaffolding & live development
 ```bash
 # 1. Create scaffold
 axiom mod new myauthor.myfeature --type slot
@@ -105,7 +121,7 @@ axiom mod test mods/myauthor.myfeature/
 axiom mod pack mods/myauthor.myfeature/
 ```
 
-### C. Canonical `main.py` template
+### D. Canonical `main.py` template
 ```python
 from axiom.kernel.context import ModContext
 
@@ -145,7 +161,7 @@ def init(ctx: ModContext) -> None:
     ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
-### D. Save data
+### E. Save data
 ```toml
 [storage]
 hunger = { policy = "versioned_kv" }   # small values: ctx.store
@@ -157,10 +173,10 @@ migrate = "tables:migrate"             # migrate(conn, from_version): one step a
 ```
 Values and events follow rewinds and forks, with no code in the mod.
 
-### E. Follow changes made outside a turn
+### F. Follow changes made outside a turn
 The hook `axiom.session:on_narrative_edited` tells when a text already played is edited, regenerated or replaced by another variant; `axiom.session:on_state_edited` when a save is corrected or a story canonized.
 
-### F. Recommend mods for a universe
+### G. Recommend mods for a universe
 ```toml
 # universe.toml
 [mods]
@@ -169,7 +185,6 @@ The hook `axiom.session:on_narrative_edited` tells when a text already played is
 The player is told at the start of a game when one is missing; nothing is imposed.
 
 ### Current limits
-- A mod needs a little Python code: a mod made only of data files is accepted but has **no effect**.
 - The AI mod creator is available in the web interface and the terminal, not in the desktop application.
 - Test games use a scripted fake AI: also try your mod with a real model.
 

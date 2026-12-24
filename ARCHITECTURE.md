@@ -38,6 +38,7 @@ axiom/                ← LE MOTEUR & NOYAU. Headless, zéro Qt, zéro import `m
   ├── storage_registry.py ← Registre déclaratif unique des tables & gestionnaires externes
   │                     (rewind, fork, cleanup, export).
   ├── session.py      ← Orchestration de session, `TurnWriteBatch`, époques de session.
+  ├── mod_data.py     ← Mods sans code : lore, stats, règles et consignes d'un dossier `data/`, ajoutés aux parties.
   ├── turn_contract.py  ← Contrat d'un tour narratif : `TurnStepContext` (donné au pipeline installé) et `TurnResult` (rendu).
   └── ...             ← Backends LLM, SQLite/Event Sourcing, Universe-as-Code, CLI.
 mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).

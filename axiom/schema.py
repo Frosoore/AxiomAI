@@ -740,8 +740,8 @@ def salvage_orphan_lore_to_session(
     ):
         eid = str(r[0] or "")
         name = str(r[2] or "")
-        if eid.lower() in world or name.lower() in world:
-            continue
+        if eid.lower() in world or name.lower() in world or eid.startswith("mod:"):
+            continue  # "mod:": content of a mod (axiom.mod_data)
         for save_id in save_ids:
             if (save_id, name.lower()) in existing:
                 continue

@@ -281,6 +281,7 @@ patches = [
         encoding="utf-8",
     )
 
+    (valid_mod_dir / "main.py").write_text("def init(ctx):\n    pass\n", encoding="utf-8")
     buf_val = io.StringIO()
     monkeypatch.setattr(sys, "stdout", buf_val)
     ret_val = run_mod_validate(argparse.Namespace(mod_path=str(valid_mod_dir)))

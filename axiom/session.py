@@ -249,7 +249,9 @@ class Session:
 
         # AFTER the modpack is bootstrapped: mods have registered their migrations (0e).
         self._mod_schema: Any = None
+        self._mod_data_folders: list[tuple[str, Any]] | None = None
         self._sync_mod_schema()
+        self._sync_mod_data()
 
         # The save records its modpack; opening it with another one warns (DOC §10.3, D15).
         self.modpack_compatibility: dict[str, Any] = {"compatible": True}
@@ -408,6 +410,7 @@ class Session:
             dry_multiplier = getattr(cfg, "llm_dry_multiplier", getattr(cfg, "universal_dry_multiplier", 0.8))
 
         self._sync_mod_schema()
+        self._sync_mod_data()
         result = None
         try:
             if not self.kernel_registry or not self.kernel_registry.has_hook("axiom.kernel:execute_step"):
@@ -540,6 +543,24 @@ class Session:
                 "Mod migrations failed on %s; session continues", self._db_path
             )
 
+    def _sync_mod_data(self) -> None:
+        """Add the content (`data/`) of the active mods to this game, remove the others'."""
+        from axiom.mod_data import DATA_FOLDERS_SLOT, apply_to_save
+
+        registry = self._kernel_registry
+        folders = registry.get_slot_entries(DATA_FOLDERS_SLOT) if registry else []
+        seen = self._mod_data_folders
+        # A mod that is loaded again contributes a new object, even for the same folder.
+        if seen is not None and len(seen) == len(folders) and all(
+            a[1] is b[1] for a, b in zip(seen, folders)
+        ):
+            return
+        try:
+            apply_to_save(self._db_path, registry)
+            self._mod_data_folders = folders
+        except Exception:
+            logger.exception("Content of the mods not applied to %s; session continues", self._db_path)
+
     def _collect_mod_intents(
         self,
         on_status: Callable[[str], None] | None,
@@ -554,6 +575,7 @@ class Session:
         if not self.kernel_registry or not self.kernel_registry.has_hook(hook):
             return None
         self._sync_mod_schema()
+        self._sync_mod_data()
         from axiom.backends.base import LLMConnectionError, LLMParseError
         from axiom.turn_contract import TurnStepContext
         step_context = TurnStepContext(
@@ -767,6 +789,7 @@ class Session:
                      up to the previous turn.
         """
         self._sync_mod_schema()
+        self._sync_mod_data()
         cfg = getattr(self, "config", None)
         if cfg is None:
             from axiom.config import load_config

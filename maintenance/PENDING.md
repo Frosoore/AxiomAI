@@ -23,12 +23,13 @@
 | TICKET-084| **Budget de prompt `living` = jusqu'à 3× `rag_chunk_count`** (croyances + faits + chunks narratifs cumulés) | ouvert — QA Hindsight 2 (2026-06-19), coût tokens |
 | TICKET-085| **Cache BM25 : `collection.get()` plein corpus tourne encore au cache-hit** (seul le build d'index est caché) | ouvert — QA Hindsight 2 (2026-06-19), micro-opt mineure |
 | TICKET-151| **`axiom play` affiche toutes les introductions à la suite, avec la ligne `---VARIANT---`** (Myria en a deux), au lieu de la première | ouvert — mineur |
-| TICKET-152| **Mods « données seules » (DOC §6, §11) : rien ne lit le dossier `data/` d'un mod** — un mod sans code est accepté, affiché actif, et n'a aucun effet | ouvert — promesse de la vision non réalisée |
+| TICKET-152| Mods sans code : lore, stats, règles et consignes sont lus depuis `data/` (fait le 2026-12-24) ; **objets, personnages, lieux et événements ne le sont pas encore** | ouvert — reste, à faire si le besoin se confirme |
 | TICKET-153| **Installation « tous / aucun / au choix » (DOC §4.4) absente** : tous les mods officiels sont actifs au premier lancement, on décoche ensuite | ouvert — promesse de la vision non réalisée |
 | TICKET-154| **L'interface web n'est pas vraiment un mod** : `axiom.ui.web` (192 lignes) ne fait qu'autoriser `main_web.py` et `web/`, restés à la racine ; `workers/` et `core/` servent à Qt depuis la racine | ouvert — dette d'architecture |
 | TICKET-155| **Créateur de mods par IA absent de l'application de bureau** (web et terminal seulement) ; jamais essayé avec une vraie IA | ouvert |
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |
 | TICKET-157| **Refaire toutes les interfaces** (web, bureau) : jugées trop ardues, pas assez claires (utilisateur, 2026-12-24) | ouvert — à terme ; à grouper avec TICKET-154 |
+| TICKET-158| **Règles : une stat absente vaut 0** (`axiom/rules.py`) → « Health <= 0 » (`mortal_collapse` de Myria, cible `*`) se déclenche aussi pour une faction ou un PNJ sans vie définie, dès qu'une de ses stats change | ouvert — ancien, à décider : ignorer une stat absente ? |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
 Réserves portées dans `DONE.md` : TICKET-058 (activer GitHub Pages — droits admin — puis
@@ -357,10 +358,8 @@ sur le corpus lore figé ; négligeable sur petits volumes. À ne faire que si u
 
 ## TICKET-152 à 156 — Écarts entre la vision (`Mods/DOC.md`) et le code (relevés le 2026-12-24)
 
-- **152** : essayé avec un mod contenant seulement `mod.toml` et `data/lore/moon.md` : `axiom mod test` réussit, le
-  mod est « actif », son texte n'arrive jamais dans le prompt. À faire : lire lore, stats, règles et textes de prompt
-  depuis `data/`, pour tous les univers, l'univers gagnant sur un même identifiant (§11). En attendant, `axiom mod
-  test` devrait prévenir qu'un mod n'apporte rien.
+- **152** : fait pour lore, stats, règles et consignes (`axiom/mod_data.py`, `Mods/phase-2-mods-sans-code/`). Restent les
+  objets, personnages, lieux et événements : les retirer d'une partie en cours demande de ne rien casser de ce que le joueur en a fait.
 - **153** : à placer au premier lancement de chaque interface.
 - **154** : déplacer `main_web.py` et `web/` dans `mods/axiom.ui.web/`, puis `workers/` et les parties Qt de `core/`
   dans `mods/axiom.ui.qt/`. Déplacement mécanique, mais large.

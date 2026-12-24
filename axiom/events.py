@@ -261,6 +261,7 @@ class EventSourcer:
         events = self.get_events(save_id, start_turn_id=start_turn, up_to_turn_id=up_to_turn_id)
         for event in events:
             cache = self._apply_event(event, cache, aliases=aliases)
+        self._hide_gauges_of_absent_mods(cache)
 
         # 3. Atomic bulk update of State_Cache
         with get_connection(self._db_path) as conn:
@@ -340,30 +341,14 @@ class EventSourcer:
                 cache.setdefault(r[0], {})[r[1]] = r[2]
 
             lower_to_eid: dict[str, str] = {k.lower(): k for k in cache}
-            try:
-                try:
-                    base_rows = conn.execute(
-                        f"SELECT es.entity_id, es.stat_key, es.stat_value "
-                        f"FROM Entity_Stats es "
-                        f"JOIN Entities e ON e.entity_id = es.entity_id "
-                        f"WHERE e.is_active = 1 AND LOWER(es.entity_id) IN ({placeholders});",
-                        (*lower_ids,),
-                    ).fetchall()
-                except sqlite3.OperationalError:
-                    base_rows = conn.execute(
-                        f"SELECT entity_id, stat_key, stat_value FROM Entity_Stats "
-                        f"WHERE LOWER(entity_id) IN ({placeholders});",
-                        (*lower_ids,),
-                    ).fetchall()
-                for r in base_rows:
-                    eid_raw, sk, sv = r[0], r[1], r[2]
-                    eid = lower_to_eid.setdefault(str(eid_raw).lower(), eid_raw)
-                    ent_stats = cache.setdefault(eid, {})
+            from axiom.db_helpers import definition_stats
+            for eid_raw, base in definition_stats(conn, lower_ids).items():
+                eid = lower_to_eid.setdefault(str(eid_raw).lower(), eid_raw)
+                ent_stats = cache.setdefault(eid, {})
+                for sk, sv in base.items():
                     canon_key = resolve_stat_key(sk, ent_stats.keys())
                     if canon_key not in ent_stats:
                         ent_stats[canon_key] = str(sv)
-            except sqlite3.OperationalError:
-                pass
 
         for event in relevant:
             cache = self._apply_event(event, cache, aliases=aliases)
@@ -408,30 +393,18 @@ class EventSourcer:
         for r in rows:
             db_cache.setdefault(r["entity_id"], {})[r["stat_key"]] = r["stat_value"]
 
+        from axiom.db_helpers import definition_stats
+
         # 2. Freshly replay all events (including turn 0 genesis) on top of universe base stats
         events = self.get_events(save_id, start_turn_id=-1)
         replayed_cache: dict[str, dict[str, str]] = {}
         aliases: dict[str, str] = {}
         with get_connection(self._db_path) as conn:
             aliases = stat_key_aliases_from_definitions(conn)
-            try:
-                rows_es = conn.execute(
-                    "SELECT es.entity_id, es.stat_key, es.stat_value "
-                    "FROM Entity_Stats es "
-                    "JOIN Entities e ON e.entity_id = es.entity_id "
-                    "WHERE e.is_active = 1;"
-                ).fetchall()
-            except sqlite3.OperationalError:
-                try:
-                    rows_es = conn.execute(
-                        "SELECT entity_id, stat_key, stat_value FROM Entity_Stats;"
-                    ).fetchall()
-                except sqlite3.OperationalError:
-                    rows_es = []
-            for r in rows_es:
-                replayed_cache.setdefault(r[0], {})[r[1]] = str(r[2])
+            replayed_cache = definition_stats(conn)
         for event in events:
             replayed_cache = self._apply_event(event, replayed_cache, aliases=aliases)
+        self._hide_gauges_of_absent_mods(replayed_cache)
 
         # 3. Compare
         mismatches: dict[str, Any] = {}
@@ -474,7 +447,15 @@ class EventSourcer:
             stat_aliases = stat_key_aliases_from_definitions(conn)
         for event in self.get_events(save_id, start_turn_id=-1, up_to_turn_id=up_to_turn_id):
             cache = self._apply_event(event, cache, aliases=stat_aliases)
+        self._hide_gauges_of_absent_mods(cache)
         return cache
+
+    def _hide_gauges_of_absent_mods(self, stats: dict[str, dict[str, str]]) -> None:
+        from axiom.db_helpers import definition_stats
+        from axiom.mod_data import hide_gauges_of_absent_mods
+
+        with get_connection(self._db_path) as conn:
+            hide_gauges_of_absent_mods(conn, stats, definition_stats(conn))
 
     def take_snapshot(self, save_id: str, turn_id: int) -> None:
         """Capture the current materialised state and store it in Snapshots.

@@ -210,9 +210,9 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with stag
 
 ## Extensible Modding Architecture (`.axmod`)
 
-> **EN:** Axiom AI is built around an extensible plugin kernel (`axiom/kernel/`). Gameplay features, world rules, turn orchestration, memory, inference providers, and user interfaces are packaged as modular **mods** (`.axmod`) that can be enabled or disabled independently. The game turn itself (arbitration, narration prompt) is a mod. Two current limits: a mod needs a little Python (data-only mods have no effect yet), and the web interface code still lives outside its mod.
+> **EN:** Axiom AI is built around an extensible plugin kernel (`axiom/kernel/`). Gameplay features, world rules, turn orchestration, memory, inference providers, and user interfaces are packaged as modular **mods** (`.axmod`) that can be enabled or disabled independently. The game turn itself (arbitration, narration prompt) is a mod. A mod can be made of text files only, with no code (`axiom mod new … --type content`). One current limit: the web interface code still lives outside its mod.
 >
-> **FR :** Axiom AI repose sur un noyau de plugins extensible (`axiom/kernel/`). Les mécaniques de jeu, règles du monde, orchestration de tour, mémoire, fournisseurs d'IA et interfaces sont packagés sous forme de **mods** modulaires (`.axmod`) activables/désactivables individuellement. Le tour de jeu lui-même (arbitrage, prompt de narration) est un mod. Deux limites actuelles : un mod demande un peu de Python (un mod fait seulement de données est encore sans effet), et le code de l'interface web reste hors de son mod.
+> **FR :** Axiom AI repose sur un noyau de plugins extensible (`axiom/kernel/`). Les mécaniques de jeu, règles du monde, orchestration de tour, mémoire, fournisseurs d'IA et interfaces sont packagés sous forme de **mods** modulaires (`.axmod`) activables/désactivables individuellement. Le tour de jeu lui-même (arbitrage, prompt de narration) est un mod. Un mod peut être fait uniquement de fichiers texte, sans code (`axiom mod new … --type content`). Une limite actuelle : le code de l'interface web reste hors de son mod.
 
 ### System Topology / Cartographie du Système
 

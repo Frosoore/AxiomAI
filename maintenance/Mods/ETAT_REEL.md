@@ -17,7 +17,7 @@
 
 ## 1. En une page (2026-12-24)
 
-**Les fondations sont là et testées ; trois promesses de la vision ne sont pas réalisées ; presque rien n'a
+**Les fondations sont là et testées ; deux promesses de la vision ne sont pas réalisées ; presque rien n'a
 encore été essayé en conditions réelles.** Constat du 2026-10-03 (« pas mergeable ») : `review-2026-10-03/`.
 
 **Vérifié par l'expérience le 2026-12-24** (fausse IA) :
@@ -27,7 +27,7 @@ encore été essayé en conditions réelles.** Constat du 2026-10-03 (« pas mer
 - parties jouées en web et en terminal, mods éteints et rallumés en cours de partie.
 
 **Manque par rapport à la vision :**
-- mods « données seules » : acceptés mais sans effet (TICKET-152) ;
+- mods sans code : faits pour le lore, les stats, les règles et les consignes, pas pour les objets, personnages et lieux (TICKET-152) ;
 - choix tous / aucun / au choix à l'installation (TICKET-153) ;
 - l'interface web reste hors de son mod (TICKET-154) ;
 - créateur par IA absent de l'application de bureau (TICKET-155), petits outils (TICKET-156) ;
@@ -121,7 +121,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | M7 | UI en mods | 🟡 | **Web : `main_web.py` et `web/` restent hors du mod (TICKET-154).** Qt : la fenêtre est dans le mod, `workers/` et `core/` non. Pont `mods/axiom.ui.qt/ui/help_bridge.py` créé (TICKET-117) ; `is_mod_usable` dans les 7 vues Qt, `axiom.help_system` et le SPA Web ; Qt `ModsDialog` doté du réordonnancement de priorité (`▲`/`▼`/Reset) et de l'affichage des conflits exclusifs (DOC §8) ; écran **Mod Manager** complet dans le Web (`#modal-mods`, `/api/mods/overview`, `/api/mods/order`, créateur IA) + corrections P0 Web (`submitTurn`, `populate`, `Creator Meta/Rules/Calendar`, `turn_id`, `TOML` save editor, `illustrate`, `is_active`) | Crashs Qt/Web, faux statuts UI, visibilité déconnectée du runtime et absence d'UI mods Web | `test_ui_mods_and_cli.py`, `test_audit_fixes_lot3.py` et `test_web_and_mods_ui.py` | ✔ corrigé |
 | M8 | `axiom.providers` | ✅ | Enregistrement des 5 drivers cloud (`claude`, `venice`, `fireworks`, `openai`, `openrouter`) dans `ProvidersService` [TICKET-125] | `test_connection` renvoyait toujours `True` et `list_models` `[]` pour les providers cloud | Drivers connectés et fonctionnels | ✔ corrigé |
 | M9 | `community.survival` | ✅ | Désactivé par défaut + dépendances déclarées | — | — | ✔ vérifié |
-| M10 | Mods « données seules » (DOC §6, §11) | ❌ | Aucun code ne lit `data/` : le mod est actif sans effet | Le niveau le plus simple de la vision manque | Lire lore, stats, règles, prompts ; l'univers gagne | TICKET-152 |
+| M10 | Mods « données seules » (DOC §6, §11) | 🟡 | Lore, stats, règles, consignes : `axiom/mod_data.py`, `tests/test_mod_data.py` | — | Objets, personnages, lieux, événements | TICKET-152 |
 | M11 | Installation tous / aucun / au choix (DOC §4.4) | ❌ | Tout est actif au premier lancement | — | Un choix au premier lancement | TICKET-153 |
 
 ### Phase 3 — Patches outillés

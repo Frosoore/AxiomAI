@@ -14,7 +14,7 @@ from axiom.kernel.manifest import ManifestError, _MOD_ID_REGEX, parse_manifest_f
 from axiom.logger import logger
 
 
-_VALID_MOD_TYPES = {"hook", "slot", "data"}
+_VALID_MOD_TYPES = {"hook", "slot", "data", "content"}
 
 
 def _toml_quote(value: str) -> str:
@@ -54,6 +54,15 @@ slots = [
     "axiom.turn:prompt_sections",
     "axiom.turn:output_fields"
 ]
+"""
+    elif mod_type == "content":
+        return f"""[mod]
+id = {q_id}
+version = "0.1.0"
+axiom_api = 1
+name = {q_name}
+description = {q_desc}
+author = {q_author}
 """
     elif mod_type == "data":
         return f"""[mod]
@@ -232,6 +241,42 @@ def test_{safe_fn}_initialization() -> None:
 '''
 
 
+# Example files of a mod without code: the same format as the files of a universe.
+_CONTENT_FILES: dict[str, str] = {
+    "lore/moon.md": """+++
+name = "The Haunted Moon"
+category = "Legends"
+keywords = "moon, night, spectre"
++++
+The moon is inhabited by spectres. They come down on nights without clouds.
+""",
+    "stats/definitions.toml": """[[definitions]]
+stat_id = "Sanity"
+name = "Sanity"
+description = "Mental health. Horrors lower it, rest and company restore it."
+value_type = "numeric"
+applies_to = ["player"]
+temporary = false
+parameters = { min = 0, max = 100, start = 100 }
+""",
+    "rules/madness.toml": """rule_id = "madness"
+target_entity = "player"
+
+[conditions]
+stat = "Sanity"
+comparator = "<="
+value = 0
+
+[[actions]]
+type = "set_status"
+stat = "Mind"
+value = "Mad"
+""",
+    "prompts/style.md": """Tell the story in a horror style: slow, unsettling, never explain everything.
+""",
+}
+
+
 def scaffold_mod(
     mod_id: str,
     mod_type: str = "hook",
@@ -243,7 +288,8 @@ def scaffold_mod(
 
     Args:
         mod_id: Namespaced mod ID (e.g. 'author.my_mod').
-        mod_type: Template type ('hook', 'slot', or 'data').
+        mod_type: Template type ('hook', 'slot', 'data' for a mod
+            that keeps save data, or 'content' for a mod without code).
         target_dir: Target directory path. If None, defaults to `<user mods folder>/<mod_id>`
             (`axiom.paths.get_mods_dir()`), never the sources of the repository.
         author: Author name.
@@ -280,10 +326,6 @@ def scaffold_mod(
         raise FileExistsError(f"Mod already exists at: {dest_dir} ({manifest_file})")
 
     dest_dir.mkdir(parents=True, exist_ok=True)
-    tests_dir = dest_dir / "tests"
-    tests_dir.mkdir(parents=True, exist_ok=True)
-    locales_dir = dest_dir / "locales"
-    locales_dir.mkdir(parents=True, exist_ok=True)
 
     name_part = mod_id.split(".")[-1]
     title_name = name_part.replace("_", " ").title()
@@ -295,6 +337,19 @@ def scaffold_mod(
 
     # Verify manifest parses correctly
     parse_manifest_file(manifest_file)
+
+    if mod_type == "content":
+        for rel_path, text in _CONTENT_FILES.items():
+            path = dest_dir / "data" / rel_path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        logger.info("Scaffolded new content mod '%s' at %s", mod_id, dest_dir)
+        return dest_dir
+
+    tests_dir = dest_dir / "tests"
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    locales_dir = dest_dir / "locales"
+    locales_dir.mkdir(parents=True, exist_ok=True)
 
     # 2. main.py
     main_py_file = dest_dir / "main.py"

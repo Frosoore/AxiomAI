@@ -134,7 +134,7 @@ name = "Health"
 description = "Hit points."
 value_type = "numeric"           # default: "numeric"
 temporary = true                 # engine ticks this; omit or false = lasting
-parameters = { min = 0, max = 100 }
+parameters = { min = 0, max = 100 }   # start = 100: value given to who has none
 # applies_to = ["player", "npc"] # optional; omit = every type
 
 [definitions.dynamics]
@@ -180,15 +180,19 @@ rule_id = "poison_tick"
 priority = 10                    # default: 0
 target_entity = "*"              # default: "*" (any entity)
 
-[conditions]
+[conditions]                     # or operator = "AND"/"OR" with [[conditions.clauses]]
 stat = "Poisoned"
-equals = "true"
+comparator = "=="                # <= | >= | == | != | < | >
+value = "true"
 
 [[actions]]
-type = "modify_stat"
+type = "stat_change"             # stat_change (delta) | stat_set | set_status (value)
 stat = "Health"
 delta = -5
 ```
+
+A character without the stat counts as 0: name a `target_entity` for a rule like
+"when it falls to 0".
 
 ## Locations — `locations/map.toml`
 

@@ -251,6 +251,8 @@ def create_save(
     # cache would turn a delta into an absolute value (e.g. -15 instead of 85).
     from axiom.events import EventSourcer
     EventSourcer(str(final_db)).rebuild_state_cache(actual_id)
+    from axiom.mod_data import apply_to_save
+    apply_to_save(final_db)
     from axiom.storage_registry import apply_registered_mod_migrations
     apply_registered_mod_migrations(str(final_db))
     record_save_modpack(final_db)
@@ -515,6 +517,8 @@ def refresh_save_definition(save_db: str | Path) -> bool:
         return False
     refreshed = _refresh_from_source(save_db)
     _ensure_player(save_db)
+    from axiom.mod_data import apply_to_save
+    apply_to_save(save_db)
     return refreshed
 
 
