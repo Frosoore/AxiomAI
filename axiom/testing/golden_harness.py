@@ -68,7 +68,7 @@ class ScriptedLLMBackend(LLMBackend):
         """Detect stat dynamics or other auxiliary queries."""
         for msg in messages:
             content = str(msg.get("content", "")).lower()
-            if "stat dynamics" in content or "classify" in content:
+            if "stat dynamics" in content or "classify" in content or content.startswith("[data block]"):
                 return True
         return False
 

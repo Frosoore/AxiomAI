@@ -164,6 +164,12 @@ _FENCE_PATTERNS: list[re.Pattern[str]] = [
 _JSON_OBJECT_PATTERN: re.Pattern[str] = re.compile(r"(\{.*\})", re.DOTALL)
 
 
+def default_max_tokens(response_format: str | None) -> int:
+    """Length allowed when the caller gives none. An answer in JSON (a whole list of
+    characters, places...) is useless when it is cut; only what is written is billed."""
+    return 8000 if response_format == "json" else 1024
+
+
 # ---------------------------------------------------------------------------
 # Abstract base class
 # ---------------------------------------------------------------------------

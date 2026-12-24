@@ -352,6 +352,7 @@ def build_populate_lore_prompt(
         "    {\n"
         "      \"category\": \"<General|Faction|Location|Character|Magic>\",\n"
         "      \"name\": \"<ENTRY_NAME_HERE>\",\n"
+        "      \"keywords\": \"<3 to 6 words a player would use to speak of it, separated by commas>\",\n"
         "      \"content\": \"<RICH_DESCRIPTIVE_CONTENT>\"\n"
         "    }\n"
         "  ]\n"

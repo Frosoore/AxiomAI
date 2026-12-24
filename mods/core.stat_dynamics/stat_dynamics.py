@@ -365,7 +365,7 @@ def infer_stat_dynamics(
         {"role": "user", "content": user},
     ]
     try:
-        resp = llm.complete(messages, max_tokens=1800, temperature=0.2)
+        resp = llm.complete(messages, max_tokens=6000, temperature=0.2, response_format="json")
     except Exception:
         return stats
     payload = getattr(resp, "tool_call", None)

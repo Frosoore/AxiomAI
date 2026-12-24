@@ -7,8 +7,33 @@ save + prompt encyclopédique + appel LLM. Zéro dépendance Qt.
 
 from __future__ import annotations
 
+import sqlite3
+
 from axiom.backends.base import LLMBackend
+from axiom.db_helpers import get_connection
 from axiom.prompts import build_mini_dico_prompt
+
+
+def known_in_play(db_path: str, save_id: str) -> list[dict]:
+    """The characters and places of a game and what was learnt in it, as lore entries."""
+    try:
+        with get_connection(db_path) as conn:
+            people = conn.execute(
+                "SELECT name, description FROM Entities WHERE entity_role != 'player' AND is_active = 1 "
+                "AND (origin = 'definition' OR entity_id IN (SELECT entity_id FROM State_Cache WHERE save_id = ?)) "
+                "ORDER BY name;", (save_id,),
+            ).fetchall()
+            learnt = conn.execute(
+                "SELECT category, name, content FROM Session_Lore WHERE save_id = ? ORDER BY origin_turn, rowid;", (save_id,)
+            ).fetchall()
+            places = conn.execute("SELECT name, description FROM Locations ORDER BY name;").fetchall()
+    except (sqlite3.Error, FileNotFoundError):
+        return []
+    return [dict(row) for row in learnt] + [
+        {"category": category, "name": row["name"], "content": row["description"]}
+        for category, rows in (("Characters", people), ("Places", places))
+        for row in rows if (row["description"] or "").strip()
+    ]
 
 
 def answer_lore_question(
@@ -21,22 +46,24 @@ def answer_lore_question(
     temperature: float = 0.7,
     top_p: float = 1.0,
     rag_chunks: int = 5,
+    db_path: str | None = None,
 ) -> str:
     """Répond à une question de lore (persona encyclopédique, zéro narration).
 
     Args:
-        vector_memory: instance compatible `VectorMemory` (méthode `query`).
+        vector_memory: instance compatible `VectorMemory` (méthode `query`), ou None sans le mod de recherche.
+        db_path: la partie, pour connaître aussi ses personnages et ses lieux.
 
     Returns:
         Le texte de réponse (jamais vide : repli explicite).
     """
-    rag_results = vector_memory.query(save_id, question, k=rag_chunks)
+    rag_results = vector_memory.query(save_id, question, k=rag_chunks) if vector_memory else []
     lore_chunks = [r["text"] for r in rag_results]
 
     messages = build_mini_dico_prompt(
         question,
         lore_chunks,
-        lore_book=lore_book or [],
+        lore_book=(lore_book or []) + (known_in_play(db_path, save_id) if db_path else []),
         global_lore=global_lore,
     )
 

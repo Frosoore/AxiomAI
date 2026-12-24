@@ -1247,6 +1247,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     global_lore=global_lore,
                     temperature=temperature,
                     top_p=top_p,
+                    db_path=ACTIVE_SESSION._db_path,
                 )
 
                 self.send_json({"answer": answer})

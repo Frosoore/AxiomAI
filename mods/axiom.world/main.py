@@ -12,7 +12,7 @@ from typing import Any
 from axiom.kernel.context import ModContext
 from axiom.rules import RulesEngine
 from axiom.schema import get_connection
-from axiom.db_helpers import load_defined_stat_names, load_entity_meta, resolve_entity_id
+from axiom.db_helpers import load_defined_stat_names, load_entity_meta, resolve_entity_id, resolve_location_id
 from axiom.textfmt import fmt_num
 
 
@@ -223,6 +223,8 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
         change["stat_key"] = stat_key
         delta = change.get("delta")
         value = change.get("value")
+        if stat_key.lower() == "location" and isinstance(value, str) and value:
+            value = change["value"] = resolve_location_id(db_path, value)
 
         is_plot_armor = companion and hero_id is not None and entity_id == hero_id
         valid, reason = _validate_change(

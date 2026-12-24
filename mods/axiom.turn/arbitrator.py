@@ -28,7 +28,7 @@ import uuid
 
 from axiom.logger import logger
 from axiom.turn_batch import TurnWriteBatch
-from axiom.backends.base import LLMBackend, LLMMessage, LLMResponse, ends_with_sentence
+from axiom.backends.base import GenerationCancelled, LLMBackend, LLMMessage, LLMResponse, ends_with_sentence
 from axiom.db_helpers import (
     get_current_time,
     get_spatial_context,
@@ -40,10 +40,19 @@ from axiom.events import EventSourcer, resolve_stat_key
 from axiom.prompts import format_entity_stats_block
 from axiom.schema import get_connection
 from axiom.turn_contract import TurnResult
-from mods.axiom.turn.narrative_prompt import build_narrative_prompt
+from mods.axiom.turn.narrative_prompt import SHOWN_DATA_BLOCKS, build_narrative_prompt
 
 #: Event_Log type of the narrator hint staged by a turn whose changes were rejected.
 CORRECTION_EVENT = "correction_hint"
+DATA_EVENT = "narrator_data"  # the data block of a turn, shown again to the narrator
+
+_DATA_BLOCK_TOKENS = 800
+DATA_BLOCK_REQUEST = (
+    "[DATA BLOCK] The story above is final. Give now ONLY the JSON object described in your instructions, with "
+    "what really changed in this last answer (stats, places, objects, minutes...), not what an earlier answer already "
+    "recorded, and empty lists for the rest. "
+    "No other text."
+)
 
 
 def _filter_kwargs(func: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -653,6 +662,7 @@ class ArbitratorEngine:
             basic_prompt=getattr(cfg, "basic_prompt", ""),
             negative_prompt=getattr(cfg, "negative_prompt", ""),
             tool_call_schema=getattr(ctx, "tool_call_schema", None),
+            data_blocks=self._load_data_blocks(ctx.save_id, ctx.turn_id),
             char_name=main_char_name,
         )
 
@@ -672,7 +682,8 @@ class ArbitratorEngine:
             "balanced": 600,
             "talkative": 1200,
         }
-        max_tokens = verbosity_to_tokens.get(ctx.verbosity.lower(), 1024)
+        # The story, then the data block: a limit made for the story alone cuts the block.
+        max_tokens = verbosity_to_tokens.get(ctx.verbosity.lower(), 1024) + _DATA_BLOCK_TOKENS
 
         if cancel_event is not None and getattr(self._llm, "cancel_event", None) is None:
             self._llm.cancel_event = cancel_event
@@ -689,7 +700,33 @@ class ArbitratorEngine:
         )
         ctx.raw_llm_response = llm_response.narrative_text
         ctx.narrative_text = llm_response.narrative_text
-        ctx.parsed_tool_call = llm_response.tool_call if isinstance(llm_response.tool_call, dict) else {}
+        if isinstance(llm_response.tool_call, dict):
+            ctx.parsed_tool_call = llm_response.tool_call
+        else:
+            ctx.parsed_tool_call = self._ask_data_block(ctx) if ctx.narrative_text.strip() else {}
+
+    def _ask_data_block(self, ctx: TurnContext) -> dict[str, Any]:
+        """The narrator told the story without its data block (forgotten, cut or unreadable):
+        ask for the block alone, or everything that happened this turn would be lost."""
+        if "~~~json" not in (getattr(ctx, "tool_call_schema", None) or ""):
+            return {}
+        messages = [
+            *ctx.prompt_messages[:-1],  # without the last reminder, about writing the story
+            {"role": "assistant", "content": ctx.narrative_text},
+            {"role": "user", "content": DATA_BLOCK_REQUEST},
+        ]
+        try:
+            resp = self._llm.complete(
+                messages, temperature=0.2, response_format="json", max_tokens=_DATA_BLOCK_TOKENS * 2
+            )
+        except GenerationCancelled:
+            raise
+        except Exception as err:
+            logger.warning("[ARBITRATOR] The data block of the turn could not be asked again: %s", err)
+            return {}
+        data = resp.tool_call
+        logger.info("[ARBITRATOR] Data block missing, asked again: %s", "received" if data else "still missing")
+        return data if isinstance(data, dict) else {}
 
     def step_4_parse_response(self, ctx: TurnContext) -> None:
         """Step 4: Extraction de la narration et parsing résilient du JSON."""
@@ -759,6 +796,8 @@ class ArbitratorEngine:
                 {"hint": " ".join(ctx.correction_hints)},
             ))
 
+        if ctx.parsed_tool_call:
+            _pending_events.append((ctx.save_id, ctx.turn_id, DATA_EVENT, "system", ctx.parsed_tool_call))
         _pending_events.append((
             ctx.save_id, ctx.turn_id, "narrative_text", "system",
             {"active": 0, "variants": [ctx.narrative_text]},
@@ -1197,6 +1236,24 @@ class ArbitratorEngine:
     def _load_defined_stats(self) -> set[str]:
         """Lowercased names and ids of the universe's stat definitions."""
         return load_defined_stat_names(self._db_path)
+
+    def _load_data_blocks(self, save_id: str, turn_id: int) -> dict[int, dict[str, Any]]:
+        """{turns ago: data block the narrator gave} for the last turns."""
+        with get_connection(self._db_path) as conn:
+            rows = conn.execute(
+                "SELECT turn_id, payload FROM Event_Log WHERE save_id = ? AND event_type = ? "
+                "AND turn_id BETWEEN ? AND ?;",
+                (save_id, DATA_EVENT, turn_id - SHOWN_DATA_BLOCKS, turn_id - 1),
+            ).fetchall()
+        blocks = {}
+        for row in rows:
+            try:
+                data = json.loads(row["payload"])
+            except (TypeError, ValueError):
+                continue
+            if isinstance(data, dict):
+                blocks[turn_id - row["turn_id"]] = data
+        return blocks
 
     def _load_pending_correction(self, save_id: str, turn_id: int) -> str | None:
         """Narrator hint staged by the previous turn (correction loop), if any.

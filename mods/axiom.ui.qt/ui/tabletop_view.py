@@ -671,7 +671,8 @@ class TabletopView(HardcoreMixin, QWidget):
             lore_book=self._lore_book,
             global_lore=self._global_lore,
             temperature=self._llm_temperature,
-            top_p=self._llm_top_p
+            top_p=self._llm_top_p,
+            db_path=self._db_path,
         )
         # NB: the NarrativeWorker no longer holds an LLM — each turn rebuilds a
         # Session from the current self._llm, so an in-flight worker is left as-is.
@@ -829,7 +830,8 @@ class TabletopView(HardcoreMixin, QWidget):
                 lore_book=self._lore_book,
                 global_lore=self._global_lore,
                 temperature=self._llm_temperature,
-                top_p=self._llm_top_p
+                top_p=self._llm_top_p,
+                db_path=self._db_path,
             )
 
             # Show first message if history is empty

@@ -28,6 +28,7 @@ from google import genai
 from google.genai import types as genai_types
 
 from axiom.backends.base import (
+    default_max_tokens,
     GenerationCancelled,
     LLMBackend,
     LLMConnectionError,
@@ -401,7 +402,7 @@ class GeminiClient(LLMBackend):
         config_kwargs = dict(
             temperature=temperature,
             top_p=top_p,
-            max_output_tokens=max_tokens if max_tokens else 1024,
+            max_output_tokens=max_tokens or default_max_tokens(response_format),
             stop_sequences=_clamp_stop_sequences(stop_sequences),
         )
 
@@ -518,7 +519,7 @@ class GeminiClient(LLMBackend):
         config_kwargs: dict[str, Any] = {
             "temperature": temperature,
             "top_p": top_p,
-            "max_output_tokens": max_tokens if max_tokens else 1024,
+            "max_output_tokens": max_tokens or default_max_tokens(response_format),
             "stop_sequences": _clamp_stop_sequences(stop_sequences),
         }
 

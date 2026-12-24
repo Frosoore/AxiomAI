@@ -41,6 +41,7 @@ class MiniDicoWorker(QThread):
         global_lore: str | None = None,
         temperature: float = 0.7,
         top_p: float = 1.0,
+        db_path: str | None = None,
     ) -> None:
         super().__init__()
         self._llm = llm
@@ -51,6 +52,7 @@ class MiniDicoWorker(QThread):
         self._global_lore = global_lore
         self._temperature = temperature
         self._top_p = top_p
+        self._db_path = db_path
 
     def run(self) -> None:
         """Execute the Mini-Dico query pipeline.  Never raises."""
@@ -64,6 +66,7 @@ class MiniDicoWorker(QThread):
                 global_lore=self._global_lore,
                 temperature=self._temperature,
                 top_p=self._top_p,
+                db_path=self._db_path,
             )
             # Phase 3: emit full text; Phase 4 upgrades to streaming
             self.token_received.emit(answer)

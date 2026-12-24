@@ -62,6 +62,8 @@ class _StubLLM(LLMBackend):
         self.last_messages: list[LLMMessage] = []
 
     def complete(self, messages: list[LLMMessage], stream: bool = False, **kwargs) -> LLMResponse:
+        if messages[-1]["content"].startswith("[DATA BLOCK]"):  # asked again when missing
+            return LLMResponse("", {}, "stop")
         self.last_messages = list(messages)
         return self._response
 
@@ -689,7 +691,7 @@ class TestDynamicStopSequences:
                 self.passed_stops = []
             
             def complete(self, messages, stream=False, stop_sequences=None, **kwargs):
-                self.passed_stops = stop_sequences or []
+                self.passed_stops = stop_sequences or self.passed_stops
                 return super().complete(messages, stream)
 
         llm = _SpyLLM(response)

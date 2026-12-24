@@ -7,6 +7,7 @@ entity stats, macros) stay in `axiom.prompts`.
 
 import json
 
+from axiom.textfmt import guess_language
 from axiom.backends.base import LLMMessage
 from axiom.kernel.patcher import patchable
 from axiom.prompts import (
@@ -37,6 +38,10 @@ CRITICAL RULES:
 """
 
 
+# Past answers shown to the narrator with their data block.
+SHOWN_DATA_BLOCKS = 6
+
+
 @patchable("mods.axiom.turn.narrative_prompt:build_narrative_prompt")
 def build_narrative_prompt(
     universe_system_prompt: str,
@@ -58,6 +63,7 @@ def build_narrative_prompt(
     basic_prompt: str | None = None,
     negative_prompt: str | None = None,
     tool_call_schema: str | None = None,
+    data_blocks: dict[int, dict] | None = None,
     char_name: str | None = None,
     user_name: str | None = None,
     setup_answers: list[dict] | dict[str, str] | None = None,
@@ -231,10 +237,17 @@ def build_narrative_prompt(
         
         neighbors = spatial_context.get("neighbors", [])
         if neighbors:
-            sc_lines.append("Available connected routes (must move to these nodes):")
+            sc_lines.append(
+                "Available connected routes (must move to these nodes; on arrival set the Location stat to the exact ID):"
+            )
             for n in neighbors:
                 sc_lines.append(f"- {n['name']} (ID: {n['location_id']}, {n['distance_km']} km)")
         
+        known = spatial_context.get("known_places", [])
+        if known:
+            sc_lines.append("This place is not on the map. Places of the map (when the player goes to one, use its ID):")
+            sc_lines.extend(f"- {n['name']} (ID: {n['location_id']})" for n in known)
+
         parts.append("\n".join(sc_lines))
 
     if scheduled_events:
@@ -255,7 +268,10 @@ def build_narrative_prompt(
     # 2. Capped history (user/assistant pairs only; extra system messages dropped)
     conversation_turns = _extract_conversation_turns(history)
     capped = conversation_turns[-HISTORY_TURN_CAP:]
-    for turn_pair in capped:
+    for age, turn_pair in zip(range(len(capped), 0, -1), capped):
+        if "~~~json" in answer_format and age <= SHOWN_DATA_BLOCKS and turn_pair[-1]["role"] == "assistant":
+            told = turn_pair[-1]
+            turn_pair = [*turn_pair[:-1], {**told, "content": told["content"] + _past_block((data_blocks or {}).get(age))}]
         messages.extend(turn_pair)
 
     # 3. Pending correction (injected as system message before user input)
@@ -295,13 +311,20 @@ def build_narrative_prompt(
     }
     cur_len = len_desc.get(verbosity_level.lower(), len_desc[DEFAULT_VERBOSITY_LEVEL])
 
-    final_instr = f"CRITICAL REMINDER: Response must be {cur_len}. {remind_actors} Format all narrative actions and descriptions inside *asterisks* and all spoken dialogue inside \"double quotes\".{group_reminder}"
+    language = _player_language(intents, capped)
+    language_rule = (
+        f"LANGUAGE: the player writes in {language}. Write the WHOLE story in {language}, narration and dialogue, "
+        "even if everything above is in another language, and never comment on it. "
+    ) if language else ""
+    if language:  # said twice: models follow the language of the long text above
+        messages[-1]["content"] += f"\n\n(Narration and dialogue in {language}.)"
+    final_instr = f"CRITICAL REMINDER: {language_rule}Response must be {cur_len}. {remind_actors} Format all narrative actions and descriptions inside *asterisks* and all spoken dialogue inside \"double quotes\".{group_reminder}"
     if "~~~json" in answer_format:
-        # The format is far above and the past answers are shown without their block: some
-        # models then stop after the story, and nothing of the turn is recorded.
         final_instr += (
-            " AFTER the story, ALWAYS end your answer with the ~~~json block described in your instructions: "
-            "only what really changed in THIS turn, and empty lists for the rest. Without it the game records nothing."
+            " AFTER the story, ALWAYS end your answer with the ~~~json block described in your instructions, about THIS "
+            "turn only: every object taken, bought, given, used up or lost in inventory_changes, every arrival in "
+            "Location, every payment or wound in state_changes; empty lists for what did not change. Without it the "
+            "game records nothing."
         )
     messages.append({"role": "system", "content": final_instr})
 
@@ -375,6 +398,35 @@ def format_story_setup_block(setup_answers: list[dict] | dict[str, str]) -> str:
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
+
+# Written in English by the buttons of the web interface, not by the player (app.js).
+_BUTTON_MESSAGES = ("Continue. The player does not take a new action.", "I travel to ")
+
+
+def _player_language(intents: dict[str, str], turns: list[list[LLMMessage]]) -> str | None:
+    """The language the player writes in: this message, else the last ones, else the interface's."""
+    said = [turn[0]["content"] for turn in turns[-5:] if turn and turn[0]["role"] == "user"]
+    for texts in (intents.values(), said):
+        text = " ".join(t for t in texts if not t.startswith(_BUTTON_MESSAGES))
+        found = guess_language(text)
+        if found:
+            return found
+    from axiom.config import load_config
+    names = {"fr": "French", "es": "Spanish", "de": "German", "it": "Italian", "pt": "Portuguese",
+             "ru": "Russian", "ja": "Japanese", "ko": "Korean", "zh": "Chinese"}
+    return names.get(getattr(load_config(), "language", "en"))
+
+
+def _past_block(data: dict | None) -> str:
+    """The data block as the narrator wrote it after a past answer. Models imitate their
+    past answers: shown without their block, they stop giving it."""
+    if not data:  # turn 0, or a turn played before the blocks were kept
+        data = {"state_changes": [], "inventory_changes": [], "elapsed_minutes": 2, "game_state_tag": "exploration"}
+    text = json.dumps(data, ensure_ascii=False)
+    if len(text) > 1500:  # long notes: they are in the lore already
+        text = json.dumps({**data, "session_lore": []}, ensure_ascii=False)
+    return f"\n\n~~~json\n{text}\n~~~"
+
 
 def _extract_conversation_turns(
     history: list[LLMMessage],

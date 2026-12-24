@@ -13,7 +13,7 @@ from typing import Callable, Iterator
 
 import httpx
 
-from axiom.backends.base import LLMBackend, LLMConnectionError, LLMMessage, LLMResponse
+from axiom.backends.base import default_max_tokens, LLMBackend, LLMConnectionError, LLMMessage, LLMResponse
 from axiom.backends.transport import IPv4FirstTransport, system_proxy
 from axiom.logger import logger
 
@@ -193,7 +193,7 @@ class UniversalClient(LLMBackend):
         dry_sequence_breakers: list[str] | None = None,
         trim_stop: bool | None = None,
     ) -> dict:
-        budget = max_tokens if max_tokens else 1024
+        budget = max_tokens or default_max_tokens(response_format)
         if _is_reasoning_model(self.model_name):
             # JSON / structured calls need room for CoT *and* the answer; the
             # plain narrative floor (2048) is often fully spent on `reasoning`,

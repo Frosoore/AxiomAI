@@ -76,7 +76,7 @@ def build_hero_decision_prompt(
         intents_str = "\n".join(f"[{a_id}] INTENT: {intent}" for a_id, intent in current_intents.items())
         ctx_parts.append(f"CURRENT SIMULTANEOUS ACTIONS BY OTHERS:\n{intents_str}\n\nTake these into account for your own action.")
 
-    ctx_parts.append("DECIDE YOUR NEXT ACTION. Remember: DO NOT act as the narrator. Describe ONLY what you do.")
+    ctx_parts.append("DECIDE YOUR NEXT ACTION. Remember: DO NOT act as the narrator. Describe ONLY what you do, in the language the player writes in.")
 
     user_content = "\n\n".join(ctx_parts)
     

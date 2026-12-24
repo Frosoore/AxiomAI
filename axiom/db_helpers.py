@@ -14,7 +14,9 @@ modules — never in ui/ files — to satisfy the MVC separation mandate.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -396,6 +398,36 @@ def get_current_time(db_path: str, save_id: str) -> int:
     return _get_time(db_path, save_id)
 
 
+def _place_words(text: str) -> frozenset[str]:
+    plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+    words = re.findall(r"[a-z0-9]+", plain.replace("'s", ""))
+    return frozenset(w for w in words if w not in {"the", "of", "a", "le", "la", "les", "l", "de", "du", "des", "d", "s"})
+
+
+def resolve_location_id(db_path: str, value: str) -> str:
+    """The id of the place that ``value`` names. An AI often writes the name of a place, or an
+    id made from it ("bunker_hunters_guild_hall" for "The Bunker-Hunters' Guild Hall").
+    An unknown or ambiguous place is returned as it is: the story may invent some."""
+    with get_connection(db_path) as conn:
+        places = [(str(r[0]), str(r[1])) for r in conn.execute("SELECT location_id, name FROM Locations;")]
+    if any(value == place_id for place_id, _name in places):
+        return value
+    words = _place_words(value)
+    if not words:
+        return value
+    tests = (
+        lambda place: words in place,
+        lambda place: any(words < known or (known and known < words) for known in place),
+    )
+    for test in tests:
+        found = [place_id for place_id, name in places if test((_place_words(place_id), _place_words(name)))]
+        if len(found) == 1:
+            return found[0]
+        if found:
+            break
+    return value
+
+
 @patchable("axiom.db_helpers:get_spatial_context")
 def get_spatial_context(db_path: str, location_id: str) -> dict:
     """Fetch the breadcrumb path and immediate neighbors for a location.
@@ -410,6 +442,7 @@ def get_spatial_context(db_path: str, location_id: str) -> dict:
     breadcrumb = []
     description = ""
     neighbors = []
+    known_places: list[dict] = []
 
     try:
         with get_connection(db_path) as conn:
@@ -444,14 +477,19 @@ def get_spatial_context(db_path: str, location_id: str) -> dict:
                 (location_id,)
             ).fetchall()
             neighbors = [dict(r) for r in n_rows]
+            if not breadcrumb and location_id:  # improvised by the story: not on the map
+                known_places = [dict(r) for r in conn.execute(
+                    "SELECT location_id, name FROM Locations ORDER BY rowid LIMIT 25;"
+                )]
 
     except Exception as e:
         logger.error(f"[DB_HELPERS] Error fetching spatial context for {location_id}: {e}")
 
     return {
-        "breadcrumb": " > ".join(breadcrumb) if breadcrumb else "Unknown",
+        "breadcrumb": " > ".join(breadcrumb) if breadcrumb else str(location_id or "").replace("_", " ") or "Unknown",
         "description": description,
-        "neighbors": neighbors
+        "neighbors": neighbors,
+        "known_places": known_places,
     }
 
 

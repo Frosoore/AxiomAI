@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import unicodedata
 import uuid
 from typing import Any, Callable
 
@@ -80,6 +81,8 @@ def _entries(batch: Any, **defaults: Any) -> list[dict]:
         for key, default in defaults.items():
             value = entry.get(key)
             if isinstance(default, str):
+                if isinstance(value, list) and all(isinstance(v, str) for v in value):
+                    value = ", ".join(value)
                 usable = isinstance(value, (str, int, float)) and not isinstance(value, bool)
                 entry[key] = str(value).strip() if usable else default
             elif isinstance(default, int):
@@ -94,7 +97,8 @@ def _entries(batch: Any, **defaults: Any) -> list[dict]:
 
 
 def _safe_id(raw: str) -> str:
-    out = re.sub(r"[^a-z0-9]", "_", raw.lower())
+    plain = "".join(c for c in unicodedata.normalize("NFKD", raw.lower()) if not unicodedata.combining(c))
+    out = re.sub(r"[^a-z0-9]", "_", plain)
     return re.sub(r"_+", "_", out).strip("_")
 
 
@@ -421,7 +425,7 @@ def populate_entities(
                 if not name:
                     continue
                 eid = entity_id_for(name)
-                if eid in existing_ids:
+                if eid in existing_ids or name in existing_names:
                     continue
                 etype = ent["entity_type"].lower()
                 if etype not in ("npc", "faction"):
@@ -484,13 +488,13 @@ def populate_lore(
 
     inserted = 0
     with get_connection(db_path) as conn:
-        for entry in _entries(batch, name="", category="General", content=""):
+        for entry in _entries(batch, name="", category="General", content="", keywords=""):
             name = entry["name"]
             if not name or name in existing_entries:
                 continue
             conn.execute(
-                "INSERT INTO Lore_Book (entry_id, category, name, content) VALUES (?, ?, ?, ?);",
-                (uuid.uuid4().hex, entry["category"], name,
+                "INSERT INTO Lore_Book (entry_id, category, name, keywords, content) VALUES (?, ?, ?, ?, ?);",
+                (uuid.uuid4().hex, entry["category"], name, entry["keywords"],
                  entry["content"]))
             existing_entries.append(name)
             inserted += 1

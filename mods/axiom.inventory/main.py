@@ -132,6 +132,18 @@ def validate_inventory_change(
         return False, "Inventory quantity must be a positive whole number."
 
     holder_kind, holder_id = _resolve_inventory_holder(change, default_entity_id)
+    owner = str(change.get("entity_id") or "")
+    if holder_kind == "location" and owner:
+        # Narrators often give both, the place being where the scene happens: the object is
+        # carried, unless only that place has it (or the container named).
+        wanted = _slug_item_id(str(
+            change.get("container_id") or change.get("container_name") or change.get("container") or ""
+        )) if action == "add" else item_id
+        with get_connection(db_path) as conn:
+            in_place = wanted and find_in_holder(conn, save_id, wanted, "location", holder_id)
+            on_owner = wanted and find_in_holder(conn, save_id, wanted, "entity", owner)
+            if (on_owner or not in_place) and _holder_exists(conn, "entity", owner, save_id=save_id):
+                holder_kind, holder_id = "entity", owner
     change["holder_kind"] = holder_kind
     change["holder_id"] = holder_id
     change["entity_id"] = holder_id if holder_kind == "entity" else change.get("entity_id") or holder_id
@@ -477,8 +489,9 @@ def init(ctx: ModContext) -> None:
                 "When a character picks up, buys, is given, stores, or loses a physical object, "
                 "emit inventory_changes. Use action \"add\", \"remove\", or \"move\", a snake_case item_id, "
                 "and quantity. New items are allowed — invent a short item_id from the object name. "
-                "Put carried items on the entity (entity_id). Put stashed items in a container "
-                "(container_name like \"purse\" or \"nightstand_drawer\") and/or a location_id. "
+                "Carried items: entity_id, with location_id left empty. Items left in a place: location_id, "
+                "with entity_id left empty. Either may be in a container (container_name like \"purse\" or "
+                "\"nightstand_drawer\"). "
                 "One entry per object: an object found and put in a bag at once is a single \"add\" with "
                 "container_name, never two. "
                 "To move an item, give container_name (put it in that container) or dest_holder_kind "

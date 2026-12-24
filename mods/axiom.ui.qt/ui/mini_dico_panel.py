@@ -44,6 +44,7 @@ class MiniDicoPanel(QWidget):
         # Set via configure() when the tabletop session starts
         self._llm = None
         self._vector_memory = None
+        self._db_path: str | None = None
         self._save_id: str = ""
         self._lore_book: list[dict] = []
         self._global_lore: str | None = None
@@ -105,6 +106,7 @@ class MiniDicoPanel(QWidget):
         global_lore: str | None = None,
         temperature: float = 0.7,
         top_p: float = 1.0,
+        db_path: str | None = None,
     ) -> None:
         """Provide backend references for use by the worker."""
         self._llm = llm
@@ -114,6 +116,7 @@ class MiniDicoPanel(QWidget):
         self._global_lore = global_lore
         self._temperature = temperature
         self._top_p = top_p
+        self._db_path = db_path
 
     # ------------------------------------------------------------------
     # Slots
@@ -125,7 +128,7 @@ class MiniDicoPanel(QWidget):
         question = self._question_input.text().strip()
         if not question:
             return
-        if self._llm is None or self._vector_memory is None:
+        if self._llm is None or not self._save_id:
             self._answer_display.setPlainText(
                 f"[{tr('no_sessions')}]"
             )
@@ -145,6 +148,7 @@ class MiniDicoPanel(QWidget):
             global_lore=self._global_lore,
             temperature=self._temperature,
             top_p=self._top_p,
+            db_path=self._db_path,
         )
         self._worker.token_received.connect(self._append_token)
         self._worker.response_complete.connect(self._on_response_complete)

@@ -172,7 +172,7 @@ class ChroniclerEngine:
                 return ChroniclerResult(world_tension_used=tension)
         try:
             llm_response = self._llm.complete(
-                messages, temperature=temperature, top_p=top_p
+                messages, temperature=temperature, top_p=top_p, max_tokens=4000
             )
         except Exception:
             # Connection / parse errors must not crash world simulation

@@ -23,6 +23,7 @@ from typing import Iterator
 import httpx
 
 from axiom.backends.base import (
+    default_max_tokens,
     LLMBackend,
     LLMConnectionError,
     LLMMessage,
@@ -118,7 +119,7 @@ class OllamaClient(LLMBackend):
                 "stop": final_stop,
                 "temperature": temperature,
                 "top_p": top_p,
-                "num_predict": max_tokens if max_tokens else 1024,
+                "num_predict": max_tokens or default_max_tokens(response_format),
             }
         }
         
@@ -217,7 +218,7 @@ class OllamaClient(LLMBackend):
                 "stop": final_stop,
                 "temperature": temperature,
                 "top_p": top_p,
-                "num_predict": max_tokens if max_tokens else 1024,
+                "num_predict": max_tokens or default_max_tokens(response_format),
             }
         }
         
