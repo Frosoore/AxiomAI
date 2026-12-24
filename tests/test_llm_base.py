@@ -254,7 +254,7 @@ class TestTrimSentences:
 
     def test_arbitrator_trim_integration(self, monkeypatch) -> None:
         """Test that ArbitratorEngine._call_llm triggers trimming based on config and finish_reason/completeness."""
-        from axiom.arbitrator import ArbitratorEngine
+        from mods.axiom.turn.arbitrator import ArbitratorEngine
         from axiom.backends.base import LLMResponse, LLMBackend
         
         # Create a mock LLMBackend

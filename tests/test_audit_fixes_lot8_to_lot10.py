@@ -483,7 +483,7 @@ def test_lot9_persistence_decompile_config_and_regenerate(tmp_path: Path) -> Non
     from axiom.config import AppConfig, load_config, save_config
     from axiom.decompile import decompile_universe
     from axiom.events import EventSourcer
-    from axiom.regenerate import strip_json_block
+    from mods.axiom.turn.regenerate import strip_json_block
     from axiom.saves import apply_correction
     from axiom.schema import create_universe_db, get_connection
 

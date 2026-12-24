@@ -15,7 +15,7 @@ from pathlib import Path
 import sqlite3
 import pytest
 
-from axiom.arbitrator import ArbitratorEngine, TurnContext
+from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
 from axiom.cli.mods_cmd import pack_mod
 from axiom.kernel import (
     KernelRegistry,

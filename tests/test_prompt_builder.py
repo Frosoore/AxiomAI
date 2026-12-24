@@ -13,11 +13,13 @@ from mods.axiom.time.time_prompts import build_chronicler_prompt
 from axiom.prompts import (
     HISTORY_TURN_CAP,
     MINI_DICO_SYSTEM_PROMPT,
-    NARRATIVE_TOOL_CALL_SCHEMA,
     build_mini_dico_prompt,
-    build_narrative_prompt,
     build_populate_prompt,
     format_entity_stats_block,
+)
+from mods.axiom.turn.narrative_prompt import (
+    NARRATIVE_TOOL_CALL_SCHEMA,
+    build_narrative_prompt,
     _extract_conversation_turns,
 )
 

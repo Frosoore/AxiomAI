@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import axiom.paths
-from axiom.arbitrator import ArbitratorEngine, TurnContext
+from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
 from axiom.config import AppConfig
 from axiom.compile import compile_universe
 from axiom.cli.mods_cmd import discover_installed_mods
@@ -406,7 +406,7 @@ def test_m5_structured_output_dynamic_fields():
     from axiom.kernel.loader import load_mod
     from axiom.kernel.context import ModContext
     from mods.axiom.turn.main import build_dynamic_tool_call_schema, _route_output_fields
-    from axiom.arbitrator import TurnContext
+    from mods.axiom.turn.arbitrator import TurnContext
 
     root = Path(__file__).resolve().parent.parent
 

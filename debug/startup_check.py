@@ -124,7 +124,7 @@ def check_imports():
         ('PySide6.QtWidgets', 'pyside6'),
         ('google.genai', 'google-genai'),
         ('PIL', 'pillow'),
-        ('axiom.arbitrator', 'axiom'),
+        ('axiom.session', 'axiom'),
         ('axiom.schema', 'axiom'),
         ('axiom.backends.base', 'axiom'),
         ('mods.axiom.ui.qt.ui.main_window', 'axiom.ui.qt')

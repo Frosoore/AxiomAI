@@ -1,5 +1,5 @@
 """
-core/arbitrator.py
+mods/axiom.turn/arbitrator.py
 
 The ArbitratorEngine — Axiom AI's deterministic firewall between LLM creativity and
 the game's mathematical state.
@@ -37,12 +37,10 @@ from axiom.db_helpers import (
     resolve_entity_id,
 )
 from axiom.events import EventSourcer, resolve_stat_key
-from axiom.prompts import (
-    HISTORY_TURN_CAP,
-    build_narrative_prompt,
-    format_entity_stats_block,
-)
+from axiom.prompts import format_entity_stats_block
 from axiom.schema import get_connection
+from axiom.turn_result import ArbitratorResult
+from mods.axiom.turn.narrative_prompt import build_narrative_prompt
 
 #: Event_Log type of the narrator hint staged by a turn whose changes were rejected.
 CORRECTION_EVENT = "correction_hint"
@@ -198,47 +196,6 @@ class TurnContext:
     @property
     def in_game_minutes_elapsed(self) -> int:
         return self.elapsed_minutes
-
-
-@dataclass
-class ArbitratorResult:
-    """The complete output of one ArbitratorEngine turn.
-
-    Attributes:
-        narrative_text:   The prose to display to the player.  Always present.
-        applied_changes:  State changes that passed validation and were persisted.
-        rejected_changes: State changes that failed validation, each augmented
-                          with a "reason" key explaining the failure.
-        triggered_rules:  Rule actions fired as a consequence of applied changes.
-        rule_chain_warning: True if the rules engine reached its iteration limit,
-                            indicating a possible infinite loop in creator rules.
-        game_state_tag:   The ambiance tag returned by the LLM (e.g. 'exploration').
-        player_entity_id: The ID of the player who sent the message for this turn.
-        image_path:       The file path of the generated image for this turn.
-
-    """
-
-    narrative_text: str
-    applied_changes: list[dict[str, Any]] = field(default_factory=list)
-    rejected_changes: list[dict[str, Any]] = field(default_factory=list)
-    inventory_changes: list[dict[str, Any]] = field(default_factory=list)
-    applied_modifiers: list[dict[str, Any]] = field(default_factory=list)
-    triggered_rules: list[dict[str, Any]] = field(default_factory=list)
-    rule_chain_warning: bool = False
-    game_state_tag: str = "exploration"
-    player_entity_id: str = "player"
-    elapsed_minutes: int = 1
-    scene_pace: str = "deliberate"
-    lore_hits: list[dict[str, Any]] = field(default_factory=list)
-    image_path: str | None = None
-    #: Absolute in-game time (minutes) after this turn — i.e. the value written
-    #: to the Timeline. Lets the GUI refresh its clock without a main-thread DB
-    #: read (see ui/tabletop_view._on_turn_complete).
-    in_game_time: int = 0
-    batch: Any = None
-    #: Mods disabled during this turn because one of their contributions raised
-    #: (mod_id -> reason); the turn went on without them.
-    faulted_mods: dict[str, str] = field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------

@@ -414,17 +414,17 @@ def test_lot18_regenerate_has_write_batch_and_epoch_guard(tmp_path: Path):
 
     seen_has_batch = []
 
-    class _FakeReg:
-        def is_mod_active(self, mid):
-            return mid == "axiom.turn"
+    from axiom.kernel.context import ModContext
+    from axiom.kernel.registry import KernelRegistry
+    from mods.axiom.turn.main import init as init_turn
 
-        def get_slot_entries(self, slot):
-            if slot == "axiom.turn:prompt_sections":
-                def _sec(dctx):
-                    seen_has_batch.append(getattr(dctx, "write_batch", None) is not None)
-                    return ("system", 0, "Extra prompt info")
-                return [("test.mod", _sec)]
-            return []
+    def _sec(dctx):
+        seen_has_batch.append(getattr(dctx, "write_batch", None) is not None)
+        return ("system", 0, "Extra prompt info")
+
+    reg = KernelRegistry(activate=False)
+    init_turn(ModContext("axiom.turn", reg))
+    ModContext("test.mod", reg).contribute_slot("axiom.turn:prompt_sections", _sec)
 
     mgr = get_session_epoch_manager(save_id)
 
@@ -449,7 +449,7 @@ def test_lot18_regenerate_has_write_batch_and_epoch_guard(tmp_path: Path):
         history=[],
         system_prompt="System",
         user_message="Try again",
-        registry=_FakeReg(),
+        registry=reg,
     )
     assert seen_has_batch == [True]
     # Stale variant must NOT have been appended because epoch bumped mid-generation

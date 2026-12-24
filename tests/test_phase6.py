@@ -22,11 +22,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from axiom.schema import create_universe_db, migrate_lore_book_table
-from axiom.prompts import (
-    _format_lore_book_block,
-    build_mini_dico_prompt,
-    build_narrative_prompt,
-)
+from axiom.prompts import _format_lore_book_block, build_mini_dico_prompt
+from mods.axiom.turn.narrative_prompt import build_narrative_prompt
 
 
 # ---------------------------------------------------------------------------

@@ -38,11 +38,11 @@ axiom/                ← LE MOTEUR & NOYAU. Headless, zéro Qt, zéro import `m
   ├── storage_registry.py ← Registre déclaratif unique des tables & gestionnaires externes
   │                     (rewind, fork, cleanup, export).
   ├── session.py      ← Orchestration de session, `TurnWriteBatch`, époques de session.
-  ├── arbitrator.py   ← Primitives cœur d'arbitrage et de contexte (orchestrées par `axiom.turn`).
+  ├── turn_result.py  ← Contrat de résultat d'un tour (`ArbitratorResult`), rendu par le pipeline installé.
   └── ...             ← Backends LLM, SQLite/Event Sourcing, Universe-as-Code, CLI.
 mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).
   ├── axiom.world/          ← Règles (`RulesEngine`), entités et stats.
-  ├── axiom.turn/           ← Pipeline de tour (slots `prompt_sections`, `output_fields`, `llm_backend`).
+  ├── axiom.turn/           ← Le tour : `arbitrator.py`, `narrative_prompt.py`, `regenerate.py` (slots `prompt_sections`, `output_fields`, `llm_backend`).
   ├── axiom.minimal_chat/   ← Pipeline de secours minimal (`--safe-mode` / tout décoché).
   ├── core.stat_dynamics/   ← Modificateurs temporels et évolution passive des stats.
   ├── axiom.time/           ← Temps causal, calendrier, Timeline, Chronicler.
@@ -156,7 +156,8 @@ logique dans `axiom/`** (patron coquille ci-dessus) plutôt que d'en rajouter da
 | Import SillyTavern côté worker Qt (`_run_import_st`) | `workers/import_export_worker.py` | `mods/axiom.sillytavern/` |
 
 Dernier lot porté (B4) : création entité joueur → `axiom/db_helpers.py::create_player_entity`,
-régénération de variante → `axiom/regenerate.py` (+ méthode `Session.regenerate_variant`),
+régénération de variante → `axiom/regenerate.py` (stockage ; texte écrit par le pipeline, hook
+`axiom.kernel:regenerate_step`) (+ méthode `Session.regenerate_variant`),
 Mini-Dico → `axiom/mini_dico.py`, file multijoueur → `axiom/multiplayer.py::ActionQueue`.
 (Depuis `4d11fca`, le tour multijoueur de l'app passe par `Session.take_turn_multiplayer` —
 résolution simultanée ; `ActionQueue` reste une API moteur publique, plus utilisée par l'app.)
@@ -175,7 +176,7 @@ Les anciens modules monolithiques ont été déplacés dans `axiom/` ou extraits
 | Tu cherches…            | C'est maintenant…                                    |
 |-------------------------|------------------------------------------------------|
 | `ui/*`                  | `mods/axiom.ui.qt/ui/*`                              |
-| `core.arbitrator`       | `axiom.arbitrator` + orchestration `mods/axiom.turn` |
+| `core.arbitrator`       | `mods/axiom.turn/arbitrator.py`                      |
 | `core.chronicler`       | `mods/axiom.time/chronicler.py`                      |
 | `core.rules_engine`     | `mods/axiom.world/main.py` (`RulesEngine`)           |
 | `core.time_system`      | `mods/axiom.time/time_system.py`                     |
@@ -191,7 +192,7 @@ Les anciens modules monolithiques ont été déplacés dans `axiom/` ou extraits
 | `llm_engine.base`       | `axiom.backends.base`                                |
 | `llm_engine.*_client`   | `axiom.backends.*` + `mods/axiom.providers`          |
 | `llm_engine.vector_memory` | `axiom.memory` + `mods/axiom.rag`                 |
-| `llm_engine.prompt_builder` | `axiom.prompts`                                  |
+| `llm_engine.prompt_builder` | `axiom.prompts` + `mods/axiom.turn/narrative_prompt.py` |
 | `workers.db_helpers`    | `axiom.db_helpers`                                   |
 
 ---
@@ -236,6 +237,6 @@ Le moteur `axiom/` est conçu comme un **package pip-installable** publié sur P
 - ❌ `from workers... import` ou `from ui... import` depuis `axiom/` (casse le headless — un test le détecte).
 - ❌ Réimplémenter dans un worker une logique déjà dans le moteur (duplication = drift).
 - ❌ Importer Qt dans `axiom/`.
-- ❌ Recréer `core/arbitrator.py` & co : ils ont déménagé sous `axiom/` (cf. table).
+- ❌ Recréer `core/arbitrator.py` & co : ils ont déménagé sous `axiom/` ou `mods/` (cf. table).
 - ❌ Ajouter une dépendance tierce au moteur sans la déclarer dans `pyproject.toml`
   (sinon le package PyPI casse à l'install chez les utilisateurs).

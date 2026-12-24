@@ -136,7 +136,7 @@ def init(ctx: ModContext) -> None:
         if messages:
             messages[0]["content"] += "\n(Scorching Desert)"
         return messages
-    ctx.patch("axiom.prompts:build_narrative_prompt", "around", patch_prompt)
+    ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
 ---

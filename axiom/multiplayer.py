@@ -10,7 +10,8 @@ resolves actions **one at a time** (FIFO) on the caller's thread; it is kept as
 public engine API for headless embedders but no longer used by the app (its Qt
 shell `core/multiplayer_queue.py` was removed). Pure threading, zero Qt.
 
-Each action goes through `ArbitratorEngine.process_turn`, which dispatches to the
+Each action goes through the `process_turn` of the engine it is given (the
+`ArbitratorEngine` of the `axiom.turn` mod), which dispatches to the
 single turn orchestration (hook `axiom.kernel:execute_step` of the `axiom.turn`
 mod) — the same path as `Session.take_turn`.
 """
@@ -19,10 +20,9 @@ from __future__ import annotations
 
 import queue
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 if TYPE_CHECKING:
-    from axiom.arbitrator import ArbitratorEngine
     from axiom.backends.base import LLMMessage
 
 
@@ -54,7 +54,7 @@ class ActionQueue:
     thread-safe and callable from anywhere.
     """
 
-    def __init__(self, arbitrator: "ArbitratorEngine") -> None:
+    def __init__(self, arbitrator: Any) -> None:
         self._arbitrator = arbitrator
         self._queue: "queue.Queue[PlayerAction | None]" = queue.Queue()
         self._is_running = True

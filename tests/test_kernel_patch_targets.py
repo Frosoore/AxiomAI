@@ -221,7 +221,7 @@ def test_equal_priority_follows_load_order(tgt):
 def test_engine_patchable_entry_points():
     """Verify that key engine functions are decorated with @patchable and can be patched."""
     from axiom.kernel.patcher import ShortCircuit
-    from axiom.prompts import build_narrative_prompt
+    from mods.axiom.turn.narrative_prompt import build_narrative_prompt
     from axiom.db_helpers import get_spatial_context
     from mods.axiom.time.time_prompts import build_timekeeper_prompt
     from mods.axiom.time.time_system import get_time_of_day_context
@@ -244,7 +244,7 @@ def test_engine_patchable_entry_points():
 
     # 3. Patch build_narrative_prompt
     ctx.patch(
-        "axiom.prompts:build_narrative_prompt",
+        "mods.axiom.turn.narrative_prompt:build_narrative_prompt",
         PatchType.AFTER,
         lambda msgs, *args, **kwargs: msgs + [{"role": "system", "content": "EXTRA_NARRATIVE_RULE"}],
     )

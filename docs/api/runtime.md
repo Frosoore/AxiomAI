@@ -3,10 +3,12 @@
 The narration pipeline and its helpers. Most applications drive these through
 {py:class}`axiom.session.Session` rather than directly.
 
-## `axiom.arbitrator`
+The turn itself is played by the `axiom.turn` mod (`mods/axiom.turn/`), not by the engine package.
+
+## `axiom.turn_result`
 
 ```{eval-rst}
-.. automodule:: axiom.arbitrator
+.. automodule:: axiom.turn_result
    :members:
 ```
 

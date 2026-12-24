@@ -64,13 +64,15 @@
 | TICKET-135| **Web : `/api/mods/toggle` et mutations mémoire non protégés contre un tour en cours** (`main_web.py`) | ✅ résolu (Lots 16 & 20 : 409 `TURN_BUSY` + `ACTIVE_SESSION_LOCK` sur toggle, memory, canonize, inventory/move, memory/extract, mods/action, start) |
 | TICKET-136| **Noyau : DDL et `ensure_*` des tables de mods encore dans `axiom/schema.py` et `storage_registry.py`** (M1 « étanchéité totale » surestimé) | ouvert — à rattacher à TICKET-111 |
 | TICKET-137| **Petits écarts : `temperature == 0.7` écrasée dans `resolve_tick` / `UniversalClient` / `ArbitratorEngine` ; docstring `rollback_inventory`** | ✅ résolu (Lots 16 & 18 : `resolve_tick`, `UniversalClient._get_payload` et `ArbitratorEngine.process_turn` préservent `0.7` explicite) |
-| TICKET-138| **Tests : un faux mod `axiom.minimal_chat` écrit par `test_lot2_k2` reste résolu par l'importeur du noyau pour les tests suivants** (dépendance d'ordre) | ✅ résolu (Lot 17 : `conftest.py` purge les racines `tmp_path` de `_ROOTS` et `sys.modules["mods.*"]`) |
+| TICKET-138| **Tests : un faux mod `axiom.minimal_chat` écrit par `test_lot2_k2` reste résolu par l'importeur du noyau pour les tests suivants** (dépendance d'ordre) | ⚠ rouvert (2026-12-24, voir détail) — partiellement corrigé (Lot 17 : `conftest.py` purge les racines `tmp_path` de `_ROOTS` et `sys.modules["mods.*"]`) |
 | TICKET-139| **Crashs critiques prod : `llm_creator.generate_mod` (JSON déplacé dans `tool_call`), mort Hardcore Qt (`_vector_worker`), Claude Qt Test/Browse (`claude_api_key`)** | ✅ résolu (Lot 17) |
 | TICKET-140| **Fuite massive de descripteurs de fichiers ChromaDB (`RagService._instances` → `Errno 24` à 93 % du lot principal sous `ulimit -n 1024`)** | ✅ résolu (Lot 17 : `VectorMemory.close()`, LRU 16 + éviction `RagService`, cleanup `conftest.py`) |
 | TICKET-141| **Intégrité persistance : perte WAL (`pack_save`/`fork`/`duplicate`/`canonize`), fuite `_pending` living au rewind, entités `runtime` dans `pack_universe`, `Session.fork`+`load`, `State_Cache`, `compile.py`, `regenerate.py`** | ✅ résolu (Lot 18) |
 | TICKET-142| **Inventaire : `_subtree_height`/éditeur sans garde anti-cycle, `remove` ignore les conteneurs, `fork_item_instances` crash FK sur objet émergent supprimé** | ✅ résolu (Lot 18) |
 | TICKET-143| **Noyau/Patcher/Résolveur/Store : `PUBLIC_SLOTS` (`axiom.help_system:contributions`), faute patch hors gel & `STATE_NEXT_LAUNCH`, conflits résolveur, `cancel_next_launch`, `_can_cascade_hot`, `[storage]` désactivé, `MOD.TOML`/`mods update`, `custom_rules` isolation, `timekeeper` cancel, `illustrations` race** | ✅ résolu (Lot 19) |
 | TICKET-144| **Web/Qt/Golden : confinement Web (`/import`, `/import-st`, `/unpack`, `/store`, `allow_bundled`), concurrence/`TURN_CANCEL`/409, `.tab-btn` SPA, `help_system` tooltips/retranslate, `ModsDialog` safe-mode, `TabletopView` rewind 0/regen Companion, angles morts `golden_harness`** | ✅ résolu (Lot 20) |
+| TICKET-145| **Noyau : la décision du Héros (mode Companion) reste dans `Session._get_hero_decision` et `axiom.prompts`** (D1) | ouvert — à rattacher à TICKET-111 |
+| TICKET-146| **Docs API : `docs/api/runtime.md` et `memory.md` documentent des modules qui ne sont plus dans `axiom/`** (`chronicler`, `time_system`, `modifiers`, `facts`…) | ouvert |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
 Réserves portées dans `DONE.md` : TICKET-058 (activer GitHub Pages — droits admin — puis
@@ -1091,6 +1093,13 @@ processus, `from mods.axiom.minimal_chat.main import on_execute_step` résout ve
 La suite complète passe, grâce à l'ordre de la CI. La fixture autouse de `conftest.py` devrait
 remettre à zéro les racines de l'importeur, `sys.modules["mods.*"]` et le registre de stockage des
 mods entre deux tests.
+
+**Rouvert (2026-12-24) :** dans l'ordre de la CI tout passe, mais une partie de la suite lancée dans un
+autre ordre a donné 7 échecs qui disparaissent quand les tests sont lancés seuls : 4 tests de rewind de
+`test_checkpoint.py`, `test_golden_step_full_lifecycle`,
+`test_image_generator.py::test_session_integration_image_generation` et
+`test_mental_models.py::TestRewindIntegration`. Mesuré avant la sortie du tour (commit `138b4d8`).
+Piste : l'état du registre de stockage des mods, non remis à zéro.
 **Priorité :** moyenne (fiabilité de la suite).
 
 ---
@@ -1141,3 +1150,19 @@ mods entre deux tests.
 - **Web (`main_web.py`, `web/app.js`)** : confinement chemins `/api/universes/import`, `/import-st`, `/api/saves/unpack`, `/api/store/{search,install}` (`repo`), `allow_bundled=False` sur routes mutantes ; `_reject_if_turn_busy()` + `ACTIVE_SESSION_LOCK` sur `/canonize`, `/canonize/apply`, `/inventory/move`, `/memory/extract`, `/memory/*`, `/mods/action`, `/session/start` ; `GenerationCancelled` → 409 sur `/regenerate` & `/edit-message` ; `TURN_CANCEL` non écrasé dans `/canonize` ; cascade `STATE_NEXT_LAUNCH` sur `axiom.ui.web` ; sélecteur `.tab-btn` dans `web/app.js:4188`.
 - **Qt** : `axiom.help_system` efface les tooltips au retrait à chaud ; `MainWindow.retranslate_ui` préserve la visibilité du menu Aide ; `ModsDialog` inversion bouton safe-mode & garde tour en cours ; `TabletopView` `_resume_turn_id(0)` + `hero_intent` & garde `turn_id <= 0` en régénération.
 - **Harnais golden (`golden_harness.py`)** : collision clé `""` inventaire + tri `children`, lignes futures orphelines si `at_turn == present`, `Observations.history`/`updated_turn_id`, lecture thread-safe du registre, garde `int(o)` sur sources non numériques.
+
+---
+
+## TICKET-145 — Noyau : la décision du Héros (mode Companion) reste dans `Session`
+
+`Session._get_hero_decision` appelle l'IA avec `axiom.prompts.build_hero_decision_prompt` : c'est de la
+logique de jeu dans le noyau (D1). `format_entity_stats_block` y reste pour cette raison, le mod
+`axiom.turn` l'importe. **Piste :** hook avant le tour, fourni par un mod Companion. À rattacher à TICKET-111.
+
+---
+
+## TICKET-146 — Docs API : pages sur des modules déplacés
+
+`docs/api/runtime.md` et `docs/api/memory.md` demandent encore à Sphinx de documenter
+`axiom.chronicler`, `axiom.time_system`, `axiom.modifiers`, `axiom.facts`, `axiom.factextract`, partis dans les
+mods en octobre. Pages vides ou en erreur à la génération.

@@ -72,45 +72,40 @@ class _ProseLLM:
         yield "A new variant."
 
 
-class _FakeRegistry:
-    """Only what regenerate_variant reads."""
+def _turn_registry():
+    """Registry holding only the `axiom.turn` pipeline."""
+    from axiom.kernel.context import ModContext
+    from axiom.kernel.registry import KernelRegistry
+    from mods.axiom.turn.main import init
 
-    def __init__(self, entries):
-        self._entries = entries
-        self.faults: list[str] = []
-
-    def is_mod_active(self, mod_id):
-        return mod_id == "axiom.turn"
-
-    def get_slot_entries(self, name):
-        return list(self._entries) if name == "axiom.turn:prompt_sections" else []
-
-    def report_fault(self, mod_id, where, err):
-        self.faults.append(mod_id)
+    reg = KernelRegistry(activate=False)
+    init(ModContext("axiom.turn", reg))
+    return reg
 
 
 def test_regenerate_uses_the_save_mode(tmp_path, monkeypatch):
     import axiom.regenerate as regen
+    import mods.axiom.turn.regenerate as turn_regen
 
     db, save_id = _regen_db(tmp_path, "Hardcore")
     seen: dict = {}
-    real = regen.build_narrative_prompt
+    real = turn_regen.build_narrative_prompt
 
     def spy(*args, **kwargs):
         seen["mode"] = kwargs.get("mode")
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(regen, "build_narrative_prompt", spy)
+    monkeypatch.setattr(turn_regen, "build_narrative_prompt", spy)
     regen.regenerate_variant(
         _ProseLLM(), db, save_id, 1, [], "System.", "I act.",
-        registry=_FakeRegistry([]), config=SimpleNamespace(),
+        registry=_turn_registry(), config=SimpleNamespace(),
     )
     assert seen["mode"] == "Hardcore"
 
     # An explicit mode wins over the stored one.
     regen.regenerate_variant(
         _ProseLLM(), db, save_id, 1, [], "System.", "I act.",
-        registry=_FakeRegistry([]), config=SimpleNamespace(), mode="Companion",
+        registry=_turn_registry(), config=SimpleNamespace(), mode="Companion",
     )
     assert seen["mode"] == "Companion"
 

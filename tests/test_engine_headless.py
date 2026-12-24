@@ -25,7 +25,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _ENGINE_IMPORTS = (
     "import axiom",
     "from axiom import Session, Universe",
-    "import axiom.session, axiom.arbitrator, axiom.rules",
+    "import axiom.session, axiom.turn_result, axiom.rules",
     "import axiom.events, axiom.checkpoint, axiom.memory",
     "import axiom.config, axiom.prompts, axiom.db_helpers",
     "import axiom.backends.base, axiom.backends.gemini",
@@ -87,3 +87,22 @@ def test_kernel_holds_no_feature_data_logic():
             if query.search(line):
                 offenders.append(f"{rel}:{n}: {line.strip()}")
     assert not offenders, "Feature SQL left in the kernel:\n" + "\n".join(offenders)
+
+
+def test_kernel_holds_no_turn():
+    """The turn is a mod (DOC §4.2, D1): the kernel neither arbitrates, nor assembles the
+    narration prompt, nor asks which pipeline is installed to regenerate a variant."""
+    engine = _REPO_ROOT / "axiom"
+    assert not (engine / "arbitrator.py").exists()
+    moved = (
+        "class ArbitratorEngine", "class TurnContext", "def build_narrative_prompt",
+        "NARRATIVE_TOOL_CALL_SCHEMA", "axiom.arbitrator", "NARRATOR RULES",
+    )
+    offenders = [
+        f"{path.relative_to(_REPO_ROOT)}: {name}"
+        for path in engine.rglob("*.py")
+        for name in moved
+        if name in path.read_text(encoding="utf-8")
+    ]
+    assert not offenders, "Turn code left in the kernel:\n" + "\n".join(offenders)
+    assert '"axiom.minimal_chat"' not in (engine / "regenerate.py").read_text(encoding="utf-8")

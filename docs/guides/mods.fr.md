@@ -61,8 +61,8 @@ Le système de mods repose sur trois principes directeurs :
 | Mod ID | Rôle & Responsabilité | Points d'ancrage clés | Politique de Persistance |
 | --- | --- | --- | --- |
 | **`axiom.world`** | Entités, statistiques de base, évaluation RulesEngine et graphe de lieux. | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types`. | `events` (`Event_Log` / `State_Cache`) |
-| **`axiom.turn`** | Pipeline narratif complet, boucle de correction, canonisation et routage des tool-calls. | Hook `execute_step` ; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`. | `events` (`Event_Log`) |
-| **`axiom.minimal_chat`** | Pipeline de secours chat léger (**désactivé par défaut**, promu automatiquement si `axiom.turn` est coupé ou en erreur). | Hook `axiom.kernel:execute_step`. | Aucune |
+| **`axiom.turn`** | Pipeline narratif complet, boucle de correction, canonisation et routage des tool-calls. | Hooks `execute_step`, `regenerate_step` ; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`. | `events` (`Event_Log`) |
+| **`axiom.minimal_chat`** | Pipeline de secours chat léger (**désactivé par défaut**, promu automatiquement si `axiom.turn` est coupé ou en erreur). | Hooks `axiom.kernel:execute_step`, `axiom.kernel:regenerate_step`. | Aucune |
 | **`core.stat_dynamics`** | Modificateurs temporaires de stats, décroissance temporelle et dynamique repos/fatigue. | Hooks `gather_context`, `arbitrate_stats`, `after_step`. | `step_keyed_table` (`Modifier_Snapshots`) |
 | **`axiom.time`** | Horloge diégétique, Timekeeper, Timeline, événements programmés et Chronicler hors-champ. | Hook `after_step` ; Service `time` ; Slot `output_fields` (`elapsed_minutes`). | `step_keyed_table` (`Timeline`, `Fired_Scheduled_Events`) |
 | **`axiom.inventory`** | Arborescence d'objets et conteneurs imbriqués (profondeur max 5). | Service `inventory` ; Slot `output_fields` (`inventory_changes`). | `step_keyed_table` (`Inventory_Snapshots`) |
@@ -137,7 +137,7 @@ def init(ctx: ModContext) -> None:
         if messages:
             messages[0]["content"] += "\n(Scorching Desert)"
         return messages
-    ctx.patch("axiom.prompts:build_narrative_prompt", "around", patch_prompt)
+    ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
 ---

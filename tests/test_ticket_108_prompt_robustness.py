@@ -13,11 +13,8 @@ import pytest
 
 from axiom.backends.universal import UniversalClient
 from axiom.config import AppConfig
-from axiom.prompts import (
-    substitute_macros,
-    _format_lore_book_block,
-    build_narrative_prompt,
-)
+from axiom.prompts import substitute_macros, _format_lore_book_block
+from mods.axiom.turn.narrative_prompt import build_narrative_prompt
 from workers.import_export_worker import _substitute_st_macros
 
 
@@ -174,7 +171,7 @@ def test_app_config_universal_min_p():
 # ---------------------------------------------------------------------------
 
 def test_rag_chunk_filtering_against_history():
-    from axiom.arbitrator import TurnContext
+    from mods.axiom.turn.arbitrator import TurnContext
 
     ctx = TurnContext("save_1", 2, "action", "player", "balanced")
     ctx.turn_id = 2

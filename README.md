@@ -254,8 +254,8 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with stag
 | Mod ID | Role & Responsibility / Rôle & Responsabilité | Key Anchor Points / Points d'ancrage | Persistence / Persistance |
 | --- | --- | --- | --- |
 | **`axiom.world`** | Entities, base stats, RulesEngine, locations / Entités, stats, règles et lieux | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types` | `events` (`Event_Log` / `State_Cache`) |
-| **`axiom.turn`** | Narrative pipeline & tool-calls / Pipeline narratif & tool-calls | Hook `execute_step` ; Slots `prompt_sections`, `output_fields`, `llm_backend` | `events` (`Event_Log`) |
-| **`axiom.minimal_chat`** | Minimal fallback chat pipeline (safe mode / all-off) / Pipeline de secours minimal | Hook `execute_step` ; Slot `llm_backend` | `events` (`Event_Log`) |
+| **`axiom.turn`** | Narrative pipeline & tool-calls / Pipeline narratif & tool-calls | Hooks `execute_step`, `regenerate_step` ; Slots `prompt_sections`, `output_fields`, `llm_backend` | `events` (`Event_Log`) |
+| **`axiom.minimal_chat`** | Minimal fallback chat pipeline (safe mode / all-off) / Pipeline de secours minimal | Hooks `execute_step`, `regenerate_step` ; Slot `llm_backend` | `events` (`Event_Log`) |
 | **`core.stat_dynamics`** | Passive stat evolution, fatigue decay / Décroissance des jauges | Hooks `arbitrate_stats`, `after_step` | `step_keyed_table` (`Modifier_Snapshots`) |
 | **`axiom.time`** | Diegetic clock & Chronicler / Horloge causale & Chronicler | Hook `after_step` ; Service `time` ; Slot `output_fields` | `step_keyed_table` (`Timeline`, `Scheduled_Events`) |
 | **`axiom.inventory`** | Nested container item tree / Arborescence de conteneurs | Service `inventory` ; Slot `output_fields` (`inventory_changes`) | `step_keyed_table` (`Inventory_Snapshots`) |
@@ -317,7 +317,7 @@ def init(ctx: ModContext) -> None:
         if messages:
             messages[0]["content"] += "\n(Scorching Desert)"
         return messages
-    ctx.patch("axiom.prompts:build_narrative_prompt", "around", patch_prompt)
+    ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
 ### Compliance & Robustness Guarantees / Garanties de Robustesse

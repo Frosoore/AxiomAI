@@ -547,6 +547,7 @@ Le chantier `Multiplayer/` (touche le tour) est **fini ou gelé avant 0f**.
 | — | 2026-09-26 | Variantes | Purement textuelles, les mods ne sont pas rappelés |
 | — | 2026-09-26 | Univers vs mods de données | Le mod de données s'applique à tous les univers ; l'univers gagne sur conflit d'id |
 | — | 2026-10-03 | Revue de l'implémentation `mods` | Le §15/§16 « Grand bilan » ajouté par l'agent de Frosoore est retiré de ce document (→ `BILAN_AGENT_FROSOORE_NON_VALIDE.md`) ; la clause de licence ajoutée à `NOTICE` est retirée ; la licence des mods reste une **question reportée** |
+| — | 2026-12-24 | Le tour hors du noyau | Le tour (arbitre, prompt de narration, régénération) vit dans `axiom.turn` **avant** la fusion de `mods` dans `main`. Remplace le choix du 2026-10-03 (« `arbitrator.py` reste dans le noyau pour l'instant »), qui n'était pas inscrit ici |
 
 ### Questions reportées (à trancher plus tard, pas maintenant)
 - Licence des mods tiers et du store (avis juridique avant la phase 5).

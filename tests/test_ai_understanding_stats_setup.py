@@ -5,13 +5,13 @@ import sqlite3
 import pytest
 
 from axiom.backends.base import LLMMessage
-from axiom.prompts import (
+from axiom.prompts import format_entity_stats_block
+from mods.axiom.turn.narrative_prompt import (
     build_narrative_prompt,
-    format_entity_stats_block,
     format_stat_definitions_block,
     format_story_setup_block,
 )
-from axiom.arbitrator import ArbitratorEngine, TurnContext
+from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
 from axiom.schema import create_universe_db
 
 

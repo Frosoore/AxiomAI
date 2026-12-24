@@ -17,10 +17,17 @@ from __future__ import annotations
 from typing import Any
 import weakref
 
-from axiom.arbitrator import ArbitratorEngine, ArbitratorResult, TurnContext
-from axiom.backends.base import GenerationCancelled
 from axiom.kernel.context import ModContext
 from axiom.kernel.step_context import KernelStepContext
+from axiom.turn_result import ArbitratorResult
+from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
+from mods.axiom.turn.prompt_sections import (
+    _add_memory_sections,
+    _apply_prompt_sections,
+    _call_contribution,
+    _collect_prompt_sections,
+)
+from mods.axiom.turn.regenerate import on_regenerate_step
 
 #: Extras key a caller uses to run the turn with its own engine (see process_turn).
 ENGINE_EXTRA = "axiom.turn:engine"
@@ -65,228 +72,6 @@ def _resolve_llm(step_context: KernelStepContext, mod_ctx: ModContext) -> Any:
         except TypeError:
             return backend_val()
     return backend_val
-
-
-def _call_contribution(mod_ctx: ModContext, mod_id: str, where: str, func: Any, *args: Any) -> tuple[bool, Any]:
-    """Call one mod contribution; on error disable that mod and go on (§6.1)."""
-    try:
-        return True, func(*args)
-    except GenerationCancelled:
-        raise
-    except Exception as err:
-        mod_ctx.report_fault(mod_id, where, err)
-        return False, None
-
-
-#: Positions of a prompt section (DOC §7.1.3, SillyTavern model):
-#: - "system" / "after_system": appended to the system message; "before_system": prepended;
-#: - "after_lore": inserted after lore / before tool instructions;
-#: - "pre_history": inserted as system message before conversation history;
-#: - "post_history": inserted as system message after history and before user turn;
-#: - "user": appended to the true player turn message;
-#: - "in_chat": a system message inserted ``depth`` messages before the end of the prompt;
-#: - "rag" / "context": added to the retrieved-memories block.
-SECTION_POSITIONS = (
-    "system", "after_system", "before_system", "after_lore",
-    "pre_history", "post_history", "user", "in_chat", "rag", "context"
-)
-
-
-class PromptSectionError(ValueError):
-    """A prompt section contribution does not follow the documented format."""
-
-
-def _as_int(value: Any, what: str) -> int:
-    if isinstance(value, bool):
-        raise PromptSectionError(f"{what} must be an integer, got {value!r}")
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        raise PromptSectionError(f"{what} must be an integer, got {value!r}") from None
-
-
-def normalize_prompt_section(item: Any) -> dict[str, Any] | None:
-    """Validate one prompt section and return {position, depth, text, order} (None = nothing).
-
-    Accepted forms (see ``axiom.kernel.api.PUBLIC_SLOTS``):
-    - ``"text"`` (position "system");
-    - ``{"position", "text" | "content", "depth", "order" | "priority"}``;
-    - ``(position, text)``, ``(position, depth, text)``,
-      ``(id, position, depth, text)``, ``(id, position, depth, text, order)``.
-    Anything else raises :class:`PromptSectionError` with the reason.
-    """
-    if item is None:
-        return None
-    if isinstance(item, str):
-        position, depth, text, order = "system", 0, item, 0
-    elif isinstance(item, dict):
-        position = item.get("position", "system")
-        text = item.get("text", item.get("content", ""))
-        depth = _as_int(item.get("depth", 0), "'depth'")
-        order = _as_int(item.get("order", item.get("priority", 0)), "'order'")
-    elif isinstance(item, (tuple, list)):
-        n = len(item)
-        if n == 2:
-            position, text = item
-            depth, order = 0, 0
-        elif n == 3:
-            position, depth, text = item[0], _as_int(item[1], "depth (2nd element)"), item[2]
-            order = 0
-        elif n == 4:
-            position, depth, text = item[1], _as_int(item[2], "depth (3rd element)"), item[3]
-            order = 0
-        elif n == 5:
-            position, depth, text = item[1], _as_int(item[2], "depth (3rd element)"), item[3]
-            order = _as_int(item[4], "order (5th element)")
-        else:
-            raise PromptSectionError(
-                f"a tuple section has 2 to 5 elements "
-                f"((id, position, depth, text, order)), got {n}"
-            )
-    else:
-        raise PromptSectionError(f"unsupported section type {type(item).__name__}")
-
-    if position not in SECTION_POSITIONS:
-        raise PromptSectionError(
-            f"unknown position {position!r} (expected one of {', '.join(SECTION_POSITIONS)})"
-        )
-    if text is None:
-        return None
-    if not isinstance(text, str):
-        raise PromptSectionError(f"section text must be a string, got {type(text).__name__}")
-    if not text.strip():
-        return None
-    return {"position": position, "depth": depth, "text": text, "order": order}
-
-
-def _resolve_prompt_section(raw_item: Any, ctx: TurnContext) -> dict[str, Any] | None:
-    """Build (callables, ``builder`` dicts) then validate one contribution."""
-    item = raw_item(ctx) if callable(raw_item) else raw_item
-    if isinstance(item, dict) and callable(item.get("builder")):
-        item = {**item, "text": item["builder"](ctx)}
-        item.pop("builder", None)
-    return normalize_prompt_section(item)
-
-
-def _collect_prompt_sections(ctx: TurnContext, mod_ctx: ModContext) -> list[dict[str, Any]]:
-    """Build and validate every contributed section (before the prompt is assembled);
-    a contribution that raises or does not follow the format disables its mod
-    (reported with the reason) and the turn goes on."""
-    sections: list[dict[str, Any]] = []
-    for mod_id, raw_item in mod_ctx.get_slot_entries("axiom.turn:prompt_sections"):
-        ok, section = _call_contribution(
-            mod_ctx, mod_id, "slot 'axiom.turn:prompt_sections'", _resolve_prompt_section, raw_item, ctx
-        )
-        if ok and section is not None:
-            sections.append(section)
-    # Stable sort: by order, then depth; equal keys keep the load order of the mods.
-    sections.sort(key=lambda s: (s["order"], s["depth"]))
-    return sections
-
-
-def _add_memory_sections(ctx: TurnContext, sections: list[dict[str, Any]]) -> None:
-    """``rag`` / ``context`` sections form the [MEMORY] block of the prompt (one line =
-    one memory). Done before the prompt is built, which reads that block."""
-    ctx.memory_lines = [
-        line.strip()
-        for sec in sections if sec["position"] in ("rag", "context")
-        for line in sec["text"].splitlines() if line.strip()
-    ]
-
-
-def _insert_after_lore(content: str, text: str) -> str:
-    """Insert ``text`` right after the Lore Book / World Lore block (M6).
-
-    Locates the first post-lore section header emitted by ``build_narrative_prompt``
-    and inserts before it; falls back to inserting before the ``~~~json`` schema
-    block when none of those headers are present.
-    """
-    post_lore_markers = (
-        "\n\nCHARACTER BACKGROUND:",
-        "\n\nSTORY SETUP",
-        "\n\nDEFINED STATS",
-        "\n\nCURRENT STATE:",
-        "\n\nLOCATION:",
-        "\n\nWORLD EVENTS TRIGGERED:",
-    )
-    earliest = -1
-    for marker in post_lore_markers:
-        idx = content.find(marker)
-        if idx != -1 and (earliest == -1 or idx < earliest):
-            earliest = idx
-    if earliest != -1:
-        return f"{content[:earliest].rstrip()}\n\n{text}{content[earliest:]}"
-    idx = content.find("~~~json")
-    if idx != -1:
-        prefix_idx = content.rfind("At the end of your response", 0, idx)
-        if prefix_idx == -1:
-            prefix_idx = content.rfind("You MUST end your response", 0, idx)
-        split_at = prefix_idx if prefix_idx != -1 else idx
-        return f"{content[:split_at].rstrip()}\n\n{text}\n\n{content[split_at:].lstrip()}"
-    return f"{content}\n\n{text}"
-
-
-def _apply_prompt_sections(ctx: TurnContext, sections: list[dict[str, Any]]) -> None:
-    """Insert the other sections into the assembled messages."""
-    pre_history_offset = 1
-    in_chat_sections: list[dict[str, Any]] = []
-    messages = ctx.prompt_messages
-    for sec in sections:
-        pos, text = sec["position"], sec["text"]
-        if pos == "after_lore" and messages:
-            messages[0]["content"] = _insert_after_lore(messages[0]["content"], text)
-        elif pos in ("system", "after_system") and messages:
-            content = messages[0]["content"]
-            # If the system prompt ends with the tool-call schema instruction (~~~json ... ~~~),
-            # insert the section BEFORE the schema instruction block so the prompt keeps its intended structure.
-            idx = content.find("~~~json")
-            if idx != -1:
-                prefix_idx = content.rfind("At the end of your response", 0, idx)
-                if prefix_idx == -1:
-                    prefix_idx = content.rfind("You MUST end your response", 0, idx)
-                split_at = prefix_idx if prefix_idx != -1 else idx
-                messages[0]["content"] = f"{content[:split_at].rstrip()}\n\n{text}\n\n{content[split_at:].lstrip()}"
-            else:
-                messages[0]["content"] += f"\n\n{text}"
-        elif pos == "before_system" and messages:
-            messages[0]["content"] = f"{text}\n\n" + messages[0]["content"]
-        elif pos == "pre_history" and messages:
-            messages.insert(pre_history_offset, {"role": "system", "content": text})
-            pre_history_offset += 1
-        elif pos == "post_history" and messages:
-            user_idx = None
-            for i in range(len(messages) - 1, -1, -1):
-                if messages[i].get("role") == "user":
-                    user_idx = i
-                    break
-            target_idx = user_idx if user_idx is not None else len(messages)
-            messages.insert(target_idx, {"role": "system", "content": text})
-        elif pos == "user" and len(messages) > 1:
-            target_msg = None
-            for m in reversed(messages):
-                if m.get("role") == "user":
-                    target_msg = m
-                    break
-            if target_msg is not None:
-                target_msg["content"] += f"\n\n{text}"
-            else:
-                messages[-1]["content"] += f"\n\n{text}"
-        elif pos == "in_chat" and messages:
-            in_chat_sections.append(sec)
-
-    # Apply in_chat sections against the original message boundary count (base_len)
-    # in descending depth order so earlier insertions never shift later depths.
-    if in_chat_sections and messages:
-        base_len = len(messages)
-        indexed = sorted(
-            enumerate(in_chat_sections),
-            key=lambda pair: (-max(0, pair[1]["depth"]), pair[0]),
-        )
-        inserted_so_far = 0
-        for _orig_idx, sec in indexed:
-            idx = max(1, base_len - max(0, sec["depth"])) + inserted_so_far
-            messages.insert(idx, {"role": "system", "content": sec["text"]})
-            inserted_so_far += 1
 
 
 def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
@@ -519,4 +304,5 @@ def init(ctx: ModContext) -> None:
     """Entry point for axiom.turn mod."""
     # Register the main turn execution hook (critical: its errors reach the caller).
     ctx.register_hook("axiom.kernel:execute_step", lambda step_ctx: on_execute_step(step_ctx, ctx))
+    ctx.register_hook("axiom.kernel:regenerate_step", lambda step_ctx: on_regenerate_step(step_ctx, ctx))
     ctx.on_cleanup(_ENGINES.clear)

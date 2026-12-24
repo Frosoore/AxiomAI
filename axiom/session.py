@@ -23,12 +23,12 @@ from pathlib import Path
 import threading
 from typing import Any, Callable
 
-from axiom.arbitrator import ArbitratorResult
 from axiom.backends.base import LLMBackend, LLMMessage
 from axiom.checkpoint import CheckpointManager
 from axiom.events import EventSourcer
 from axiom.logger import logger
 from axiom.prompts import HISTORY_TURN_CAP
+from axiom.turn_result import ArbitratorResult
 from axiom.universe import Universe
 from axiom.db_helpers import (
     get_max_turn_id,

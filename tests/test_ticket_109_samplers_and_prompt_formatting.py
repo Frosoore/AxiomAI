@@ -14,7 +14,7 @@ import pytest
 
 from axiom.backends.universal import UniversalClient
 from axiom.config import AppConfig
-from axiom.prompts import build_narrative_prompt
+from mods.axiom.turn.narrative_prompt import build_narrative_prompt
 from workers.import_export_worker import _substitute_st_macros
 
 

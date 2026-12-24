@@ -21,8 +21,9 @@ import zipfile
 import pytest
 
 from axiom.package import CACHE_DB_NAME, CACHE_DIRNAME, pack_universe
-from axiom.prompts import NARRATIVE_TOOL_CALL_SCHEMA
-from axiom.regenerate import _VARIANT_INSTRUCTION, regenerate_variant, strip_json_block
+from mods.axiom.turn.narrative_prompt import NARRATIVE_TOOL_CALL_SCHEMA
+from axiom.regenerate import regenerate_variant
+from mods.axiom.turn.regenerate import _VARIANT_INSTRUCTION, strip_json_block
 from axiom.saves import fork_save
 from axiom.schema import create_universe_db, get_connection
 from axiom.storage_registry import get_runtime_tables

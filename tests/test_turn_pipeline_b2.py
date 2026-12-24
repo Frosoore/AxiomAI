@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from axiom.arbitrator import CORRECTION_EVENT
+from mods.axiom.turn.arbitrator import CORRECTION_EVENT
 from axiom.backends.base import LLMBackend, LLMConnectionError, LLMResponse
 from axiom.config import AppConfig
 from axiom.db_helpers import create_new_save
@@ -296,7 +296,7 @@ def test_gather_context_hook_runs_once_per_turn(game):
 def test_process_turn_uses_the_turn_mod_pipeline(game):
     """ArbitratorEngine.process_turn (multiplayer ActionQueue, embedders) goes through
     the axiom.turn hook: a third-party output field is routed like in Session."""
-    from axiom.arbitrator import ArbitratorEngine
+    from mods.axiom.turn.arbitrator import ArbitratorEngine
     from axiom.kernel.loader import get_kernel_registry
     reg = get_kernel_registry()
     seen: list = []
@@ -441,7 +441,7 @@ def test_malformed_prompt_section_disables_its_mod_not_the_turn(game, tmp_path):
 
 def test_normalize_prompt_section_formats_and_errors():
     import importlib
-    turn_main = importlib.import_module("mods.axiom.turn.main")
+    turn_main = importlib.import_module("mods.axiom.turn.prompt_sections")
     norm, err = turn_main.normalize_prompt_section, turn_main.PromptSectionError
 
     assert norm("text") == {"position": "system", "depth": 0, "text": "text", "order": 0}

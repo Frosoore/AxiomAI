@@ -17,7 +17,8 @@ provides = ["turn_pipeline"]
 
 [contributes]
 hooks = [
-    "axiom.kernel:execute_step"
+    "axiom.kernel:execute_step",
+    "axiom.kernel:regenerate_step"
 ]
 slots = []
 patches = []

@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from axiom.multiplayer import PlayerAction
-from axiom.arbitrator import ArbitratorEngine, ArbitratorResult
+from axiom.turn_result import ArbitratorResult
 from axiom.session import Session
 
 from .checkpoint_dialog import CheckpointDialog

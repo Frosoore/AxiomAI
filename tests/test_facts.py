@@ -135,7 +135,7 @@ class TestArbitratorFactInjection:
     """Item 5: living-mode fact selection for the Arbitrator prompt."""
 
     def _arb(self, db_path: str):
-        from axiom.arbitrator import ArbitratorEngine
+        from mods.axiom.turn.arbitrator import ArbitratorEngine
 
         return ArbitratorEngine(db_path, [])
 

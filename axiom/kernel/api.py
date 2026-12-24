@@ -32,6 +32,10 @@ KERNEL_API: int = 1
 # hook name -> what the callback receives / when it is fired
 PUBLIC_HOOKS: dict[str, str] = {
     "axiom.kernel:execute_step": "Runs a whole step (KernelStepContext). Critical: exceptions propagate.",
+    "axiom.kernel:regenerate_step": (
+        "Writes a new narrative variant of a played step (KernelStepContext, `result` = text). "
+        "Critical: exceptions propagate."
+    ),
     "axiom.step:gather_context": "After context gathering, before the prompt is built (TurnContext).",
     "axiom.step:response_parsed": (
         "After the LLM answer is parsed and output fields routed, before arbitration (TurnContext)."

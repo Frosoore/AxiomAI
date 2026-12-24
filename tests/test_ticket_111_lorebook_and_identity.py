@@ -16,8 +16,9 @@ Unit tests for TICKET-111:
 from unittest.mock import MagicMock
 import pytest
 
-from axiom.arbitrator import ArbitratorEngine, TurnContext
-from axiom.prompts import build_narrative_prompt, format_entity_stats_block
+from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
+from axiom.prompts import format_entity_stats_block
+from mods.axiom.turn.narrative_prompt import build_narrative_prompt
 from mods.axiom.time.main import _ask_timekeeper
 
 

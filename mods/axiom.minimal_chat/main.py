@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from axiom.arbitrator import ArbitratorResult
 from axiom.backends.base import GenerationCancelled, LLMMessage
 from axiom.kernel.context import ModContext
 from axiom.kernel.step_context import KernelStepContext
 from axiom.turn_batch import TurnWriteBatch
+from axiom.turn_result import ArbitratorResult
 
 
 def _resolve_llm(step_context: KernelStepContext, mod_ctx: ModContext) -> Any:
@@ -156,6 +156,42 @@ def _execute_chat_step(step_context: KernelStepContext, mod_ctx: ModContext) -> 
         session._last_game_state_tag = "dialogue"
 
 
+def on_regenerate_step(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
+    """Hook: axiom.kernel:regenerate_step. New reply to the same message (free text)."""
+    llm = _resolve_llm(step_context, mod_ctx)
+    messages: list[LLMMessage] = [
+        {
+            "role": "system",
+            "content": step_context.system_prompt or "You are a helpful, creative AI conversation partner.",
+        },
+        *(step_context.history or []),
+        {"role": "user", "content": step_context.input},
+    ]
+    samplers = {
+        name: value
+        for name in ("min_p", "dry_multiplier")
+        if (value := getattr(step_context, name)) is not None
+    }
+    max_tokens = {"short": 300, "talkative": 1200}.get(step_context.verbosity_level.lower(), 600)
+    stops = ["\nUser:", "\nPlayer:", "\n[User]", "<|eot_id|>"]
+    for actor_id in step_context.intents:
+        stops.extend([f"\n{actor_id}:", f"\n[{actor_id}]"])
+    parts: list[str] = []
+    for token in llm.stream_tokens(
+        messages,
+        temperature=step_context.temperature,
+        top_p=step_context.top_p,
+        stop_sequences=stops,
+        max_tokens=max_tokens,
+        **_filter_kwargs(llm.stream_tokens, samplers),
+    ):
+        parts.append(token)
+        if token and step_context.stream_token_callback is not None:
+            step_context.stream_token_callback(token)
+    step_context.result = "".join(parts)
+
+
 def init(ctx: ModContext) -> None:
     """Entry point for axiom.minimal_chat mod."""
     ctx.register_hook("axiom.kernel:execute_step", lambda step_ctx: on_execute_step(step_ctx, ctx))
+    ctx.register_hook("axiom.kernel:regenerate_step", lambda step_ctx: on_regenerate_step(step_ctx, ctx))

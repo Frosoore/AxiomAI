@@ -43,7 +43,7 @@ def _write_mod(base: Path, mod_id: str, toml_extra: str, main_py: str) -> Path:
 # ===========================================================================
 
 def test_lot1_world_rules_trigger_event_delta_and_target(tmp_path: Path):
-    from axiom.arbitrator import TurnContext
+    from mods.axiom.turn.arbitrator import TurnContext
     from axiom.schema import create_universe_db, get_connection
     from axiom.turn_batch import TurnWriteBatch
     from mods.axiom.world.main import on_arbitrate_mutations
@@ -504,7 +504,7 @@ def test_lot2_m3_minimal_chat_respects_auto_commit_and_actor_id(tmp_path: Path):
 
 
 def test_lot2_m5_m6_turn_schema_gating_and_after_lore_pre_history():
-    from axiom.arbitrator import TurnContext
+    from mods.axiom.turn.arbitrator import TurnContext
     from axiom.kernel.context import ModContext
     from axiom.kernel.registry import KernelRegistry
     from mods.axiom.turn.main import _apply_prompt_sections, build_dynamic_tool_call_schema
@@ -591,7 +591,7 @@ def test_lot2_m8_providers_test_connection_and_cfg_respect():
 
 def test_lot2_rag_skips_duplicate_injection_in_living_mode(tmp_path: Path):
     import axiom.paths as apaths
-    from axiom.arbitrator import TurnContext
+    from mods.axiom.turn.arbitrator import TurnContext
     from axiom.config import AppConfig, save_config
     from axiom.kernel.registry import KernelRegistry
     from mods.axiom.rag.main import build_rag_prompt_section
@@ -632,7 +632,10 @@ def test_lot2_regenerate_user_target_isolation_and_context(tmp_path: Path):
         )
         c.commit()
 
+    from mods.axiom.turn.main import init as init_turn
+
     reg = KernelRegistry()
+    init_turn(ModContext("axiom.turn", reg))
     bad_ctx = ModContext("bad.sec", reg)
     good_ctx = ModContext("good.sec", reg)
     seen_db_paths = []

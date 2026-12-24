@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import pytest
 
-from axiom.arbitrator import TurnContext
-from axiom.prompts import build_narrative_prompt
+from mods.axiom.turn.arbitrator import TurnContext
+from mods.axiom.turn.narrative_prompt import build_narrative_prompt
 from axiom.kernel.context import ModContext
 from axiom.kernel.manifest import ModManifest, ModOrdering
 from axiom.kernel.registry import KernelRegistry
@@ -40,7 +40,7 @@ def canonical_init(ctx: ModContext) -> None:
         messages = orig_fn(*args, **kwargs)
         messages[0]["content"] += "\n(Scorching Desert)"
         return messages
-    ctx.patch("axiom.prompts:build_narrative_prompt", "around", patch_prompt)
+    ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 
 
 def test_canonical_mod_example_execution():
@@ -182,7 +182,7 @@ def test_published_example_works_in_a_real_turn(doc, tmp_path):
         "axiom.turn" = ">=1.0.0"
         [contributes]
         slots = ["axiom.turn:prompt_sections", "axiom.turn:output_fields"]
-        patches = ["axiom.prompts:build_narrative_prompt"]
+        patches = ["mods.axiom.turn.narrative_prompt:build_narrative_prompt"]
     """), encoding="utf-8")
     (mod_dir / "main.py").write_text(code, encoding="utf-8")
     registry = bootstrap_all_mods(KernelRegistry(), AppConfig(), extra_dirs=[tmp_path / "mods"])

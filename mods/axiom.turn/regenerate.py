@@ -1,0 +1,155 @@
+"""mods/axiom.turn/regenerate.py
+
+Regeneration of the narration of a turn (hook `axiom.kernel:regenerate_step`): same
+prompt and same mod sections as a turn, but prose only: no rule, stat or inventory is
+re-evaluated. The kernel (`axiom.regenerate`) stores the variant.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from axiom.kernel.context import ModContext
+from axiom.kernel.step_context import KernelStepContext
+from axiom.prompts import DEFAULT_VERBOSITY_LEVEL
+from mods.axiom.turn.arbitrator import TurnContext, _filter_kwargs
+from mods.axiom.turn.narrative_prompt import NARRATIVE_TOOL_CALL_SCHEMA, build_narrative_prompt
+from mods.axiom.turn.prompt_sections import (
+    _add_memory_sections,
+    _apply_prompt_sections,
+    _collect_prompt_sections,
+)
+
+# Replaces the state-change JSON instructions of the turn prompt: a variant is
+# prose only (no rule or stat is re-evaluated).
+_VARIANT_INSTRUCTION = (
+    "You are generating a new variant. Do NOT output any JSON tool calls: "
+    "write prose only, no code fence, JSON block or tool call."
+)
+
+# A trailing JSON block, fenced (~~~json / ```json / ~~~ / ```, closed or not).
+_TRAILING_FENCE = re.compile(r"\s*(?:~~~|```)(?:json)?\s*[\[{].*\Z", re.DOTALL | re.IGNORECASE)
+# An unfenced trailing JSON object that looks like a tool call ({"key": ...).
+_TRAILING_OBJECT = re.compile(r'\s*\{\s*"[^"\n]+"\s*:.*\Z', re.DOTALL)
+
+# Mapping verbosité → plafond de tokens (aligné sur l'arbitrator).
+_VERBOSITY_TO_TOKENS = {"short": 300, "balanced": 600, "talkative": 1200}
+
+# Start of a JSON fence in the live stream, and how much text may hide its beginning.
+_STREAM_FENCE = re.compile(r"(?:~~~|```)\s*(?:json\b|\r?\n\s*[\[{])", re.IGNORECASE)
+_STREAM_KEEP_TAIL = 14
+
+
+def strip_json_block(text: str) -> str:
+    """Remove a trailing JSON tool-call block (fenced or bare) from narrative prose."""
+    cleaned = _TRAILING_FENCE.sub("", text or "")
+    cleaned = _TRAILING_OBJECT.sub("", cleaned)
+    return cleaned.strip()
+
+
+def _build_variant_prompt(step_context: KernelStepContext, mod_ctx: ModContext) -> list[dict[str, Any]]:
+    """Narration prompt of the turn, with the prose-only instruction instead of the JSON schema."""
+    intents = dict(step_context.intents)
+    config = step_context.extras.get("axiom.kernel:config")
+    ctx = TurnContext(
+        save_id=step_context.save_id,
+        step_id=step_context.step,
+        user_input=step_context.input,
+        player_entity_id=next(iter(intents), "player"),
+        verbosity=step_context.verbosity_level,
+        intents=intents,
+        history=list(step_context.history or []),
+        universe_system_prompt=step_context.system_prompt or "",
+        mode=step_context.mode,
+        combined_intents_text=step_context.input,
+        db_path=step_context.db_path,
+    )
+    sections = _collect_prompt_sections(ctx, mod_ctx)
+    _add_memory_sections(ctx, sections)
+    ctx.prompt_messages = build_narrative_prompt(
+        universe_system_prompt=ctx.universe_system_prompt,
+        entity_stats_block="",  # no stats: rules are not re-evaluated
+        rag_chunks=ctx.memory_lines,
+        history=ctx.history,
+        intents=intents,
+        verbosity_level=ctx.verbosity,
+        mode=ctx.mode,
+        basic_prompt=getattr(config, "basic_prompt", "") or "",
+        negative_prompt=getattr(config, "negative_prompt", "") or "",
+        tool_call_schema=_VARIANT_INSTRUCTION,
+    )
+    # The universe's own system prompt may also ask for JSON. Done BEFORE the mod
+    # sections are inserted, so that a section containing `~~~json` is kept.
+    for msg in ctx.prompt_messages:
+        if msg["role"] == "system":
+            content = msg["content"].replace(NARRATIVE_TOOL_CALL_SCHEMA, _VARIANT_INSTRUCTION)
+            content = content.replace("You MUST end your response with a JSON block", _VARIANT_INSTRUCTION)
+            msg["content"] = re.sub(r"~~~json.*?~~~", _VARIANT_INSTRUCTION, content, flags=re.DOTALL)
+    _apply_prompt_sections(ctx, sections, tail_marker=_VARIANT_INSTRUCTION)
+    return ctx.prompt_messages
+
+
+def on_regenerate_step(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
+    """Hook: axiom.kernel:regenerate_step. Puts the new prose in `step_context.result`."""
+    llm = step_context.llm
+    on_token = step_context.stream_token_callback
+    prompt = _build_variant_prompt(step_context, mod_ctx)
+
+    stops = ["\nUser:", "\nPlayer:", "\n[User]", "<|eot_id|>"]
+    for actor_id in step_context.intents:
+        stops.extend([f"\n{actor_id}:", f"\n[{actor_id}]"])
+    max_tokens = _VERBOSITY_TO_TOKENS.get(
+        step_context.verbosity_level.lower(),
+        _VERBOSITY_TO_TOKENS[DEFAULT_VERBOSITY_LEVEL],
+    )
+    samplers = {
+        name: value
+        for name in ("min_p", "dry_multiplier")
+        if (value := getattr(step_context, name)) is not None
+    }
+
+    def _emit_token(chunk: str) -> None:
+        filtered = mod_ctx.apply_slot_chain("axiom.turn:stream_filter", chunk)
+        if isinstance(filtered, str):
+            chunk = filtered
+        if chunk:
+            on_token(chunk)
+
+    # A trailing ~~~json / ```json fence (or a bare one followed by JSON) is hidden
+    # from the live stream.
+    narrative_text = ""
+    stream_buf = ""
+    in_fence = False
+    for token in llm.stream_tokens(
+        prompt,
+        temperature=step_context.temperature,
+        top_p=step_context.top_p,
+        stop_sequences=stops,
+        max_tokens=max_tokens,
+        **_filter_kwargs(llm.stream_tokens, samplers),
+    ):
+        narrative_text += token
+        if on_token is None or in_fence:
+            continue
+        if not stream_buf and "~" not in token and "`" not in token:
+            _emit_token(token)
+            continue
+        stream_buf += token
+        m_fence = _STREAM_FENCE.search(stream_buf)
+        if m_fence is not None:
+            if m_fence.start() > 0:
+                _emit_token(stream_buf[:m_fence.start()])
+            stream_buf = ""
+            in_fence = True
+        elif len(stream_buf) > _STREAM_KEEP_TAIL:
+            emit = stream_buf[:-_STREAM_KEEP_TAIL]
+            stream_buf = stream_buf[-_STREAM_KEEP_TAIL:]
+            _emit_token(emit)
+    if on_token is not None and not in_fence and stream_buf:
+        _emit_token(stream_buf)
+
+    # A model that emits a JSON block anyway must not have it stored in the variant.
+    narrative_text = strip_json_block(narrative_text)
+    filtered_final = mod_ctx.apply_slot_chain("axiom.turn:final_text_filter", narrative_text)
+    step_context.result = filtered_final if isinstance(filtered_final, str) else narrative_text

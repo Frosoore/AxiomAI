@@ -26,7 +26,7 @@ import pytest
 
 from chromadb import EmbeddingFunction, Documents, Embeddings
 
-from axiom.arbitrator import CORRECTION_EVENT, ArbitratorEngine, ArbitratorResult
+from mods.axiom.turn.arbitrator import CORRECTION_EVENT, ArbitratorEngine, ArbitratorResult
 from axiom.rules import RulesEngine
 from axiom.events import EventSourcer
 from axiom.schema import create_universe_db
@@ -175,7 +175,7 @@ class TestEffectiveStatsFreshness:
         # not be masked by a stale snapshot cached during the turn.
         from mods.core.stat_dynamics.modifiers import ModifierProcessor
         ModifierProcessor(db_path).add_modifier("s1", "player1", "HP", 50, minutes=60)
-        from axiom.arbitrator import TurnContext
+        from mods.axiom.turn.arbitrator import TurnContext
         ctx = TurnContext(
             save_id="s1",
             step_id=2,
@@ -603,7 +603,7 @@ class TestStreamingCallback:
         llm = self._StreamingStubLLM(response)
         from axiom.events import EventSourcer
         from axiom.rules import RulesEngine
-        from axiom.arbitrator import ArbitratorEngine
+        from mods.axiom.turn.arbitrator import ArbitratorEngine
         arb = ArbitratorEngine(db_path, [])
         arb.configure(llm, vm)
         received: list[str] = []
@@ -654,7 +654,7 @@ class TestStreamingCallback:
         llm_s = self._StreamingStubLLM(response)
         from axiom.events import EventSourcer
         from axiom.rules import RulesEngine
-        from axiom.arbitrator import ArbitratorEngine
+        from mods.axiom.turn.arbitrator import ArbitratorEngine
         arb_s = ArbitratorEngine(db2, [])
         arb_s.configure(llm_s, vm2)
         tokens: list[str] = []
@@ -696,7 +696,7 @@ class TestDynamicStopSequences:
 
         from axiom.events import EventSourcer
         from axiom.rules import RulesEngine
-        from axiom.arbitrator import ArbitratorEngine
+        from mods.axiom.turn.arbitrator import ArbitratorEngine
         arb = ArbitratorEngine(db_path, [])
         # Separate Timekeeper backend so its second call (no stop_sequences) does
         # not overwrite the stops captured from the narrative call (TICKET-016).
@@ -1156,7 +1156,7 @@ class TestInventoryRewindEndToEnd:
 
 class TestTurnContextModularPipeline:
     def test_six_steps_execute_individually(self, db_path, vm) -> None:
-        from axiom.arbitrator import TurnContext
+        from mods.axiom.turn.arbitrator import TurnContext
 
         response = LLMResponse(
             narrative_text="A shadowy figure steps forward.",
