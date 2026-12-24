@@ -889,6 +889,7 @@ mod_creator_intro = "用您自己的话描述想要添加到游戏中的内容�
 mod_creator_placeholder = "例如：旅行者在沙漠中会口渴，必须找到水源。"
 mod_creator_generate = "创建模组"
 mod_creator_install = "安装"
+mod_creator_fix = "让 AI 修正"
 mod_creator_working = "AI 正在编写模组，可能需要一分钟……"
 mod_creator_installing = "正在测试模组，随后安装……"
 mod_creator_ready = "模组已就绪。请先阅读它的作用，再进行安装。其中的内容尚未运行：点击“安装”时才会运行测试。"

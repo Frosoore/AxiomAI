@@ -35,6 +35,10 @@ class ModTestsFailedError(RuntimeError):
     """Raised by apply_generated_mod when the mod's tests fail (nothing is installed)."""
 
 
+class ModTooLongError(ValueError):
+    """The answer of the AI was cut: asking the same thing again would not help."""
+
+
 def _catalogue_text() -> str:
     hooks = "\n".join(f"  - `{name}`: {doc}" for name, doc in PUBLIC_HOOKS.items())
     slots = "\n".join(f"  - `{name}` ({rule}): {doc}" for name, (rule, doc) in PUBLIC_SLOTS.items())
@@ -91,7 +95,8 @@ slots = ["axiom.turn:prompt_sections"] # Slots contributed to (only names from t
 __CATALOGUE__
 
 Hook callbacks receive the turn context object (attributes such as `save_id`, `turn_id`,
-`user_input`, `elapsed_minutes`, `write_batch`).
+`user_input`, `elapsed_minutes`, `write_batch`). In `axiom.step:after_step`, `new_time` is the date of the game
+(minutes since its beginning at 00:00 of day 1): use it for day and night, do not count time yourself.
 
 ### Reference Examples:
 Example 1 (after-step hook):
@@ -160,7 +165,36 @@ When the request only adds content (lore, stats, rules, characters, places, obje
   category, is_container = false.
 - `data/events/<id>.toml`: event_id, trigger_minute (integer, in-game minutes since the beginning), title, description.
 - `data/prompts/<name>.md`: instructions for the narrator, in plain text.
-Something that changes by itself every turn, or a new button or panel, needs code.
+Something that changes by itself every turn, or a new button or panel, needs code. A mod with code may have `data/` files too.
+
+### Tests of a mod with code:
+Keep them SHORT: 2 to 5 tests, under 60 lines in all, on the behaviour the player notices. Axiom itself then plays a few
+turns with the mod, rewinds and turns it off: do not test that, nor what happens without Axiom (it is always importable).
+Copy this pattern (`FakeContext` stands for `ctx`):
+```python
+# tests/test_hunger.py
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+
+spec = importlib.util.spec_from_file_location("hunger_main", Path(__file__).resolve().parents[1] / "main.py")
+main = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(main)
+
+class FakeContext:
+    def __init__(self):
+        self.hooks, self.slots, self.values, self.store = {}, {}, {}, self
+    def register_hook(self, name, callback): self.hooks[name] = callback
+    def contribute_slot(self, name, value): self.slots.setdefault(name, []).append(value)
+    def get(self, turn_ctx, key, default=None): return self.values.get(key, default)
+    def set(self, turn_ctx, key, value): self.values[key] = value
+
+def test_hunger_drops_with_time():
+    ctx = FakeContext()
+    main.init(ctx)
+    ctx.hooks["axiom.step:after_step"](SimpleNamespace(elapsed_minutes=60))
+    assert ctx.values["hunger"] == 98
+```
 
 ### Output Format Requirement:
 You MUST respond with a single valid JSON object containing:
@@ -209,6 +243,57 @@ class ModGenerationResult:
             path.endswith(".py") and not path.startswith("tests/") and "+++ /dev/null" not in diff
             for path, diff in self.file_diffs.items()
         )
+
+
+_MAX_TOKENS = 32000  # a reasoning model spends most of it before writing
+_SMALLER_MAX_TOKENS = 16000  # the most that some models accept
+_ATTEMPTS = 3
+_MAX_PROBLEM = 6000
+
+
+def _ask(llm: LLMBackend, messages: list[LLMMessage]) -> dict[str, Any]:
+    """One answer of the AI, as a dict."""
+    from axiom.backends.base import LLMConnectionError
+
+    # A whole mod is long: the default limit of some backends (1024) always cuts it.
+    try:
+        resp = llm.complete(messages, temperature=0.2, max_tokens=_MAX_TOKENS)
+    except LLMConnectionError as err:
+        if "token" not in str(err).lower():
+            raise
+        resp = llm.complete(messages, temperature=0.2, max_tokens=_SMALLER_MAX_TOKENS)
+    if getattr(resp, "finish_reason", "") == "length":
+        raise ModTooLongError(
+            "The AI stopped before the end of the mod (answer too long for this model). "
+            "Ask for something smaller, or choose another model."
+        )
+    raw_content = resp.content or resp.narrative_text or ""
+
+    # Real LLM backends (GeminiClient, UniversalClient, OllamaClient) run
+    # parse_tool_call(), which strips the JSON object out of narrative_text and
+    # stores the parsed dict in resp.tool_call. Prefer a valid tool_call dict
+    # when raw_content has been stripped empty (or lacks the mod payload).
+    tool_call = getattr(resp, "tool_call", None)
+    if isinstance(tool_call, dict) and ("mod_id" in tool_call or "files" in tool_call):
+        return tool_call
+    try:
+        data = _parse_llm_json(raw_content)
+    except Exception as err:
+        if isinstance(tool_call, dict) and tool_call:
+            return tool_call
+        raise ValueError(f"LLM returned invalid or unparseable JSON: {err}\nRaw output:\n{raw_content}") from err
+    if not isinstance(data, dict):
+        raise ValueError("The answer of the LLM is not a JSON object.")
+    return data
+
+
+def _fix_request(problem: str) -> str:
+    return (
+        f"This mod does not pass the checks of Axiom:\n{problem[-_MAX_PROBLEM:]}\n\n"
+        "Find the cause and correct it: the mod when it is wrong, the test when the test is wrong. Do not remove a test "
+        'to hide a real fault. Answer with the same JSON object; "files" may hold only the files that change '
+        "(complete content), and null for a file to delete."
+    )
 
 
 def get_default_staged_mods_dir() -> Path:
@@ -298,7 +383,8 @@ def generate_mod(
     """Generate or update a mod from a natural language instruction, into a preparation folder.
 
     Nothing generated is executed here: the result carries the diff and a static
-    validation only. Tests run in `apply_generated_mod`, after confirmation.
+    validation only. Tests run in `apply_generated_mod`, after confirmation. The AI is
+    shown the mistakes found by that validation and gets two more tries.
 
     Args:
         prompt: Natural language user instruction.
@@ -311,47 +397,84 @@ def generate_mod(
         ValueError: invalid LLM payload, or a file path leaving the preparation folder
             (nothing is written in that case).
     """
+    messages: list[LLMMessage] = [
+        {"role": "system", "content": system_prompt or build_system_prompt()},
+        {"role": "user", "content": f"Generate an Axiom AI mod for this specification:\n{prompt}"},
+    ]
+    return _generate(messages, {}, None, llm_backend, staged_mods_base_dir, target_mods_dir)
+
+
+def fix_mod(
+    staged_dir: Path | str,
+    problem: str,
+    llm_backend: LLMBackend | None = None,
+    target_mods_dir: Path | str | None = None,
+) -> ModGenerationResult:
+    """Ask the AI to correct a prepared mod that `apply_generated_mod` refused (``problem``).
+
+    Same rules as `generate_mod`: nothing is executed, the corrected files wait for a new
+    confirmation in the same preparation folder.
+    """
+    source = Path(staged_dir).resolve()
+    files = {
+        path.relative_to(source).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(source.rglob("*"))
+        if path.is_file() and not {"__pycache__", ".pytest_cache"} & set(path.parts)
+    }
+    messages: list[LLMMessage] = [
+        {"role": "system", "content": build_system_prompt()},
+        {"role": "user", "content": "Here is an Axiom AI mod:\n"
+            + json.dumps({"mod_id": source.name, "files": files}, ensure_ascii=False)
+            + "\n\n" + _fix_request(problem)},
+    ]
+    return _generate(messages, files, source.name, llm_backend, source.parent, target_mods_dir)
+
+
+def _generate(
+    messages: list[LLMMessage],
+    files: dict[str, Any],
+    mod_id: str | None,
+    llm_backend: LLMBackend | None,
+    staged_mods_base_dir: Path | str | None,
+    target_mods_dir: Path | str | None,
+) -> ModGenerationResult:
     if llm_backend is None:
         cfg = load_config()
         model = resolve_extraction_model(cfg)
         from axiom.session import resolve_llm_backend  # axiom.providers only (M8)
         llm_backend = resolve_llm_backend(cfg, model_override=model)
 
-    sys_content = system_prompt or build_system_prompt()
-    messages: list[LLMMessage] = [
-        {"role": "system", "content": sys_content},
-        {"role": "user", "content": f"Generate an Axiom AI mod for this specification:\n{prompt}"},
-    ]
-
-    # A whole mod is long: the default limit of some backends (1024) always cuts it.
-    resp = llm_backend.complete(messages, temperature=0.2, max_tokens=16000)
-    if getattr(resp, "finish_reason", "") == "length":
-        raise ValueError(
-            "The AI stopped before the end of the mod (answer too long for this model). "
-            "Ask for something smaller, or choose another model."
-        )
-    raw_content = resp.content or resp.narrative_text or ""
-
-    # Real LLM backends (GeminiClient, UniversalClient, OllamaClient) run
-    # parse_tool_call(), which strips the JSON object out of narrative_text and
-    # stores the parsed dict in resp.tool_call. Prefer a valid tool_call dict
-    # when raw_content has been stripped empty (or lacks the mod payload).
-    data: dict[str, Any] | None = None
-    if isinstance(getattr(resp, "tool_call", None), dict) and (
-        "mod_id" in resp.tool_call or "files" in resp.tool_call
-    ):
-        data = resp.tool_call
-    else:
+    for attempt in range(1, _ATTEMPTS + 1):
+        answer: Any = None
         try:
-            data = _parse_llm_json(raw_content)
-        except Exception as err:
-            if isinstance(getattr(resp, "tool_call", None), dict) and resp.tool_call:
-                data = resp.tool_call
-            else:
-                raise ValueError(
-                    f"LLM returned invalid or unparseable JSON: {err}\nRaw output:\n{raw_content}"
-                ) from err
+            answer = _ask(llm_backend, messages)
+            changed = answer.get("files")
+            if isinstance(changed, dict):
+                files = {path: text for path, text in {**files, **changed}.items() if text is not None}
+            mod_id = answer.get("mod_id") or mod_id
+            result = _stage({"mod_id": mod_id, "files": files}, staged_mods_base_dir, target_mods_dir)
+            if result.validation_passed or attempt == _ATTEMPTS:
+                return result
+            problem = result.error_report or ""
+        except ModTooLongError:
+            raise
+        except ValueError as err:
+            if attempt == _ATTEMPTS:
+                raise
+            problem = str(err)
+        logger.info("Generated mod refused (try %d): %s", attempt, problem[:300])
+        messages = [
+            *messages,
+            {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False) if answer else "(unreadable answer)"},
+            {"role": "user", "content": _fix_request(problem)},
+        ]
+    raise AssertionError("unreachable")
 
+
+def _stage(
+    data: dict[str, Any], staged_mods_base_dir: Path | str | None, target_mods_dir: Path | str | None
+) -> ModGenerationResult:
+    """Write the files of an answer into the preparation folder and check them, running nothing."""
     mod_id = data.get("mod_id")
     if not isinstance(mod_id, str) or not _MOD_ID_REGEX.match(mod_id) or ".." in mod_id:
         raise ValueError(f"LLM produced invalid mod_id '{mod_id}'. Must be namespaced like 'author.name'.")

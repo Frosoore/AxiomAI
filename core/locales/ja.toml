@@ -889,6 +889,7 @@ mod_creator_intro = "ゲームに追加したいものを自分の言葉で書�
 mod_creator_placeholder = "例：旅人は砂漠で喉が渇き、水を探さなければならない。"
 mod_creator_generate = "Modを作成"
 mod_creator_install = "インストール"
+mod_creator_fix = "AIに修正してもらう"
 mod_creator_working = "AIがModを書いています。1分ほどかかることがあります…"
 mod_creator_installing = "Modをテストしてからインストールします…"
 mod_creator_ready = "Modの準備ができました。内容を読んでからインストールしてください。中身はまだ何も実行されていません。「インストール」を押すとテストが実行されます。"

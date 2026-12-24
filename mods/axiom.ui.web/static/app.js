@@ -5689,7 +5689,9 @@ function setupModsManagerListeners() {
 
   const genBtn = document.getElementById('mod-gen-btn');
   const applyBtn = document.getElementById('mod-gen-apply-btn');
+  const fixBtn = document.getElementById('mod-gen-fix-btn');
   if (genBtn) genBtn.onclick = () => generateModFromWeb();
+  if (fixBtn) fixBtn.onclick = () => generateModFromWeb(STATE.generatedModProblem);
   if (applyBtn) applyBtn.onclick = () => applyGeneratedModFromWeb();
 }
 
@@ -6017,29 +6019,32 @@ async function resetModPriority() {
   }
 }
 
-async function generateModFromWeb() {
+// With `problem`: the AI corrects the mod it just wrote. Without: it writes a new one.
+async function generateModFromWeb(problem = '') {
   const promptEl = document.getElementById('mod-gen-prompt');
   const statusEl = document.getElementById('mod-gen-status');
   const previewEl = document.getElementById('mod-gen-preview');
   const applyBtn = document.getElementById('mod-gen-apply-btn');
   const genBtn = document.getElementById('mod-gen-btn');
   const prompt = (promptEl && promptEl.value || '').trim();
-  if (!prompt) return;
+  const stagedDir = STATE.generatedModStagedDir;
+  if (problem ? !stagedDir : !prompt) return;
   if (genBtn) genBtn.disabled = true;
+  showModProblem('');
   if (applyBtn) applyBtn.classList.add('hidden');
   if (previewEl) previewEl.classList.add('hidden');
-  STATE.generatedModStagedDir = null;
   if (statusEl) statusEl.textContent = tr('mod_creator_working');
 
   try {
-    const res = await fetch('/api/mods/generate', {
+    const res = await fetch(problem ? '/api/mods/fix' : '/api/mods/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt })
+      body: JSON.stringify(problem ? { staged_dir: stagedDir, problem } : { prompt })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (statusEl) statusEl.textContent = tr('mod_creator_error', { reason: String(data.error || res.statusText).slice(0, 800) });
+      showModProblem(problem);
       return;
     }
     STATE.generatedModStagedDir = data.staged_dir;
@@ -6061,12 +6066,19 @@ async function generateModFromWeb() {
     if (statusEl) statusEl.textContent = data.tests_passed
       ? tr('mod_creator_ready')
       : tr('mod_creator_invalid');
+    if (!data.tests_passed) showModProblem(data.error_report || '');
   } catch (err) {
     console.error(err);
     if (statusEl) statusEl.textContent = tr('mod_creator_error', { reason: 'network' });
   } finally {
     if (genBtn) genBtn.disabled = false;
   }
+}
+
+function showModProblem(problem) {
+  STATE.generatedModProblem = problem;
+  const btn = document.getElementById('mod-gen-fix-btn');
+  if (btn) btn.classList.toggle('hidden', !problem);
 }
 
 async function applyGeneratedModFromWeb() {
@@ -6084,6 +6096,7 @@ async function applyGeneratedModFromWeb() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (statusEl) statusEl.textContent = tr('mod_creator_error', { reason: String(data.error || res.statusText).slice(0, 800) });
+      if (res.status === 422) showModProblem(String(data.error));
       return;
     }
     STATE.generatedModStagedDir = null;

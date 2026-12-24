@@ -67,3 +67,11 @@
 ## 2026-12-24
 - Quatorze tickets, une relecture hostile et des parties d'essai ; détail dans les dossiers `phase-2-*` et `phase-5-paquet-autonome/`.
 - Doc relue contre le code et la vision : `ETAT_REEL.md` §1 réécrit, tickets résolus passés dans `DONE.md`, TICKET-152 à 156 ouverts pour les promesses non réalisées.
+- Créateur de mods essayé avec une vraie IA, et ce que ses mods ont révélé :
+  - réponses coupées (plafond 16 000 → 32 000 mots-morceaux, exemple d'essais courts dans les consignes) ;
+  - l'IA revoit ses erreurs : seule pour celles vues sans exécuter, sur demande pour les essais ratés (web, bureau, commande) ;
+  - un dé lancé par un mod ne pouvait pas s'afficher dans le texte (filtre appliqué avant la lecture des champs) ;
+  - un panneau web qui lisait les données de son mod le faisait désactiver ; `axiom mod test` ouvre maintenant les panneaux ;
+  - formats des panneaux et boutons web écrits dans le catalogue (`axiom/kernel/api.py`), donc connus de l'IA.
+- Fournisseurs d'IA : proxy du réseau respecté ; modèle Fireworks par défaut remplacé (l'ancien n'existe plus) ;
+  GLM 5, Kimi K3, MiniMax M et Qwen 3 reconnus comme modèles qui réfléchissent ; compte suspendu (412) → clé suivante.

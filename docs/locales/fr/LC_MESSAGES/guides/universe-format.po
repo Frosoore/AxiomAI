@@ -181,3 +181,6 @@ msgstr ""
 "{py:mod}`axiom.compile`, {py:mod}`axiom.decompile`, {py:mod}`axiom.package` "
 "et {py:mod}`axiom.dev`."
 
+#: ../../guides/universe-format.md
+msgid "Optional **definitions** only (name, category, whether it is a container). The narrator is told about the ones that have a description (30 at most) and may bring them in. There is no world-template inventory: what a character carries or stashes appears during play (or in the save editor). Worlds like Myria may still ship a few named relics here."
+msgstr "Des **définitions** facultatives seulement (nom, catégorie, contenant ou non). Le narrateur connaît celles qui ont une description (30 au plus) et peut les faire apparaître. Il n'y a pas d'inventaire dans le modèle du monde : ce qu'un personnage porte ou range apparaît pendant la partie (ou dans l'éditeur de sauvegarde). Des mondes comme Myria peuvent tout de même fournir ici quelques reliques nommées."

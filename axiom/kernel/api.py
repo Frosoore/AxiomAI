@@ -88,15 +88,30 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
         "(field_name, handler(value, turn_ctx)), or {field_name: handler}: routes a parsed LLM output field.",
     ),
     "axiom.turn:stream_filter": ("chain", "callable(token) -> token, applied while streaming."),
-    "axiom.turn:final_text_filter": ("chain", "callable(text) -> text, applied to the final narration."),
+    "axiom.turn:final_text_filter": (
+        "chain",
+        "callable(text) -> text, applied to the final narration, after the handlers of `output_fields`.",
+    ),
     "axiom.turn:llm_backend": ("exclusive", "LLM backend instance or factory."),
     "axiom.providers:drivers": ("collect", "LLM provider drivers."),
     "axiom.world:custom_rules": ("collect", "Extra arbitration rules."),
-    "axiom.ui.qt:sidebar_widget": ("collect", "Qt sidebar widgets."),
-    "axiom.ui.qt:settings_tab": ("collect", "Qt settings tabs."),
-    "axiom.ui.web:side_panel": ("collect", "Web side panels."),
-    "axiom.ui.web:settings_tab": ("collect", "Web settings tabs."),
-    "axiom.ui.web:action_button": ("collect", "Web action buttons."),
+    "axiom.ui.qt:sidebar_widget": ("collect", "PySide6 QWidget instance, class or factory (desktop app only)."),
+    "axiom.ui.qt:settings_tab": ("collect", "PySide6 settings tabs (desktop app only)."),
+    "axiom.ui.web:side_panel": (
+        "collect",
+        "{'id', 'title', 'render': fn(session) -> str, 'order'}: a panel of the web page. PLAIN TEXT "
+        "(emoji and line breaks allowed), never HTML. Read this mod's data with `ctx.store.get(session, key, default)`.",
+    ),
+    "axiom.ui.web:settings_tab": (
+        "collect",
+        "{'id', 'title', 'fields': [{'key', 'label', 'type': 'text' | 'number' | 'bool', 'default'}]}: "
+        "the values are read in `ctx.config`.",
+    ),
+    "axiom.ui.web:action_button": (
+        "collect",
+        "{'id', 'label', 'on_click': fn(session) -> str | None (message shown), 'order'}: a button of the web page. "
+        "To write data there: `ctx.store.set_at(session.db_path, session.save_id, key, value, step=session.turn_id)`.",
+    ),
     "axiom.help_system:contributions": ("collect", "In-app help system contributions."),
 }
 

@@ -35,7 +35,7 @@ from axiom.backends.base import (
     LLMParseError,
     LLMResponse,
 )
-from axiom.backends.transport import IPv4FirstTransport
+from axiom.backends.transport import IPv4FirstTransport, system_proxy
 from axiom.logger import logger
 
 _DEFAULT_MODEL: str = "gemini-2.0-flash"
@@ -130,6 +130,9 @@ def _clamp_stop_sequences(stop_sequences: list[str] | None) -> list[str] | None:
     return stop_sequences
 
 
+GEMINI_URL = "https://generativelanguage.googleapis.com"
+
+
 class GeminiClient(LLMBackend):
     """LLM backend targeting Google Gemini via the google-genai SDK.
 
@@ -167,7 +170,8 @@ class GeminiClient(LLMBackend):
         self._client = genai.Client(
             api_key=api_key,
             http_options=genai_types.HttpOptions(
-                client_args={"transport": IPv4FirstTransport()},
+                # A transport of ours would hide the proxy of the network.
+                client_args={} if system_proxy(GEMINI_URL) else {"transport": IPv4FirstTransport()},
             ),
         )
 

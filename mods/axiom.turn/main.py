@@ -253,18 +253,19 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
 
     engine.step_3_execute_inference(ctx, stream_cb=filtered_stream_cb if base_stream_cb else None)
 
-    # Step 4: Parse Response & final_text_filter chain & output_fields routing
+    # Step 4: Parse Response & output_fields routing & final_text_filter chain
     engine.step_4_parse_response(ctx)
     if not ctx.narrative_text.strip():
         # A turn without a story would be saved with the player's words in its place.
         from axiom.backends.base import LLMConnectionError
         raise LLMConnectionError("The AI returned no text for this turn. Try again.")
+    # The fields first: a mod may show in the text what it made of its field (a dice roll).
+    _route_output_fields(ctx, mod_ctx)
     filtered_text = mod_ctx.apply_slot_chain("axiom.turn:final_text_filter", ctx.narrative_text)
     if isinstance(filtered_text, str):
         ctx.narrative_text = filtered_text
     elif filtered_text is not None:
         ctx.narrative_text = str(filtered_text)
-    _route_output_fields(ctx, mod_ctx)
     # The answer is read and routed: mods derive from it what arbitration needs
     # (e.g. axiom.time: elapsed minutes, Timekeeper fallback).
     mod_ctx.invoke_hook("axiom.step:response_parsed", ctx)

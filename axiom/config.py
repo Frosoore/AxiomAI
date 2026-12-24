@@ -132,9 +132,9 @@ class AppConfig:
     fireworks_api_key: str = ""
     # NB: Fireworks retires serverless models aggressively — an unknown model
     # = 404 on /chat/completions while /models still answers 200. deepseek-v3p1
-    # (previous default) died that way; gpt-oss-120b verified live 2026-06-12,
-    # and cheap enough for the built-in beta keys (TICKET-062).
-    fireworks_model: str = "accounts/fireworks/models/gpt-oss-120b"
+    # (previous default) died that way; so did gpt-oss-120b (404 on 2026-12-24).
+    # deepseek-v4p1-flash verified live 2026-12-24.
+    fireworks_model: str = "accounts/fireworks/models/deepseek-v4p1-flash"
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
     openrouter_api_key: str = ""

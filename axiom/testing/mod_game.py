@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +37,8 @@ _UNIVERSE = {
         'entity_id = "guide"\nentity_type = "npc"\nname = "Guide"\n\n[stats]\nLocation = "inn"\n'
     ),
 }
+
+_HTML_TAG = re.compile(r"</?[a-zA-Z][^<>]*>")
 
 _TURNS: list[tuple[str, dict[str, Any]]] = [
     ("You leave the inn.", {
@@ -114,6 +117,17 @@ def _tables(db: str) -> set[str]:
         return {r[0].lower() for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table';")}
 
 
+def _web_panels(session: Any, mod_id: str) -> list[tuple[str, str]]:
+    """(title, text) of the panels the mod adds to the web page, shown as the page does."""
+    registry = session.kernel_registry
+    web = registry.get_service("web_ui") if registry is not None else None
+    if web is None:
+        return []
+    ours = {str(c.get("id")) for m, c in registry.get_slot_entries("axiom.ui.web:side_panel")
+            if m == mod_id and isinstance(c, dict)}
+    return [(p["title"], p["text"]) for p in web.render_side_panels(session) if p["id"] in ours]
+
+
 def _play(source: Path, work: Path) -> GameCheck:
     from axiom.compile import compile_universe
     from axiom.config import AppConfig
@@ -189,9 +203,13 @@ def _play(source: Path, work: Path) -> GameCheck:
             session.take_turn(f"I go on ({number}).")
         except Exception as err:
             return GameCheck([f"Turn {number} failed: {type(err).__name__}: {err}"])
+        shown = _web_panels(session, manifest.id)
         status = get_mod_status(manifest.id)
         if status is None or not status.is_loaded:
             return GameCheck([f"The mod was turned off during turn {number}: {status.reason if status else ''}"])
+        for title, text in shown:
+            if _HTML_TAG.search(text) and not problems:
+                problems.append(f"The web panel '{title}' returns HTML, shown as is to the player: return plain text.")
         if number == _BACK_TO:
             then = State.canonicalize(db, save_id)
 

@@ -363,6 +363,16 @@ class Session:
         return self._turn_id
 
     @property
+    def db_path(self) -> str:
+        """File of the game being played (read by the panels and buttons of the mods)."""
+        return self._db_path
+
+    @property
+    def save_id(self) -> str:
+        """Identifier of the game being played."""
+        return self._save_id
+
+    @property
     def kernel_registry(self) -> Any | None:
         """Central registry for mod hooks and slots."""
         return self._kernel_registry

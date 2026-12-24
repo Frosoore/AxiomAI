@@ -31,7 +31,12 @@ encore été essayé en conditions réelles.** Constat du 2026-10-03 (« pas mer
 - petits outils (TICKET-156) ;
 - store : le client existe, aucun catalogue n'est publié, pas de commande de désinstallation.
 
-**Jamais vérifié :** une partie avec une vraie IA, le créateur de mods avec une vraie IA, l'application de bureau à
+**Vérifié avec une vraie IA (Fireworks, 2026-12-24) :** le créateur de mods, 7 demandes, 2 modèles, soit 14 essais.
+Avant correction : 3 installables, 10 réponses coupées, 1 raté à ses propres essais. Après : 12 installables (10 avec code, 2 sans), dont 1 corrigé par
+l'IA elle-même ; 1 raté à ses propres essais et 1 sans réponse, le compte de test ayant été suspendu avant la fin. Rejoués
+ensuite avec un contrôle plus strict : 2 des 12 sont refusés (panneau web en HTML, que la page afficherait tel quel).
+
+**Jamais vérifié :** une partie avec une vraie IA (compte de test épuisé avant), l'application de bureau à
 la main, Windows, un mod écrit par quelqu'un d'extérieur.
 
 **Fusion dans `main` :** pas faite. La branche contient tout `main` et tout `mods`.

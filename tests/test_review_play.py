@@ -197,3 +197,18 @@ def test_every_way_on_the_map_of_myria_goes_back(tmp_path):
     db = compile_universe(Path(__file__).parent.parent / "universes" / "Myria", tmp_path / "m.db", force=True)
     ways = set(_sql((str(db),), "SELECT source_id, target_id FROM Location_Connections"))
     assert ways and all((b, a) in ways for a, b in ways)
+
+
+def test_the_proxy_of_the_network_is_used(monkeypatch):
+    for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy", "NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+
+    def proxied(url):
+        client = UniversalClient(url, "k", "m")
+        return client._client._transport_for_url(httpx.URL(url)) is not client._client._transport
+
+    assert not proxied("https://api.example.com/v1")
+    monkeypatch.setenv("https_proxy", "http://127.0.0.1:9")
+    monkeypatch.setenv("no_proxy", "localhost,127.0.0.1")
+    assert proxied("https://api.example.com/v1")
+    assert not proxied("http://localhost:11434/v1")

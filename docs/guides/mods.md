@@ -89,7 +89,9 @@ Mod authors have four complementary approaches to develop official or third-part
 ```bash
 axiom mod generate "Add a thirst mechanic that increases when traveling through the desert"
 ```
-The engine stages the generated files in a preparation folder (`<cache>/staged_mods/`, or `<AXIOM_DATA_DIR>/staged_mods/` when `AXIOM_DATA_DIR` is set), validates the manifest, and prints a color-coded diff before asking for confirmation. When you apply the staged mod, `apply_generated_mod` runs `test_mod` (static validation + mod unit tests) before installing it into your user mods folder.
+The engine stages the generated files in a preparation folder (`<cache>/staged_mods/`, or `<AXIOM_DATA_DIR>/staged_mods/` when `AXIOM_DATA_DIR` is set), validates the manifest, and prints a color-coded diff before asking for confirmation. When you apply the staged mod, `apply_generated_mod` runs `test_mod` (static validation + mod unit tests), then a short scripted game, before installing it into your user mods folder. When one of them fails, the AI can be shown the error and correct its mod ("Ask the AI to correct it" in the applications): the new version is shown again and waits for your confirmation.
+
+The AI writes mods without code when content is enough, and mods with code (gauges that move by themselves, dice, web panels…) otherwise. Read the code before accepting: it runs on your computer with your rights.
 
 ### B. Without any code
 ```bash

@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `mods`/`engine` · fix: AI mod creator tried with a real AI — longer answers, the AI corrects its own mods (web, desktop, CLI), dice results and web panels of mods work; network proxy honoured; new default Fireworks model.
 - **2026-12-24** · `engine`/`mods` · feat: mods without code can bring characters, places, objects and dated events (`data/`), in any universe; the narrator now knows the objects written by a universe or a mod.
 - **2026-12-24** · `mods`/`web` · refactor: the web interface lives in its mod — server in `mods/axiom.ui.web/server.py`, pages in `static/`; `main_web.py` is now just the launcher (same command). Web and desktop interfaces now pass `axiom mod test`.
 - **2026-12-24** · `docs`/`tests` · docs: hostile review, part 5 — wrong commands and examples fixed, the docs site builds again without warnings, hollow tests made to fail when the code is broken.

@@ -70,3 +70,61 @@ def test_the_data_of_a_mod_turned_off_sleeps_and_comes_back(save):  # noqa: F811
     loader.set_mod_enabled(config, "axiom.inventory", True)
     assert loader.enable_mod_hot("axiom.inventory", config, registry) == "now"
     assert load_inventory_tree(db, sid) == before
+
+
+# --- Seen on mods written by a real AI (2026-12-24) -----------------------------
+
+_WEATHER = '''
+def init(ctx):
+    def field(value, turn):
+        ctx.store.set(turn, "sky", value)
+        ctx.config["rolled"] = value
+
+    ctx.contribute_slot("axiom.turn:output_fields", {
+        "name": "sky", "schema": "rain", "instruction": "The sky.", "handler": field})
+    ctx.contribute_slot("axiom.turn:final_text_filter", lambda text: f"{text} [{ctx.config.get('rolled')}]")
+    ctx.contribute_slot("axiom.ui.web:side_panel", {
+        "id": "sky", "title": "Sky", "render": lambda session: %s})
+    ctx.contribute_slot("axiom.ui.web:action_button", {
+        "id": "clear", "label": "Clear", "on_click": lambda session: ctx.store.set_at(
+            session.db_path, session.save_id, "sky", "sun", step=session.turn_id)})
+'''
+
+
+def _weather_mod(folder, render="ctx.store.get(session, 'sky', 'none')"):
+    folder.mkdir(parents=True)
+    (folder / "mod.toml").write_text(
+        '[mod]\nid = "me.weather"\nversion = "1.0.0"\naxiom_api = 1\nname = "Weather"\n'
+        '[contributes]\nslots = ["axiom.turn:output_fields", "axiom.turn:final_text_filter", '
+        '"axiom.ui.web:side_panel", "axiom.ui.web:action_button"]\n'
+        '[storage]\nsky = { policy = "versioned_kv" }\n', encoding="utf-8")
+    (folder / "main.py").write_text(_WEATHER % render, encoding="utf-8")
+    return folder
+
+
+def test_a_mod_shows_its_field_in_the_text_and_its_data_on_the_web_page(save):  # noqa: F811
+    from axiom.testing.golden_harness import ScriptedLLMBackend, ScriptedTurnResponse
+
+    _weather_mod(loader.get_user_mods_dir() / "me.weather")
+    config = AppConfig()
+    config.mod_settings["me.weather"] = {"enabled": True}
+    registry = loader.bootstrap_all_mods(config=config)
+    session = _session(save)
+    session._llm = ScriptedLLMBackend([ScriptedTurnResponse(["It pours."], {"sky": "rain"})] * 4)
+    session.kernel_registry = registry
+    assert session.take_turn("I look up").narrative_text == "It pours. [rain]"
+    web = registry.get_service("web_ui")
+    assert [p["text"] for p in web.render_side_panels(session)] == ["rain"]
+    web.run_action("clear", session)
+    assert [p["text"] for p in web.render_side_panels(session)] == ["sun"]
+    assert "me.weather" not in registry.get_faulted_mods()
+
+
+def test_the_check_of_a_mod_opens_its_web_panels(tmp_path):
+    from axiom.testing.mod_game import check_mod_in_game
+
+    assert check_mod_in_game(_weather_mod(tmp_path / "ok" / "me.weather")).problems == []
+    html = check_mod_in_game(_weather_mod(tmp_path / "html" / "me.weather", "'<b>rain</b>'")).problems
+    assert len(html) == 1 and "plain text" in html[0]
+    broken = check_mod_in_game(_weather_mod(tmp_path / "ko" / "me.weather", "session.nothing")).problems
+    assert len(broken) == 1 and "turned off" in broken[0]

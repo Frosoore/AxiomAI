@@ -498,11 +498,23 @@ def _print_colored_diff(diff_text: str) -> None:
             print(line)
 
 
+_MAX_FIXES = 3
+
+
+def _yes(question: str) -> bool | None:
+    """The user's answer, None when they leave."""
+    try:
+        return input(f"\n{question} [y/N]: ").strip().lower() in ("y", "yes", "oui", "o")
+    except (KeyboardInterrupt, EOFError):
+        return None
+
+
 def run_mod_generate(args: argparse.Namespace) -> int:
     """Handler for `axiom mod generate` command (Rule §12 & D14).
 
     Nothing generated is executed before the user's confirmation: the diff and a static
     validation are shown first; the mod's tests run only after "yes", before install.
+    When they fail the AI may correct its mod, which is then shown and confirmed again.
     """
     from axiom.kernel.loader import get_kernel_registry
 
@@ -518,6 +530,43 @@ def run_mod_generate(args: argparse.Namespace) -> int:
         print(f"Error generating mod: {err}", file=sys.stderr)
         return 1
 
+    fixes = 0
+    while True:
+        _show_generated_mod(result)
+        if not args.yes:
+            choice = _yes("Confirmer l'installation et l'activation de ce mod ?")
+            if choice is None:
+                print("\nAborted.")
+                return 1
+            if not choice:
+                print("\nInstallation annulée. Les fichiers générés sont conservés dans le dossier de "
+                      f"préparation :\n  {result.staged_dir}")
+                return 0
+        try:
+            dest_dir, axmod_path = creator.apply_generated_mod(result.staged_dir, expected_mod_id=result.mod_id)
+            break
+        except creator.ModTestsFailedError as err:
+            print(f"\nLes tests du mod ont échoué, rien n'a été installé :\n{err}", file=sys.stderr)
+            if fixes == _MAX_FIXES or not (args.yes or _yes("Demander à l'IA de corriger son mod ?")):
+                return 1
+            fixes += 1
+            print("\nCorrection en cours...")
+            try:
+                result = creator.fix_mod(result.staged_dir, str(err))
+            except Exception as fix_err:
+                print(f"\nCorrection impossible : {fix_err}", file=sys.stderr)
+                return 1
+        except Exception as err:
+            print(f"\nInstallation impossible : {err}", file=sys.stderr)
+            return 1
+    print(f"\nMod '{result.mod_id}' installé avec succès dans : {dest_dir}")
+    if axmod_path:
+        print(f"Archive compilée : {axmod_path}")
+    print("Mod activé dans la configuration.")
+    return 0
+
+
+def _show_generated_mod(result: Any) -> None:
     print("\n" + "=" * 65)
     print(f"GENERATED MOD: {result.mod_id} (v{result.manifest.version})")
     print(f"Preparation folder: {result.staged_dir}")
@@ -536,32 +585,6 @@ def run_mod_generate(args: argparse.Namespace) -> int:
         if result.error_report:
             print(result.error_report)
     print("The mod's tests will run only after your confirmation.")
-
-    # User confirmation gate
-    if not args.yes:
-        try:
-            choice = input("\nConfirmer l'installation et l'activation de ce mod ? [y/N]: ").strip().lower()
-        except (KeyboardInterrupt, EOFError):
-            print("\nAborted.")
-            return 1
-
-        if choice not in ("y", "yes", "oui", "o"):
-            print(f"\nInstallation annulée. Les fichiers générés sont conservés dans le dossier de préparation :\n  {result.staged_dir}")
-            return 0
-
-    try:
-        dest_dir, axmod_path = creator.apply_generated_mod(result.staged_dir, expected_mod_id=result.mod_id)
-    except creator.ModTestsFailedError as err:
-        print(f"\nLes tests du mod ont échoué, rien n'a été installé :\n{err}", file=sys.stderr)
-        return 1
-    except Exception as err:
-        print(f"\nInstallation impossible : {err}", file=sys.stderr)
-        return 1
-    print(f"\nMod '{result.mod_id}' installé avec succès dans : {dest_dir}")
-    if axmod_path:
-        print(f"Archive compilée : {axmod_path}")
-    print("Mod activé dans la configuration.")
-    return 0
 
 
 def run_mods_search(args: argparse.Namespace) -> int:

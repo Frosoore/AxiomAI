@@ -55,6 +55,7 @@ class ModCreatorDialog(QDialog):
         self._turn_running = turn_running
         self._task: _Task | None = None
         self._result: Any = None
+        self._problem = ""  # why the prepared mod was refused
         self._installing = False
         self.installed_id: str | None = None
 
@@ -101,6 +102,9 @@ class ModCreatorDialog(QDialog):
         self._install_btn = QPushButton(tr("mod_creator_install"))
         self._install_btn.clicked.connect(self._install)
         buttons.addWidget(self._install_btn)
+        self._fix_btn = QPushButton(tr("mod_creator_fix"))
+        self._fix_btn.clicked.connect(self._fix)
+        buttons.addWidget(self._fix_btn)
         self._close_btn = QPushButton(tr("close"))
         self._close_btn.clicked.connect(self.reject)
         buttons.addWidget(self._close_btn)
@@ -113,6 +117,8 @@ class ModCreatorDialog(QDialog):
         self._generate_btn.setEnabled(not busy and bool(self._prompt.toPlainText().strip()))
         self._install_btn.setVisible(result is not None and result.validation_passed)
         self._install_btn.setEnabled(not busy)
+        self._fix_btn.setVisible(result is not None and bool(self._problem))
+        self._fix_btn.setEnabled(not busy)
         self._close_btn.setEnabled(not self._installing)
         self._summary.setVisible(result is not None)
         self._show_files.setVisible(result is not None)
@@ -136,8 +142,23 @@ class ModCreatorDialog(QDialog):
         prompt = self._prompt.toPlainText().strip()
         if not prompt or self._task is not None:
             return
-        self._result = None
+        self._result, self._problem = None, ""
         self._run(lambda: self._creator.generate_mod(prompt), self._generated, tr("mod_creator_working"))
+
+    def _fix(self) -> None:
+        """The AI corrects the mod it wrote; its files wait for a new click on "install"."""
+        if self._result is None or self._task is not None:
+            return
+        staged, problem = self._result.staged_dir, self._problem
+        self._run(lambda: self._creator.fix_mod(staged, problem), self._fixed, tr("mod_creator_working"))
+
+    def _fixed(self, result: Any, error: str) -> None:
+        if result is None:  # the mod is still there, with its problem: one can try again
+            self._task = None
+            self._failed(error)
+            self._refresh()
+        else:
+            self._generated(result, error)
 
     def _generated(self, result: Any, error: str) -> None:
         self._task = None
@@ -153,6 +174,7 @@ class ModCreatorDialog(QDialog):
                 f"{html.escape(manifest.description or '')}<br><i>{html.escape(kind)}</i>"
             )
             self._files.setPlainText("\n".join(f"=== {p} ===\n{d}" for p, d in result.file_diffs.items()))
+            self._problem = "" if result.validation_passed else (result.error_report or "?")
             if result.validation_passed:
                 self._status.setText(tr("mod_creator_ready"))
             else:
@@ -178,6 +200,7 @@ class ModCreatorDialog(QDialog):
     def _installed(self, result: Any, error: str) -> None:
         self._task, self._installing = None, False
         if result is None:
+            self._problem = error
             self._failed(error)
         else:
             manifest = self._result.manifest

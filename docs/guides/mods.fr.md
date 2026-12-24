@@ -89,7 +89,9 @@ Pour concevoir un mod, l'auteur dispose de quatre méthodes complémentaires :
 ```bash
 axiom mod generate "Ajoute une mécanique de soif qui augmente lors des déplacements dans le désert"
 ```
-Le moteur prépare les fichiers dans un dossier temporaire (`<cache>/staged_mods/`, ou `<AXIOM_DATA_DIR>/staged_mods/` si `AXIOM_DATA_DIR` est défini), valide le manifeste et affiche le diff coloré avant confirmation. À l'application (`apply_generated_mod`), `test_mod` (validation statique, tests unitaires du mod, courte partie scriptée) est exécuté avant l'installation dans le dossier des mods utilisateur.
+Le moteur prépare les fichiers dans un dossier temporaire (`<cache>/staged_mods/`, ou `<AXIOM_DATA_DIR>/staged_mods/` si `AXIOM_DATA_DIR` est défini), valide le manifeste et affiche le diff coloré avant confirmation. À l'application (`apply_generated_mod`), `test_mod` (validation statique, tests unitaires du mod, courte partie scriptée) est exécuté avant l'installation dans le dossier des mods utilisateur. En cas d'échec, l'IA peut recevoir l'erreur et corriger son mod (« Demander à l'IA de corriger » dans les applications) : la nouvelle version est de nouveau montrée et attend votre accord.
+
+L'IA écrit un mod sans code quand du contenu suffit, et un mod avec code (jauges qui bougent seules, dés, panneaux web…) sinon. Lisez le code avant d'accepter : il s'exécute sur votre ordinateur avec vos droits.
 
 ### B. Sans aucun code
 ```bash

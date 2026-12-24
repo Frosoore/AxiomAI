@@ -534,7 +534,8 @@ class TestIPv4FirstTransport:
         transport.handle_request(request)
         assert request.extensions["timeout"] == {"connect": 30.0, "read": 5.0}
 
-    def test_gemini_client_built_with_transport(self, mock_client_cls) -> None:
+    def test_gemini_client_built_with_transport(self, mock_client_cls, monkeypatch) -> None:
+        monkeypatch.setattr("axiom.backends.gemini.system_proxy", lambda _url: False)
         from axiom.backends.transport import IPv4FirstTransport
 
         GeminiClient(api_key="fake-key")

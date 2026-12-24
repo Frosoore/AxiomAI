@@ -888,6 +888,7 @@ mod_creator_intro = "Beschreiben Sie in eigenen Worten, was Sie dem Spiel hinzuf
 mod_creator_placeholder = "Z. B.: Reisende werden in der Wüste durstig und müssen Wasser finden."
 mod_creator_generate = "Mod erstellen"
 mod_creator_install = "Installieren"
+mod_creator_fix = "KI korrigieren lassen"
 mod_creator_working = "Die KI schreibt den Mod. Das kann eine Minute dauern…"
 mod_creator_installing = "Mod wird getestet und dann installiert…"
 mod_creator_ready = "Der Mod ist fertig. Lesen Sie, was er tut, und installieren Sie ihn dann. Noch wurde nichts daraus ausgeführt: Seine Tests laufen, wenn Sie auf „Installieren“ klicken."

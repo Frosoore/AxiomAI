@@ -14,8 +14,10 @@ from core.localization import tr
 class _FakeAI:
     def __init__(self, answer):
         self.answer = answer
+        self.asked = []
 
-    def complete(self, _messages, **_kwargs):
+    def complete(self, messages, **_kwargs):
+        self.asked.append(messages[-1]["content"])
         if isinstance(self.answer, Exception):
             raise self.answer
         return LLMResponse(content=self.answer, finish_reason="stop")
@@ -137,3 +139,97 @@ def test_mods_manager_offers_it_and_lists_the_new_mod(qtbot, tmp_path, ai, creat
     disable_mod_hot("axiom.mod_creator")
     manager._apply_filter()
     assert not manager._create_btn.isVisible()
+
+
+def _broken_test(answer):
+    data = json.loads(answer)
+    name = next(f for f in data["files"] if f.startswith("tests/"))
+    good = data["files"][name]
+    data["files"][name] = "def test_it():\n    assert 'thirst' == 'hunger'\n"
+    return json.dumps(data), name, good
+
+
+def test_the_ai_corrects_its_own_mod(qtbot, tmp_path, ai, creator):
+    ai.answer, name, good = _broken_test(_answer(tmp_path, "me.fixed", "hook"))
+    dialog = _dialog(qtbot, creator)
+    _generate(qtbot, dialog)
+    assert not dialog._fix_btn.isVisible()
+    dialog._install_btn.click()
+    qtbot.waitUntil(lambda: dialog._task is None, timeout=60000)
+    assert dialog._fix_btn.isVisible() and dialog.installed_id is None
+
+    ai.answer = ConnectionError("no AI here")
+    dialog._fix_btn.click()
+    qtbot.waitUntil(lambda: dialog._task is None, timeout=20000)
+    assert dialog._fix_btn.isVisible()  # one can try again
+
+    ai.answer = json.dumps({"files": {name: good}})  # only what changes
+    dialog._fix_btn.click()
+    qtbot.waitUntil(lambda: dialog._task is None, timeout=20000)
+    assert "'thirst' == 'hunger'" in ai.asked[-1] and "AssertionError" in ai.asked[-1]
+    assert not dialog._fix_btn.isVisible() and not is_mod_active("me.fixed")  # waits for the user
+    dialog._install_btn.click()
+    qtbot.waitUntil(lambda: dialog._task is None, timeout=60000)
+    assert dialog.installed_id == "me.fixed", dialog._status.text()
+
+
+@pytest.mark.parametrize("answers, code", [(["y", "y", "y"], 0), (["y", "n"], 1), (["y", "y", "n"], 0)])
+def test_the_command_line_offers_the_correction(tmp_path, ai, monkeypatch, capsys, answers, code):
+    from types import SimpleNamespace
+
+    from axiom.cli.mods_cmd import run_mod_generate
+
+    ai.answer, name, good = _broken_test(_answer(tmp_path, "me.cli", "hook"))
+    asked = iter(answers)
+
+    def answer(_question):
+        if len(ai.asked) == 1:
+            ai.answer = json.dumps({"files": {name: good}})
+        return next(asked)
+
+    get_kernel_registry(AppConfig())
+    monkeypatch.setattr("builtins.input", answer)
+    assert run_mod_generate(SimpleNamespace(prompt="x", yes=False)) == code
+    assert (get_user_mods_dir() / "me.cli").exists() == (answers == ["y", "y", "y"])
+
+
+def test_mistakes_seen_without_running_go_back_to_the_ai(tmp_path, creator):
+    """A wrong hook name, then an unreadable answer, then the file that changes only."""
+    good = json.loads(_answer(tmp_path, "me.retry", "hook"))
+    wrong = {**good, "files": {**good["files"], "main.py": "def init(ctx:\n"}}
+    seen = []
+
+    class AI:
+        answers = [json.dumps(wrong), "Oops {", json.dumps({"files": {"main.py": good["files"]["main.py"]}})]
+
+        def complete(self, messages, **_kwargs):
+            seen.append(messages)
+            return LLMResponse(content=self.answers[len(seen) - 1], finish_reason="stop")
+
+    result = creator.generate_mod("x", llm_backend=AI(), staged_mods_base_dir=tmp_path / "staged")
+    assert result.validation_passed, result.error_report
+    assert len(seen) == 3 and "main.py" in seen[1][-1]["content"] and "JSON" in seen[2][-1]["content"]
+
+
+def test_the_web_page_can_ask_for_a_correction(tmp_path, ai, creator):
+    from mods.axiom.ui.web.server import AxiomWebHandler
+
+    ai.answer, name, good = _broken_test(_answer(tmp_path, "me.web", "hook"))
+    sent = {}
+    page = AxiomWebHandler.__new__(AxiomWebHandler)
+    page.send_json = lambda data, status=200: sent.update(status=status, **{"data": data})
+    page.send_error_json = lambda status, error: sent.update(status=status, data=error)
+    page._reject_if_turn_busy = lambda: False
+    page.handle_api_post("/api/mods/generate", {"prompt": "x"})
+    staged = sent["data"]["staged_dir"]
+    page.handle_api_post("/api/mods/apply", {"staged_dir": staged})
+    assert sent["status"] == 422
+    problem = sent["data"]
+    for folder in ("", str(tmp_path), "/etc"):
+        page.handle_api_post("/api/mods/fix", {"staged_dir": folder, "problem": problem})
+        assert sent["status"] == 403
+    ai.answer = json.dumps({"files": {name: good}})
+    page.handle_api_post("/api/mods/fix", {"staged_dir": staged, "problem": problem})
+    assert sent["status"] == 200 and sent["data"]["tests_passed"]
+    page.handle_api_post("/api/mods/apply", {"staged_dir": staged})
+    assert sent["status"] == 200, sent

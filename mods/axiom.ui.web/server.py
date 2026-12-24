@@ -11,6 +11,7 @@ import re
 import urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+from typing import Any
 import threading
 from datetime import datetime, timezone
 import uuid
@@ -343,6 +344,37 @@ def _copy_db(source: Path, target: Path) -> None:
     from contextlib import closing
     with closing(sqlite3.connect(str(source))) as src, closing(sqlite3.connect(str(target))) as dst:
         src.backup(dst)
+
+
+def _generated_mod_json(result: Any) -> dict:
+    """What the page shows of a mod just written by the AI."""
+    return {
+        "status": "success",
+        "mod_id": result.mod_id,
+        "staged_dir": str(result.staged_dir),
+        "tests_passed": result.tests_passed,
+        "has_code": result.has_code,
+        "file_diffs": result.file_diffs,
+        "error_report": result.error_report,
+        "manifest": {
+            "id": result.manifest.id,
+            "version": result.manifest.version,
+            "name": result.manifest.name,
+            "description": result.manifest.description,
+            "author": result.manifest.author,
+        },
+    }
+
+
+def _staged_dir_or_error(handler: Any, creator: Any, payload: dict) -> Path | None:
+    """The preparation folder named by the page, only if it is one of the creator's."""
+    staged_dir = str(payload.get("staged_dir") or "").strip()
+    root = creator.get_default_staged_mods_dir().resolve()
+    staged = Path(staged_dir).resolve()
+    if not staged_dir or not staged.is_dir() or staged == root or not staged.is_relative_to(root):
+        handler.send_error_json(403, "staged_dir must be an existing staged mod directory")
+        return None
+    return staged
 
 
 def _mod_creator_or_error(handler):
@@ -3050,29 +3082,28 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if creator is None:
                 return
             try:
-                result = creator.generate_mod(prompt)
-                self.send_json({
-                    "status": "success",
-                    "mod_id": result.mod_id,
-                    "staged_dir": str(result.staged_dir),
-                    "tests_passed": result.tests_passed,
-                    "has_code": result.has_code,
-                    "file_diffs": result.file_diffs,
-                    "error_report": result.error_report,
-                    "manifest": {
-                        "id": result.manifest.id,
-                        "version": result.manifest.version,
-                        "name": result.manifest.name,
-                        "description": result.manifest.description,
-                        "author": result.manifest.author,
-                    },
-                })
+                self.send_json(_generated_mod_json(creator.generate_mod(prompt)))
+            except Exception as exc:
+                self.send_error_json(500, f"Mod generation failed: {exc}")
+
+        elif path == "/api/mods/fix":
+            problem = str(payload.get("problem") or "").strip()
+            if not problem:
+                self.send_error_json(400, "Missing 'problem' in request payload")
+                return
+            creator = _mod_creator_or_error(self)
+            if creator is None:
+                return
+            staged = _staged_dir_or_error(self, creator, payload)
+            if staged is None:
+                return
+            try:
+                self.send_json(_generated_mod_json(creator.fix_mod(staged, problem)))
             except Exception as exc:
                 self.send_error_json(500, f"Mod generation failed: {exc}")
 
         elif path == "/api/mods/apply":
-            staged_dir = payload.get("staged_dir", "").strip()
-            if not staged_dir:
+            if not str(payload.get("staged_dir") or "").strip():
                 self.send_error_json(400, "Missing 'staged_dir' in request payload")
                 return
             creator = _mod_creator_or_error(self)
@@ -3080,14 +3111,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             if self._reject_if_turn_busy():  # the mod starts at once
                 return
-            resolved_staged = Path(staged_dir).resolve()
-            staged_root = creator.get_default_staged_mods_dir().resolve()
-            if (
-                not resolved_staged.is_dir()
-                or not resolved_staged.is_relative_to(staged_root)
-                or resolved_staged == staged_root
-            ):
-                self.send_error_json(403, "staged_dir must be an existing staged mod directory")
+            resolved_staged = _staged_dir_or_error(self, creator, payload)
+            if resolved_staged is None:
                 return
             expected_mod_id = payload.get("mod_id")
             if isinstance(expected_mod_id, str):

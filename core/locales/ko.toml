@@ -890,6 +890,7 @@ mod_creator_intro = "게임에 추가하고 싶은 것을 자유롭게 설명하
 mod_creator_placeholder = "예: 여행자는 사막에서 목이 말라 물을 찾아야 한다."
 mod_creator_generate = "모드 만들기"
 mod_creator_install = "설치"
+mod_creator_fix = "AI에게 수정 요청"
 mod_creator_working = "AI가 모드를 작성하고 있습니다. 1분 정도 걸릴 수 있습니다…"
 mod_creator_installing = "모드를 테스트한 뒤 설치합니다…"
 mod_creator_ready = "모드가 준비되었습니다. 내용을 읽은 다음 설치하세요. 아직 아무것도 실행되지 않았으며, ‘설치’를 누르면 테스트가 실행됩니다."

@@ -56,7 +56,7 @@ _CLOUD_MODEL_PLACEHOLDERS: dict[str, str] = {
     "gemini": "e.g. gemini-2.0-flash",
     "claude": "e.g. claude-opus-4-8",
     "venice": "e.g. zai-org-glm-4.7",
-    "fireworks": "e.g. accounts/fireworks/models/gpt-oss-120b",
+    "fireworks": "e.g. accounts/fireworks/models/deepseek-v4p1-flash",
     "openai": "e.g. gpt-4.1-mini",
     "openrouter": "e.g. openrouter/auto",
 }

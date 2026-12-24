@@ -14,7 +14,7 @@ from typing import Callable, Iterator
 import httpx
 
 from axiom.backends.base import LLMBackend, LLMConnectionError, LLMMessage, LLMResponse
-from axiom.backends.transport import IPv4FirstTransport
+from axiom.backends.transport import IPv4FirstTransport, system_proxy
 from axiom.logger import logger
 
 _DEFAULT_TIMEOUT: float = 600.0
@@ -25,8 +25,9 @@ _CONNECT_TIMEOUT: float = 5.0
 
 # Statuses that mean "this key is dead or out of budget" — worth retrying the
 # same request with the next key of the pool (TICKET-062: shared beta keys).
-# 401 revoked, 402 payment required, 403 suspended, 429 rate/quota exhausted.
-_KEY_ROTATION_STATUSES: frozenset[int] = frozenset({401, 402, 403, 429})
+# 401 revoked, 402 payment required, 403 suspended, 412 suspended (Fireworks),
+# 429 rate/quota exhausted.
+_KEY_ROTATION_STATUSES: frozenset[int] = frozenset({401, 402, 403, 412, 429})
 
 # Reasoning models (gpt-oss, OpenAI o-series, DeepSeek R/v4, QwQ, *-thinking)
 # spend tokens on a hidden chain-of-thought (`reasoning_content`) BEFORE the
@@ -38,6 +39,7 @@ _KEY_ROTATION_STATUSES: frozenset[int] = frozenset({401, 402, 403, 429})
 # probe on Fireworks, 2026-06-12.
 _REASONING_MODEL_HINTS: tuple[str, ...] = (
     "gpt-oss", "deepseek-r", "deepseek-v4", "qwq", "-thinking", "-reasoning",
+    "glm-5", "kimi-k3", "minimax-m", "qwen3",  # seen on Fireworks, 2026-12-24
 )
 _REASONING_TOKEN_FLOOR: int = 2048
 
@@ -64,7 +66,7 @@ class UniversalClient(LLMBackend):
         max_stop_sequences: Optional cap on the number of stop sequences sent
                     (OpenAI rejects more than 4; most providers have no limit).
         fallback_api_keys: Optional pool of spare Bearer keys. When a request
-                    fails with an auth/quota status (401/402/403/429), the
+                    fails with an auth/quota status (401/402/403/412/429), the
                     client switches to the next key — stickily — and retries,
                     until the pool is exhausted. Only meaningful with Bearer auth (`api_key`).
     """
@@ -110,7 +112,8 @@ class UniversalClient(LLMBackend):
             base_url=self.base_url,
             headers=self._get_headers(),
             timeout=httpx.Timeout(_DEFAULT_TIMEOUT, connect=_CONNECT_TIMEOUT),
-            transport=IPv4FirstTransport(),
+            # httpx ignores the proxy of the system as soon as it is given a transport.
+            transport=None if system_proxy(self.base_url) else IPv4FirstTransport(),
         )
 
     def _rotate_key(self) -> bool:

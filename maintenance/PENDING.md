@@ -354,7 +354,6 @@ sur le corpus lore figé ; négligeable sur petits volumes. À ne faire que si u
 
 ## TICKET-152 à 156 — Écarts entre la vision (`Mods/DOC.md`) et le code (relevés le 2026-12-24)
 
-- **152** : fait pour lore, stats, règles et consignes (`axiom/mod_data.py`, `Mods/phase-2-mods-sans-code/`). Restent les
-  objets, personnages, lieux et événements : les retirer d'une partie en cours demande de ne rien casser de ce que le joueur en a fait.
+- **152** : fait (voir `DONE.md`).
 - **154** : déplacer `main_web.py` et `web/` dans `mods/axiom.ui.web/`, puis `workers/` et les parties Qt de `core/`
   dans `mods/axiom.ui.qt/`. Déplacement mécanique, mais large.

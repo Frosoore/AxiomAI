@@ -33,6 +33,16 @@ import httpx
 _CONNECT_TIMEOUT_S: float = 5.0
 
 
+def system_proxy(url: str) -> bool:
+    """True if this address is reached through a proxy (company or school network)."""
+    from urllib.parse import urlsplit
+    from urllib.request import getproxies, proxy_bypass
+
+    parts = urlsplit(url)
+    proxies = getproxies()
+    return bool(proxies.get(parts.scheme) or proxies.get("all")) and not proxy_bypass(parts.hostname or "")
+
+
 class IPv4FirstTransport(httpx.BaseTransport):
     """httpx transport that prefers IPv4 and enforces a connect timeout.
 

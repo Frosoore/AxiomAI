@@ -115,7 +115,8 @@ def _decode(raw: Any, default: Any) -> Any:
 
 
 def _turn_fields(turn_ctx: Any, *, writing: bool = False) -> tuple[str, str, int, Any]:
-    """(db_path, save_id, step, write_batch) of a turn context. Before the turn starts (hook
+    """(db_path, save_id, step, write_batch) of a turn context, or of a session (what a panel
+    or a button of an interface receives): outside a turn values can only be read. Before the turn starts (hook
     `axiom.kernel:collect_intents`) there is no write batch: values can only be read."""
     db_path = getattr(turn_ctx, "db_path", "")
     save_id = getattr(turn_ctx, "save_id", "")
@@ -123,6 +124,8 @@ def _turn_fields(turn_ctx: Any, *, writing: bool = False) -> tuple[str, str, int
     if step is None:
         step = getattr(turn_ctx, "turn_id", None)
     batch = getattr(turn_ctx, "write_batch", None)
+    if not writing and step is None:
+        step = 0  # only used to write
     if not db_path or not save_id or step is None or (writing and batch is None):
         raise TypeError(
             "ctx.store.get/set/delete take the turn context a hook receives "
