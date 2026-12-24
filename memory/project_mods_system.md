@@ -43,3 +43,9 @@ décision « `arbitrator.py` reste au noyau » : arbitre, prompt de narration et
 `mods/axiom.turn/` ; le noyau garde `axiom/turn_contract.py` et le stockage des variantes. Le mod de
 secours se déclare dans son `mod.toml` (`fallback_for`), le noyau ne nomme plus `axiom.minimal_chat`
 (TICKET-128, `phase-2-repli-generique/`).
+
+**Mise à jour 2026-12-24 (nuit) :** tickets 107, 111, 113, 120, 124, 126, 127, 132, 133, 134, 136, 145, 146 et 147
+faits (détail : dossiers `phase-2-*` et `phase-5-paquet-autonome/`). Le noyau n'importe plus que lui-même ; tables,
+onglets Qt et mode Compagnon appartiennent aux mods ; activation à chaud ; `ctx.journal` ; `[schema]` ; partie de
+test automatique (`axiom mod test`). Relecture hostile triée dans `phase-2-relecture-nuit/`. Décisions laissées à
+l'utilisateur : licence des mods, store, D-6, publication PyPI, purge des copies de secours. Jamais essayé avec une vraie IA.

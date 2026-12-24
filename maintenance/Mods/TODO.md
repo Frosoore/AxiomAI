@@ -100,8 +100,8 @@
   - [x] Protection Zip Slip + staging atomique + sélection SemVer dans `axiom/kernel/store.py` et `axiom/kernel/tester.py` (Lot 3)
   - [ ] Catalogue distant publié + commande `uninstall` (gelé jusqu'à publication du store)
 - [ ] Licence des mods — **question ouverte** (avis juridique requis ; clause retirée de `NOTICE`) [S2]
-- [~] Paquet PyPI « noyau seul » fonctionnel (`export_engine.py`) [S5] :
-  - [ ] Fournir un repli minimal dans `axiom/` (ou inclure les mods de base) pour que `Session.take_turn()` et `resolve_llm_backend()` fonctionnent hors du repo
+- [x] Paquet PyPI « noyau seul » fonctionnel (`export_engine.py`) [S5] :
+  - [x] Mods de base inclus à l'export (`phase-5-paquet-autonome/`) pour que `Session.take_turn()` et `resolve_llm_backend()` fonctionnent hors du repo
 
 ## Documentation [DOC1–DOC9]
 - [x] Exemple de mod canonique fonctionnel et testé (`tests/test_canonical_mod_example.py`) [DOC2]

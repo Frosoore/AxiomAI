@@ -136,7 +136,7 @@ python -m tools.diagnostic --tests   # Run complete test verification
 
 The game engine is designed as a GUI-free Python library (`axiom/`):
 
-> **Early-alpha note (modpack requirement):** Running turns (`Session.take_turn`) and backend resolution (`resolve_llm_backend`) currently require the official `mods/` directory alongside the engine (`axiom.turn` / `axiom.minimal_chat` and `axiom.providers`). Standalone PyPI packaging without `mods/` is still pending (tracked as S5 in `maintenance/Mods/ETAT_REEL.md`).
+> **Note:** `Session.take_turn` and `resolve_llm_backend` come from mods. The engine finds the `mods/` folder of this repository; the exported pip package carries three basic ones (`axiom.minimal_chat`, `axiom.providers`, `axiom.cli`), enough for a plain conversation without game rules.
 
 ```bash
 pip install axiomai-engine
@@ -329,7 +329,7 @@ def init(ctx: ModContext) -> None:
 
 - **Isolated CI Test Batches:** Automated test suites in `.github/workflows/tests.yml` (`tests/` main batch, Qt Multimedia batch, and `mods/*/tests` batch) with autouse config/data isolation.
 - **Golden Step Harness:** Deterministic multi-turn simulation, rewind, timeline fork, and `.axiomsave` reimport verification (`tests/test_golden_step.py`).
-- **Core ↔ Mod Decoupling:** `axiom/` never imports `mods.`, `ui/`, or `workers/` (verified by `tests/test_mods_decoupling_and_effectivity.py`). *(Note: standalone PyPI packaging of `axiomai-engine` without the `mods/` directory is still in progress).*
+- **Core ↔ Mod Decoupling:** `axiom/` never imports `mods.`, `ui/`, or `workers/` (verified by `tests/test_mods_decoupling_and_effectivity.py`). *(The pip package made by `export_engine.py` carries three basic mods; see `export_engine.py`).*
 - **Fail-Safe Startup:** Native `--safe-mode` flag across launchers (`python main.py --safe-mode`, `python main_web.py --safe-mode`, `axiom --safe-mode play ...`) loads only the essential official recovery set (interfaces, providers, and `axiom.minimal_chat`).
 
 Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en Français](docs/guides/mods.fr.md)** | **[Architecture Synthesis](maintenance/Mods/SYNTHESIS_ARCHITECTURE.en.md)**.

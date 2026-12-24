@@ -4,7 +4,9 @@ Couvre : `axiom.__version__` + `axiom.help`, le pyproject racine (n'emballe que
 axiom/), et l'utilitaire export_engine.py (bump, export, garde headless).
 """
 
+import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -111,6 +113,48 @@ def test_export_produces_standalone_package(tmp_path):
     assert not (dest / "ui").exists()
     assert not list(dest.rglob("__pycache__"))
     assert not list(dest.rglob("*.pyc"))
+
+
+_PLAY = """
+import sys
+import axiom
+from axiom.backends.base import LLMBackend, LLMResponse
+from axiom.config import load_config
+from axiom.db_helpers import create_new_save
+from axiom.kernel.loader import get_kernel_registry, get_load_state
+from axiom.schema import create_universe_db
+from axiom.session import resolve_llm_backend
+
+class Fake(LLMBackend):
+    def complete(self, messages, **kw):
+        return LLMResponse(narrative_text="The door opens.", tool_call=None, finish_reason="stop")
+    def stream_tokens(self, messages, **kw):
+        yield "The door opens."
+    def is_available(self):
+        return True
+
+create_universe_db("u.db")
+session = axiom.Session("u.db", create_new_save("u.db", "Alice", "Normal"), llm=Fake())
+print("TEXT", session.take_turn("I push the door.").narrative_text)
+print("LLM", type(resolve_llm_backend(load_config())).__name__)
+print("MODS", *sorted(m for m, s in get_load_state(get_kernel_registry()).statuses.items() if s.is_loaded))
+print("QT", any(m.startswith("PySide6") for m in sys.modules), axiom.__file__)
+"""
+
+
+def test_the_exported_package_plays_a_turn_alone(tmp_path):
+    dest = tmp_path / "pkg"
+    export_engine.export(dest, axiom.__version__, force=False)
+    assert not list((dest / "axiom" / "bundled_mods").rglob("ui"))  # Qt screens
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("AXIOM_", "XDG_"))}
+    env.update(PYTHONPATH=str(dest), HOME=str(tmp_path), PYTHONDONTWRITEBYTECODE="1")
+    done = subprocess.run([sys.executable, "-c", _PLAY], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    lines = dict(line.split(" ", 1) for line in done.stdout.splitlines() if " " in line)
+    assert lines["TEXT"] == "The door opens."
+    assert lines["LLM"].endswith("Client")
+    assert lines["MODS"].split() == sorted(export_engine.BUNDLED_MODS)
+    assert lines["QT"] == f"False {dest / 'axiom' / '__init__.py'}"
 
 
 def test_export_refuses_existing_dir_without_force(tmp_path):

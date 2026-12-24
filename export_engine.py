@@ -6,6 +6,7 @@ construire et publier tel quel sur PyPI, sans rien changer au repo :
 
     dist/axiomai-engine/
     ├── axiom/            (copie du moteur, sans __pycache__)
+    │   └── bundled_mods/ (mods de base : de quoi jouer un tour, sans écran Qt)
     ├── pyproject.toml    (copie de celui du repo)
     ├── LICENSE
     ├── NOTICE            (copyright + obligation de citation, GPLv3 §7(b))
@@ -40,6 +41,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent
 ENGINE_DIR = REPO_ROOT / "axiom"
 INIT_FILE = ENGINE_DIR / "__init__.py"
+#: Mods sans lesquels le package installé ne joue aucun tour (TICKET-126).
+BUNDLED_MODS = ("axiom.minimal_chat", "axiom.providers", "axiom.cli")
 DEFAULT_DEST = REPO_ROOT / "dist" / "axiomai-engine"
 
 _VERSION_RE = re.compile(r'^__version__\s*=\s*"(\d+)\.(\d+)\.(\d+)"[ \t]*$', re.MULTILINE)
@@ -72,7 +75,7 @@ pip install axiomai-engine
 
 ## Quick start
 
-> **Important (modular architecture note):** `axiomai-engine` packages the headless micro-kernel (`axiom/`) alone. To run full narrative turns via `Session.take_turn(...)`, you must also provide a turn pipeline and provider implementation — either by loading the official `mods/` bundle from the Axiom AI repository (`axiom.turn` / `axiom.minimal_chat` + `axiom.providers`) or by registering your own `axiom.kernel:execute_step` hook (plus `axiom.kernel:regenerate_step` to rewrite a turn) and `LLMBackend` instance.
+> **What is included:** the engine and three basic mods (`axiom.minimal_chat`, `axiom.providers`, `axiom.cli`), enough to chat with a universe turn after turn. The game rules (arbitrated turns, inventory, world, time, long-term memory...) are separate mods: get them from the `mods/` folder of the Axiom AI repository and put them in your mods folder (`axiom mod list` shows what is loaded).
 
 ```python
 import axiom
@@ -172,6 +175,13 @@ def export(dest: Path, version_str: str, force: bool) -> None:
         dest / "axiom",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
     )
+    for mod_id in BUNDLED_MODS:
+        shutil.copytree(
+            REPO_ROOT / "mods" / mod_id,
+            dest / "axiom" / "bundled_mods" / mod_id,
+            # `ui` : écrans Qt, inutilisables sans l'application.
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "ui"),
+        )
     shutil.copy2(REPO_ROOT / "pyproject.toml", dest / "pyproject.toml")
     shutil.copy2(REPO_ROOT / "LICENSE", dest / "LICENSE")
     shutil.copy2(REPO_ROOT / "NOTICE", dest / "NOTICE")

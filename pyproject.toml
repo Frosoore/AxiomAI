@@ -59,6 +59,10 @@ axiom = "axiom.cli.main:main"
 # (Sans elle, setuptools verrait mods/, workers/, core/… et refuserait de construire.)
 packages = { find = { include = ["axiom*"] } }
 
+[tool.setuptools.package-data]
+# Mods de base, copiés dans le package par export_engine.py (absents du repo).
+axiom = ["bundled_mods/**/*"]
+
 [tool.setuptools.dynamic]
 version = { attr = "axiom.__version__" }
 

@@ -144,7 +144,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | S2 | Licence | ✅ | Clause retirée de `NOTICE`, `docs/licensing_mods.md` marqué question ouverte | — | — | ✔ vérifié |
 | S3 | Catalogue | 🟡 | Client fonctionnel avec index local (`dist/mods/store_index.json` si présent, sinon catalogue local vide) ou `--repo` ; pas encore de store communautaire distant publié ni de commande `uninstall` | — | — | — (gelé) |
 | S4 | Install | ✅ | Installe dans `paths.get_mods_dir()`, vérifie l'ID du manifeste, protège contre le Zip Slip (`safe_extract_zip` dans `store.py` et `tester.py`), décompresse en staging avant remplacement atomique, et sélectionne la plus haute version SemVer (Lot 3, 2026-11-22) | Une archive `.axmod` malveillante (`../`) pouvait écrire hors destination ou écraser un mod avant échec | Validation stricte de chaque entrée ZIP + staging temporaire | ✔ corrigé |
-| S5 | PyPI 1.0.0 | ❌ | `export_engine.py` exclut `mods/`, mais sans `mods/`, `Session.take_turn()`, `resolve_llm_backend()` et `axiom play` crashent tous systématiquement | **Ne pas publier** en l'état | Fournir un repli minimal dans `axiom/` ou embarquer les mods essentiels (`minimal_chat`, `providers`, `cli`) | ⏳ à corriger |
+| S5 | PyPI 1.0.0 | ✅ | L'export embarque trois mods de base (`axiom/bundled_mods/`) et joue un tour seul (testé, 2026-12-24) | Publication à décider par l'utilisateur | — | ✔ corrigé |
 
 ---
 
@@ -208,7 +208,7 @@ Les corrections issues des passes d'audit ligne par ligne ont été exécutées 
 
 **Ce qui reste réellement ouvert / différé (non masqué) :**
 1. **Paquet `axiom/` hors `kernel/`** : le tour, le Héros, les tables et le créateur sont sortis (2026-12-24). Restent dans le moteur, par choix à confirmer : `Session`, `prompts.py` (Populate, mise en forme), `backends/`, le format d'univers.
-2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : ne pas publier tant que le mode headless sans dossier `mods/` ne dispose pas d'un repli minimal ou de mods de base embarqués.
+2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : utilisable seul depuis le 2026-12-24 ; reste à le publier.
 3. **Licence & Store distant (`S2`, `S3`)** : question juridique ouverte (`docs/licensing_mods.md`), pas de serveur de store déployé, pas de commande `uninstall`.
 4. **Fonctionnalités / UX différées** : génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).
 

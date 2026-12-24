@@ -185,11 +185,14 @@ def is_mod_enabled(
 # ---------------------------------------------------------------------------
 
 def get_official_mods_dir() -> Path:
-    """Folder of the mods shipped with the installation (the repository `mods/`)."""
+    """Folder of the mods shipped with the installation: the repository `mods/`, or
+    `axiom/bundled_mods/` in the pip package (see `export_engine.py`)."""
     env = os.environ.get("AXIOM_OFFICIAL_MODS_DIR")
     if env:
         return Path(env).resolve()
-    return (Path(__file__).resolve().parent.parent.parent / "mods").resolve()
+    engine = Path(__file__).resolve().parent.parent
+    bundled = engine / "bundled_mods"
+    return bundled if bundled.is_dir() else engine.parent / "mods"
 
 
 def get_user_mods_dir() -> Path:
