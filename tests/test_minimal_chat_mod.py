@@ -74,7 +74,7 @@ def harness_env(tmp_path: Path):
 
     with get_connection(str(uni_db)) as conn:
         conn.execute(
-            "INSERT INTO Entities (entity_id, entity_type, entity_role, name, is_active) "
+            "INSERT OR REPLACE INTO Entities (entity_id, entity_type, entity_role, name, is_active) "
             "VALUES ('player', 'player', 'player', 'Hero', 1);"
         )
         conn.commit()

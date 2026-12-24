@@ -62,7 +62,7 @@ mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).
 workers/              ← Le PONT threading Qt. QThread/QRunnable qui exécutent la logique du
                         moteur hors du thread principal et relaient la progression en signaux Qt.
 core/                 ← Utilitaires applicatifs partagés (localization `core/locales/*.toml`,
-                        clés bêta, univers embarqués). NON-moteur.
+                        univers embarqués). NON-moteur.
 web/ + main_web.py    ← Serveur HTTP local & SPA Web.
 main.py               ← Point d'entrée GUI Qt (démarre via `axiom.ui.qt`).
 ```

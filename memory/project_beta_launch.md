@@ -11,7 +11,7 @@ metadata:
 de l'utilisateur — **item 1 FAIT le 2026-06-12** : univers créé `universes/Myria/` + installation
 au 1ᵉʳ lancement câblée via `core/bundled_universes.py`, reste relecture canon + commit ; ⚠ sur
 SA machine le Hub montrait 2 « Myria », vieux db de test supprimé par lui le 2026-06-12),
-clés Fireworks.ai embarquées temporairement — **item 2 FAIT le 2026-06-12** : 4 clés AXIOMAI-0..3
+clés Fireworks.ai embarquées temporairement (**SUPPRIMÉES le 2026-12-24**, plus aucune clé fournie) — **item 2 FAIT le 2026-06-12** : 4 clés AXIOMAI-0..3
 (2×6 $ + 2×1 $, ⏰ **expirent le 2026-06-30** → retirer/renouveler le pool ensuite) obfusquées
 dans `core/builtin_keys.py`, rotation auto, plafond modèles pas chers, bouton « Parcourir » les
 modèles, 1ᵉʳ lancement zéro-config → fireworks/`gpt-oss-120b` (l'ancien défaut deepseek-v3p1 est

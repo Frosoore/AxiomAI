@@ -31,7 +31,7 @@ encore été essayé en conditions réelles.** Constat du 2026-10-03 (« pas mer
 - choix tous / aucun / au choix à l'installation (TICKET-153) ;
 - l'interface web reste hors de son mod (TICKET-154) ;
 - créateur par IA absent de l'application de bureau (TICKET-155), petits outils (TICKET-156) ;
-- store : le client existe, aucun catalogue n'est publié, pas de commande de désinstallation ; licence non tranchée.
+- store : le client existe, aucun catalogue n'est publié, pas de commande de désinstallation.
 
 **Jamais vérifié :** une partie avec une vraie IA, le créateur de mods avec une vraie IA, l'application de bureau à
 la main, Windows, un mod écrit par quelqu'un d'extérieur.
@@ -69,7 +69,7 @@ la main, Windows, un mod écrit par quelqu'un d'extérieur.
 | TICKET-105 `_pending_correction` | ✅ Corrigé et vérifié (`correction_hint` persisté dans `Event_Log`, rembobiné et consommé au tour suivant) | ✔ vérifié |
 | TICKET-088 Fork perd la mémoire living | ✅ `Facts`/`Observations`/`Mental_Models` copiés avec IDs entiers ; `fork_observations` filtre `obs_map` sur les observations survivantes ; `Mental_Models` purge les sources mortes ; `duplicate_save` appelle `execute_external_fork` sur les saves séparées | ✔ corrigé |
 | TICKET-089 étendu | ✅ Corrigé (`get_runtime_tables()` dans `axiom/storage_registry.py` inclut les tables des mods) et filtre insensible à la casse dans `export_db_to_axiom` (`axiom/package.py`) + purge de `Mod_Schema_Versions`/`Save_Meta` dans `_runtime_free_cache_copy` (Lot 5) | ✔ vérifié |
-| D-6 Coordination (propriétaire unique `arbitrator.py`/`session.py`, Multiplayer gelé) | ❌ Aucune trace dans `maintenance/collab/` | — (décision humaine) |
+| D-6 Coordination (propriétaire unique `arbitrator.py`/`session.py`, Multiplayer gelé) | ✅ 2026-12-24 : Frosoore ne touche pas au dépôt ces prochains jours, Multiplayer gelé jusqu'à la fin des mods | — |
 | `PENDING.md` à jour | ✅ Mis à jour le 2026-10-16 avec l'état réel et la résolution des tickets 114, 117, 118, 121, 122, 123, 125 | ✔ mis à jour |
 
 ---
@@ -147,7 +147,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | # | Point | Statut | Ce qui est mal / manque (vérifié le 2026-10-16) | Pourquoi c'est un problème | Comment bien faire | Correction |
 |---|---|---|---|---|---|---|
 | S1 | Ordre de la feuille de route | ✅ | Marqué expérimental dans la doc | — | — | ✔ vérifié |
-| S2 | Licence | ❌ non tranchée | Clause retirée de `NOTICE`, `docs/licensing_mods.md` marqué question ouverte | — | — | ✔ vérifié |
+| S2 | Licence | ✅ | AGPL obligatoire pour tous les mods, pour le moment (2026-12-24) ; `docs/licensing_mods.md` reste un brouillon périmé | — | — | ✔ décision utilisateur |
 | S3 | Catalogue | 🟡 | Client fonctionnel avec index local (`dist/mods/store_index.json` si présent, sinon catalogue local vide) ou `--repo` ; pas encore de store communautaire distant publié ni de commande `uninstall` | — | — | — (gelé) |
 | S4 | Install | ✅ | Installe dans `paths.get_mods_dir()`, vérifie l'ID du manifeste, protège contre le Zip Slip (`safe_extract_zip` dans `store.py` et `tester.py`), décompresse en staging avant remplacement atomique, et sélectionne la plus haute version SemVer (Lot 3, 2026-11-22) | Une archive `.axmod` malveillante (`../`) pouvait écrire hors destination ou écraser un mod avant échec | Validation stricte de chaque entrée ZIP + staging temporaire | ✔ corrigé |
 | S5 | PyPI 1.0.0 | ✅ | L'export embarque trois mods de base (`axiom/bundled_mods/`) et joue un tour seul (testé, 2026-12-24) | Publication à décider par l'utilisateur | — | ✔ corrigé |
@@ -215,7 +215,7 @@ Les corrections issues des passes d'audit ligne par ligne ont été exécutées 
 **Ce qui reste réellement ouvert / différé (non masqué) :**
 1. **Paquet `axiom/` hors `kernel/`** : le tour, le Héros, les tables et le créateur sont sortis (2026-12-24). Restent dans le moteur, par choix à confirmer : `Session`, `prompts.py` (Populate, mise en forme), `backends/`, le format d'univers.
 2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : utilisable seul depuis le 2026-12-24 ; reste à le publier.
-3. **Licence & Store distant (`S2`, `S3`)** : question juridique ouverte (`docs/licensing_mods.md`), pas de serveur de store déployé, pas de commande `uninstall`.
+3. **Store distant (`S3`)** : sera hébergé par pinpanicaille ; pas de serveur de store déployé, pas de commande `uninstall`.
 4. **Écarts avec la vision** : TICKET-152 à 156 (voir §1).
-5. **Fonctionnalités / UX différées** : génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).
+5. **Fonctionnalités / UX différées** : génération d'illustrations asynchrone via `ctx.spawn_job`.
 

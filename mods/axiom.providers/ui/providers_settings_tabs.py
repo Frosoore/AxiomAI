@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QRadioButton,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -32,8 +33,6 @@ from axiom.config import (
     AppConfig,
     CLOUD_BACKENDS,
     build_llm_from_config,
-    get_builtin_keys,
-    uses_builtin_keys,
 )
 from core.localization import tr
 
@@ -77,19 +76,28 @@ def _status(ok: bool, msg: str) -> str:
     return f'<span style="color:{"#27ae60" if ok else "#c0392b"};">{html.escape(msg)}</span>'
 
 
-def _fireworks_model_entries(models: list[str], builtin: bool) -> list[tuple[str, str]]:
+# USD per 1M tokens (input, output) — serverless models verified live with a
+# 1-token completion on 2026-06-12. /models does not list them all (e.g.
+# gpt-oss-20b and deepseek-v4-flash answer but are absent from the listing).
+FIREWORKS_MODEL_PRICES: dict[str, tuple[float, float]] = {
+    "accounts/fireworks/models/gpt-oss-20b": (0.07, 0.30),
+    "accounts/fireworks/models/deepseek-v4-flash": (0.14, 0.28),
+    "accounts/fireworks/models/gpt-oss-120b": (0.15, 0.60),
+    "accounts/fireworks/models/qwen3p6-plus": (0.50, 3.00),
+    "accounts/fireworks/models/kimi-k2p5": (0.60, 3.00),
+    "accounts/fireworks/models/kimi-k2p6": (0.95, 4.00),
+    "accounts/fireworks/models/glm-5p1": (1.40, 4.40),
+    "accounts/fireworks/models/deepseek-v4-pro": (1.74, 3.48),
+}
+
+
+def _fireworks_model_entries(models: list[str]) -> list[tuple[str, str]]:
     """(model id, display label) pairs for the Fireworks model picker.
 
     The /models listing is incomplete (it omits serverless models like
-    gpt-oss-20b that do answer), so it is merged with the hand-maintained
-    price table; on the shared beta keys, only affordable models remain
-    (TICKET-062).
+    gpt-oss-20b that do answer), so it is merged with the price table.
     """
-    from core.builtin_keys import FIREWORKS_MODEL_PRICES, is_affordable_on_builtin
-
     ids = sorted(set(models) | set(FIREWORKS_MODEL_PRICES))
-    if builtin:
-        ids = [m for m in ids if is_affordable_on_builtin(m)]
     entries = []
     for mid in ids:
         prices = FIREWORKS_MODEL_PRICES.get(mid)
@@ -97,6 +105,25 @@ def _fireworks_model_entries(models: list[str], builtin: bool) -> list[tuple[str
                  if prices else mid)
         entries.append((mid, label))
     return entries
+
+
+class _AiChoice(QRadioButton):
+    """"Play with this AI": one per provider tab, only one checked in the dialog.
+
+    None checked: a backend of another mod is in use, saving leaves it alone.
+    """
+
+    def __init__(self, key: str) -> None:
+        super().__init__(tr(key))
+        self._key = key
+        self.clicked.connect(self.choose)
+
+    def choose(self) -> None:
+        for other in self.window().findChildren(_AiChoice):
+            other.setChecked(other is self)
+
+    def retranslate(self) -> None:
+        self.setText(tr(self._key))
 
 
 class UniversalLLMSettingsTab(QWidget):
@@ -116,6 +143,9 @@ class UniversalLLMSettingsTab(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
+
+        self._in_use = doc(_AiChoice("use_local_ai"), "settings.use_local_ai")
+        layout.addWidget(self._in_use)
 
         univ_form = QFormLayout()
         self._univ_url = doc(QLineEdit(), "settings.base_url")
@@ -164,6 +194,7 @@ class UniversalLLMSettingsTab(QWidget):
 
     def load_from_config(self, config: Any) -> None:
         """Populate fields from AppConfig or dict."""
+        self._in_use.setChecked(self.wants_focus(config))
         url = getattr(config, "universal_base_url", None)
         if url is None and isinstance(config, dict):
             url = config.get("universal_base_url", "")
@@ -215,6 +246,8 @@ class UniversalLLMSettingsTab(QWidget):
             "extraction_model": self._extraction_model.text().strip() or "llama3.1:8b",
             "time_model": self._time_model.text().strip() or "llama3.2:1b",
         }
+        if self._in_use.isChecked():
+            data["llm_backend"] = "universal"
         if target_dict is not None:
             target_dict.update(data)
         if config is not None:
@@ -227,6 +260,7 @@ class UniversalLLMSettingsTab(QWidget):
 
     def retranslate_ui(self) -> None:
         """Update localized text for labels and controls."""
+        self._in_use.retranslate()
         self._univ_url_label.setText(tr("base_url"))
         self._univ_key_label.setText(tr("api_key"))
         self._univ_model_label.setText(tr("main_model"))
@@ -287,14 +321,14 @@ class CloudSettingsTab(QWidget):
             provider: {"key": "", "model": ""} for _, provider in _CLOUD_PROVIDERS
         }
         self._cloud_current_provider: str | None = None
-        # The player's choice between this tab (True) and the universal one (False);
-        # None: untouched, e.g. a backend that another mod provides.
-        self._in_use: bool | None = None
         self._setup_ui()
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
+
+        self._in_use = doc(_AiChoice("use_cloud_ai"), "settings.use_cloud_ai")
+        layout.addWidget(self._in_use)
 
         self._cloud_form = QFormLayout()
 
@@ -361,8 +395,6 @@ class CloudSettingsTab(QWidget):
         self._cloud_model.setText(values["model"])
         if provider == "gemini":
             key_placeholder = tr("gemini_key_placeholder")
-        elif get_builtin_keys(provider):
-            key_placeholder = tr("builtin_keys_placeholder")
         else:
             key_placeholder = tr("api_key").rstrip(" :")
         self._cloud_key.setPlaceholderText(key_placeholder)
@@ -373,14 +405,6 @@ class CloudSettingsTab(QWidget):
 
     def wants_focus(self, config: Any) -> bool:
         return getattr(config, "llm_backend", "") in CLOUD_BACKENDS
-
-    def on_tab_selected(self, tab: QWidget) -> None:
-        """Opening one of the two provider tabs picks that kind of provider; the other
-        tabs of the dialog leave the choice alone."""
-        if tab is self:
-            self._in_use = True
-        elif getattr(tab, "tab_id", "") == "universal_llm":
-            self._in_use = False
 
     @Slot()
     def _on_cloud_provider_changed(self) -> None:
@@ -418,7 +442,7 @@ class CloudSettingsTab(QWidget):
         }
         backend = getattr(config, "llm_backend", "gemini")
         provider = backend if backend in CLOUD_BACKENDS else "gemini"
-        self._in_use = True if self.wants_focus(config) else None
+        self._in_use.setChecked(self.wants_focus(config))
         self._cloud_current_provider = None
         idx = self._cloud_provider_combo.findData(provider)
         if idx >= 0:
@@ -456,8 +480,8 @@ class CloudSettingsTab(QWidget):
             "gemini_fallback_model": self._gemini_fallback.text().strip(),
             "llm_requests_per_minute": self._llm_rpm_spin.value(),
         }
-        if self._in_use is not None:
-            data["llm_backend"] = (self._cloud_provider_combo.currentData() or "gemini") if self._in_use else "universal"
+        if self._in_use.isChecked():
+            data["llm_backend"] = self._cloud_provider_combo.currentData() or "gemini"
         if target_dict is not None:
             target_dict.update(data)
         if config is not None:
@@ -470,6 +494,7 @@ class CloudSettingsTab(QWidget):
 
     def retranslate_ui(self) -> None:
         """Update localized text for labels and controls."""
+        self._in_use.retranslate()
         self._cloud_provider_label.setText(tr("cloud_provider"))
         self._cloud_key_label.setText(tr("api_key"))
         self._cloud_model_label.setText(tr("model_name"))
@@ -478,30 +503,26 @@ class CloudSettingsTab(QWidget):
         self._stash_cloud_fields()
         self._sync_cloud_fields()
 
-    def _draft_config(self) -> tuple[AppConfig, bool]:
-        """The displayed provider's settings, and whether they use the shared built-in key."""
+    def _draft_config(self) -> AppConfig:
+        """The displayed provider's settings."""
         self._stash_cloud_fields()
         provider = self._cloud_provider_combo.currentData()
         values = self._cloud_values[provider]
-        key = values["key"]
-        builtin = not key and uses_builtin_keys(provider)
-        if builtin:
-            key = get_builtin_keys(provider)
         prefix = "anthropic" if provider == "claude" else provider
-        fields = {"llm_backend": provider, f"{prefix}_api_key": key}
+        fields = {"llm_backend": provider, f"{prefix}_api_key": values["key"]}
         if values["model"]:
             fields[f"{prefix}_model"] = values["model"]
         if provider == "gemini":
             fields["gemini_fallback_model"] = self._gemini_fallback.text().strip()
             fields["llm_requests_per_minute"] = self._llm_rpm_spin.value()
-        return AppConfig(**fields), builtin
+        return AppConfig(**fields)
 
     @Slot()
     def _test_cloud(self) -> None:
         from workers.connection_test_worker import ConnectionTestWorker
 
         try:
-            llm = build_llm_from_config(self._draft_config()[0])
+            llm = build_llm_from_config(self._draft_config())
         except Exception as exc:
             self._cloud_status.setText(_status(False, str(exc)))
             return
@@ -521,7 +542,7 @@ class CloudSettingsTab(QWidget):
         from workers.model_list_worker import ModelListWorker
 
         try:
-            cfg, self._listing_builtin = self._draft_config()
+            cfg = self._draft_config()
             llm = build_llm_from_config(cfg)
         except Exception as exc:
             self._cloud_status.setText(_status(False, str(exc)))
@@ -540,7 +561,7 @@ class CloudSettingsTab(QWidget):
         if self._cloud_provider_combo.currentData() != self._listing_provider:
             return  # another provider was picked meanwhile
         if self._listing_provider == "fireworks":
-            entries = _fireworks_model_entries(models, self._listing_builtin)
+            entries = _fireworks_model_entries(models)
         else:
             entries = [(m, m) for m in sorted(models)]
         if not entries:

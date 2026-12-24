@@ -123,6 +123,30 @@ def test_settings_dialog_cloud_provider_dropdown(qtbot) -> None:
     assert dialog.mod_tab("cloud_llm")._cloud_form.isRowVisible(dialog.mod_tab("cloud_llm")._gemini_fallback)
 
 
+def test_looking_at_a_provider_tab_does_not_change_the_ai(qtbot) -> None:
+    dialog = SettingsDialog(AppConfig(llm_backend="venice"))
+    qtbot.addWidget(dialog)
+    local, cloud = dialog.mod_tab("universal_llm"), dialog.mod_tab("cloud_llm")
+    dialog._tabs.setCurrentWidget(local)
+    assert dialog.collect_config().llm_backend == "venice"
+
+    local._in_use.click()
+    assert not cloud._in_use.isChecked()
+    dialog._tabs.setCurrentWidget(cloud)
+    assert dialog.collect_config().llm_backend == "universal"
+
+    cloud._in_use.click()
+    cloud._in_use.click()  # a second click does not leave the game without an AI
+    assert dialog.collect_config().llm_backend == "venice"
+
+
+def test_the_ai_of_another_mod_is_left_alone(qtbot) -> None:
+    dialog = SettingsDialog(AppConfig(llm_backend="my_mod_ai"))
+    qtbot.addWidget(dialog)
+    dialog._tabs.setCurrentWidget(dialog.mod_tab("cloud_llm"))
+    assert dialog.collect_config().llm_backend == "my_mod_ai"
+
+
 def test_settings_dialog_cloud_provider_loads_and_collects(qtbot) -> None:
     """A venice backend selects the provider, fills its fields, and switching
     providers keeps every key (round-trip through collect_config)."""

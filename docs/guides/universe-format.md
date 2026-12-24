@@ -109,6 +109,10 @@ Mood = "wary"
 (who is the player, whom the Chronicler tracks). Extra types declare a role
 so a `robot` still counts as an `npc`.
 
+The player is an entity like the others (`entity_type = "player"`): give it its
+starting stats and `Location`. Leave `name` out and it takes the name chosen when
+the game starts. A universe without a player gets one with no stats.
+
 ## Entity types — `types/types.toml`
 
 Optional. Builtins are always present. Add kinds the world needs:

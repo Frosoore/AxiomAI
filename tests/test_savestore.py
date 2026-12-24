@@ -79,7 +79,7 @@ class TestCreateSave:
             items = {r[0] for r in conn.execute("SELECT item_id FROM Item_Definitions;")}
             meta = dict(conn.execute("SELECT key, value FROM Save_Meta;").fetchall())
             saves = conn.execute("SELECT save_id, player_name FROM Saves;").fetchall()
-        assert entities == {"alice"}
+        assert entities == {"alice", "player"}
         assert items == {"sword"}
         assert meta["universe_source"] == str(universe_db.parent.parent)
         assert saves == [(info["save_id"], "Hero")]

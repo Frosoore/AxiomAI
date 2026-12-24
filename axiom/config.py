@@ -244,50 +244,6 @@ OPENAI_COMPAT_PROVIDERS: dict[str, tuple[str, str, str, int | None]] = {
 CLOUD_BACKENDS: tuple[str, ...] = ("gemini", *OPENAI_COMPAT_PROVIDERS)
 
 
-# ---------------------------------------------------------------------------
-# Built-in key pools (TICKET-062)
-#
-# The published engine ships with NO key. An embedding application (the Axiom
-# AI GUI during the public beta) can register a pool of shared keys for a
-# provider; they are used — with automatic rotation on auth/quota errors —
-# whenever the user has not entered their own key for that provider.
-# Bearer-auth providers only (rotation swaps the Authorization header).
-# ---------------------------------------------------------------------------
-
-_BUILTIN_KEYS: dict[str, list[str]] = {}
-
-
-def register_builtin_keys(provider: str, keys: list[str]) -> None:
-    """Register shared fallback keys for an OpenAI-compatible provider.
-
-    Args:
-        provider: One of OPENAI_COMPAT_PROVIDERS (e.g. "fireworks").
-        keys:     Ordered key pool; empty entries are dropped. An empty list
-                  unregisters the provider.
-    """
-    cleaned = [k.strip() for k in keys if k and k.strip()]
-    if cleaned:
-        _BUILTIN_KEYS[provider] = cleaned
-    else:
-        _BUILTIN_KEYS.pop(provider, None)
-
-
-def get_builtin_keys(provider: str) -> list[str]:
-    """Return the registered key pool for a provider ([] when none)."""
-    return list(_BUILTIN_KEYS.get(provider, []))
-
-
-def uses_builtin_keys(config: AppConfig) -> bool:
-    """True when the active backend will run on the registered shared keys
-    (provider with a registered pool and no user key configured)."""
-    backend = config.llm_backend.lower().strip()
-    return (
-        backend in OPENAI_COMPAT_PROVIDERS
-        and not getattr(config, OPENAI_COMPAT_PROVIDERS[backend][1]).strip()
-        and bool(_BUILTIN_KEYS.get(backend))
-    )
-
-
 # Cache de load_config (QA-042.1) : tr() et les chemins chauds rechargent la
 # config en boucle — sans cache, chaque appel relisait settings.json ET
 # refaisait un connect sqlite (create_global_db). Invalidation par mtime du
@@ -546,18 +502,11 @@ def build_llm_from_config(config: AppConfig, model_override: str | None = None) 
     if backend in OPENAI_COMPAT_PROVIDERS:
         base_url, key_field, model_field, max_stops = OPENAI_COMPAT_PROVIDERS[backend]
         api_key = getattr(config, key_field).strip()
-        fallback_keys: list[str] = []
         if not api_key:
-            # No user key: fall back to the registered shared pool, with the
-            # remaining keys as rotation spares (TICKET-062).
-            builtin = get_builtin_keys(backend)
-            if builtin:
-                api_key, fallback_keys = builtin[0], builtin[1:]
-            else:
-                raise ValueError(
-                    f"'{backend}' backend selected but no API key is configured. "
-                    "Add your key in File → Settings → Cloud."
-                )
+            raise ValueError(
+                f"'{backend}' backend selected but no API key is configured. "
+                "Add your key in File → Settings → Cloud."
+            )
         extra_headers = None
         if backend == "claude":
             # Anthropic's OpenAI-compat layer accepts the native x-api-key on
@@ -575,7 +524,6 @@ def build_llm_from_config(config: AppConfig, model_override: str | None = None) 
             model_name=model_override if model_override else getattr(config, model_field),
             extra_headers=extra_headers,
             max_stop_sequences=max_stops,
-            fallback_api_keys=fallback_keys,
             temperature=getattr(config, "llm_temperature", getattr(config, "universal_temperature", 1.12)),
             top_p=getattr(config, "llm_top_p", 1.0),
             allow_local_samplers=False,
@@ -583,10 +531,6 @@ def build_llm_from_config(config: AppConfig, model_override: str | None = None) 
 
     if backend == "gemini":
         gem_key = (config.gemini_api_key or "").strip()
-        if not gem_key:
-            builtin = get_builtin_keys("gemini")
-            if builtin:
-                gem_key = builtin[0]
         if not gem_key:
             raise ValueError(
                 "Gemini backend selected but no API key is configured. "

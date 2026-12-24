@@ -4,12 +4,16 @@ axiom/backup.py
 Utility for automated Axiom AI database backups before destructive operations.
 """
 
+import re
 import shutil
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 
 from axiom.logger import logger
+
+# Rewind copies kept per database; older ones are removed when a new one is made.
+KEPT_REWIND_COPIES = 10
 
 
 def create_auto_backup(db_path: str, reason: str) -> str | None:
@@ -63,6 +67,7 @@ def create_auto_backup(db_path: str, reason: str) -> str | None:
                     shutil.copy2(aux_file, backup_path.with_name(backup_filename + suffix))
 
         _absorb_legacy_sidecars(backup_dir)
+        _prune_rewind_copies(backup_dir, db_name)
 
         logger.info(f"Automated backup created: {backup_path} (Reason: {reason})")
         return str(backup_path)
@@ -70,6 +75,23 @@ def create_auto_backup(db_path: str, reason: str) -> str | None:
     except Exception as e:
         logger.error(f"Failed to create automated backup for {db_path}: {e}")
         return None
+
+
+def _prune_rewind_copies(backup_dir: Path, db_name: str) -> None:
+    """Keep the most recent rewind copies of one database. Other copies (death of a
+    hardcore hero, other databases of the folder, files of the player) are left alone."""
+    pattern = re.compile(rf"(\d{{8}}_\d{{6}})_rewind_to_turn_\d+(?:_(\d+))?_{re.escape(db_name)}")
+    copies = []
+    for path in backup_dir.iterdir():
+        match = pattern.fullmatch(path.name)
+        if match:
+            copies.append((match[1], int(match[2] or 1), path))
+    for _, _, path in sorted(copies)[:-KEPT_REWIND_COPIES]:
+        try:
+            for name in (path.name, path.name + "-wal", path.name + "-shm"):
+                path.with_name(name).unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Old backup not removed (%s): %s", path, exc)
 
 
 def _checkpoint_wal(db_path: Path) -> bool:

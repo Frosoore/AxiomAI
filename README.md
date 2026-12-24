@@ -374,7 +374,7 @@ Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en
 Distributed under the **GNU Affero General Public License v3.0 (or later)**. See `LICENSE` for details.
 
 - **Attribution Notice:** Under AGPLv3 section 7(b), any redistribution must preserve the `NOTICE` file and credit the original project: *"Based on Axiom AI (https://github.com/Frosoore/AxiomAI) by Pinpanicaille and Frosoore."*
-- **Third-Party Mods:** the licensing of third-party mods is an **open question** (no exception to the AGPL has been decided; legal advice pending). Until then, the AGPL-3.0-or-later applies as-is.
+- **Third-Party Mods:** for now, every mod must be distributed under the AGPL-3.0-or-later.
 
 ---
 

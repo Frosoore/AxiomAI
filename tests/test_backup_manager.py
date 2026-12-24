@@ -105,3 +105,25 @@ def test_two_rewinds_in_a_second_keep_both_copies_and_a_failure_is_told(tmp_path
     assert len({create_auto_backup(db, "rewind") for _ in range(3)}) == 3
     monkeypatch.setattr(checkpoint, "_REWIND_BACKUP", lambda *_: None)
     assert checkpoint.CheckpointManager(db).rewind(save_id, 0)["backup_failed"] == 1
+
+
+def test_seules_les_dernieres_copies_de_retour_en_arriere_restent(tmp_path: Path):
+    from axiom.backup import KEPT_REWIND_COPIES
+
+    db = tmp_path / "demo.db"
+    _open_wal_db(db).close()
+    folder = tmp_path / "auto_backups"
+    folder.mkdir()
+    old = [folder / f"20250101_0000{n:02d}_rewind_to_turn_{n}_demo.db" for n in range(12)]
+    kept = [
+        folder / "20240101_000000_rewind_to_turn_3_my_demo.db",  # another database
+        folder / "20240101_000000_hardcore_death_demo.db",
+        folder / "notes_demo.db",
+    ]
+    for path in old + kept:
+        path.write_bytes(b"")
+
+    new = Path(create_auto_backup(str(db), "rewind_to_turn_4"))
+
+    assert new.exists() and all(p.exists() for p in kept)
+    assert [p for p in old if p.exists()] == old[-(KEPT_REWIND_COPIES - 1):]

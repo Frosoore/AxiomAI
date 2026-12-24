@@ -123,7 +123,8 @@ def test_the_provider_changes_only_when_the_player_changes_it(qtbot, registry):
 
     assert saved("someone.else") == "someone.else"  # provided by another mod
     assert saved("gemini", "living_memory") == "gemini" and saved("universal") == "universal"
-    assert saved("someone.else", "cloud_llm") == "gemini"
+    assert saved("someone.else", "cloud_llm") == "someone.else"  # looking is not choosing
+    assert saved("gemini", "universal_llm") == "gemini"
 
 
 def test_a_faulty_tab_does_not_block_the_settings(qtbot, registry):

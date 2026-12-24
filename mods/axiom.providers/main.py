@@ -24,10 +24,6 @@ def gemini_driver(cfg: AppConfig, model_override: str | None = None) -> LLMBacke
     from axiom.backends.gemini import GeminiClient
     key = (getattr(cfg, "gemini_api_key", "") or "").strip()
     if not key:
-        from axiom.config import get_builtin_keys
-        builtin = get_builtin_keys("gemini")
-        key = builtin[0] if builtin else ""
-    if not key:
         raise ValueError(
             "Gemini backend selected but no API key is configured. "
             "Add your key in File → Settings → Cloud."

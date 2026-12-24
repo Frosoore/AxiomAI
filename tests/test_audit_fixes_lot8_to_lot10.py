@@ -734,6 +734,8 @@ def test_lot10_web_and_qt_guards(tmp_path: Path) -> None:
             dlg._tabs.setCurrentWidget(dlg._univ_params_widget)
             assert dlg.collect_config().llm_backend == "gemini"
             dlg._tabs.setCurrentWidget(dlg.mod_tab("universal_llm"))
+            assert dlg.collect_config().llm_backend == "gemini"
+            dlg.mod_tab("universal_llm")._in_use.click()
             assert dlg.collect_config().llm_backend == "universal"
         finally:
             dlg.close()

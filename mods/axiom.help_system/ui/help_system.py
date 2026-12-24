@@ -133,6 +133,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "creator_files": (),
     "settings": (
         "tab_llm",
+        "use_local_ai",
         "base_url",
         "api_key",
         "main_model",
@@ -141,6 +142,7 @@ PAGES: dict[str, tuple[str, ...]] = {
         "time_model",
         "test_connection",
         "tab_cloud",
+        "use_cloud_ai",
         "cloud_provider",
         "cloud_key",
         "cloud_model",
@@ -237,11 +239,11 @@ CREATOR_TAB_PAGES: tuple[str, ...] = (
 # listed elements; the General group (always visible below the tabs) is appended.
 SETTINGS_TAB_PAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("settings_llm", (
-        "tab_llm", "base_url", "api_key", "main_model", "default_verbosity",
+        "tab_llm", "use_local_ai", "base_url", "api_key", "main_model", "default_verbosity",
         "extraction_model", "time_model", "test_connection",
     )),
     ("settings_cloud", (
-        "tab_cloud", "cloud_provider", "cloud_key", "cloud_model",
+        "tab_cloud", "use_cloud_ai", "cloud_provider", "cloud_key", "cloud_model",
         "browse_models", "gemini_fallback", "llm_rpm",
     )),
     ("settings_params", ("tab_params", "llm_temp", "llm_top_p", "llm_min_p", "llm_dry")),

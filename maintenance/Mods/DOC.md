@@ -508,7 +508,7 @@ Trampolines `@patchable`, secours `__code__`, visibilité, validation.
 `axiom mod new / validate / test`, rechargement à chaud, créateur LLM.
 
 ### Phase 5 — Store
-Préalable : trancher la licence des mods (AGPL imposée ou non), l'installeur de dépendances pip.
+Préalable : l'installeur de dépendances pip.
 
 ### Coordination (décision D-6)
 Pendant les phases 0b, 0c, 0d et 0f, **un seul propriétaire** de `axiom/arbitrator.py` et
@@ -550,9 +550,11 @@ Le chantier `Multiplayer/` (touche le tour) est **fini ou gelé avant 0f**.
 | — | 2026-10-03 | Revue de l'implémentation `mods` | Le §15/§16 « Grand bilan » ajouté par l'agent de Frosoore est retiré de ce document (→ `BILAN_AGENT_FROSOORE_NON_VALIDE.md`) ; la clause de licence ajoutée à `NOTICE` est retirée ; la licence des mods reste une **question reportée** |
 | — | 2026-12-24 | Le tour hors du noyau | Le tour (arbitre, prompt de narration, régénération) vit dans `axiom.turn` **avant** la fusion de `mods` dans `main`. Remplace le choix du 2026-10-03 (« `arbitrator.py` reste dans le noyau pour l'instant »), qui n'était pas inscrit ici |
 | — | 2026-12-24 | Mods de secours | Un mod déclare `fallback_for` dans son `mod.toml` ; le noyau ne nomme ni mod ni rôle (D2). Remplace la promotion en dur de `axiom.minimal_chat` (TICKET-128) |
+| — | 2026-12-24 | Licence des mods | **AGPL obligatoire pour tous les mods, « pour le moment »** (pinpanicaille). Remplace « à trancher avant le store » (D-9) |
+| — | 2026-12-24 | Fusion dans `main` | Seulement quand la feature est finie et relue ; les essais réels se font à ce moment-là |
+| — | 2026-12-24 | Store et PyPI | Store hébergé par pinpanicaille sur son serveur, plus tard ; `axiomai-engine` 1.0.0 publié après la fusion |
 
 ### Questions reportées (à trancher plus tard, pas maintenant)
-- Licence des mods tiers et du store (avis juridique avant la phase 5).
 - Installeur de dépendances pip (phase 5).
 - Utiliser `pluggy` comme brique interne des hooks : à **évaluer** en phase 1 (son ordre d'appel ne
   suit pas un load order utilisateur ; ne pas l'adopter d'office).

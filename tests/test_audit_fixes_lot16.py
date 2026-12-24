@@ -34,11 +34,11 @@ def game_env(tmp_path: Path):
     uni_db = compile_universe(myria_src, tmp_path / "myria.db", force=True)
     with get_connection(str(uni_db)) as conn:
         conn.execute(
-            "INSERT INTO Entities (entity_id, entity_type, entity_role, name, is_active) "
+            "INSERT OR REPLACE INTO Entities (entity_id, entity_type, entity_role, name, is_active) "
             "VALUES ('player', 'player', 'player', 'Hero', 1);"
         )
         conn.execute(
-            "INSERT INTO Entity_Stats (entity_id, stat_key, stat_value) VALUES "
+            "INSERT OR REPLACE INTO Entity_Stats (entity_id, stat_key, stat_value) VALUES "
             "('player', 'Health', '100'), ('player', 'Location', 'gilded_compass');"
         )
         conn.commit()

@@ -1610,3 +1610,46 @@ mods en octobre. Pages vides ou en erreur à la génération.
 - À traiter avec TICKET-111 : `ArbitratorResult` porte un nom et des champs de JDR dans le noyau.
 
 ---
+
+---
+
+## Décisions utilisateur du 2026-12-24 — TICKET-099 et 150
+
+| N° | Titre | Résolution |
+|----|-------|------------|
+| TICKET-099| **Clés Fireworks intégrées expirées (2026-06-30) mais `BUILTIN_KEYS_ENABLED = True`** → un nouvel utilisateur est configuré par défaut sur des clés mortes | ✅ résolu (2026-12-24 : clés, interrupteur et réglage par défaut supprimés : chacun met sa clé, un nouveau joueur part sur l'IA locale) |
+| TICKET-150| **Myria : le joueur n'a pas de personnage** → tout objet, lieu ou stat donné au joueur est refusé, et l'IA reçoit la consigne de raconter un échec | ✅ résolu (2026-12-24 : fiche dans `universes/Myria/entities/player.toml` ; toute partie sans joueur en reçoit un, parties et copies existantes complétées) |
+
+### TICKET-099 — Clés intégrées expirées toujours proposées
+
+**Découvert le 2026-09-22** (mise à jour du site). `core/builtin_keys.py::BUILTIN_KEYS_ENABLED` vaut
+encore `True`, alors que le pool Fireworks prépayé a expiré le 2026-06-30 (TICKET-062 item 2). Au premier
+lancement, `apply_beta_defaults()` configure donc le backend `fireworks` sur des clés mortes : le premier
+tour d'un nouvel utilisateur échoue au lieu d'afficher « ajoute ta clé dans les Réglages ».
+La bannière du site qui annonçait ces clés a été retirée le 2026-09-22.
+
+**Options.** (a) passer `BUILTIN_KEYS_ENABLED = False` (le commentaire du module prévoit exactement ce
+cas : rien n'est supprimé, réactivable) ; (b) renouveler/recharger le pool.
+**Priorité :** haute pour l'expérience d'un nouvel utilisateur — une ligne à changer une fois décidé.
+
+---
+
+> Tickets 100→105 : bugs trouvés par la critique du système de mods (`maintenance/Mods/CRITIQUE.md`)
+> et **confirmés** par l'arbitrage (`maintenance/Mods/ARBITRAGE.md`, rangs 3/6/16/21/22/24).
+> Décision utilisateur D-1 (2026-09-26) : corriger **tout de suite**, en tickets normaux, hors chantier mods.
+
+### TICKET-150 — Nouvelle partie dans Myria : le joueur n'a pas de personnage
+
+**Constat (essai de l'application web, 2026-12-24) :** aucun univers fourni ne définit d'entité joueur, et
+`create_save` n'en crée pas (`create_player_entity` n'est appelé que par le Studio). Le tour joue pour `player`,
+qui n'existe pas dans `Entities` : `axiom.inventory` répond `Unknown holder: entity:player`, `axiom.world`
+`Unknown entity: player`. Rien n'est enregistré, et le tour suivant reçoit « the previous action failed ».
+La fiche du joueur et son lieu sont absents de l'écran. Antérieur aux mods. Les tests ne le voyaient pas : ils
+ajoutent `player` à la main.
+
+**Piste :** dans `create_save`, si l'univers n'a pas de personnage joueur, créer `player` (origine `runtime`,
+nom et description choisis à la création). **À décider :** ses valeurs de départ (Myria : Health 100, Arcane
+Focus 100, Coin 50, lieu `gilded_compass` ?), à écrire de préférence dans l'univers. Les parties existantes
+sont aussi à compléter.
+
+---

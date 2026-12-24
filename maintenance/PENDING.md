@@ -22,14 +22,13 @@
 | TICKET-083| **Croyances : fuite temporelle au rewind** (`created_turn_id = min(tours des sources)` → une croyance survit à un rembobinage avant qu'elle ait été consolidée) | ouvert — QA Hindsight 2 (2026-06-19), sévérité basse-moyenne |
 | TICKET-084| **Budget de prompt `living` = jusqu'à 3× `rag_chunk_count`** (croyances + faits + chunks narratifs cumulés) | ouvert — QA Hindsight 2 (2026-06-19), coût tokens |
 | TICKET-085| **Cache BM25 : `collection.get()` plein corpus tourne encore au cache-hit** (seul le build d'index est caché) | ouvert — QA Hindsight 2 (2026-06-19), micro-opt mineure |
-| TICKET-099| **Clés Fireworks intégrées expirées (2026-06-30) mais `BUILTIN_KEYS_ENABLED = True`** → un nouvel utilisateur est configuré par défaut sur des clés mortes | ouvert — **décision utilisateur** (couper l'interrupteur ou renouveler le pool) |
-| TICKET-150| **Myria : le joueur n'a pas de personnage** → tout objet, lieu ou stat donné au joueur est refusé, et l'IA reçoit la consigne de raconter un échec | ouvert — **décision utilisateur** (valeurs de départ), priorité haute |
 | TICKET-151| **`axiom play` affiche toutes les introductions à la suite, avec la ligne `---VARIANT---`** (Myria en a deux), au lieu de la première | ouvert — mineur |
 | TICKET-152| **Mods « données seules » (DOC §6, §11) : rien ne lit le dossier `data/` d'un mod** — un mod sans code est accepté, affiché actif, et n'a aucun effet | ouvert — promesse de la vision non réalisée |
 | TICKET-153| **Installation « tous / aucun / au choix » (DOC §4.4) absente** : tous les mods officiels sont actifs au premier lancement, on décoche ensuite | ouvert — promesse de la vision non réalisée |
 | TICKET-154| **L'interface web n'est pas vraiment un mod** : `axiom.ui.web` (192 lignes) ne fait qu'autoriser `main_web.py` et `web/`, restés à la racine ; `workers/` et `core/` servent à Qt depuis la racine | ouvert — dette d'architecture |
 | TICKET-155| **Créateur de mods par IA absent de l'application de bureau** (web et terminal seulement) ; jamais essayé avec une vraie IA | ouvert |
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |
+| TICKET-157| **Refaire toutes les interfaces** (web, bureau) : jugées trop ardues, pas assez claires (utilisateur, 2026-12-24) | ouvert — à terme ; à grouper avec TICKET-154 |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
 Réserves portées dans `DONE.md` : TICKET-058 (activer GitHub Pages — droits admin — puis
@@ -353,40 +352,6 @@ l'index (clé identique), invalidés par la même empreinte — au prix d'un peu
 sur le corpus lore figé ; négligeable sur petits volumes. À ne faire que si un profilage le justifie.
 
 **Priorité :** très basse — micro-optimisation. Le fix TICKET-078 (le vrai poste de coût) tient.
-
----
-
-## TICKET-099 — Clés intégrées expirées toujours proposées
-
-**Découvert le 2026-09-22** (mise à jour du site). `core/builtin_keys.py::BUILTIN_KEYS_ENABLED` vaut
-encore `True`, alors que le pool Fireworks prépayé a expiré le 2026-06-30 (TICKET-062 item 2). Au premier
-lancement, `apply_beta_defaults()` configure donc le backend `fireworks` sur des clés mortes : le premier
-tour d'un nouvel utilisateur échoue au lieu d'afficher « ajoute ta clé dans les Réglages ».
-La bannière du site qui annonçait ces clés a été retirée le 2026-09-22.
-
-**Options.** (a) passer `BUILTIN_KEYS_ENABLED = False` (le commentaire du module prévoit exactement ce
-cas : rien n'est supprimé, réactivable) ; (b) renouveler/recharger le pool.
-**Priorité :** haute pour l'expérience d'un nouvel utilisateur — une ligne à changer une fois décidé.
-
----
-
-> Tickets 100→105 : bugs trouvés par la critique du système de mods (`maintenance/Mods/CRITIQUE.md`)
-> et **confirmés** par l'arbitrage (`maintenance/Mods/ARBITRAGE.md`, rangs 3/6/16/21/22/24).
-> Décision utilisateur D-1 (2026-09-26) : corriger **tout de suite**, en tickets normaux, hors chantier mods.
-
-## TICKET-150 — Nouvelle partie dans Myria : le joueur n'a pas de personnage
-
-**Constat (essai de l'application web, 2026-12-24) :** aucun univers fourni ne définit d'entité joueur, et
-`create_save` n'en crée pas (`create_player_entity` n'est appelé que par le Studio). Le tour joue pour `player`,
-qui n'existe pas dans `Entities` : `axiom.inventory` répond `Unknown holder: entity:player`, `axiom.world`
-`Unknown entity: player`. Rien n'est enregistré, et le tour suivant reçoit « the previous action failed ».
-La fiche du joueur et son lieu sont absents de l'écran. Antérieur aux mods. Les tests ne le voyaient pas : ils
-ajoutent `player` à la main.
-
-**Piste :** dans `create_save`, si l'univers n'a pas de personnage joueur, créer `player` (origine `runtime`,
-nom et description choisis à la création). **À décider :** ses valeurs de départ (Myria : Health 100, Arcane
-Focus 100, Coin 50, lieu `gilded_compass` ?), à écrire de préférence dans l'univers. Les parties existantes
-sont aussi à compléter.
 
 ---
 

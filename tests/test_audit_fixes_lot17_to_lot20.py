@@ -124,8 +124,8 @@ def test_lot17_settings_dialog_maps_claude_to_anthropic_fields():
     tab = CloudSettingsTab()
     tab._cloud_provider_combo.setCurrentIndex(tab._cloud_provider_combo.findData("claude"))
     tab._cloud_key.setText("k")
-    cfg, builtin = tab._draft_config()
-    assert (cfg.llm_backend, cfg.anthropic_api_key, builtin) == ("claude", "k", False)
+    cfg = tab._draft_config()
+    assert (cfg.llm_backend, cfg.anthropic_api_key) == ("claude", "k")
 
 
 def test_lot17_vector_memory_close_and_rag_lru_eviction(tmp_path: Path):

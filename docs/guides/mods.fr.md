@@ -179,7 +179,7 @@ Le joueur est prévenu au début de la partie s'il en manque un ; rien n'est imp
 
 - **Dépendances Python (`[python].requires`) :** Les mods déclarent leurs dépendances Python dans `mod.toml`. Le chargeur vérifie statiquement ces dépendances au démarrage et désactive gracieusement le mod avec un avertissement si des packages manquent (Règle D-7), sans lancer d'installation `pip` cachée.
 - **Mod de secours (`[ordering] fallback_for`) :** un mod qui fournit un rôle (`provides = ["turn_pipeline"]`) peut ajouter `fallback_for = ["turn_pipeline"]` : il est chargé dès qu'aucun autre mod ne fournit ce rôle, même s'il est désactivé par défaut, sauf si l'utilisateur l'a coupé lui-même. S'il y en a plusieurs, l'ordre de l'utilisateur décide.
-- **Licence des mods tiers : question ouverte.** Aucune exception de licence pour les mods n'a été décidée ; tant que les auteurs n'ont pas tranché (après avis juridique), la licence AGPL-3.0-or-later du projet s'applique telle quelle. `docs/licensing_mods.md` est un brouillon non validé.
+- **Licence des mods :** pour le moment, tout mod doit être distribué sous AGPL-3.0-or-later, comme le projet.
 
 ---
 

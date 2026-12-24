@@ -405,12 +405,6 @@ def main() -> None:
     from core.bundled_universes import install_bundled_universes
     install_bundled_universes()
 
-    # TICKET-062 : shared beta keys (used only when the user has no own key)
-    # + zero-config default backend on the very first launch.
-    from core.builtin_keys import apply_beta_defaults, register_builtin_providers
-    register_builtin_providers()
-    apply_beta_defaults()
-
     # The process modpack: bootstrapped once, shared by the UI and every Session (D-4).
     # The Qt interface is a mod: it starts only if it really loaded (its turn
     # pipeline included), not just because its box is checked.

@@ -11,11 +11,13 @@ Hub library (`~/AxiomAI/universes/<name>/`), where the normal discovery
 Each bundle is offered ONCE ever, tracked in a marker file: a user who
 deletes the universe from their library must not get it back on every
 launch. An existing folder with the same name is never overwritten.
+One exception: a copy without any player character receives the bundled one.
 """
 
 from __future__ import annotations
 
 import shutil
+import tomllib
 from pathlib import Path
 
 from axiom.compile import CACHE_DIRNAME
@@ -30,6 +32,33 @@ _SOURCE_MARKER = "universe.toml"
 # The compile cache is rebuilt by discovery on the user's machine; .git would
 # be the repo's own metadata.
 _EXCLUDED_TOP_LEVEL = (CACHE_DIRNAME, ".git")
+
+
+def _add_missing_player(src: Path, dest: Path) -> None:
+    """Give its player character to a copy installed before the bundle had one.
+
+    Only that file is added, and only to a copy of the same universe (it has the
+    starting place) where nobody defined a player.
+    """
+    try:
+        player = src / "entities" / "player.toml"
+        places = dest / "locations" / "map.toml"
+        if not player.is_file() or not places.is_file():
+            return
+        start = tomllib.loads(player.read_text(encoding="utf-8"))["stats"]["Location"]
+        known = tomllib.loads(places.read_text(encoding="utf-8")).get("locations", [])
+        if start not in [place.get("location_id") for place in known]:
+            return
+        for path in (dest / "entities").glob("*.toml"):
+            if tomllib.loads(path.read_text(encoding="utf-8")).get("entity_type") == "player":
+                return
+        target = dest / "entities" / "player.toml"
+        if not target.exists():
+            target.parent.mkdir(exist_ok=True)
+            shutil.copy2(player, target)
+            logger.info("Player character added to the universe '%s'.", dest.name)
+    except Exception as exc:  # noqa: BLE001 — a broken copy must not stop the others
+        logger.warning("Player character not added to '%s': %s", dest, exc)
 
 
 def install_bundled_universes(
@@ -63,9 +92,12 @@ def install_bundled_universes(
             }
 
         for src in sorted(p for p in bundle_root.iterdir() if p.is_dir()):
-            if not (src / _SOURCE_MARKER).is_file() or src.name in offered:
+            if not (src / _SOURCE_MARKER).is_file():
                 continue
             dest = library_dir / src.name
+            _add_missing_player(src, dest)
+            if src.name in offered:
+                continue
             if dest.exists():
                 logger.info(
                     "Bundled universe '%s' not installed: '%s' already exists.",

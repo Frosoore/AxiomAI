@@ -241,6 +241,7 @@ def create_save(
                 )
             conn.commit()
 
+        _ensure_player(container)
         final_db = finalize_save_container(container, actual_id)
     except BaseException:
         _remove_db_files(container)
@@ -500,7 +501,7 @@ def refresh_save_definition(save_db: str | Path) -> bool:
 
     No-op (False) for an embedded save, a save with no linked source, or one
     already up to date. A malformed source is ignored (the save stays
-    playable as-is).
+    playable as-is). Also gives a player character to a save that has none.
     """
     save_db = Path(save_db)
     from axiom.schema import migrate_schema
@@ -512,7 +513,49 @@ def refresh_save_definition(save_db: str | Path) -> bool:
 
     if not is_separated_save_db(save_db):
         return False
+    refreshed = _refresh_from_source(save_db)
+    _ensure_player(save_db)
+    return refreshed
 
+
+def _ensure_player(save_db: Path) -> None:
+    """Make sure the save has a player character, under the name the player chose.
+
+    Without one, everything the turn changes for the player is refused (unknown
+    entity). A universe may define it, with its starting stats and without a name.
+    """
+    with closing(sqlite3.connect(str(save_db))) as conn, conn:
+        save = conn.execute("SELECT save_id, player_name FROM Saves LIMIT 1;").fetchone()
+        if save is None:
+            return
+        save_id, name = save[0], (save[1] or "").strip() or "Player"
+        player = conn.execute(
+            "SELECT entity_id, name FROM Entities "
+            "WHERE COALESCE(entity_role, entity_type) = 'player' AND is_active = 1 LIMIT 1;"
+        ).fetchone()
+        if player is None:
+            conn.execute(
+                "INSERT OR IGNORE INTO Entities (entity_id, name, entity_type, entity_role, description, "
+                "is_active, origin) VALUES ('player', ?, 'player', 'player', '', 1, 'runtime');",
+                (name,),
+            )
+            return
+        if player[1] == player[0]:  # not named by the universe
+            conn.execute("UPDATE Entities SET name = ? WHERE entity_id = ?;", (name, player[0]))
+        # A player that the universe received after this game started
+        new_stats = conn.execute(
+            "SELECT 1 FROM Entity_Stats WHERE entity_id = ? AND NOT EXISTS "
+            "(SELECT 1 FROM State_Cache WHERE save_id = ? AND entity_id = ? "
+            " AND stat_key = Entity_Stats.stat_key) LIMIT 1;",
+            (player[0], save_id, player[0]),
+        ).fetchone()
+        started = conn.execute("SELECT 1 FROM State_Cache WHERE save_id = ? LIMIT 1;", (save_id,)).fetchone()
+    if new_stats and started:
+        from axiom.events import EventSourcer
+        EventSourcer(str(save_db)).rebuild_state_cache(save_id)
+
+
+def _refresh_from_source(save_db: Path) -> bool:
     with closing(sqlite3.connect(str(save_db))) as conn:
         meta = dict(conn.execute("SELECT key, value FROM Save_Meta;").fetchall())
     src = meta.get("universe_source") or ""

@@ -244,9 +244,7 @@ def isolated_axiom_data_dir(tmp_path, tmp_path_factory, monkeypatch):
         pass
 
     from axiom.kernel import loader as _loader, registry as _kernel_registry
-    from axiom import config as _axiom_config
     active_before, process_before = _kernel_registry.get_active_registry(), _loader._PROCESS_REGISTRY
-    builtin_keys_before = dict(_axiom_config._BUILTIN_KEYS)
 
     yield data_dir
 
@@ -255,8 +253,6 @@ def isolated_axiom_data_dir(tmp_path, tmp_path_factory, monkeypatch):
     _kernel_registry.set_active_registry(active_before)
     _loader._PROCESS_REGISTRY = process_before
     _loader.forget_declared_storage()
-    _axiom_config._BUILTIN_KEYS.clear()
-    _axiom_config._BUILTIN_KEYS.update(builtin_keys_before)
     _db_tasks = sys.modules.get("workers.db_tasks")
     if _db_tasks is not None:  # tasks built but never run by the test
         with _db_tasks._ACTIVE_LOCK:

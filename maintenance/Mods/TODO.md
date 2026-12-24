@@ -26,8 +26,8 @@
 - [x] TICKET-089 (étendu) — tables runtime des mods exclues des exports définition seule (normaliser la casse dans `export_db_to_axiom`)
 
 ## Coordination (D-6)
-- [ ] Propriétaire unique de `arbitrator.py`/`session.py` formalisé dans `maintenance/collab/`
-- [ ] Statut de `Multiplayer/` (fini ou gelé)
+- [x] Frosoore ne touche pas au dépôt ces prochains jours (2026-12-24, pinpanicaille)
+- [x] `Multiplayer/` : gelé jusqu'à la fin de la feature mods (probablement pas terminé, à retravailler ensuite)
 
 ## Phase 0 — Assainir le moteur
 - [x] 0a. Harnais golden (`axiom/testing/golden_harness.py`, `tests/test_golden_step.py`) [TICKET-112, TICKET-114] : clés de scénario alignées (`"modifiers"`, `"session_lore"`), toutes les tables runtime peuplées et mutées à T9–T10 (`Facts`, `Observations`, `Mental_Models`, `Active_Modifiers`, `Mod_KV`, `Snapshots`, `Fired_Scheduled_Events`), fork mi-partie + rewind T8 + pack/unpack `.axiomsave` diff nul, contrôle positif sur le test d'époque, comparaison insensible à la casse (Lot 7)
@@ -104,7 +104,9 @@
 - [~] Client de store (recherche/installation, SHA-256) [S3, S4] :
   - [x] Protection Zip Slip + staging atomique + sélection SemVer dans `axiom/kernel/store.py` et `axiom/kernel/tester.py` (Lot 3)
   - [ ] Catalogue distant publié + commande `uninstall` (gelé jusqu'à publication du store)
-- [ ] Licence des mods — **question ouverte** (avis juridique requis ; clause retirée de `NOTICE`) [S2]
+- [x] Licence des mods : AGPL obligatoire pour le moment (2026-12-24) [S2]
+- [ ] Héberger le store sur le serveur de pinpanicaille (plus tard)
+- [ ] Publier `axiomai-engine` 1.0.0 (après la fusion dans `main`)
 - [x] Paquet PyPI « noyau seul » fonctionnel (`export_engine.py`) [S5] :
   - [x] Mods de base inclus à l'export (`phase-5-paquet-autonome/`) pour que `Session.take_turn()` et `resolve_llm_backend()` fonctionnent hors du repo
 

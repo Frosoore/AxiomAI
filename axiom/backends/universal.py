@@ -66,8 +66,7 @@ class UniversalClient(LLMBackend):
         fallback_api_keys: Optional pool of spare Bearer keys. When a request
                     fails with an auth/quota status (401/402/403/429), the
                     client switches to the next key — stickily — and retries,
-                    until the pool is exhausted (TICKET-062: shared beta
-                    keys). Only meaningful with Bearer auth (`api_key`).
+                    until the pool is exhausted. Only meaningful with Bearer auth (`api_key`).
     """
 
     def __init__(

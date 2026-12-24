@@ -1,0 +1,11 @@
+entity_id = "player"
+entity_type = "player"
+description = "The player's character. Their name, origin and trade are chosen when the game starts."
+is_active = true
+
+[stats]
+"Arcane Focus" = "100"
+Coin = "50"
+Health = "100"
+Location = "gilded_compass"
+Notoriety = "0"

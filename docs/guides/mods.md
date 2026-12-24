@@ -179,7 +179,7 @@ The player is told at the start of a game when one is missing; nothing is impose
 
 - **Lightweight Python Dependencies (`[python].requires`):** Mods declare required third-party Python packages in their `mod.toml`. The loader verifies them statically at boot time and gracefully disables the mod with an informative warning if requirements are unsatisfied (Rule D-7), without running hidden `pip` installs.
 - **Fallback mods (`[ordering] fallback_for`):** a mod providing a role (`provides = ["turn_pipeline"]`) may add `fallback_for = ["turn_pipeline"]`: it is loaded as soon as no other mod provides that role, even if disabled by default, unless the user turned it off. With several fallbacks, the user's mod order decides.
-- **Third-party mod licensing: open question.** No licensing exception for mods has been decided yet; until the authors decide (after legal advice), the project's AGPL-3.0-or-later license applies as-is. `docs/licensing_mods.md` is an unvalidated draft.
+- **Mod license:** for now, every mod must be distributed under the AGPL-3.0-or-later, like the project.
 
 ---
 

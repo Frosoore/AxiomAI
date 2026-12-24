@@ -49,3 +49,8 @@ faits (détail : dossiers `phase-2-*` et `phase-5-paquet-autonome/`). Le noyau n
 onglets Qt et mode Compagnon appartiennent aux mods ; activation à chaud ; `ctx.journal` ; `[schema]` ; partie de
 test automatique (`axiom mod test`). Relecture hostile triée dans `phase-2-relecture-nuit/`. Décisions laissées à
 l'utilisateur : licence des mods, store, D-6, publication PyPI, purge des copies de secours. Jamais essayé avec une vraie IA.
+
+**Décisions du 2026-12-24 (pinpanicaille) :** fusion dans `main` seulement quand tout est fini et relu, essais réels à ce
+moment-là ; mods en AGPL obligatoire pour le moment ; store sur son serveur, plus tard ; PyPI après la fusion ; interfaces à
+refaire à terme (TICKET-157).
+Commit et push libres sur la branche de session (feu vert permanent) ; jamais `main` ni `mods` sans accord. Multijoueur gelé jusqu'à la fin des mods.

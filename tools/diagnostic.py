@@ -283,7 +283,7 @@ def _backend_model_and_keyfield(cfg) -> tuple[str, str]:
 def _check_config() -> Section:
     sec = Section(_tr("diag_sec_configuration"))
     try:
-        from axiom.config import load_config, uses_builtin_keys
+        from axiom.config import load_config
     except Exception as exc:  # noqa: BLE001
         sec.add(_tr("diag_check_load_settings"), FAIL,
                 _tr("diag_cfg_import_error", exc=exc))
@@ -299,17 +299,9 @@ def _check_config() -> Section:
     model, key_field = _backend_model_and_keyfield(cfg)
     sec.add(_tr("diag_check_model"), OK, model)
 
-    builtin = False
-    try:
-        builtin = uses_builtin_keys(cfg)
-    except Exception:
-        pass
-    if builtin:
-        sec.add(_tr("diag_check_api_key"), OK, _tr("diag_key_builtin"))
-    else:
-        has_key = bool(str(getattr(cfg, key_field, "")).strip())
-        sec.add(_tr("diag_check_api_key"), OK if has_key else WARN,
-                _tr("diag_key_personal") if has_key else _tr("diag_key_none"))
+    has_key = bool(str(getattr(cfg, key_field, "")).strip())
+    sec.add(_tr("diag_check_api_key"), OK if has_key else WARN,
+            _tr("diag_key_personal") if has_key else _tr("diag_key_none"))
     sec.add(_tr("diag_check_timekeeper"), OK,
             _tr("diag_timekeeper_enabled") if cfg.timekeeper_enabled
             else _tr("diag_timekeeper_disabled"))
@@ -479,17 +471,6 @@ def _check_tests() -> Section:
 
 def run_diagnostics(*, run_tests: bool = False, offline: bool = False) -> list[Section]:
     """Run every health check and return the sections (GUI + CLI share this)."""
-    # Mirror the app's startup so the config/backend checks see the SAME runtime
-    # a real launch would: register the shared beta-key pool (a zero-config
-    # tester relies on it — without this the backend check would falsely fail on
-    # "no API key"). Never applies beta defaults: diagnostics must not mutate
-    # settings.
-    try:
-        from core.builtin_keys import register_builtin_providers
-        register_builtin_providers()
-    except Exception:  # noqa: BLE001 — engine-only context: just skip
-        pass
-
     sections = [
         _check_environment(),
         _check_packages(),

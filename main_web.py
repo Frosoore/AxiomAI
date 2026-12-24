@@ -3602,13 +3602,7 @@ def run_server(port=8000):
     from axiom.config import load_config
     from axiom.kernel.loader import get_kernel_registry, interface_unavailable_message
 
-    # Match Qt startup provisioning (bundled universes + beta defaults) safely
-    try:
-        from core.builtin_keys import apply_beta_defaults, register_builtin_providers
-        register_builtin_providers()
-        apply_beta_defaults()
-    except Exception:
-        logger.debug("Web server builtin provider/beta defaults skipped", exc_info=True)
+    # Match Qt startup provisioning (bundled universes) safely
     try:
         from core.bundled_universes import install_bundled_universes
         install_bundled_universes()
