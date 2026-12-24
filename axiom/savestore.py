@@ -640,6 +640,7 @@ def check_save_modpack_compatibility(
       'version_mismatches': [{id, save_version, current_version}],
       'changed_mods': ids with the same version but a different content (hash),
       'extra_mods': ids loaded now but not recorded in the save.
+
     A save without record (older save, engine without mods) is compatible.
     """
     result: dict[str, Any] = {

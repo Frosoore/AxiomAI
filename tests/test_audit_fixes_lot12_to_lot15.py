@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+
+import pytest
 import threading
 import urllib.error
 import urllib.parse
@@ -151,7 +153,7 @@ def test_lot12_c4_session_load_refreshes_mode(tmp_path):
         set_active_registry(prev)
 
 
-def test_lot12_c5_c6_living_memory_extract_now_and_refresh_models(tmp_path):
+def test_lot12_c5_c6_living_memory_extract_now_and_refresh_models(tmp_path, monkeypatch):
     """C5 & C6: distil_turns_to_memory works with epoch!=None and epoch_checker=None
     (run_extract_now path), and _refresh_models accepts raise_on_error without NameError."""
     from axiom.db_helpers import create_new_save, provision_blank_universe
@@ -189,7 +191,15 @@ def test_lot12_c5_c6_living_memory_extract_now_and_refresh_models(tmp_path):
         def complete(self, messages, **kwargs):
             raise RuntimeError("boom")
 
+    from mods.axiom.living_memory import living_memory
+
+    asked = []
+    monkeypatch.setattr(living_memory, "affected_subjects", lambda _actions: ["Hero"])
+    monkeypatch.setattr(living_memory, "reflect", lambda *_a, **_k: asked.append(1) or 1 / 0)
     assert _refresh_models(_BrokenLLM(), str(db), sid, 1, [], None, raise_on_error=False) == 0
+    with pytest.raises(ZeroDivisionError):
+        _refresh_models(_BrokenLLM(), str(db), sid, 1, [], None, raise_on_error=True)
+    assert len(asked) == 2
 
 
 def test_lot12_c7_axiom_mod_dev_reloads_cleanly():

@@ -76,11 +76,11 @@ Chaque ligne a été prouvée par un script ou un tracé complet. Ordre : perte 
 - [x] D19 Web : texte tapé perdu si le tour échoue ; messages effacés aussitôt ; coupure de flux muette
 
 ## E. Documentation
-- [ ] E1 21 phrases fausses (README, guides, architecture, site)
+- [x] E1 21 phrases fausses (README, guides, architecture, site)
 
 ## F. Tests qui rassurent à tort
-- [ ] F1 10 tests qui passent même si la fonction est cassée
-- [ ] F2 Promesses de la vision sans test : régénération sans effets des mods, données dormantes, aucun patch officiel
+- [x] F1 10 tests qui passent même si la fonction est cassée
+- [x] F2 Promesses de la vision sans test : régénération sans effets des mods, données dormantes, aucun patch officiel
 
 ## G. Écran de jeu du bureau
 - [x] G1 Mort en Hardcore jamais appliquée ; supprime l'univers si la partie est dedans

@@ -68,7 +68,7 @@ def test_2_illustrations_disabled_removes_tab_and_hides_tabletop_button(qtbot, m
     qtbot.addWidget(tabletop)
 
     assert hasattr(tabletop, "_image_btn")
-    assert not tabletop._image_btn.isVisible() or not tabletop._image_btn.isEnabled()
+    assert tabletop._image_btn.isHidden()
 
 
 def test_3_living_memory_disabled_removes_tab_and_hides_memory_button(qtbot, monkeypatch) -> None:
@@ -93,7 +93,8 @@ def test_3_living_memory_disabled_removes_tab_and_hides_memory_button(qtbot, mon
     qtbot.addWidget(tabletop)
 
     assert hasattr(tabletop, "_memory_btn")
-    assert not tabletop._memory_btn.isVisible()
+    assert tabletop._memory_btn.isHidden()
+    assert not tabletop._image_btn.isHidden()  # the others stay
 
 
 def test_4_time_disabled_hides_time_label(qtbot, monkeypatch) -> None:
@@ -106,7 +107,7 @@ def test_4_time_disabled_hides_time_label(qtbot, monkeypatch) -> None:
     qtbot.addWidget(tabletop)
 
     assert hasattr(tabletop, "_time_label")
-    assert not tabletop._time_label.isVisible()
+    assert tabletop._time_label.isHidden()
 
 
 def test_5_inventory_disabled_omits_inventory_tab_in_sidebar(qtbot, monkeypatch) -> None:

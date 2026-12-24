@@ -137,6 +137,37 @@ def test_lot8_c2_c3_stat_dynamics_modifier_no_double_count_and_fk(tmp_path: Path
     assert total_delta <= 20.0 + 1e-6, f"Double-counted modifier delta: {total_delta}"
 
 
+def test_a_modifier_is_not_written_into_the_value_it_changes(tmp_path: Path) -> None:
+    """The tick starts from the value without its modifiers: 100 shown, of which 60 of
+    modifier, heals from 40, not from 100."""
+    from types import SimpleNamespace
+
+    from axiom.schema import create_universe_db, get_connection
+    from axiom.turn_batch import TurnWriteBatch
+    from mods.core.stat_dynamics.main import on_arbitrate_stats
+
+    db_path = str(tmp_path / "tick.db")
+    create_universe_db(db_path)
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "INSERT INTO Stat_Definitions (stat_id, name, value_type, parameters) VALUES ('wound', 'Wound', 'numeric', ?);",
+            (json.dumps({"min": 0, "max": 100, "temporary": True,
+                         "dynamics": {"kind": "heal", "resting": 0, "heal_minutes": 100}}),),
+        )
+        conn.commit()
+
+    def tick(deltas):
+        ctx = SimpleNamespace(
+            db_path=db_path, save_id="s1", turn_id=1, elapsed_minutes=50, new_time=50, stat_events=[],
+            all_stats={"hero": {"Wound": "100"}}, _modifier_deltas=deltas, write_batch=TurnWriteBatch(), applied_changes=[],
+        )
+        on_arbitrate_stats(ctx)
+        return [float(e[4]["value"]) for e in ctx.write_batch.events if e[2] == "stat_set"]
+
+    whole, base = tick({}), tick({"hero": {"Wound": 60.0}})
+    assert whole and base and base[0] < 40 < whole[0]
+
+
 def test_lot8_c4_web_path_confinement(tmp_path: Path) -> None:
     """C4: main_web.py rejects paths outside universes / saves directories with HTTP 403."""
     import axiom.paths

@@ -59,7 +59,7 @@ system_prompt = "You are the narrator of a noir city of clockwork gods."
 # Long texts can live in their own file instead of inline:
 global_lore_file = "lore/_global_lore.md"     # or: global_lore = "…"
 first_message_file = "lore/_first_message.md" # or: first_message = "…"
-world_tension_level = "simmering unrest"
+world_tension_level = 0.6                     # 0.0 (calm) to 1.0
 
 [calendar]               # optional custom calendar
 minutes_per_hour = 60
@@ -197,10 +197,21 @@ A condition on a stat the character does not have is never met.
 
 ```toml
 [[locations]]
+location_id = "old_town"
+name = "The Old Town"
+scale = "district"
+
+[[locations]]
+location_id = "market"
+name = "The Market"
+scale = "poi"
+parent_id = "old_town"
+
+[[locations]]
 location_id = "tavern"
 name = "The Rusty Cog"
 scale = "poi"                    # e.g. "poi", "district", "city", "region"
-parent_id = "old_town"           # optional hierarchy
+parent_id = "old_town"           # optional; must be the id of another location
 description = "Smoke, gears and cheap gin."
 x = 12.5
 y = 4.0
@@ -273,7 +284,7 @@ Questions asked when a new game starts:
 [[questions]]
 setup_id = "origin"
 question = "Where do you come from?"
-type = "choice"                  # default: "text"
+type = "single_choice"           # "text" (default), "single_choice" or "multi_choice"
 options = ["The Foundry", "The Undercity", "Outside the walls"]
 max_selections = 1
 priority = 0

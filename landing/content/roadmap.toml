@@ -33,18 +33,13 @@ desc = "Fix the confusion between the turn-based system and in-game time. This i
 
 [[item]]
 status = "next"
-title = "Plugin system"
-desc = "Modify Axiom yourself. Add your own features and rules cleanly."
-
-[[item]]
-status = "next"
 title = "NPC actor model"
 desc = "Per-NPC memory already shipped (beliefs &amp; profiles); next we give NPCs a proper actor architecture so they act on their own, off-screen."
 
 [[item]]
 status = "next"
 title = "Test-system rework"
-desc = "Plus a plugin-test feature, so new tests are trivial to add."
+desc = "Make new tests trivial to add."
 
 [[item]]
 status = "next"
@@ -69,18 +64,8 @@ desc = "Regular updates to the Python engine documentation."
 # ---------------------------------------------------------------- FAR AWAY ----
 [[item]]
 status = "far"
-title = "Web UI for the engine"
-desc = "Play Axiom from the browser, on top of the headless engine."
-
-[[item]]
-status = "far"
-title = "Free plugin store"
-desc = "Search &amp; install plugins. Curated by us at first, then the community if it grows."
-
-[[item]]
-status = "far"
-title = "Auto plugin creator"
-desc = "Let your AI build a plugin for you from plain instructions."
+title = "Free mod store"
+desc = "Search &amp; install mods. Curated by us at first, then the community if it grows."
 
 [[item]]
 status = "far"
@@ -93,6 +78,18 @@ title = "Our own database · <code>sQript</code>"
 desc = "Replace SQL with a purpose-built database language &amp; format. Under design."
 
 # ------------------------------------------------------------ RECENTLY DONE ---
+[[item]]
+status = "done"
+date = "2026-12"
+title = "Mod system"
+desc = "Modify Axiom yourself: rules, memory, AI providers and interfaces are now mods you can turn off, replace or write, and your AI can build one from plain instructions. Early alpha."
+
+[[item]]
+status = "done"
+date = "2026-08"
+title = "Web UI for the engine"
+desc = "Play Axiom from the browser, on top of the headless engine."
+
 [[item]]
 status = "done"
 date = "2026-06"

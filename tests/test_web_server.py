@@ -2,6 +2,7 @@ import sys
 import threading
 import time
 import socket
+import urllib.error
 import urllib.request
 import urllib.parse
 import json
@@ -1064,13 +1065,15 @@ def test_settings_update_reloads_active_session_llm(web_server):
 
             # Update settings via POST
             current_settings["llm_backend"] = "Universal"
-            status, data = _post_json(f"{web_server}/api/settings", current_settings)
+            rebuilt = _NarrativeStub()
+            with patch("axiom.session.resolve_llm_backend", return_value=rebuilt):
+                status, data = _post_json(f"{web_server}/api/settings", current_settings)
             assert status == 200
             
             # Verify that the server rebuilt the LLM backend on the active session
             import main_web
             assert main_web.ACTIVE_SESSION is not None
-            assert main_web.ACTIVE_SESSION._llm is not None
+            assert main_web.ACTIVE_SESSION._llm is rebuilt
     finally:
         if db_file.exists():
             db_file.unlink()
@@ -1846,3 +1849,27 @@ def test_first_choice_of_mods_is_asked_once(web_server):
     assert choose("minimal") == 200
     assert is_mod_active("axiom.minimal_chat") and not is_mod_active("axiom.turn")
     assert not first_choice() and choose("all") == 409
+
+
+@pytest.mark.parametrize("route, payload", [
+    ("/api/session/start", {"universe_path": "x", "save_id": "x"}),
+    ("/api/session/inventory/move", {}),
+    ("/api/session/canonize", {}),
+    ("/api/session/canonize/apply", {}),
+    ("/api/session/memory/fact", {}),
+    ("/api/session/memory/belief", {}),
+    ("/api/session/memory/model", {}),
+    ("/api/session/memory/extract", {}),
+    ("/api/mods/action", {}),
+    ("/api/mods/toggle", {"mod_id": "axiom.time"}),
+])
+def test_nothing_is_changed_while_a_turn_runs(web_server, monkeypatch, route, payload):
+    import main_web
+
+    monkeypatch.setattr(main_web, "ACTIVE_SESSION", object())
+    monkeypatch.setattr(main_web, "TURN_BUSY", True)
+    request = urllib.request.Request(
+        web_server + route, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(request)
+    assert refused.value.code == 409

@@ -113,12 +113,12 @@ Le contenu s'ajoute à toutes les parties tant que le mod est actif, quel que so
 axiom mod new monauteur.mafeature --type slot
 
 # 2. Lancer la boucle de développement à chaud
-axiom mod dev mods/monauteur.mafeature/
+axiom mod dev ~/AxiomAI/mods/monauteur.mafeature/
 
 # 3. Valider, tester et empaqueter en archive .axmod
-axiom mod validate mods/monauteur.mafeature/
-axiom mod test mods/monauteur.mafeature/
-axiom mod pack mods/monauteur.mafeature/
+axiom mod validate ~/AxiomAI/mods/monauteur.mafeature/
+axiom mod test ~/AxiomAI/mods/monauteur.mafeature/
+axiom mod pack ~/AxiomAI/mods/monauteur.mafeature/
 ```
 
 ### D. Modèle canonique d'un fichier `main.py`

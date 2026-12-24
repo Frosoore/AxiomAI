@@ -49,5 +49,19 @@ Tests : `tests/test_review_play.py`.
 - **Web** : le texte tapé revient si le tour échoue ; une coupure est signalée ; connexions de la carte
   supprimables ; options d'une question tapées en texte ; maximum de choix ; « Parcourir » remplit le bon champ.
 - **Terminal** : une seule ouverture affichée quand un univers en propose plusieurs (TICKET-151).
-Tests : `tests/test_review_mods_tools.py`. Les corrections de `web/app.js` n'ont pas de test automatique
-(partie web rejouée avec une fausse IA).
+Tests : `tests/test_review_mods_tools.py`. Les corrections de `web/app.js` n'ont pas de test automatique :
+partie web rejouée avec une fausse IA, et texte non perdu, coupure, carte et messages essayés dans un navigateur.
+
+## Lot 5 — documentation et tests
+- **Commandes et exemples** : README, démarrage rapide, guides, architecture et feuille de route du site
+  corrigés ; les exemples qui échouaient sont remplacés.
+- **Site de la doc** : construit ici avec Sphinx, en anglais et en français, comme en ligne (`-W`). La
+  construction échouait (7 avertissements) : la mise en ligne aurait été bloquée à la fusion. Corrigé.
+  Guide des mods et accueil retraduits en français ; 37 paragraphes d'autres guides restent en
+  anglais sur la version française (TICKET-159).
+- **Tests creux** : 11 tests repris, puis vérifiés en cassant exprès une copie du code : chacun échoue bien.
+- **Promesses de la vision** protégées par `tests/test_mod_promises.py` : régénérer ne rejoue pas les effets
+  des mods, les données d'un mod éteint reviennent, aucun mod officiel ne modifie le code d'un autre.
+- **Non touché** : deux phrases de `maintenance/Mods/DOC.md` (document validé par l'utilisateur, son accord
+  est attendu) : §10.6 (les mods actifs fournissent leurs consignes à la régénération) et `--safe-mode`
+  (démarre avec les mods de secours officiels, pas « sans aucun mod »).

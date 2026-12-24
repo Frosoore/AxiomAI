@@ -5,11 +5,13 @@ Enforces Rules D8 (Profound Internal Access), D9 (Safety & Visibility),
 D11 (Strict Reversibility on Cleanup), and §6.2.3 (Step-level Freeze).
 
 Targets:
+
 - `@patchable("name")` functions (stable trampoline, preferred);
 - `module:function`, `module.function` (bytecode fallback, object identity kept);
 - `module:Class.method` (bytecode fallback on the method's function, also works for
   staticmethod/classmethod and for bound methods captured before the patch);
 - closures (functions with free variables) are supported by the fallback as well.
+
 A target that cannot be resolved or patched is refused with `PatchTargetError` and
 nothing is added to the patch stack.
 

@@ -1,6 +1,6 @@
 ---
 name: project-mods-system
-description: Chantier « système de mods » (.axmod) — vision validée 2026-09-26, pas encore de code ; où lire, décisions clés, ordre imposé
+description: Chantier « système de mods » (.axmod) — vision validée 2026-09-26, codé, pas fusionné ; où lire, décisions clés, ordre imposé
 metadata:
   type: project
 ---

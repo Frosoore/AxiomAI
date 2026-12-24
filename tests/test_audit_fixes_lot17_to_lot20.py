@@ -189,16 +189,15 @@ def test_lot18_living_memory_rollback_restores_fresh_belief_and_soft_delete(tmp_
     """
     from mods.axiom.living_memory.consolidate import ConsolidationAction, _payload_to_items
     from mods.axiom.living_memory.living_memory import (
-        clear_pending_for_save,
         get_living_memory_accumulator,
     )
     from mods.axiom.living_memory.observations import (
         apply_consolidation,
         count_observations,
         get_observations,
-        rollback_observations,
     )
     from mods.axiom.living_memory.recall import relevant_beliefs
+    from mods.axiom.living_memory.storage import rewind_observations
 
     # Fenced JSON parsing
     from axiom.backends.base import LLMResponse
@@ -248,13 +247,12 @@ def test_lot18_living_memory_rollback_restores_fresh_belief_and_soft_delete(tmp_
     # Accumulator pending cleared on rewind
     acc = get_living_memory_accumulator()
     acc._pending[save_id] = [(3, "Future turn narrative")]
-    clear_pending_for_save(save_id)
-    assert save_id not in acc._pending or acc._pending[save_id] == []
 
     # Rollback to turn 2 (using plain sqlite3 connection without Row factory!)
     with sqlite3.connect(db_path) as raw_conn:
-        rollback_observations(raw_conn, save_id, target_turn_id=2)
+        rewind_observations(raw_conn, save_id, 2)  # what a rewind of the game calls
         raw_conn.commit()
+    assert not acc._pending.get(save_id)
 
     restored = {o.observation_id: o for o in get_observations(db_path, save_id)}
     assert set(restored.keys()) == {elena_id, bridge_id}
@@ -624,11 +622,10 @@ def test_lot19_manifest_validation_and_store_case_insensitive_toml(tmp_path: Pat
     bad_deps = tmp_path / "bad_deps"
     bad_deps.mkdir()
     (bad_deps / "mod.toml").write_text(
-        '[mod]\nid = "a.b"\nname = "Bad"\nversion = "1.0.0"\nauthor = "t"\naxiom_api = "1.0"\nentry = "main.py"\n'
-        'dependencies = ["nope"]\n',
+        'dependencies = ["nope"]\n[mod]\nid = "a.b"\nname = "Bad"\nversion = "1.0.0"\nauthor = "t"\naxiom_api = 1\nentry = "main.py"\n',
         encoding="utf-8",
     )
-    with pytest.raises(ManifestError):
+    with pytest.raises(ManifestError, match="dependencies"):
         load_manifest(bad_deps)
 
     zpath = tmp_path / "upper.zip"

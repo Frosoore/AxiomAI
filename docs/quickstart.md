@@ -67,10 +67,10 @@ to get one:
    compile it (see [Universe-as-Code](guides/universe-format.md)):
 
    ```console
-   $ axiom compile path/to/my-world/
+   $ axiom compile path/to/my-world/ -o MyWorld.db
    ```
 
-3. **Generate one with an LLM** from a one-line idea (see
+3. **Let an LLM fill one** — an existing universe, even almost empty (see
    [Populating a universe](guides/populate.md)):
 
    ```console
@@ -128,6 +128,7 @@ environment variables — handy for tests and sandboxes.
 
 - [The Universe-as-Code format](guides/universe-format.md) — define worlds as
   versionable text.
-- [The `axiom` command line](guides/cli.md) — every subcommand.
+- [The `axiom` command line](guides/cli.md) — universes and saves. The `axiom mods`
+  and `axiom mod` commands are in the [Modding guide](guides/mods.md).
 - [Saves, rewind and sharing](guides/saves.md) — event sourcing in practice.
 - [API reference](api/index.md).

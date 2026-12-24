@@ -52,9 +52,9 @@ dev avant de modifier `axiom/` ou un fichier partagé.**
 | `Mods/` | Système de mods (`.axmod`) — micro-noyau + 17 mods officiels + 1 exemple (`community.survival`) ; voir `Mods/ETAT_REEL.md` pour le bilan exact |
 
 Statut global : **tout est ✅ terminé sauf** `features/fix-json-leak-and-image-prompt` (🔄 en cours),
-`Multiplayer/` (🔄 implémentation en cours),
+`Multiplayer/` (⏸️ gelé jusqu'à la fin des mods),
 `i18n-doc/TICKET-057-*` (🔄 doc intégrée à enrichir), `hindsight/hindsight-mining` (📋 doc de cadrage,
-sans code), `Mods/` (🔄 pas fusionné ; reste TICKET-150 à 156, licence, store). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DONE.md`.
+sans code), `Mods/` (🔄 pas fusionné ; reste TICKET-152, 154, 156, 157 et 159, store). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DONE.md`.
 
 ## Étapes (index condensé)
 
@@ -128,7 +128,7 @@ sans code), `Mods/` (🔄 pas fusionné ; reste TICKET-150 à 156, licence, stor
 ### qa/
 | Sous-dossier | Statut | Description |
 |--------------|--------|-------------|
-| `relecture-2026-12-24` | 🔄 | Relecture hostile de tout le code (12 relecteurs) : pertes de données, sécurité et écran de jeu du bureau corrigés ; le reste est dans son `TODO.md` |
+| `relecture-2026-12-24` | ✅ | Relecture hostile de tout le code et de la doc (12 relecteurs), corrigée en 5 lots : pertes de données, sécurité, écran de jeu, récit et IA, mods et outils, documentation, tests creux |
 | `QA-fixes-034-042` | ✅ | QA des features récentes + correction en lot TICKET-034→042 |
 | `QA-fixes-043-048` | ✅ | Correction en lot des 6 tickets QA post-merge TICKET-043→048 |
 | `QA-post-merge-companion-images` | ✅ | QA post-merge Companion+images (TICKET-043→048 ouverts) |
@@ -233,7 +233,7 @@ sans code), `Mods/` (🔄 pas fusionné ; reste TICKET-150 à 156, licence, stor
 | `audit-fixes-lot12-a-15` | ✅ | Lots 12–15 (2026-12-18) : crashs directs HEAD (`registry`/`savestore`/`session`/`living_memory`/`dev`/`loader`), données/oracle golden/providers (`UniversalClient` Claude+OpenAI+Gemini, `golden_harness`, `dev.py` sans SQL métier, `inventory`/`time`/`rag`), confinement Web HTTP 403 (15+ routes) + stabilité Qt/JS, noyau/importer/safe-mode/store/`packaging`, `tests/test_audit_fixes_lot12_to_lot15.py` (14/14) & 3 lots CI (1 445/1 445 ✅) |
 | `audit-fixes-lot16-verification-2026-12-18` | ✅ | Lot 16 (2026-12-18) : vérification code-first des statuts (`ETAT_REEL.md`/`TODO.md` : K2, K7, K9, M1, 0a, TICKET-104 repassés partiels) + corrections TICKET-129 (pt 1), 130, 131, 135, 137 ; `tests/test_audit_fixes_lot16.py` (6/6) |
 | `audit-fixes-lot17-a-20` | ✅ | Lots 17–20 (2026-12-22) : corrections post-audit code-first (TICKET-131/135/137/138/139→144) — crashs critiques, fuite FD ChromaDB, persistance/inventaire/regenerate, noyau/patcher/résolveur/mods, sécurité Web/UI Qt/golden ; `tests/test_audit_fixes_lot17_to_lot20.py` (19/19) & 3 lots CI (1 470/1 470 ✅) |
-| `phase-2-tour-hors-noyau` | ✅ | Le tour sort du noyau (2026-12-24) : arbitre, prompt de narration, sections et régénération dans `mods/axiom.turn/`, hook `axiom.kernel:regenerate_step`, contrat `axiom/turn_result.py` |
+| `phase-2-tour-hors-noyau` | ✅ | Le tour sort du noyau (2026-12-24) : arbitre, prompt de narration, sections et régénération dans `mods/axiom.turn/`, hook `axiom.kernel:regenerate_step`, contrat `axiom/turn_contract.py` |
 | `phase-2-repli-generique` | ✅ | Mods de secours déclarés dans `mod.toml` (`fallback_for`, 2026-12-24) : le chargeur ne nomme plus `axiom.minimal_chat` ni `turn_pipeline` (TICKET-128) |
 | `bugs-regeneration-et-tests` | ✅ | TICKET-129, 138, 148, 149 (2026-12-24) : variante écrite sur l'état d'avant le tour, prose non coupée, un seul pipeline par tour, tests indépendants de leur ordre |
 | `phase-2-companion` | ✅ | Le héros compagnon est un mod (`axiom.companion`, 2026-12-24), hook `axiom.kernel:collect_intents` (TICKET-145) |

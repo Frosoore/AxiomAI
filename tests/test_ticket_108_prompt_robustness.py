@@ -171,38 +171,19 @@ def test_app_config_universal_min_p():
 # ---------------------------------------------------------------------------
 
 def test_rag_chunk_filtering_against_history():
-    from mods.axiom.turn.arbitrator import TurnContext
+    from types import SimpleNamespace
 
-    ctx = TurnContext("save_1", 2, "action", "player", "balanced")
-    ctx.turn_id = 2
-    ctx.history = [
-        {"role": "user", "content": "Sure why not..."},
-        {"role": "assistant", "content": 'Secret? What secret? I-um, I don\'t know what you mean... *Her voice wavers slightly...*'},
-    ]
-    raw_rag = [
-        # Chunk duplicating assistant message from turn 1
-        'Secret? What secret? I-um, I don\'t know what you mean... *Her voice wavers slightly...*',
-        # Distinct lore/memory chunk
-        'The guild was founded 200 years ago during the Great Calamity.',
-    ]
+    from mods.axiom.rag.main import build_rag_prompt_section
 
-    history_contents = {
-        m.get("content", "").strip().lower()
-        for m in ctx.history
-        if m.get("content")
-    }
-    filtered_chunks = []
-    for chunk in raw_rag:
-        chunk_clean = chunk.strip().lower()
-        if not chunk_clean:
-            continue
-        is_dup = False
-        for hist_text in history_contents:
-            if chunk_clean == hist_text or chunk_clean in hist_text or hist_text in chunk_clean:
-                is_dup = True
-                break
-        if not is_dup:
-            filtered_chunks.append(chunk)
-
-    assert len(filtered_chunks) == 1
-    assert "The guild was founded 200 years ago" in filtered_chunks[0]
+    said = "Secret? What secret? I-um, I don't know what you mean... *Her voice wavers slightly...*"
+    ctx = SimpleNamespace(
+        save_id="save_1", turn_id=2, combined_intents_text="the guild", rag_queried=True,
+        history=[{"role": "user", "content": "old"}, {"role": "assistant", "content": said}],
+        rag_chunks=[said, "The guild was founded 200 years ago during the Great Calamity."],
+    )
+    text = build_rag_prompt_section(ctx)["text"]
+    assert "Secret?" not in text
+    # "old" is a part of "gold", "told"...: a short message must not hide a memory.
+    assert "The guild was founded 200 years ago" in text
+    ctx.rag_chunks = ["She told you where the gold is."]
+    assert "gold" in build_rag_prompt_section(ctx)["text"]

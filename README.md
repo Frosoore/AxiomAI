@@ -107,14 +107,14 @@ run.bat
 
 #### Option B: Modern Web Interface (SPA)
 ```bash
-python main_web.py
+bash run.sh --web
 # Open http://localhost:8000 in your browser
 ```
 
 #### Option C: Interactive Terminal CLI
 ```bash
-# Run directly with the virtualenv:
-.venv/bin/axiom play universes/Myria/
+# After one "bash run.sh", which prepares the environment:
+.venv/bin/python -m axiom.cli play universes/Myria/
 ```
 
 ### 3. Configure Your AI Backend
@@ -127,7 +127,7 @@ If you experience any issues, run the built-in diagnostic tool:
 ```bash
 python -m tools.diagnostic           # Fast system and backend check
 python -m tools.diagnostic --gui     # Interactive graphical diagnostic
-python -m tools.diagnostic --tests   # Run complete test verification
+python -m tools.diagnostic --tests   # Run part of the test suite (all of it: bash test.sh)
 ```
 
 ---
@@ -136,7 +136,7 @@ python -m tools.diagnostic --tests   # Run complete test verification
 
 The game engine is designed as a GUI-free Python library (`axiom/`):
 
-> **Note:** `Session.take_turn` and `resolve_llm_backend` come from mods. The engine finds the `mods/` folder of this repository; the exported pip package carries three basic ones (`axiom.minimal_chat`, `axiom.providers`, `axiom.cli`), enough for a plain conversation without game rules.
+> **Note:** `Session.take_turn` and `resolve_llm_backend` come from mods. The engine finds the `mods/` folder of this repository; the exported pip package carries three basic ones (`axiom.minimal_chat`, `axiom.providers`, `axiom.cli`), enough for a plain conversation without game rules. Version 1.0.0, the first with mods, is not on PyPI yet: until then, run `pip install .` from this repository.
 
 ```bash
 pip install axiomai-engine
@@ -173,20 +173,20 @@ axiom compile <source_dir>/ [-o out.db]# Compile plain text (TOML/MD) into .db c
 axiom decompile <universe.db> <dir>    # Decompile .db universe into versionable text
 axiom dev <source_dir>/                # Live hot-reload watcher during universe authoring
 axiom pack <source_dir>/ -o world.axiom# Pack source tree into portable .axiom archive
-axiom import world.axiom [-d <dir>]    # Import a .axiom archive into a playable source tree
+axiom import world.axiom [<dir>]       # Import a .axiom archive into a playable source tree
 
 # === SAVES MANAGEMENT ===
 axiom save-show <universe.db> <id>     # Inspect a save's state at a given turn
-axiom save-export <universe.db> <id>   # Export save state to editable save_state.toml
+axiom save-export <universe.db> <id> <out.toml> # Export save state to editable save_state.toml
 axiom save-import <universe.db> <toml> # Create a save from save_state.toml
 axiom save-fork <universe.db> <id>     # Fork a save at a chosen turn
-axiom save-edit <universe.db> <id>     # Edit save metadata or character sheet
-axiom save-pack <universe.db> <id>     # Export save into portable .axiomsave file
-axiom save-unpack <save.axiomsave> <db># Import portable save into a universe
+axiom save-edit <universe.db> <id> <patch.toml> # Apply a correction file to a save
+axiom save-pack <universe.db> <id> <out.axiomsave> # Export save into portable .axiomsave file
+axiom save-unpack <universe.db> <in.axiomsave> # Import portable save into a universe
 
 # === AI-ASSISTED UNIVERSE POPULATION & TESTING ===
-axiom populate <source_dir>/           # Generate lore, entities, and rules with an LLM
-axiom test                             # Run built-in test harness / golden step runner
+axiom populate <universe> -t entities  # Generate lore, entities, and rules with an LLM
+axiom test --golden                    # Run built-in test harness / golden step runner
 
 # === MODS MANAGEMENT & STORE ===
 axiom mods list                        # List installed mods, activation status, and API
@@ -282,11 +282,11 @@ axiom mod generate "Add a thirst mechanic that increases when traveling through 
 
 # 2. Manual scaffolding & live hot-reload / Échafaudage manuel & rechargement à chaud
 axiom mod new myauthor.myfeature --type slot
-axiom mod dev mods/myauthor.myfeature/
+axiom mod dev ~/AxiomAI/mods/myauthor.myfeature/
 
 # 3. Test and pack archive / Tests unifiés et packaging
-axiom mod test mods/myauthor.myfeature/
-axiom mod pack mods/myauthor.myfeature/
+axiom mod test ~/AxiomAI/mods/myauthor.myfeature/
+axiom mod pack ~/AxiomAI/mods/myauthor.myfeature/
 
 # 4. Search & install from a store index (--repo)
 axiom mods search "survival" --repo https://example.org/axiom-mods/index.json

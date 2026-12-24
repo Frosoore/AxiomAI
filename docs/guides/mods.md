@@ -1,6 +1,6 @@
 # The Modding System (`.axmod`)
 
-*[Lire ce guide en Français](mods.fr.md)*
+*[Lire ce guide en Français](https://github.com/Frosoore/AxiomAI/blob/main/docs/guides/mods.fr.md)*
 
 Axiom AI uses an **extensible micro-kernel architecture**: most gameplay mechanics, narrative orchestration, cognitive memory, AI inference providers, help tooling, SillyTavern import, and user interfaces live in modular **mods** (folders or `.axmod` ZIP archives), while the core (`axiom/`) provides the kernel, SQLite persistence, event sourcing, transactional turns and the universe format.
 
@@ -113,12 +113,12 @@ The content is added to every game while the mod is on, whatever the universe; t
 axiom mod new myauthor.myfeature --type slot
 
 # 2. Start live hot-reload development
-axiom mod dev mods/myauthor.myfeature/
+axiom mod dev ~/AxiomAI/mods/myauthor.myfeature/
 
 # 3. Validate, test, and package archive
-axiom mod validate mods/myauthor.myfeature/
-axiom mod test mods/myauthor.myfeature/
-axiom mod pack mods/myauthor.myfeature/
+axiom mod validate ~/AxiomAI/mods/myauthor.myfeature/
+axiom mod test ~/AxiomAI/mods/myauthor.myfeature/
+axiom mod pack ~/AxiomAI/mods/myauthor.myfeature/
 ```
 
 ### D. Canonical `main.py` template

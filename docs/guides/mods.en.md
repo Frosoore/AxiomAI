@@ -113,12 +113,12 @@ The content is added to every game while the mod is on, whatever the universe; t
 axiom mod new myauthor.myfeature --type slot
 
 # 2. Start live hot-reload development
-axiom mod dev mods/myauthor.myfeature/
+axiom mod dev ~/AxiomAI/mods/myauthor.myfeature/
 
 # 3. Validate, test, and package archive
-axiom mod validate mods/myauthor.myfeature/
-axiom mod test mods/myauthor.myfeature/
-axiom mod pack mods/myauthor.myfeature/
+axiom mod validate ~/AxiomAI/mods/myauthor.myfeature/
+axiom mod test ~/AxiomAI/mods/myauthor.myfeature/
+axiom mod pack ~/AxiomAI/mods/myauthor.myfeature/
 ```
 
 ### D. Canonical `main.py` template

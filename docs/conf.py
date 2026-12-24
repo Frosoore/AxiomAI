@@ -36,7 +36,10 @@ extensions = [
 myst_enable_extensions = ["colon_fence", "deflist"]
 
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "locales", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "locales", "Thumbs.db", ".DS_Store",
+    # Read on GitHub, not pages of the site (guides/mods.md is the page of the site).
+    "licensing_mods.md", "guides/mods.en.md", "guides/mods.fr.md",
+]
 
 # Heavy runtime dependencies are mocked so the docs build anywhere (CI included)
 # without installing chromadb / torch / the Gemini SDK.

@@ -1,14 +1,16 @@
 # LLM backends and configuration
 
 The engine talks to LLMs through a small backend interface
-({py:class}`axiom.backends.base.LLMBackend`). Two implementations ship with
-it:
+({py:class}`axiom.backends.base.LLMBackend`). These implementations ship with
+it, in the official `axiom.providers` mod:
 
 - **`universal`** — any **OpenAI-compatible** HTTP API: a local
   [Ollama](https://ollama.com) server, LM Studio, llama.cpp, vLLM, or a
   hosted service.
 - **`gemini`** — the **Google Gemini** API, with quota-aware retries, an
   optional fallback model and an optional rate limiter.
+- **`claude`**, **`openai`**, **`openrouter`**, **`venice`**, **`fireworks`** — hosted
+  services, each with its own key and model settings.
 
 ## The settings file
 

@@ -195,17 +195,17 @@ class TestBuildChroniclerPrompt:
     def test_low_tension_guidance_injected(self) -> None:
         """A low tension value injects low/mundane-tone guidance."""
         result = build_chronicler_prompt([], 0.2)
-        assert "LOW" in result[0]["content"].upper() or "mundane" in result[0]["content"].lower()
+        assert "TENSION IS LOW" in result[0]["content"]
 
     def test_high_tension_guidance_injected(self) -> None:
         """A high tension value injects high/dramatic-tone guidance."""
         result = build_chronicler_prompt([], 0.8)
-        assert "HIGH" in result[0]["content"].upper() or "dramatic" in result[0]["content"].lower()
+        assert "TENSION IS HIGH" in result[0]["content"]
 
     def test_tension_boundary_at_threshold(self) -> None:
         """Exactly 0.5 should trigger high-tension guidance."""
         result = build_chronicler_prompt([], 0.5)
-        assert "dramatic" in result[0]["content"].lower() or "HIGH" in result[0]["content"].upper()
+        assert "TENSION IS HIGH" in result[0]["content"]
 
     def test_entities_serialised_in_user_message(self) -> None:
         """Off-screen entities (names and stats) are serialised into the user
@@ -232,12 +232,12 @@ class TestBuildChroniclerPrompt:
     def test_tension_clamped_above_one(self) -> None:
         """Tension > 1.0 should be treated as 1.0 (high tension)."""
         result = build_chronicler_prompt([], 99.0)
-        assert "dramatic" in result[0]["content"].lower() or "HIGH" in result[0]["content"].upper()
+        assert "TENSION IS HIGH" in result[0]["content"]
 
     def test_tension_clamped_below_zero(self) -> None:
         """Tension < 0.0 should be treated as 0.0 (low tension)."""
         result = build_chronicler_prompt([], -5.0)
-        assert "mundane" in result[0]["content"].lower() or "LOW" in result[0]["content"].upper()
+        assert "TENSION IS LOW" in result[0]["content"]
 
 
 # ---------------------------------------------------------------------------

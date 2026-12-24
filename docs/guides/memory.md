@@ -123,7 +123,7 @@ list of `entities`. Facts are produced by
 and stored with `mods.axiom.living_memory.facts.insert_facts`, tagged with their `turn_id`.
 
 ```python
-from axiom import facts, factextract
+from mods.axiom.living_memory import facts, factextract
 
 new_facts = factextract.extract_facts(llm, narrative_text, when_hint="dusk")
 facts.insert_facts("MyWorld.db", save_id, turn_id, new_facts)

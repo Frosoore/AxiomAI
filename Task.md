@@ -127,9 +127,9 @@ Status legend: `[ ]` To Do · `[~]` In Progress · `[x]` Done
 - [x] 15.4 — Context Window Pruning (NPC density limiting)
 
 ## Phase 16: Public Beta & Community Prep
-- [ ] 16.1 — GitHub Action (CI/CD for Linux/Pytest)
+- [x] 16.1 — GitHub Action (CI/CD for Linux/Pytest)
 - [ ] 16.2 — Contributing.md (Development guidelines)
-- [ ] 16.3 — Issue Templates (Bug reports / Feature requests)
+- [ ] 16.3 — Issue Templates (Bug reports ; « feature request » fait)
 - [ ] 16.4 — Security Policy (API key handling documentation)
 
 ## Phase 17: Comeback Rework & UX Excellence (Complete)

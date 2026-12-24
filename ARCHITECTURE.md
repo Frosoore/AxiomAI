@@ -76,7 +76,7 @@ python -m axiom.cli play <univers.axiom>     # text-adventure terminal
 from axiom import Session, Universe
 from axiom.config import load_config
 from axiom.session import resolve_llm_backend
-sess = Session("univers.axiom", save_id, llm=resolve_llm_backend(load_config()))
+sess = Session("univers.db", save_id, llm=resolve_llm_backend(load_config()))
 sess.take_turn("J'ouvre la porte.", on_token=print)   # streaming
 ```
 
@@ -225,7 +225,7 @@ Le moteur `axiom/` est conçu comme un **package pip-installable** publié sur P
 | Guide intégré pour les utilisateurs de la librairie | `axiom.help` (objet, défini dans `axiom/__init__.py`) |
 | Utilitaire de release : export PyPI-ready + bump de version + build | `export_engine.py` (racine) |
 | Tests du packaging (dont garde anti-import app) | `tests/test_packaging.py` |
-| Historique/décisions de l'étape | `maintenance/feature-packaging-pip/` |
+| Historique/décisions de l'étape | `maintenance/features/feature-packaging-pip/` |
 
 **Règles qui en découlent :**
 - Nouvelle dépendance tierce dans `axiom/` ⇒ l'ajouter dans **`pyproject.toml`** (le package)

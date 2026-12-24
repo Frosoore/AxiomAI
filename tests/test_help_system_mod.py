@@ -110,9 +110,11 @@ def test_4_complete_detachment_when_disabled(qtbot, monkeypatch):
     assert help_system.audit_undocumented(btn) == []
 
     # 4. make_help_button returns an invisible widget
-    help_btn = help_dialogs.make_help_button("hub")
-    qtbot.addWidget(help_btn)
-    assert not help_btn.isVisible()
+    page = QWidget()
+    qtbot.addWidget(page)
+    help_btn = help_dialogs.make_help_button("hub", page)
+    page.show()
+    assert help_btn.isHidden()
 
 
 def test_5_ui_views_visibility_toggling(qtbot, monkeypatch):

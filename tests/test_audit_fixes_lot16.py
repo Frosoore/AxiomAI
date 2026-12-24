@@ -220,10 +220,20 @@ def test_explicit_temperature_0_7_is_kept(game_env):
 
 
 def test_cli_sampler_defaults_defer_to_settings():
-    import inspect
+    import io
 
     from axiom.cli import play
 
-    sig = inspect.signature(play.play_loop)
-    assert sig.parameters["temperature"].default is None
-    assert sig.parameters["top_p"].default is None
+    seen: list = []
+
+    class FakeSession:
+        turn_id = 1
+
+        def take_turn(self, _text, **kwargs):
+            seen.append(kwargs)
+            return SimpleNamespace(narrative_text="ok", rejected_changes=[], inventory_changes=[], triggered_rules=[])
+
+    lines = iter(["I wait", "/quit"])
+    play.play_loop(FakeSession(), read=lambda _p: next(lines), out=io.StringIO(), err=io.StringIO())
+    assert len(seen) == 1
+    assert seen[0].get("temperature") is None and seen[0].get("top_p") is None
