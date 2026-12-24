@@ -437,6 +437,10 @@ def apply_generated_mod(
             if result.pytest_output:
                 report += "\n" + result.pytest_output.strip()
             raise ModTestsFailedError(report)
+        from axiom.testing.mod_game import check_mod_in_game
+        game = check_mod_in_game(src_dir)
+        if game.problems:
+            raise ModTestsFailedError("\n".join(f"  - {p}" for p in game.problems))
         manifest = result.manifest
 
     target_root = _resolve_target_mods_dir(target_mods_dir)

@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `cli`/`mods` · change: `axiom mod test` plays a short scripted game with the mod, then checks a copy and a rewind (`C3`).
 - **2026-12-24** · `ui`/`mods` · change: Qt sidebar and settings tabs come from the mods (`TICKET-124`); fix: "Browse models" no longer crashes; fix: Studio texts that stayed in English (`TICKET-107`, `TICKET-061`).
 - **2026-12-24** · `mods`/`engine` · change: `[schema]` in `mod.toml` (`TICKET-113`); a universe can recommend mods with `[mods]` (`TICKET-127`).
 - **2026-12-24** · `engine`/`cli`/`docs` · fix: a rewind from the command line now makes a backup first (`TICKET-120`); reloading a mod keeps the patches of the others (`TICKET-147`); API docs no longer list moved modules (`TICKET-146`).

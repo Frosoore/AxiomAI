@@ -133,7 +133,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 |---|---|---|---|---|---|---|
 | C1 | Confirmation | ✅ | Validation statique AST avant confirmation, `_safe_relative_path`, staging/backup atomique (`axiom/kernel/llm_creator.py`) | — | — | ✔ vérifié |
 | C2 | Hooks enseignés | ✅ | Catalogue unique `PUBLIC_HOOKS` / `PUBLIC_SLOTS` dans `axiom/kernel/api.py:23-83` | — | — | ✔ vérifié |
-| C3 | `axiom mod test` | 🟡 | N'utilise pas le harnais golden (§12) | — | — | — (différé) |
+| C3 | `axiom mod test` | ✅ | Joue une partie scriptée, la copie, la rembobine et compare (`axiom/testing/mod_game.py`, 2026-12-24) | — | — | ✔ corrigé |
 | C4 | Créateur dans le noyau | ✅ | Mod `axiom.mod_creator` (service `mod_creator`) | — | TICKET-111 (2026-12-24) | — |
 
 ### Phase 5 — Store
@@ -210,5 +210,5 @@ Les corrections issues des passes d'audit ligne par ligne ont été exécutées 
 1. **Paquet `axiom/` hors `kernel/`** : le tour, le Héros, les tables et le créateur sont sortis (2026-12-24). Restent dans le moteur, par choix à confirmer : `Session`, `prompts.py` (Populate, mise en forme), `backends/`, le format d'univers.
 2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : ne pas publier tant que le mode headless sans dossier `mods/` ne dispose pas d'un repli minimal ou de mods de base embarqués.
 3. **Licence & Store distant (`S2`, `S3`)** : question juridique ouverte (`docs/licensing_mods.md`), pas de serveur de store déployé, pas de commande `uninstall`.
-4. **Fonctionnalités / UX différées** : harnais golden dans `axiom mod test` (`C3`), génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).
+4. **Fonctionnalités / UX différées** : génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).
 

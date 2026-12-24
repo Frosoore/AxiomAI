@@ -89,7 +89,7 @@
 
 ## Phase 4 — Création de mods
 - [x] `axiom mod new` — modèles sur les hooks publics réellement déclenchés ; modèle « data » sur `ctx.store` [C2]
-- [~] `axiom mod test` — existe ; n'utilise pas le harnais golden [C3]
+- [x] `axiom mod test` — joue aussi une courte partie scriptée [C3]
 - [x] `axiom mod dev` (rechargement à chaud en dev)
 - [x] Créateur LLM : aucune exécution avant confirmation, écriture confinée (lot C, vérifié par l'audit) [C1]
 - [x] Créateur LLM sorti du noyau (mod) [C4] → `axiom.mod_creator`

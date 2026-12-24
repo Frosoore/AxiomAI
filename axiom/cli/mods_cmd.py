@@ -103,6 +103,7 @@ def add_mod_arguments(parser: argparse.ArgumentParser) -> None:
     # test (Unified Mod Test Runner)
     test_p = sub.add_parser("test", help="Test and validate a mod or .axmod archive.")
     test_p.add_argument("mod_path", help="Path to mod directory or .axmod archive.")
+    test_p.add_argument("--no-game", action="store_true", help="Skip the short scripted game.")
     test_p.set_defaults(func=run_mod_test)
 
     # dev (Hot-reload dev watcher)
@@ -399,6 +400,14 @@ def run_mod_test(args: argparse.Namespace) -> int:
     from axiom.kernel.tester import test_mod
 
     result = test_mod(args.mod_path)
+    if result.passed and not getattr(args, "no_game", False):
+        from axiom.testing.mod_game import check_mod_in_game
+        print("Playing a short scripted game with the mod...")
+        game = check_mod_in_game(args.mod_path)
+        if game.skipped:
+            print(f"No game played: {game.skipped}.")
+        result.errors += game.problems
+        result.passed = not result.errors
     if result.passed:
         name_str = f"'{result.manifest.id}' (v{result.manifest.version})" if result.manifest else f"'{args.mod_path}'"
         print(f"SUCCESS: Mod {name_str} passed all structural and functional tests.")
