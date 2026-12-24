@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#11111b">
   <title>Axiom AI - AI Role Playing Game</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -15,22 +15,22 @@
   <header class="menu-bar">
     <div class="menu-left">
       <div class="menu-item dropdown">
-        <span data-tr="menu_file">File</span>
+        <button type="button" class="menu-btn" aria-haspopup="true" aria-expanded="false" data-tr="menu_file">File</button>
         <div class="dropdown-content">
-          <button id="btn-menu-settings" data-tr="menu_settings">Settings</button>
           <button id="btn-menu-hub" data-tr="hub">Hub</button>
+          <button id="btn-menu-settings" data-tr="menu_settings">Settings</button>
           <hr>
           <button id="btn-menu-quit" data-tr="menu_quit">Quit</button>
         </div>
       </div>
       <div class="menu-item dropdown">
-        <span>Mods</span>
+        <button type="button" class="menu-btn" aria-haspopup="true" aria-expanded="false">Mods</button>
         <div class="dropdown-content">
           <button id="btn-menu-mods" data-tr="menu_manage_mods">Manage Mods…</button>
         </div>
       </div>
       <div class="menu-item dropdown">
-        <span data-tr="menu_help">Help</span>
+        <button type="button" class="menu-btn" aria-haspopup="true" aria-expanded="false" data-tr="menu_help">Help</button>
         <div class="dropdown-content">
           <button id="btn-menu-explain" data-tr="menu_explain_page">Explain Page</button>
           <button id="btn-menu-help-directory" data-tr="menu_doc_directory">Documentation Directory</button>
@@ -42,9 +42,16 @@
       </div>
     </div>
     <div class="menu-right">
+      <button type="button" id="ai-badge" class="ai-badge" hidden></button>
       <span class="app-title">Axiom AI</span>
     </div>
   </header>
+
+  <!-- The server stopped answering, or another tab took the game -->
+  <div id="link-banner" class="link-banner" role="alert" hidden>
+    <span id="link-banner-text"></span>
+    <button type="button" id="link-banner-btn" class="btn-secondary btn-sm"></button>
+  </div>
 
   <!-- Main View Container (SPA Stack) -->
   <main id="view-stack">
@@ -52,98 +59,117 @@
     <!-- Screen 0: Hub View -->
     <section id="view-hub" class="screen-view active">
       <div class="header-row">
-        <h1 data-tr="hub_title">Universe Library</h1>
+        <h1 data-tr="web_hub_title">Your worlds</h1>
         <div class="header-actions">
           <button id="hub-import-st-btn" class="btn-secondary" data-tr="import_st" data-doc="hub.import_st">Import SillyTavern</button>
           <input type="file" id="hub-import-st-file" accept=".png,.json" hidden>
-          <button id="hub-import-btn" class="btn-secondary" data-tr="import" data-doc="hub.import">Import .axiom</button>
+          <button id="hub-import-btn" class="btn-secondary" data-tr="import_universe" data-doc="hub.import">Import .axiom</button>
           <input type="file" id="hub-import-file" accept=".axiom" hidden>
-          <button id="hub-create-btn" class="btn-primary" data-tr="new_universe" data-doc="hub.create">New Universe</button>
+          <button id="hub-create-btn" class="btn-secondary" data-tr="web_create_world" data-doc="hub.create">Create a world</button>
         </div>
       </div>
-      
+      <div id="hub-ai-notice" class="notice" hidden>
+        <div>
+          <strong data-tr="web_ai_needed_t">First, connect an AI</strong>
+          <p id="hub-ai-notice-text"></p>
+        </div>
+        <button type="button" id="hub-ai-btn" class="btn-primary" data-tr="web_ai_connect">Connect an AI</button>
+      </div>
+
       <!-- Universe Library Grid -->
       <div id="universe-grid" class="universe-grid">
-        <!-- Cards injected dynamically via JS -->
+        <p class="empty-state" data-tr="web_loading">Loading…</p>
       </div>
     </section>
 
-    <!-- Screen 1: Story Setup View (3-tab lobby, mirrors ui/setup_view.py) -->
+    <!-- Screen 1: a new game (character, then story questions), or a saved one -->
     <section id="view-setup" class="screen-view">
       <div class="header-row">
-        <h1 data-tr="setup_title">Story Setup</h1>
+        <h1 id="setup-title" data-tr="web_new_game">New game</h1>
         <button id="setup-back-btn" class="btn-secondary" data-tr="hub" data-doc="setup.back">Hub</button>
       </div>
       <nav class="studio-tabs" id="setup-tabs">
-        <button type="button" class="tab-btn" data-setup-tab="saves" data-tr="resume_save" data-doc="setup.tab_saves">Resume</button>
-        <button type="button" class="tab-btn" data-setup-tab="persona" data-tr="tab_persona" data-doc="setup.tab_persona">Persona</button>
-        <button type="button" class="tab-btn active" data-setup-tab="story" data-tr="tab_setup" data-doc="setup.tab_story">Story Setup</button>
+        <button type="button" class="tab-btn active" data-setup-tab="story" data-tr="web_new_game" data-doc="setup.tab_story">New game</button>
+        <button type="button" class="tab-btn" data-setup-tab="saves" data-tr="web_saved_games" data-doc="setup.tab_saves">Saved games</button>
       </nav>
       <div class="setup-container">
         <div id="setup-panel-saves" class="setup-panel hidden">
+          <p class="hint" data-tr="continuous_save_note">Saves are continuous — every turn is written immediately.</p>
           <div class="table-toolbar">
-            <label data-tr="sort_by">Sort by</label>
+            <label for="setup-saves-sort" data-tr="sort_by">Sort by</label>
             <select id="setup-saves-sort" data-doc="setup.sort_saves">
               <option value="last_updated" data-tr="sort_last_updated">Last updated</option>
               <option value="created_at" data-tr="sort_creation_date">Created</option>
             </select>
             <button type="button" id="setup-import-save-btn" class="btn-secondary" data-tr="import_save" data-doc="setup.import_save">Import</button>
             <input type="file" id="setup-import-save-file" accept=".axiomsave,.zip" hidden>
-            <button type="button" id="setup-export-save-btn" class="btn-secondary" data-tr="export_save" data-doc="setup.export_save">Export</button>
-            <button type="button" id="setup-duplicate-save-btn" class="btn-secondary" data-tr="duplicate_save" data-doc="setup.duplicate_save">Duplicate</button>
+          </div>
+          <ul id="setup-saves-list" class="checkpoint-list saves-list" data-doc="setup.saves_list"></ul>
+          <div class="table-toolbar" id="setup-saves-actions">
+            <button type="button" id="setup-launch-save-btn" class="btn-primary" data-tr="web_continue_game" data-doc="setup.launch">Launch</button>
             <button type="button" id="setup-rename-save-btn" class="btn-secondary" data-tr="rename_save" data-doc="setup.rename_save">Rename</button>
+            <button type="button" id="setup-duplicate-save-btn" class="btn-secondary" data-tr="duplicate_save" data-doc="setup.duplicate_save">Duplicate</button>
+            <button type="button" id="setup-fork-save-btn" class="btn-secondary" data-tr="web_fork">Play again from an earlier turn</button>
+            <button type="button" id="setup-export-save-btn" class="btn-secondary" data-tr="export_save" data-doc="setup.export_save">Export</button>
             <button type="button" id="setup-edit-save-btn" class="btn-secondary" data-tr="edit_save" data-doc="setup.edit_save">Edit</button>
             <button type="button" id="setup-delete-save-btn" class="btn-danger" data-tr="delete_save" data-doc="setup.delete_save">Delete</button>
-            <button type="button" id="setup-launch-save-btn" class="btn-primary" data-tr="launch_session" data-doc="setup.launch">Launch</button>
           </div>
-          <p class="hint" data-tr="continuous_save_note">Saves are continuous — every turn is written immediately.</p>
-          <ul id="setup-saves-list" class="checkpoint-list" data-doc="setup.saves_list"></ul>
         </div>
-        <div id="setup-panel-persona" class="setup-panel hidden">
-          <div class="setup-question-box">
-            <label data-tr="name">Player Name</label>
-            <input type="text" id="setup-player-name" value="Alice" data-doc="setup.player_name">
-          </div>
-          <div class="setup-question-box">
-            <label>Saved Persona</label>
-            <div class="search-row" style="display:flex; gap:6px;">
-              <select id="setup-persona-picker" style="flex:1;" data-doc="setup.persona_list"></select>
-              <button type="button" id="setup-persona-create-btn" class="btn-secondary" data-tr="add" data-doc="setup.add_persona">Add</button>
+        <form id="setup-form" class="setup-panel">
+          <div id="setup-panel-story">
+            <h2 class="step-title" data-tr="web_step_character">1. Your character</h2>
+            <div id="setup-panel-persona" class="setup-question-box">
+              <div class="form-group" id="setup-persona-row">
+                <label for="setup-persona-picker" data-tr="web_saved_character">A character you saved</label>
+                <div class="search-row">
+                  <select id="setup-persona-picker" data-doc="setup.persona_list"></select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="setup-player-name" data-tr="web_character_name">Name</label>
+                <input type="text" id="setup-player-name" maxlength="80" autocomplete="off" data-doc="setup.player_name">
+              </div>
+              <div class="form-group">
+                <label for="setup-player-persona" data-tr="web_character_who">Who are they? (optional)</label>
+                <textarea id="setup-player-persona" rows="3" data-tr-placeholder="web_character_who_ph"></textarea>
+                <button type="button" id="setup-persona-create-btn" class="btn-link" data-tr="web_character_save" data-doc="setup.add_persona">Keep this character for other games</button>
+              </div>
+              <div class="form-group">
+                <label for="setup-difficulty" data-tr="difficulty">Difficulty</label>
+                <select id="setup-difficulty" data-doc="setup.difficulty">
+                  <option value="Normal" data-tr="web_mode_normal">Normal</option>
+                  <option value="Companion" data-tr="web_mode_companion">Companion Mode</option>
+                  <option value="Hardcore" data-tr="web_mode_hardcore">Hardcore (Permadeath)</option>
+                  <option value="Multiplayer" data-tr="web_mode_multiplayer">Multiplayer (Hotseat)</option>
+                </select>
+              </div>
             </div>
-          </div>
-          <div class="setup-question-box">
-            <label>Player Persona Description</label>
-            <textarea id="setup-player-persona" rows="3" placeholder="A reformed clockwork thief..."></textarea>
-          </div>
-          <div class="setup-question-box">
-            <label>Difficulty Mode</label>
-            <select id="setup-difficulty" data-doc="setup.difficulty">
-              <option value="Normal">Normal</option>
-              <option value="Companion">Companion Mode</option>
-              <option value="Hardcore">Hardcore (Permadeath)</option>
-              <option value="Multiplayer">Multiplayer (Hotseat)</option>
-            </select>
-          </div>
-        </div>
-        <div id="setup-panel-story" class="setup-panel">
-          <form id="setup-form">
+            <h2 class="step-title" id="setup-story-title" data-tr="web_step_story">2. Your story</h2>
             <div id="setup-questions-container"></div>
-            <button type="submit" id="setup-submit-btn" class="btn-primary" data-tr="start_adventure" data-doc="setup.launch">Start Adventure</button>
-          </form>
-        </div>
+          </div>
+          <div class="setup-start">
+            <button type="submit" id="setup-submit-btn" class="btn-primary btn-lg" data-tr="start_adventure" data-doc="setup.launch">Start Adventure</button>
+          </div>
+        </form>
       </div>
     </section>
 
     <!-- Screen 2: Tabletop View -->
     <section id="view-tabletop" class="screen-view">
-      <div class="tabletop-layout">
-        
+      <!-- Narrow screens show one of the three columns at a time -->
+      <nav class="studio-tabs pane-tabs" id="tabletop-pane-tabs">
+        <button type="button" class="tab-btn active" data-pane="story" data-tr="web_pane_story">Story</button>
+        <button type="button" class="tab-btn" data-pane="character" data-tr="web_pane_character">Character</button>
+        <button type="button" class="tab-btn" data-pane="world" data-tr="web_pane_world">World</button>
+      </nav>
+      <div class="tabletop-layout" id="tabletop-layout" data-pane="story">
+
         <!-- Left Sidebar: Entities & Stats / Inventory -->
         <aside class="sidebar sidebar-left">
           <nav class="studio-tabs sidebar-mini-tabs">
-            <button class="tab-btn active" data-panel="tabletop-entities-list" data-tr="stats">Stats</button>
-            <button class="tab-btn" data-panel="tabletop-inventory-list" data-tr="inventory">Inventory</button>
-            <button class="tab-btn" data-panel="tabletop-timeline-list" data-tr="timeline">Timeline</button>
+            <button type="button" class="tab-btn active" data-panel="tabletop-entities-list" data-tr="web_tab_people">Characters</button>
+            <button type="button" class="tab-btn" data-panel="tabletop-inventory-list" data-tr="web_tab_items">Items</button>
+            <button type="button" class="tab-btn" data-panel="tabletop-timeline-list" data-tr="web_tab_news">News</button>
           </nav>
           <div id="tabletop-entities-list" class="entities-list">
             <!-- Active entities and stats injected here -->
@@ -160,30 +186,39 @@
         <article class="chat-container">
           <div class="chat-header">
             <div class="chat-header-left">
+              <button type="button" id="btn-tabletop-hub" class="btn-secondary btn-sm" data-tr="web_back_home" data-doc="tabletop.back">← Home</button>
               <span id="chat-save-title">Universe - Save</span>
               <span id="chat-mode-tag" class="badge">Normal</span>
-              <span id="chat-turn-label" class="chat-meta">Turn 0</span>
-              <span id="chat-clock-label" class="chat-meta">—</span>
             </div>
             <div class="chat-header-right">
-              <label class="verbosity-control" for="chat-verbosity">
-                <span data-tr="verbosity">Verbosity</span>
-                <input type="range" id="chat-verbosity" min="0" max="2" value="2" data-doc="tabletop.verbosity">
-                <span id="chat-verbosity-label">Talkative</span>
-              </label>
-              <label class="canon-auto-label">
-                <input type="checkbox" id="chat-canon-auto" data-doc="tabletop.canon_auto">
-                <span data-tr="canon_auto">Canon auto</span>
-              </label>
-              <button id="btn-illustrate-scene" class="btn-secondary btn-sm" data-tr="illustrate_scene" title="Generate scene illustration">Illustrate</button>
-              <button id="btn-canonize" class="btn-secondary btn-sm" data-tr="canonize_btn" data-doc="tabletop.canonize">Canonize</button>
-              <button id="btn-open-memory" class="btn-secondary btn-sm" data-tr="memory_browser_btn" data-doc="tabletop.memory">Memory</button>
-              <button id="btn-tabletop-rewind" class="btn-secondary btn-sm" data-tr="rewind" data-doc="tabletop.rewind">Rewind</button>
-              <button id="btn-tabletop-hub" class="btn-secondary btn-sm" data-tr="hub" data-doc="tabletop.back">Hub</button>
+              <button type="button" id="btn-undo-turn" class="btn-secondary btn-sm" data-tr="web_undo_turn" data-tr-title="web_undo_turn_tip">Undo last turn</button>
+              <button type="button" id="btn-open-memory" class="btn-secondary btn-sm" data-tr="web_memory_btn" data-doc="tabletop.memory">Memory</button>
+              <div class="dropdown dropdown-right">
+                <button type="button" class="btn-secondary btn-sm menu-btn" aria-haspopup="true" aria-expanded="false" data-tr="web_more">More</button>
+                <div class="dropdown-content dropdown-keep">
+                  <label class="verbosity-control" for="chat-verbosity">
+                    <span><span data-tr="web_reply_length">Length of the replies</span>: <b id="chat-verbosity-label">Talkative</b></span>
+                    <input type="range" id="chat-verbosity" min="0" max="2" value="2" data-doc="tabletop.verbosity">
+                  </label>
+                  <hr>
+                  <button type="button" id="btn-tabletop-rewind" data-tr="web_go_back" data-doc="tabletop.rewind">Go back in time…</button>
+                  <button type="button" id="btn-illustrate-scene" data-tr="web_draw_scene">Draw this scene</button>
+                  <button type="button" id="btn-canonize" data-tr="web_canonize" data-doc="tabletop.canonize">Add what happened to the world…</button>
+                  <label class="canon-auto-label">
+                    <input type="checkbox" id="chat-canon-auto" data-doc="tabletop.canon_auto">
+                    <span data-tr="web_canon_auto">Do it by itself after each turn</span>
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
-          
-          <div id="chat-history" class="chat-history">
+          <div class="scene-bar" aria-live="polite">
+            <span id="chat-place-label" class="scene-place"></span>
+            <span id="chat-clock-label" class="chat-meta">—</span>
+            <span id="chat-turn-label" class="chat-meta">Turn 0</span>
+          </div>
+
+          <div id="chat-history" class="chat-history" tabindex="0" role="log">
             <!-- Message bubbles injected here -->
           </div>
 
@@ -200,13 +235,14 @@
               </div>
             </div>
             <div class="input-row">
-              <textarea id="chat-input" placeholder="Type your action here..." data-tr-placeholder="type_message" rows="1"></textarea>
-              <button id="chat-send-btn" class="btn-primary" data-tr="send">Send</button>
+              <textarea id="chat-input" data-tr-placeholder="web_input_ph" data-tr-label="web_input_ph" rows="1"></textarea>
+              <button type="button" id="chat-send-btn" class="btn-primary" data-tr="send">Send</button>
+              <button type="button" id="chat-stop-btn" class="btn-danger hidden" data-tr="web_stop">Stop</button>
             </div>
           </div>
         </article>
 
-        <!-- Right Sidebar: Mini-Dico & Timeline -->
+        <!-- Right Sidebar: where one is, the world, and what mods add -->
         <aside class="sidebar sidebar-right">
 
           <!-- Contributions of mods (axiom.ui.web:side_panel / action_button) -->
@@ -218,58 +254,51 @@
             <div id="mod-action-buttons" class="mod-action-buttons"></div>
           </div>
 
-          <div class="lore-hits-section">
-            <div class="sidebar-header">
-              <h2>Lore used this turn</h2>
-            </div>
-            <div id="tabletop-lore-hits" class="lore-hits-list">
-              <span class="save-meta" style="padding:8px;">None yet — play a turn that mentions a keyword.</span>
-            </div>
-          </div>
-          
-          <!-- Mini Dico -->
-          <div class="minidico-section">
-            <div class="sidebar-header">
-              <h2 data-tr="lore_search">Search Lore...</h2>
-            </div>
-            <div class="search-row" style="display: flex; gap: 6px;">
-              <input type="text" id="minidico-search" placeholder="Type to search..." data-tr-placeholder="search_lore_placeholder" style="flex: 1;">
-              <button id="minidico-ask-btn" class="btn-primary" data-tr="ask" style="padding: 6px 12px; font-size: 13px; cursor: pointer; border-radius: var(--border-radius); border: none;">Ask</button>
-            </div>
-            <div id="minidico-results" class="minidico-results">
-              <!-- Lore search results injected here -->
-            </div>
-          </div>
-
           <!-- Spatial Neighbors / Navigation -->
           <div class="navigation-section">
             <div class="sidebar-header">
-              <h2 data-tr="tab_map">Map</h2>
+              <h2 data-tr="web_where">Where you are</h2>
             </div>
             <div id="tabletop-spatial-info" class="spatial-info">
-              <div class="current-loc-row">
-                <span class="label">Location:</span>
-                <span id="tabletop-current-location" class="value">-</span>
-              </div>
+              <div id="tabletop-current-location" class="value">-</div>
+              <div class="save-meta" data-tr="web_go_to">Go to:</div>
               <div id="tabletop-travel-options" class="travel-options">
                 <!-- Travel options buttons injected here -->
               </div>
             </div>
           </div>
 
+          <!-- Mini Dico -->
+          <div class="minidico-section">
+            <div class="sidebar-header">
+              <h2 data-tr="web_ask_world">Ask about the world</h2>
+            </div>
+            <div class="search-row">
+              <input type="text" id="minidico-search" data-tr-placeholder="web_ask_world_ph" data-tr-label="web_ask_world">
+              <button type="button" id="minidico-ask-btn" class="btn-secondary" data-tr="ask">Ask</button>
+            </div>
+            <div id="minidico-results" class="minidico-results" aria-live="polite">
+              <!-- Lore search results injected here -->
+            </div>
+            <details class="lore-hits-section">
+              <summary data-tr="web_lore_used">What the AI looked up this turn</summary>
+              <div id="tabletop-lore-hits" class="lore-hits-list"></div>
+            </details>
+          </div>
+
           <!-- Timeline & Rewind -->
           <div class="timeline-section">
-            <div class="sidebar-header">
-              <h2 data-tr="timeline">Timeline</h2>
-            </div>
-            <div class="timeline-controls">
-              <span id="timeline-clock" class="timeline-clock">Year 1, Frostfall 1, 08:00</span>
-              <div class="timeline-slider-row">
-                <input type="range" id="timeline-slider" min="0" max="0" value="0">
-                <span id="timeline-turn-label">Turn 0</span>
+            <details>
+              <summary data-tr="web_go_back">Go back in time</summary>
+              <div class="timeline-controls">
+                <span id="timeline-clock" class="timeline-clock"></span>
+                <div class="timeline-slider-row">
+                  <input type="range" id="timeline-slider" min="0" max="0" value="0" data-tr-label="web_go_back">
+                  <span id="timeline-turn-label">Turn 0</span>
+                </div>
+                <button type="button" id="timeline-rewind-btn" class="btn-secondary w-100" data-tr="web_back_here">Go back to this turn</button>
               </div>
-              <button id="timeline-rewind-btn" class="btn-danger w-100" data-tr="rewind">Rewind</button>
-            </div>
+            </details>
           </div>
         </aside>
 
@@ -279,24 +308,24 @@
     <!-- Screen 3: Creator Studio View -->
     <section id="view-creator" class="screen-view">
       <div class="header-row">
-        <h1 data-tr="creator_studio">Creator Studio</h1>
+        <h1 id="creator-title" data-tr="creator_studio">Creator Studio</h1>
         <div class="header-actions">
-          <button id="creator-save-btn" class="btn-primary" data-tr="save_changes">Save Changes (Ctrl+S)</button>
+          <button id="creator-save-btn" class="btn-primary" data-tr="save_changes" title="Ctrl+S">Save Changes</button>
           <button id="creator-back-btn" class="btn-secondary" data-tr="hub">Hub</button>
         </div>
       </div>
 
       <!-- Studio Tabs Header -->
       <nav class="studio-tabs">
-        <button class="tab-btn active" data-target="studio-tab-meta" data-tr="tab_meta">Metadata</button>
+        <button class="tab-btn active" data-target="studio-tab-meta" data-tr="web_cr_basics">The basics</button>
+        <button class="tab-btn" data-target="studio-tab-populate" data-tr="web_cr_ai">Write with AI</button>
         <button class="tab-btn" data-target="studio-tab-stats" data-tr="stats">Stats</button>
-        <button class="tab-btn" data-target="studio-tab-entities" data-tr="tab_entities">Entities</button>
+        <button class="tab-btn" data-target="studio-tab-entities" data-tr="web_tab_people">Characters</button>
         <button class="tab-btn" data-target="studio-tab-map" data-tr="tab_map">Map</button>
         <button class="tab-btn" data-target="studio-tab-rules" data-tr="tab_rules">Rules</button>
         <button class="tab-btn" data-target="studio-tab-events" data-tr="tab_events">Events</button>
-        <button class="tab-btn" data-target="studio-tab-setup" data-tr="tab_setup">Story Setup</button>
-        <button class="tab-btn" data-target="studio-tab-lore" data-tr="tab_lore">Lore Book</button>
-        <button class="tab-btn" data-target="studio-tab-populate" data-tr="populate">Populate</button>
+        <button class="tab-btn" data-target="studio-tab-setup" data-tr="web_cr_questions">Questions</button>
+        <button class="tab-btn" data-target="studio-tab-lore" data-tr="web_cr_lore">Knowledge</button>
         <button class="tab-btn" data-target="studio-tab-files" data-tr="tab_files">Files</button>
       </nav>
 
@@ -306,43 +335,47 @@
         <!-- Tab: Metadata -->
         <div id="studio-tab-meta" class="studio-tab-panel active">
           <div class="form-group-box">
-            <label data-tr="universe_name">Universe Name:</label>
+            <label for="meta-name" data-tr="web_cr_name">Name of the world</label>
             <input type="text" id="meta-name">
           </div>
           <div class="form-group-box">
-            <label data-tr="universe_description_title">Description:</label>
-            <textarea id="meta-description" rows="2"></textarea>
+            <label for="meta-description" data-tr="web_cr_desc">In one or two sentences</label>
+            <textarea id="meta-description" rows="2" data-tr-placeholder="universe_description_placeholder"></textarea>
           </div>
           <div class="form-group-box">
-            <label data-tr="system_prompt">System Prompt:</label>
-            <textarea id="meta-system-prompt" rows="4"></textarea>
+            <label for="meta-system-prompt" data-tr="web_cr_narrator">How the AI must tell the story</label>
+            <span class="save-meta" data-tr="web_cr_narrator_d">Its role, the tone, what is forbidden.</span>
+            <textarea id="meta-system-prompt" rows="4" data-tr-placeholder="system_prompt_placeholder"></textarea>
           </div>
           <div class="form-group-box">
-            <label data-tr="global_lore">Global Lore:</label>
-            <textarea id="meta-global-lore" rows="6"></textarea>
+            <label for="meta-global-lore" data-tr="web_cr_world">The world</label>
+            <span class="save-meta" data-tr="web_cr_world_d">What the AI must always know.</span>
+            <textarea id="meta-global-lore" rows="6" data-tr-placeholder="global_lore_placeholder"></textarea>
           </div>
           <div class="form-group-box">
-            <label data-tr="init_narrative">First Message:</label>
+            <label for="meta-first-message" data-tr="web_cr_opening">The first text of the story</label>
+            <span class="save-meta" data-tr="web_cr_opening_d">What the player reads when a game starts.</span>
             <textarea id="meta-first-message" rows="4"></textarea>
           </div>
           <div class="form-group-box">
-            <label data-tr="world_tension_level">World Tension Level (0.0 to 1.0):</label>
+            <label for="meta-tension"><span data-tr="world_tension_level">World Tension Level</span> <span class="save-meta" data-tr="web_cr_tension_d">0 = calm, 1 = danger everywhere</span></label>
             <input type="number" id="meta-tension" min="0" max="1" step="0.1" value="0.5">
           </div>
           <div class="form-group-box">
             <h3 data-tr="companion_feature">Companion Mode</h3>
-            <label><input type="checkbox" id="meta-companion-enabled"> Enable Companion mode defaults</label>
-            <label data-tr="main_hero">Main Hero ID:</label>
+            <label class="chk"><input type="checkbox" id="meta-companion-enabled"> <span data-tr="enable_companion_mode">Enable Companion mode</span></label>
+            <label for="meta-companion-hero-id" data-tr="main_hero">Main Hero ID:</label>
             <input type="text" id="meta-companion-hero-id" placeholder="hero">
           </div>
         </div>
 
         <!-- Tab: Stats -->
         <div id="studio-tab-stats" class="studio-tab-panel">
+          <p class="hint" data-tr="web_cr_stats_d">What the game counts for each character: health, money, reputation…</p>
           <div class="table-toolbar">
-            <input type="text" id="stats-new-id" placeholder="Stat ID">
-            <input type="text" id="stats-new-name" placeholder="Name">
-            <input type="text" id="stats-new-desc" placeholder="Note (optional) — what this meter is" style="min-width:220px;">
+            <input type="text" id="stats-new-name" data-tr-placeholder="web_cr_stat_name_ph">
+            <input type="text" id="stats-new-desc" data-tr-placeholder="web_cr_stat_desc_ph" class="grow">
+            <input type="text" id="stats-new-id" class="id-input" data-tr-placeholder="web_cr_id_ph">
             <select id="stats-new-type">
               <option value="numeric" data-tr="numeric">Numeric</option>
               <option value="categorical" data-tr="categorical">Categorical</option>
@@ -353,18 +386,15 @@
             <button id="stats-apply-preset-btn" class="btn-secondary" data-tr="apply_preset">Apply Preset</button>
             <button id="stats-infer-btn" class="btn-secondary" data-tr="infer_temporary">Infer temporary…</button>
           </div>
-          <p class="description" style="font-size:12px;color:var(--subtext);margin:8px 0 0;">
-            Name + optional note. Add classifies lasting vs temporary (fast scene vs slow heal). Open <b>Edit</b> for the full profile — the table stays a summary.
-          </p>
           <div class="table-container">
             <table id="table-stats" class="studio-table table-stats-compact">
               <thead>
                 <tr>
                   <th data-tr="id">ID</th>
-                  <th data-tr="name">Name</th>
+                  <th data-tr="web_col_name">Name</th>
                   <th data-tr="type">Type</th>
-                  <th data-tr="description">Description</th>
-                  <th>Profile</th>
+                  <th data-tr="web_col_desc">Description</th>
+                  <th data-tr="web_cr_behaviour">Behaviour</th>
                   <th class="col-actions"></th>
                 </tr>
               </thead>
@@ -377,17 +407,18 @@
         <div id="studio-tab-entities" class="studio-tab-panel">
           <div class="split-view">
             <div class="split-left">
+              <p class="hint" data-tr="web_cr_people_d">The player, the other characters, the factions. Click a row to set its starting stats.</p>
               <div class="table-toolbar">
-                <input type="text" id="entities-new-id" placeholder="Entity ID">
+                <input type="text" id="entities-new-name" data-tr-placeholder="web_col_name">
                 <select id="entities-new-type">
                   <option value="player">Player</option>
                   <option value="npc">NPC</option>
                   <option value="faction">Faction</option>
                   <option value="world">World</option>
                 </select>
-                <button type="button" id="entities-add-type-btn" class="btn-secondary btn-sm">Add type…</button>
-                <input type="text" id="entities-new-name" placeholder="Name">
+                <input type="text" id="entities-new-id" class="id-input" data-tr-placeholder="web_cr_id_ph">
                 <button id="entities-add-btn" class="btn-primary" data-tr="add">Add</button>
+                <button type="button" id="entities-add-type-btn" class="btn-secondary btn-sm" data-tr="web_cr_new_type">New type…</button>
               </div>
               <div class="table-container">
                 <table id="table-entities" class="studio-table">
@@ -395,8 +426,8 @@
                     <tr>
                       <th data-tr="id">ID</th>
                       <th data-tr="type">Type</th>
-                      <th data-tr="name">Name</th>
-                      <th data-tr="description">Description</th>
+                      <th data-tr="web_col_name">Name</th>
+                      <th data-tr="web_col_desc">Description</th>
                       <th class="col-actions"></th>
                     </tr>
                   </thead>
@@ -405,8 +436,8 @@
               </div>
             </div>
             <div class="split-right">
-              <h3 id="entity-stats-header">Initial Stats for selected entity</h3>
-              <button type="button" id="entities-assign-stats-btn" class="btn-secondary btn-sm">Assign all defined stats</button>
+              <h3 id="entity-stats-header"></h3>
+              <button type="button" id="entities-assign-stats-btn" class="btn-secondary btn-sm" data-tr="web_cr_give_stats">Give all the stats</button>
               <div id="entity-stats-grid" class="entity-stats-grid">
                 <!-- Inputs for entity stats injected here -->
               </div>
@@ -418,12 +449,13 @@
         <div id="studio-tab-map" class="studio-tab-panel">
           <div class="split-view">
             <div class="split-left map-hierarchy-panel">
+              <p class="hint" data-tr="web_cr_map_d">The places of the world, and the ways between them.</p>
               <div class="table-toolbar">
-                <input type="text" id="map-new-id" placeholder="Location ID">
-                <input type="text" id="map-new-name" placeholder="Name">
+                <input type="text" id="map-new-name" data-tr-placeholder="location_name">
                 <select id="map-new-scale"></select>
+                <input type="text" id="map-new-id" class="id-input" data-tr-placeholder="web_cr_id_ph">
                 <button id="map-add-btn" class="btn-primary" data-tr="add">Add</button>
-                <button id="map-populate-btn" class="btn-secondary" data-tr="populate">Populate</button>
+                <button id="map-populate-btn" class="btn-secondary" data-tr="web_cr_ai">Write with AI</button>
               </div>
               <div class="tree-container">
                 <ul id="map-hierarchy-tree" class="tree-widget">
@@ -433,8 +465,9 @@
             </div>
             <div class="split-right node-editor-panel">
               <div class="node-editor-toolbar">
-                <span class="label">Node Link Graph</span>
-                <span class="instructions">Double-click an empty spot to add a place. Hold Shift and drag from one place to another to connect them. Click a place or a line, then Del, to remove it. Drag a place to move it.</span>
+                <span class="instructions" data-tr="web_cr_map_help">Double-click to add a place.</span>
+                <button type="button" id="map-link-btn" class="btn-secondary btn-sm" data-tr="web_cr_link" disabled>Link to another place</button>
+                <button type="button" id="map-delete-btn" class="btn-danger btn-sm" data-tr="web_cr_map_delete" disabled>Delete the selection</button>
               </div>
               <div id="map-graphics-view" class="map-graphics-view">
                 <canvas id="map-canvas"></canvas>
@@ -445,10 +478,13 @@
 
         <!-- Tab: Rules -->
         <div id="studio-tab-rules" class="studio-tab-panel">
+          <p class="hint" data-tr="web_cr_rules_d">What happens by itself: IF health is at 0, THEN the character dies.</p>
           <div class="table-toolbar">
-            <input type="text" id="rules-new-id" placeholder="Rule ID">
-            <input type="number" id="rules-new-priority" value="0" min="0" max="999" placeholder="Priority">
-            <input type="text" id="rules-new-target" value="*" placeholder="Target (*)">
+            <input type="text" id="rules-new-id" data-tr-placeholder="web_cr_rule_ph">
+            <label for="rules-new-target" data-tr="target">Target</label>
+            <input type="text" id="rules-new-target" value="*" data-tr-title="web_cr_target_tip">
+            <label for="rules-new-priority" data-tr="priority">Priority</label>
+            <input type="number" id="rules-new-priority" value="0" min="0" max="999">
             <button id="rules-add-btn" class="btn-primary" data-tr="add">Add</button>
           </div>
           <div class="table-container main-rules-table">
@@ -468,8 +504,8 @@
           <div class="split-view rules-subpanels">
             <div class="split-left">
               <div class="sidebar-header">
-                <h3 data-tr="conditions">Conditions</h3>
-                <button id="cond-add-btn" class="btn-primary btn-sm">+</button>
+                <h3 data-tr="web_cr_if">IF</h3>
+                <button id="cond-add-btn" class="btn-primary btn-sm" data-tr-label="add_condition">+</button>
               </div>
               <div class="table-container small-table">
                 <table id="table-conditions" class="studio-table">
@@ -487,8 +523,8 @@
             </div>
             <div class="split-right">
               <div class="sidebar-header">
-                <h3 data-tr="actions">Actions</h3>
-                <button id="action-add-btn" class="btn-primary btn-sm">+</button>
+                <h3 data-tr="web_cr_then">THEN</h3>
+                <button id="action-add-btn" class="btn-primary btn-sm" data-tr-label="add_action">+</button>
               </div>
               <div class="table-container small-table">
                 <table id="table-actions" class="studio-table">
@@ -511,43 +547,45 @@
         <div id="studio-tab-events" class="studio-tab-panel">
           <!-- Calendar Configuration -->
           <div class="calendar-config-box">
-            <h3>Universe Calendar & Adventure Start</h3>
+            <h3 data-tr="web_cr_calendar">Calendar, and when the story starts</h3>
             <div class="grid-form">
               <div class="form-group-box">
-                <label>Minutes per Hour:</label>
+                <label for="cal-mph" data-tr="web_cr_mph">Minutes in an hour</label>
                 <input type="number" id="cal-mph" min="1" value="60">
               </div>
               <div class="form-group-box">
-                <label>Hours per Day:</label>
+                <label for="cal-hpd" data-tr="web_cr_hpd">Hours in a day</label>
                 <input type="number" id="cal-hpd" min="1" value="24">
               </div>
               <div class="form-group-box">
-                <label>Adventure Start Day:</label>
+                <label for="cal-start-day" data-tr="web_cr_start_day">Starts on day</label>
                 <input type="number" id="cal-start-day" min="1" value="1">
               </div>
               <div class="form-group-box">
-                <label>Adventure Start Hour:</label>
+                <label for="cal-start-hour" data-tr="web_cr_start_hour">Starts at hour</label>
                 <input type="number" id="cal-start-hour" min="0" max="23" value="8">
               </div>
               <div class="form-group-box">
-                <label>Adventure Start Minute:</label>
+                <label for="cal-start-minute" data-tr="web_cr_start_minute">Starts at minute</label>
                 <input type="number" id="cal-start-minute" min="0" max="59" value="0">
               </div>
               <div class="form-group-box">
-                <label>Month Names (comma-separated):</label>
+                <label for="cal-months" data-tr="web_cr_months">Names of the months, separated by commas</label>
                 <input type="text" id="cal-months" placeholder="Frostfall, Embertide...">
               </div>
             </div>
             <div class="calendar-preview-row">
-              <span>Preview Start:</span>
+              <span data-tr="web_cr_preview">The story starts:</span>
               <span id="cal-preview-text" class="preview-badge">Year 1, Month 1 Day 1, 08:00</span>
             </div>
           </div>
 
-          <div class="table-toolbar m-t-16">
-            <input type="text" id="events-new-id" placeholder="Event ID">
-            <input type="number" id="events-new-trigger" value="0" min="0" placeholder="Trigger Minute">
-            <input type="text" id="events-new-title" placeholder="Title">
+          <p class="hint m-t-16" data-tr="web_cr_events_d">What happens at a given moment, whatever the player does.</p>
+          <div class="table-toolbar">
+            <input type="text" id="events-new-title" data-tr-placeholder="web_cr_event_ph" class="grow">
+            <label for="events-new-trigger" data-tr="web_cr_after_min">After (minutes of the story)</label>
+            <input type="number" id="events-new-trigger" value="0" min="0">
+            <input type="text" id="events-new-id" class="id-input" data-tr-placeholder="web_cr_id_ph">
             <button id="events-add-btn" class="btn-primary" data-tr="add">Add</button>
           </div>
           <div class="table-container">
@@ -555,9 +593,9 @@
               <thead>
                 <tr>
                   <th data-tr="id">ID</th>
-                  <th data-tr="trigger_minute">Trigger Minute</th>
-                  <th data-tr="title">Title</th>
-                  <th data-tr="description">Description</th>
+                  <th data-tr="web_cr_after_min">Trigger Minute</th>
+                  <th data-tr="web_col_title">Title</th>
+                  <th data-tr="web_col_desc">Description</th>
                   <th class="col-actions"></th>
                 </tr>
               </thead>
@@ -568,25 +606,26 @@
 
         <!-- Tab: Story Setup Questions -->
         <div id="studio-tab-setup" class="studio-tab-panel">
+          <p class="hint" data-tr="web_cr_questions_d">What the player is asked before the story starts.</p>
           <div class="table-toolbar">
-            <input type="text" id="setup-new-id" placeholder="Question ID">
-            <input type="text" id="setup-new-question" placeholder="Question Text">
+            <input type="text" id="setup-new-question" data-tr-placeholder="web_cr_question_ph" class="grow">
             <select id="setup-new-type">
-              <option value="text">text</option>
-              <option value="single_choice">single_choice</option>
-              <option value="multi_choice">multi_choice</option>
+              <option value="single_choice" data-tr="web_cr_q_single">One choice</option>
+              <option value="multi_choice" data-tr="web_cr_q_multi">Several choices</option>
+              <option value="text" data-tr="web_cr_q_text">Free text</option>
             </select>
+            <input type="text" id="setup-new-id" class="id-input" data-tr-placeholder="web_cr_id_ph">
             <button id="setup-add-btn" class="btn-primary" data-tr="add">Add</button>
           </div>
           <div class="table-container">
             <table id="table-setup" class="studio-table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Question</th>
-                  <th>Type</th>
-                  <th>Options (JSON)</th>
-                  <th>Max Sel</th>
+                  <th data-tr="id">ID</th>
+                  <th data-tr="web_cr_question">Question</th>
+                  <th data-tr="type">Type</th>
+                  <th data-tr="web_cr_choices">Choices, separated by commas</th>
+                  <th data-tr="web_cr_max">At most</th>
                   <th data-tr="priority">Priority</th>
                   <th class="col-actions"></th>
                 </tr>
@@ -598,27 +637,22 @@
 
         <!-- Tab: Lore Book -->
         <div id="studio-tab-lore" class="studio-tab-panel">
+          <p class="hint" data-tr="web_cr_lore_d">Small cards the AI reads only when one of their keywords comes up in the story.</p>
           <div class="table-toolbar">
-            <select id="lore-new-category">
-              <option value="General">General</option>
-              <option value="Faction">Faction</option>
-              <option value="Location">Location</option>
-              <option value="Character">Character</option>
-              <option value="Magic">Magic</option>
-            </select>
-            <button id="lore-add-category-btn" class="btn-secondary">+</button>
-            <input type="text" id="lore-new-name" placeholder="Lore Title">
+            <input type="text" id="lore-new-name" data-tr-placeholder="web_col_title" class="grow">
+            <select id="lore-new-category"></select>
+            <button id="lore-add-category-btn" class="btn-secondary" data-tr-label="add_category_tooltip">+</button>
             <button id="lore-add-btn" class="btn-primary" data-tr="add">Add</button>
-            <button id="lore-populate-btn" class="btn-secondary" data-tr="populate">Populate</button>
+            <button id="lore-populate-btn" class="btn-secondary" data-tr="web_cr_ai">Write with AI</button>
           </div>
           <div class="table-container">
             <table id="table-lore" class="studio-table">
               <thead>
                 <tr>
-                  <th data-tr="type">Category</th>
-                  <th data-tr="name">Title</th>
-                  <th>Keywords</th>
-                  <th data-tr="description">Content</th>
+                  <th data-tr="web_cr_category">Category</th>
+                  <th data-tr="web_col_title">Title</th>
+                  <th data-tr="web_cr_keywords">Keywords</th>
+                  <th data-tr="web_cr_content">Content</th>
                   <th class="col-actions"></th>
                 </tr>
               </thead>
@@ -630,31 +664,30 @@
         <!-- Tab: Populate -->
         <div id="studio-tab-populate" class="studio-tab-panel">
           <div class="populate-panel">
-            <h3>Generate Universe Content using AI</h3>
-            <p class="description">Select the sections you want to generate. Provide an instruction prompt or let the AI base it on the existing metadata/lore.</p>
+            <h3 data-tr="web_pop_title">Let the AI write this world</h3>
+            <p class="hint" data-tr="web_pop_intro">Describe your idea, choose what to write. What already exists is kept.</p>
             
-            <div class="populate-targets-grid">
-              <label class="target-checkbox"><input type="checkbox" id="pop-target-meta"> <span>Metadata (Prompt, Global Lore)</span></label>
-              <label class="target-checkbox"><input type="checkbox" id="pop-target-stats"> <span>Stat Definitions</span></label>
-              <label class="target-checkbox"><input type="checkbox" id="pop-target-entities"> <span>Entities & NPCs</span></label>
-              <label class="target-checkbox"><input type="checkbox" id="pop-target-map"> <span>Map Locations & Links</span></label>
-              <label class="target-checkbox"><input type="checkbox" id="pop-target-rules"> <span>Rules</span></label>
-              <label class="target-checkbox"><input type="checkbox" id="pop-target-events"> <span>Scheduled Events</span></label>
-              <label class="target-checkbox"><input type="checkbox" id="pop-target-lore"> <span>Lore Book Entries</span></label>
+            <div class="form-group-box">
+              <label for="pop-prompt" data-tr="web_pop_idea">Your idea (optional)</label>
+              <textarea id="pop-prompt" data-tr-placeholder="web_pop_idea_ph" rows="3"></textarea>
             </div>
 
-            <div class="form-group-box">
-              <label>Instruction Prompt (Optional):</label>
-              <textarea id="pop-prompt" placeholder="E.g., A post-apocalyptic steam-punk wasteland populated by giant mechanical insects..." rows="3"></textarea>
+            <div class="populate-targets-grid">
+              <label class="target-checkbox"><input type="checkbox" id="pop-target-meta"> <span data-tr="web_pop_meta">Metadata (Prompt, Global Lore)</span></label>
+              <label class="target-checkbox"><input type="checkbox" id="pop-target-stats"> <span data-tr="web_pop_stats">Stat Definitions</span></label>
+              <label class="target-checkbox"><input type="checkbox" id="pop-target-entities"> <span data-tr="web_pop_entities">Entities & NPCs</span></label>
+              <label class="target-checkbox"><input type="checkbox" id="pop-target-map"> <span data-tr="web_pop_map">Map Locations & Links</span></label>
+              <label class="target-checkbox"><input type="checkbox" id="pop-target-rules"> <span data-tr="web_pop_rules">Rules</span></label>
+              <label class="target-checkbox"><input type="checkbox" id="pop-target-events"> <span data-tr="web_pop_events">Scheduled Events</span></label>
+              <label class="target-checkbox"><input type="checkbox" id="pop-target-lore"> <span data-tr="web_pop_lore">Lore Book Entries</span></label>
             </div>
 
             <div class="populate-actions">
-              <button id="pop-preview-btn" class="btn-secondary">Generate Preview (Diff)</button>
-              <button id="pop-run-btn" class="btn-primary">Generate & Apply directly</button>
+              <button id="pop-preview-btn" class="btn-secondary" data-tr="web_pop_preview">Show me first</button>
+              <button id="pop-run-btn" class="btn-primary" data-tr="web_pop_run">Write</button>
             </div>
 
             <div id="pop-log-container" class="pop-log-container hidden">
-              <h4>Generation Status Log:</h4>
               <div id="pop-logs" class="pop-logs"></div>
             </div>
           </div>
@@ -671,9 +704,9 @@
                 </ul>
               </div>
               <div class="split-right file-editor-area">
-                <span id="files-current-path" class="file-path-indicator">No file selected</span>
+                <span id="files-current-path" class="file-path-indicator"></span>
                 <textarea id="files-editor-textarea" class="code-editor" readonly></textarea>
-                <button id="files-save-btn" class="btn-primary m-t-8 disabled" disabled>Save File</button>
+                <button id="files-save-btn" class="btn-primary m-t-8 disabled" disabled data-tr="files_save_file">Save File</button>
               </div>
             </div>
             <!-- Flat database mode -->
@@ -692,41 +725,59 @@
   <!-- Status Bar / Volume -->
   <footer class="status-bar">
     <div class="status-left">
-      <span id="status-text" data-tr="ready">Ready.</span>
-      <button id="status-cancel-btn" class="btn-danger btn-sm hidden" data-tr="cancel_generation">Cancel</button>
+      <span id="status-text" role="status" data-tr="ready">Ready.</span>
+      <button id="status-cancel-btn" class="btn-danger btn-sm hidden" data-tr="web_stop">Stop</button>
     </div>
-    <div class="status-right">
-      <span id="status-audio-label">Ambiance: -</span>
+    <div class="status-right" id="status-audio" hidden>
+      <span id="status-audio-label"></span>
       <div class="volume-control">
-        <span data-tr="vol">Vol:</span>
+        <label for="volume-slider" data-tr="vol">Vol:</label>
         <input type="range" id="volume-slider" min="0" max="100" value="50">
       </div>
     </div>
   </footer>
+  <div id="toasts" class="toasts" role="status"></div>
 
   <!-- Modal Overlays -->
+
+  <!-- A question to the player: replaces the browser's alert / confirm / prompt -->
+  <div id="modal-ask" class="modal-overlay modal-ask">
+    <form id="ask-form" class="modal-box modal-sm">
+      <div class="modal-body">
+        <p id="ask-text"></p>
+        <input type="text" id="ask-input" class="hidden" autocomplete="off">
+        <textarea id="ask-area" class="hidden" rows="5"></textarea>
+        <select id="ask-select" class="hidden"></select>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="ask-cancel" class="btn-secondary" data-tr="cancel">Cancel</button>
+        <button type="submit" id="ask-ok" class="btn-primary">OK</button>
+      </div>
+    </form>
+  </div>
 
   <!-- Overlay: Story Memory editor -->
   <div id="modal-memory" class="modal-overlay">
     <div class="modal-box modal-box-wide">
       <div class="modal-header">
         <h2 data-tr="memory_browser_title">Story memory</h2>
-        <button class="modal-close">&times;</button>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="hint" data-tr="memory_browser_editor_hint">Edit or delete wrong auto-memory. Changes apply next turn.</p>
         <nav class="settings-tabs" id="memory-tabs">
-          <button class="settings-tab-btn active" data-memory-tab="models" data-tr="memory_browser_tab_models">Profiles</button>
-          <button class="settings-tab-btn" data-memory-tab="beliefs" data-tr="memory_browser_tab_beliefs">Beliefs</button>
-          <button class="settings-tab-btn" data-memory-tab="facts" data-tr="memory_browser_tab_facts">Facts</button>
+          <button type="button" class="settings-tab-btn active" data-memory-tab="story" data-tr="web_mem_story">The story so far</button>
+          <button type="button" class="settings-tab-btn" data-memory-tab="facts" data-tr="memory_browser_tab_facts">Facts</button>
+          <button type="button" class="settings-tab-btn" data-memory-tab="models" data-tr="memory_browser_tab_models">Profiles</button>
+          <button type="button" class="settings-tab-btn" data-memory-tab="beliefs" data-tr="memory_browser_tab_beliefs">Beliefs</button>
         </nav>
+        <p class="hint" id="memory-hint"></p>
         <div id="memory-list" class="memory-list"></div>
-        <div class="memory-actions" style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
-          <button id="memory-add-fact-btn" class="btn-secondary" data-tr="memory_browser_add_fact">Add fact…</button>
-          <button id="memory-edit-btn" class="btn-secondary" data-tr="memory_browser_edit">Edit…</button>
-          <button id="memory-delete-btn" class="btn-danger" data-tr="memory_browser_delete">Delete</button>
-          <button id="memory-extract-btn" class="btn-primary" data-tr="extract_now">Extract now</button>
-          <button id="memory-refresh-btn" class="btn-secondary" data-tr="memory_browser_refresh">Refresh</button>
+        <div class="memory-actions">
+          <button type="button" id="memory-add-fact-btn" class="btn-secondary" data-tr="memory_browser_add_fact">Add fact…</button>
+          <button type="button" id="memory-edit-btn" class="btn-secondary" data-tr="memory_browser_edit">Edit…</button>
+          <button type="button" id="memory-delete-btn" class="btn-danger" data-tr="memory_browser_delete">Delete</button>
+          <button type="button" id="memory-extract-btn" class="btn-secondary" data-tr="web_mem_update">Update the memory now</button>
+          <button type="button" id="memory-refresh-btn" class="btn-secondary" data-tr="memory_browser_refresh">Refresh</button>
         </div>
       </div>
     </div>
@@ -734,97 +785,29 @@
 
   <!-- Overlay: Settings -->
   <div id="modal-settings" class="modal-overlay">
-    <div class="modal-box">
+    <div class="modal-box modal-box-wide">
       <div class="modal-header">
         <h2 data-tr="settings_title">Settings</h2>
-        <button class="modal-close">&times;</button>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
         <nav class="settings-tabs">
-          <button class="settings-tab-btn active" data-target="settings-panel-general" data-tr="tab_general">General</button>
-          <button class="settings-tab-btn" data-target="settings-panel-llm" data-tr="tab_llm">Universal</button>
-          <button class="settings-tab-btn" data-target="settings-panel-cloud" data-tr="tab_cloud">Cloud</button>
-          <button class="settings-tab-btn" data-target="settings-panel-params" data-tr="univ_params">Universe params</button>
-          <button class="settings-tab-btn" data-target="settings-panel-image" data-tr="tab_image">Illustrations</button>
-          <button class="settings-tab-btn" data-target="settings-panel-memory" data-tr="tab_memory">Memory</button>
-          <button class="settings-tab-btn" data-target="settings-panel-personas">Personas</button>
+          <button type="button" class="settings-tab-btn active" data-target="settings-panel-general" data-tr="tab_general">General</button>
+          <button type="button" class="settings-tab-btn" data-target="settings-panel-llm" data-tr="web_tab_ai">The AI</button>
+          <button type="button" class="settings-tab-btn" data-target="settings-panel-memory" data-tr="tab_memory">Memory</button>
+          <button type="button" class="settings-tab-btn" data-target="settings-panel-personas" data-tr="web_tab_characters">My characters</button>
+          <button type="button" class="settings-tab-btn" data-target="settings-panel-image" data-tr="tab_image">Illustrations</button>
+          <button type="button" class="settings-tab-btn" data-target="settings-panel-params" data-tr="web_tab_world">This world</button>
         </nav>
         <div class="settings-content">
           <!-- General -->
           <div id="settings-panel-general" class="settings-panel active">
             <div class="form-group">
-              <label data-tr="language">Language:</label>
+              <label for="setting-language" data-tr="language">Language:</label>
               <select id="setting-language"></select>
             </div>
             <div class="form-group">
-              <label data-tr="ui_font_size">UI Font Size:</label>
-              <input type="number" id="setting-font-size" min="10" max="30">
-            </div>
-            <div class="form-group">
-              <label data-tr="rag_chunks">RAG Memory Chunks:</label>
-              <input type="number" id="setting-rag-chunks" min="1" max="20">
-            </div>
-            <div class="form-group">
-              <label><input type="checkbox" id="setting-audio-enabled"> Enable Background Audio</label>
-            </div>
-            <div class="form-group">
-              <label data-tr="chronicler_minutes_label">Chronicler interval (in-game minutes):</label>
-              <input type="number" id="setting-chronicler" min="5" max="100000" step="5">
-            </div>
-            <div class="form-group">
-              <label><input type="checkbox" id="setting-doc-tooltips"> <span data-tr="show_doc_tooltips">Show documentation tooltips</span></label>
-            </div>
-            <div class="form-group">
-              <label><input type="checkbox" id="setting-trim-sentences"> <span data-tr="trim_sentences">Trim unfinished sentences</span></label>
-            </div>
-            <div class="form-group">
-              <label data-tr="wallpaper_placeholder">Custom wallpaper (path or URL):</label>
-              <div class="search-row" style="display:flex; gap:6px;">
-                <input type="text" id="setting-wallpaper" style="flex:1;">
-                <input type="file" id="setting-wallpaper-file" accept="image/*" hidden>
-                <button type="button" id="setting-wallpaper-browse" class="btn-secondary" data-tr="browse">Browse</button>
-              </div>
-            </div>
-            <div class="form-group">
-              <label data-tr="basic_prompt_placeholder">Basic prompt (always prepended):</label>
-              <textarea id="setting-basic-prompt" rows="3"></textarea>
-            </div>
-            <div class="form-group">
-              <label data-tr="negative_prompt_placeholder">Negative prompt (things to avoid):</label>
-              <textarea id="setting-negative-prompt" rows="3"></textarea>
-            </div>
-          </div>
-          <!-- Universal / local LLM -->
-          <div id="settings-panel-llm" class="settings-panel">
-            <div class="form-group">
-              <label>LLM Backend:</label>
-              <select id="setting-llm-backend">
-                <option value="universal">Universal (Ollama, LM Studio)</option>
-                <option value="gemini">Google Gemini</option>
-                <option value="claude">Anthropic Claude</option>
-                <option value="venice">Venice AI</option>
-                <option value="fireworks">Fireworks AI</option>
-                <option value="openai">OpenAI</option>
-                <option value="openrouter">OpenRouter</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>API Base URL (Universal):</label>
-              <input type="text" id="setting-universal-url" placeholder="http://localhost:11434/v1">
-            </div>
-            <div class="form-group">
-              <label>API Key (optional):</label>
-              <input type="password" id="setting-universal-key" placeholder="Enter API Key...">
-            </div>
-            <div class="form-group">
-              <label>Model Name:</label>
-              <div class="search-row" style="display:flex; gap:6px;">
-                <input type="text" id="setting-universal-model" style="flex:1;" placeholder="e.g. llama3.2">
-                <button type="button" id="settings-browse-models-btn" class="btn-secondary">Browse</button>
-              </div>
-            </div>
-            <div class="form-group">
-              <label data-tr="default_verbosity">Default verbosity:</label>
+              <label for="setting-default-verbosity" data-tr="web_reply_length">Length of the replies</label>
               <select id="setting-default-verbosity">
                 <option value="short" data-tr="short">Short</option>
                 <option value="balanced" data-tr="balanced">Balanced</option>
@@ -832,165 +815,241 @@
               </select>
             </div>
             <div class="form-group">
-              <label>Helper: Extraction Model:</label>
-              <input type="text" id="setting-extraction-model">
+              <label for="setting-font-size" data-tr="web_font_size">Size of the text</label>
+              <input type="number" id="setting-font-size" min="10" max="30">
             </div>
             <div class="form-group">
-              <label>Helper: Timekeeper Model:</label>
-              <input type="text" id="setting-time-model">
+              <label class="chk"><input type="checkbox" id="setting-doc-tooltips"> <span data-tr="show_doc_tooltips">Show documentation tooltips</span></label>
+              <label class="chk"><input type="checkbox" id="setting-audio-enabled"> <span data-tr="enable_audio">Enable Background Audio</span></label>
             </div>
             <div class="form-group">
-              <label data-tr="context_size">Memory for the text (Ollama, tokens):</label>
-              <input type="number" id="setting-context-size" min="0" step="4096" data-tr-placeholder="context_size_auto" placeholder="Automatic (16384)">
+              <label for="setting-wallpaper" data-tr="custom_wallpaper">Custom wallpaper:</label>
+              <div class="search-row">
+                <input type="text" id="setting-wallpaper">
+                <input type="file" id="setting-wallpaper-file" accept="image/*" hidden>
+                <button type="button" id="setting-wallpaper-browse" class="btn-secondary" data-tr="browse">Browse</button>
+              </div>
             </div>
-            <div class="form-group">
-              <label><input type="checkbox" id="setting-timekeeper-enabled"> Enable Timekeeper</label>
-            </div>
-            <div class="form-group">
-              <button id="settings-test-btn" class="btn-secondary" data-tr="test_connection">Test Connection</button>
-              <span id="settings-test-status" class="status-msg"></span>
-            </div>
+            <details class="advanced">
+              <summary data-tr="web_advanced">Advanced</summary>
+              <div class="form-group">
+                <label for="setting-basic-prompt" data-tr="web_always_tell">Always tell the AI this</label>
+                <textarea id="setting-basic-prompt" rows="3" data-tr-placeholder="basic_prompt_placeholder"></textarea>
+              </div>
+              <div class="form-group">
+                <label for="setting-negative-prompt" data-tr="web_never_do">The AI must never do this</label>
+                <textarea id="setting-negative-prompt" rows="3" data-tr-placeholder="negative_prompt_placeholder"></textarea>
+              </div>
+              <div class="form-group">
+                <label class="chk"><input type="checkbox" id="setting-trim-sentences"> <span data-tr="trim_sentences">Trim unfinished sentences</span></label>
+              </div>
+              <div class="form-group">
+                <label for="setting-chronicler" data-tr="web_chronicler">The rest of the world moves every (minutes of the story)</label>
+                <input type="number" id="setting-chronicler" min="5" max="100000" step="5">
+              </div>
+              <div class="form-group">
+                <label for="setting-rag-chunks" data-tr="web_rag_chunks">Past passages reread each turn</label>
+                <input type="number" id="setting-rag-chunks" min="1" max="20">
+              </div>
+            </details>
           </div>
-          <!-- Cloud providers (per-provider key/model stash) -->
-          <div id="settings-panel-cloud" class="settings-panel">
+          <!-- The AI: one choice, then only the fields it needs -->
+          <div id="settings-panel-llm" class="settings-panel">
+            <p class="hint" data-tr="web_ai_intro">Axiom needs an AI to tell the story.</p>
             <div class="form-group">
-              <label>Cloud provider:</label>
-              <select id="setting-cloud-provider">
-                <option value="gemini">Google Gemini</option>
-                <option value="claude">Anthropic Claude</option>
-                <option value="venice">Venice AI</option>
-                <option value="fireworks">Fireworks AI</option>
-                <option value="openai">OpenAI</option>
-                <option value="openrouter">OpenRouter</option>
+              <label for="setting-llm-backend" data-tr="web_ai_which">Which AI?</label>
+              <select id="setting-llm-backend">
+                <optgroup data-tr-label="web_ai_online">
+                  <option value="gemini">Google Gemini</option>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="venice">Venice AI</option>
+                  <option value="openai">OpenAI (GPT)</option>
+                  <option value="claude">Anthropic (Claude)</option>
+                  <option value="fireworks">Fireworks AI</option>
+                </optgroup>
+                <optgroup data-tr-label="web_ai_local">
+                  <option value="universal" data-tr="web_ai_universal">Ollama, LM Studio, or another address</option>
+                </optgroup>
               </select>
             </div>
-            <div class="form-group">
-              <label>API Key:</label>
-              <input type="password" id="setting-cloud-key" placeholder="Enter API Key...">
+            <div id="ai-cloud-fields" class="settings-fields">
+              <p class="hint"><span id="ai-provider-hint"></span> <a id="ai-key-link" target="_blank" rel="noopener noreferrer" data-tr="web_ai_get_key">Get a key</a></p>
+              <div class="form-group">
+                <label for="setting-cloud-key" data-tr="web_ai_key">Your key (API key)</label>
+                <input type="password" id="setting-cloud-key" autocomplete="off" spellcheck="false" data-tr-placeholder="web_ai_key_ph">
+              </div>
+              <div class="form-group">
+                <label for="setting-cloud-model" data-tr="web_ai_model">Model</label>
+                <div class="search-row">
+                  <input type="text" id="setting-cloud-model" autocomplete="off" spellcheck="false">
+                  <button type="button" class="btn-secondary" data-browse-models data-tr="web_ai_see_models">See the list</button>
+                </div>
+              </div>
+            </div>
+            <div id="ai-local-fields" class="settings-fields">
+              <p class="hint" data-tr="web_ai_local_hint">Free and private, but it needs a powerful computer.</p>
+              <div class="form-group">
+                <label for="setting-universal-url" data-tr="web_ai_url">Address of the AI</label>
+                <input type="text" id="setting-universal-url" placeholder="http://localhost:11434/v1" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="form-group">
+                <label for="setting-universal-model" data-tr="web_ai_model">Model</label>
+                <div class="search-row">
+                  <input type="text" id="setting-universal-model" placeholder="llama3.2" autocomplete="off" spellcheck="false">
+                  <button type="button" id="settings-browse-models-btn" class="btn-secondary" data-browse-models data-tr="web_ai_see_models">See the list</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="setting-universal-key" data-tr="web_ai_key_optional">Key (only if it asks for one)</label>
+                <input type="password" id="setting-universal-key" autocomplete="off" spellcheck="false">
+              </div>
             </div>
             <div class="form-group">
-              <label>Model Name:</label>
-              <input type="text" id="setting-cloud-model" placeholder="e.g. gemini-flash-latest">
+              <div class="test-row">
+                <button type="button" id="settings-test-btn" class="btn-secondary" data-tr="web_ai_test">Test</button>
+                <span id="settings-test-status" class="status-msg" role="status"></span>
+              </div>
             </div>
-            <div class="form-group">
-              <label>Fallback Model (Gemini):</label>
-              <input type="text" id="setting-fallback-model">
-            </div>
-            <div class="form-group">
-              <label>Gemini Requests/Min (0=unlimited):</label>
-              <input type="number" id="setting-requests-limit" min="0">
-            </div>
+            <details class="advanced">
+              <summary data-tr="web_advanced">Advanced</summary>
+              <div class="form-group">
+                <label class="chk"><input type="checkbox" id="setting-timekeeper-enabled"> <span data-tr="timekeeper_enabled">AI Timekeeper</span></label>
+              </div>
+              <div class="form-group">
+                <label for="setting-extraction-model" data-tr="extraction_model">Extraction Model:</label>
+                <input type="text" id="setting-extraction-model" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="form-group">
+                <label for="setting-time-model" data-tr="time_model">Time Model:</label>
+                <input type="text" id="setting-time-model" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="form-group" id="ai-context-row">
+                <label for="setting-context-size" data-tr="context_size">Memory for the text (Ollama, tokens):</label>
+                <input type="number" id="setting-context-size" min="0" step="4096" data-tr-placeholder="context_size_auto" placeholder="Automatic (16384)">
+              </div>
+              <div class="form-group" id="ai-gemini-fallback-row">
+                <label for="setting-fallback-model" data-tr="gemini_fallback_label">Fallback model:</label>
+                <input type="text" id="setting-fallback-model" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="form-group" id="ai-gemini-rpm-row">
+                <label for="setting-requests-limit"><span data-tr="llm_rpm_label">Max requests / minute:</span> <span class="save-meta" data-tr="web_zero_unlimited">0 = no limit</span></label>
+                <input type="number" id="setting-requests-limit" min="0">
+              </div>
+            </details>
           </div>
           <!-- Per-universe LLM sampling (disabled until a universe/session is selected) -->
           <div id="settings-panel-params" class="settings-panel">
-            <p class="hint" id="settings-params-hint" data-tr="univ_params_info">Temperature and top-p for the loaded universe.</p>
+            <p class="hint" id="settings-params-hint"></p>
             <div class="form-group">
-              <label data-tr="llm_temp">Temperature:</label>
-              <input type="number" id="setting-univ-temp" min="0" max="1" step="0.05" value="0.7">
+              <label for="setting-univ-temp" data-tr="web_temperature">Imagination of the AI (temperature)</label>
+              <input type="number" id="setting-univ-temp" min="0" max="2" step="0.05" value="0.7">
             </div>
             <div class="form-group">
-              <label data-tr="llm_top_p">Top-p:</label>
+              <label for="setting-univ-top-p" data-tr="llm_top_p">Top-p:</label>
               <input type="number" id="setting-univ-top-p" min="0" max="1" step="0.05" value="1.0">
             </div>
             <div class="form-group">
-              <button type="button" id="settings-params-save-btn" class="btn-secondary" disabled>Save universe params</button>
+              <button type="button" id="settings-params-save-btn" class="btn-secondary" disabled data-tr="web_save_world_params">Save for this world</button>
             </div>
           </div>
           <!-- Illustrations -->
           <div id="settings-panel-image" class="settings-panel">
             <div class="form-group">
-              <label><input type="checkbox" id="setting-image-enabled"> Enable Image Generation</label>
+              <label class="chk"><input type="checkbox" id="setting-image-enabled"> <span data-tr="web_image_enable">Draw a picture of each scene</span></label>
             </div>
             <div class="form-group">
-              <label>Image Backend:</label>
+              <label for="setting-image-backend" data-tr="web_image_backend">Who draws?</label>
               <select id="setting-image-backend">
-                <option value="gemini">Google Gemini (Cloud)</option>
-                <option value="venice">Venice (Cloud)</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="venice">Venice AI</option>
                 <option value="stable_diffusion">Stable Diffusion WebUI (A1111)</option>
                 <option value="comfyui">ComfyUI</option>
-                <option value="mock">Mock Generator</option>
+                <option value="mock" data-tr="web_image_mock">Test picture (no AI)</option>
               </select>
             </div>
-            <div class="form-group">
-              <label>Image API URL:</label>
-              <input type="text" id="setting-image-url">
-            </div>
-            <div class="form-group">
-              <label>Image Width (px):</label>
-              <input type="number" id="setting-image-width" step="64" min="128" max="2048">
-            </div>
-            <div class="form-group">
-              <label>Image Height (px):</label>
-              <input type="number" id="setting-image-height" step="64" min="128" max="2048">
-            </div>
-            <div class="form-group">
-              <label>Steps:</label>
-              <input type="number" id="setting-image-steps" min="1" max="150">
-            </div>
-            <div class="form-group">
-              <label>CFG Scale:</label>
-              <input type="number" id="setting-image-cfg" step="0.5" min="1" max="30">
-            </div>
-            <div class="form-group">
-              <label>Gemini image model:</label>
-              <input type="text" id="setting-image-gemini-model" placeholder="gemini-2.5-flash-image">
-            </div>
-            <div class="form-group">
-              <label>Image timeout (seconds):</label>
-              <input type="number" id="setting-image-timeout" min="10" max="900" step="10">
-            </div>
-            <div class="form-group">
-              <label>ComfyUI Workflow (JSON path/string):</label>
-              <input type="text" id="setting-image-workflow">
-            </div>
+            <details class="advanced">
+              <summary data-tr="web_advanced">Advanced</summary>
+              <div class="form-group">
+                <label for="setting-image-url" data-tr="image_api_url">Image API URL:</label>
+                <input type="text" id="setting-image-url">
+              </div>
+              <div class="form-group">
+                <label for="setting-image-gemini-model" data-tr="image_gemini_model">Gemini image model:</label>
+                <input type="text" id="setting-image-gemini-model" placeholder="gemini-2.5-flash-image">
+              </div>
+              <div class="form-group">
+                <label for="setting-image-width" data-tr="image_width">Image Width (px):</label>
+                <input type="number" id="setting-image-width" step="64" min="128" max="2048">
+              </div>
+              <div class="form-group">
+                <label for="setting-image-height" data-tr="image_height">Image Height (px):</label>
+                <input type="number" id="setting-image-height" step="64" min="128" max="2048">
+              </div>
+              <div class="form-group">
+                <label for="setting-image-steps" data-tr="image_steps">Steps:</label>
+                <input type="number" id="setting-image-steps" min="1" max="150">
+              </div>
+              <div class="form-group">
+                <label for="setting-image-cfg" data-tr="image_cfg_scale">CFG Scale:</label>
+                <input type="number" id="setting-image-cfg" step="0.5" min="1" max="30">
+              </div>
+              <div class="form-group">
+                <label for="setting-image-timeout" data-tr="image_timeout">Image timeout (seconds):</label>
+                <input type="number" id="setting-image-timeout" min="10" max="900" step="10">
+              </div>
+              <div class="form-group">
+                <label for="setting-image-workflow" data-tr="image_workflow">ComfyUI Workflow (JSON path/string):</label>
+                <input type="text" id="setting-image-workflow">
+              </div>
+            </details>
           </div>
           <!-- Living memory (auto facts / beliefs) -->
           <div id="settings-panel-memory" class="settings-panel">
-            <p class="hint" data-tr="doc_settings_memory_mode">Lite = offline search only. Living = AI also distils facts every N turns (used by desktop and web).</p>
+            <p class="hint" data-tr="web_memory_intro">In long games, the AI notes what matters so that it does not forget.</p>
             <div class="form-group">
-              <label data-tr="memory_mode_label">Memory mode:</label>
+              <label for="setting-memory-mode" data-tr="memory_mode_label">Memory mode:</label>
               <select id="setting-memory-mode">
                 <option value="auto" data-tr="memory_mode_auto">Automatic (recommended): living with an online AI</option>
-                <option value="lite" data-tr="memory_mode_lite">Lite (offline, deterministic)</option>
                 <option value="living" data-tr="memory_mode_living">Living (AI facts)</option>
+                <option value="lite" data-tr="memory_mode_lite">Lite (offline, deterministic)</option>
               </select>
             </div>
             <div class="form-group">
-              <label data-tr="memory_fact_interval_label">Extract facts every (turns):</label>
-              <input type="number" id="setting-memory-interval" min="0" max="100" title="0 = manual Extract now only">
+              <label for="setting-memory-interval"><span data-tr="web_memory_interval">Take notes every (turns)</span> <span class="save-meta" data-tr="web_zero_manual">0 = only when you ask</span></label>
+              <input type="number" id="setting-memory-interval" min="0" max="100">
             </div>
             <div class="form-group">
-              <label data-tr="memory_fact_model_label">Fact extraction model:</label>
-              <input type="text" id="setting-memory-model" data-tr-placeholder="memory_fact_model_placeholder" placeholder="default (game model)">
+              <div class="test-row">
+                <button type="button" id="settings-browse-memory-btn" class="btn-secondary" data-tr="memory_browser_btn">Browse memory</button>
+                <button type="button" id="settings-extract-now-btn" class="btn-secondary" data-tr="web_mem_update">Update the memory now</button>
+              </div>
             </div>
-            <div class="form-group">
-              <label><input type="checkbox" id="setting-memory-beliefs"> <span data-tr="memory_beliefs_label">Evolving beliefs</span></label>
-            </div>
-            <div class="form-group">
-              <label><input type="checkbox" id="setting-memory-mental-models"> <span data-tr="memory_mental_models_label">Living profiles (mental models)</span></label>
-            </div>
-            <div class="form-group">
-              <label><input type="checkbox" id="setting-memory-reranker"> <span data-tr="memory_reranker_label">Neural reranker</span></label>
-            </div>
-            <div class="form-group">
-              <label><input type="checkbox" id="setting-memory-prompt-cache"> <span data-tr="memory_prompt_cache_label">Gemini prompt cache</span></label>
-            </div>
-            <div class="form-group">
-              <button type="button" id="settings-extract-now-btn" class="btn-primary" data-tr="extract_now">Extract now</button>
-              <button type="button" id="settings-browse-memory-btn" class="btn-secondary" data-tr="memory_browser_btn">Browse memory</button>
-            </div>
+            <details class="advanced">
+              <summary data-tr="web_advanced">Advanced</summary>
+              <div class="form-group">
+                <label class="chk"><input type="checkbox" id="setting-memory-beliefs"> <span data-tr="memory_beliefs_label">Evolving beliefs</span></label>
+                <label class="chk"><input type="checkbox" id="setting-memory-mental-models"> <span data-tr="memory_mental_models_label">Living profiles (mental models)</span></label>
+                <label class="chk"><input type="checkbox" id="setting-memory-reranker"> <span data-tr="memory_reranker_label">Neural reranker</span></label>
+                <label class="chk"><input type="checkbox" id="setting-memory-prompt-cache"> <span data-tr="memory_prompt_cache_label">Gemini prompt cache</span></label>
+              </div>
+              <div class="form-group">
+                <label for="setting-memory-model" data-tr="memory_fact_model_label">Fact extraction model:</label>
+                <input type="text" id="setting-memory-model" data-tr-placeholder="memory_fact_model_placeholder">
+              </div>
+            </details>
           </div>
           <!-- Personas -->
           <div id="settings-panel-personas" class="settings-panel">
+            <p class="hint" data-tr="web_characters_hint">Characters you can reuse when you start a game.</p>
             <div class="table-toolbar">
-              <button id="personas-add-btn" class="btn-primary" data-tr="add">Add</button>
+              <button id="personas-add-btn" class="btn-secondary" data-tr="add">Add</button>
             </div>
             <div class="table-container">
               <table id="table-personas" class="studio-table">
                 <thead>
                   <tr>
-                    <th data-tr="name">Name</th>
-                    <th data-tr="description">Description</th>
+                    <th data-tr="web_col_name">Name</th>
+                    <th data-tr="web_col_desc">Description</th>
                     <th class="col-actions"></th>
                   </tr>
                 </thead>
@@ -1001,8 +1060,8 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button id="settings-save-btn" class="btn-primary" data-tr="save">Save</button>
-        <button class="btn-secondary modal-close" data-tr="cancel">Cancel</button>
+        <button type="button" class="btn-secondary modal-close" data-tr="cancel">Cancel</button>
+        <button type="button" id="settings-save-btn" class="btn-primary" data-tr="save">Save</button>
       </div>
     </div>
   </div>
@@ -1012,15 +1071,17 @@
     <div class="modal-box modal-lg">
       <div class="modal-header">
         <h2 data-tr="menu_diagnostic">Diagnostic</h2>
-        <button class="modal-close">&times;</button>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
+        <p class="hint" data-tr="diagnostic_intro">This report helps spot setup problems.</p>
         <div class="diagnostic-actions">
-          <button id="diag-run-btn" class="btn-primary">Run Diagnostics</button>
-          <label><input type="checkbox" id="diag-tests-checkbox"> Run Backend Test Suite (Slower)</label>
+          <button id="diag-run-btn" class="btn-primary" data-tr="web_diag_run">Check now</button>
+          <button type="button" id="diag-copy-btn" class="btn-secondary" data-tr="diagnostic_copy" disabled>Copy report</button>
+          <label class="chk"><input type="checkbox" id="diag-tests-checkbox"> <span data-tr="diagnostic_run_tests">Run full tests (slow)</span></label>
         </div>
         <div class="diag-output-box">
-          <pre id="diag-output">Click run to start diagnostics...</pre>
+          <pre id="diag-output"></pre>
         </div>
       </div>
       <div class="modal-footer">
@@ -1034,7 +1095,7 @@
     <div class="modal-box">
       <div class="modal-header">
         <h2 data-tr="menu_about">About Axiom AI</h2>
-        <button class="modal-close">&times;</button>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body" id="about-content">
         <!-- Rendered via JS i18n -->
@@ -1049,26 +1110,26 @@
   <div id="modal-canonize" class="modal-overlay">
     <div class="modal-box modal-lg">
       <div class="modal-header">
-        <h2 data-tr="canonize_btn">Canonize</h2>
-        <button class="modal-close">&times;</button>
+        <h2 data-tr="web_canonize_t">Add what happened to the world</h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="hint">Tick only the entries you want. Default is this save only — a new game will not inherit them.</p>
+        <p class="hint" data-tr="web_canonize_d">Tick what the AI must remember as true.</p>
         <div class="form-group" style="margin: 10px 0 14px;">
-          <label style="display:block; margin-bottom:6px;"><input type="radio" name="canon-scope" value="save" checked> This save only</label>
-          <label style="display:block;"><input type="radio" name="canon-scope" value="world"> Write into the world lorebook (new games will include this)</label>
+          <label class="chk"><input type="radio" name="canon-scope" value="save" checked> <span data-tr="web_canonize_save">In this game only</span></label>
+          <label class="chk"><input type="radio" name="canon-scope" value="world"> <span data-tr="web_canonize_world">In the world itself: the next games will have it too</span></label>
         </div>
         <div id="canonize-picks" class="canonize-picks"></div>
         <details style="margin-top:14px;">
-          <summary style="cursor:pointer; color:var(--subtext);">Raw diff</summary>
+          <summary data-tr="web_details">Technical details</summary>
           <div class="diff-container" style="margin-top:8px;">
             <pre id="canonize-diff" class="diff-pre"></pre>
           </div>
         </details>
       </div>
       <div class="modal-footer">
-        <button id="canonize-apply-btn" class="btn-primary">Apply selected</button>
         <button class="btn-secondary modal-close" data-tr="cancel">Cancel</button>
+        <button id="canonize-apply-btn" class="btn-primary" data-tr="add">Add</button>
       </div>
     </div>
   </div>
@@ -1077,18 +1138,18 @@
   <div id="modal-diff" class="modal-overlay">
     <div class="modal-box modal-lg">
       <div class="modal-header">
-        <h2>Content Generation Preview (Diff)</h2>
-        <button class="modal-close">&times;</button>
+        <h2 data-tr="web_diff_t">What the AI proposes</h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="description">Review the AI proposed changes below. Green lines represent additions, red represents deletions.</p>
+        <p class="hint" data-tr="web_diff_d">In green: added. In red: removed. Nothing is written yet.</p>
         <div class="diff-container">
           <pre id="diff-content" class="diff-pre"></pre>
         </div>
       </div>
       <div class="modal-footer">
-        <button id="diff-apply-btn" class="btn-primary">Apply Changes</button>
         <button class="btn-secondary modal-close" data-tr="cancel">Cancel</button>
+        <button id="diff-apply-btn" class="btn-primary" data-tr="web_diff_apply">Add this to the world</button>
       </div>
     </div>
   </div>
@@ -1097,19 +1158,17 @@
   <div id="modal-edit-save" class="modal-overlay">
     <div class="modal-box modal-lg modal-save-editor">
       <div class="modal-header">
-        <h2 id="edit-save-title">Edit Game State</h2>
-        <button class="modal-close">&times;</button>
+        <h2 id="edit-save-title" data-tr="web_es_t">Correct this game</h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="description" style="margin-bottom: 12px; font-size: 13px; color: var(--subtext);">
-          Edit this playthrough only. World templates stay clean. Apply writes a correction (rewind stays intact).
-        </p>
+        <p class="hint" data-tr="web_es_d">Changes only this game, not the world.</p>
         <nav class="studio-tabs" id="edit-save-tabs">
-          <button type="button" class="tab-btn active" data-save-tab="entities">Entities</button>
-          <button type="button" class="tab-btn" data-save-tab="inventory">Inventory</button>
-          <button type="button" class="tab-btn" data-save-tab="lore">Session lore</button>
-          <button type="button" class="tab-btn" data-save-tab="modifiers" data-tr="temporary">Temporary</button>
-          <button type="button" class="tab-btn" data-save-tab="toml">Advanced TOML</button>
+          <button type="button" class="tab-btn active" data-save-tab="entities" data-tr="web_tab_people">Characters</button>
+          <button type="button" class="tab-btn" data-save-tab="inventory" data-tr="web_tab_items">Items</button>
+          <button type="button" class="tab-btn" data-save-tab="lore" data-tr="web_es_lore">Knowledge of this game</button>
+          <button type="button" class="tab-btn" data-save-tab="modifiers" data-tr="web_es_effects">Temporary effects</button>
+          <button type="button" class="tab-btn" data-save-tab="toml" data-tr="web_es_text">As text (advanced)</button>
         </nav>
         <div id="edit-save-panel-entities" class="edit-save-panel">
           <div class="split-view">
@@ -1117,36 +1176,34 @@
               <div id="edit-save-entity-list" class="edit-save-list"></div>
             </div>
             <div class="split-right">
-              <h3 id="edit-save-entity-header">Select an entity</h3>
+              <h3 id="edit-save-entity-header"></h3>
               <div id="edit-save-entity-stats" class="entity-stats-grid"></div>
             </div>
           </div>
         </div>
         <div id="edit-save-panel-inventory" class="edit-save-panel hidden">
           <div class="table-toolbar">
-            <input type="text" id="edit-inv-name" placeholder="Item name">
-            <input type="number" id="edit-inv-qty" value="1" min="1" style="width:70px;">
+            <input type="text" id="edit-inv-name" data-tr-placeholder="web_es_item_ph">
+            <input type="number" id="edit-inv-qty" value="1" min="1" style="width:70px;" data-tr-label="web_quantity">
             <select id="edit-inv-holder"></select>
-            <label class="chk"><input type="checkbox" id="edit-inv-container"> Container</label>
-            <button type="button" id="edit-inv-add-btn" class="btn-primary btn-sm">Add</button>
+            <label class="chk"><input type="checkbox" id="edit-inv-container"> <span data-tr="web_es_container">Can hold other items</span></label>
+            <button type="button" id="edit-inv-add-btn" class="btn-primary btn-sm" data-tr="add">Add</button>
           </div>
           <div id="edit-save-inventory-tree" class="inv-tree"></div>
         </div>
         <div id="edit-save-panel-lore" class="edit-save-panel hidden">
-          <p class="description" style="font-size:12px;color:var(--subtext);">This save only — new games will not inherit these entries.</p>
+          <p class="hint" data-tr="web_es_lore_d">What the AI must know in this game. New games will not have it.</p>
           <div id="edit-save-lore-list"></div>
-          <button type="button" id="edit-lore-add-btn" class="btn-secondary btn-sm">Add lore entry</button>
+          <button type="button" id="edit-lore-add-btn" class="btn-secondary btn-sm" data-tr="add">Add</button>
         </div>
         <div id="edit-save-panel-modifiers" class="edit-save-panel hidden">
-          <p class="description" style="font-size:12px;color:var(--subtext);">
-            Temporary buffs/debuffs. They overlay the entity's base stat and tick down with in-game minutes (arousal, drugs, adrenaline). Apply replaces this list.
-          </p>
+          <p class="hint" data-tr="web_es_effects_d">A bonus or a penalty that wears off with the time of the story.</p>
           <div class="table-toolbar">
             <select id="edit-mod-entity"></select>
             <select id="edit-mod-stat"></select>
-            <input type="number" id="edit-mod-delta" value="1" step="any" style="width:80px;" title="Delta">
-            <input type="number" id="edit-mod-minutes" value="30" min="1" style="width:80px;" title="Minutes">
-            <button type="button" id="edit-mod-add-btn" class="btn-primary btn-sm">Add</button>
+            <input type="number" id="edit-mod-delta" value="1" step="any" style="width:80px;" data-tr-title="web_es_delta">
+            <input type="number" id="edit-mod-minutes" value="30" min="1" style="width:80px;" data-tr-title="web_es_minutes">
+            <button type="button" id="edit-mod-add-btn" class="btn-primary btn-sm" data-tr="add">Add</button>
           </div>
           <div id="edit-save-modifiers-list"></div>
         </div>
@@ -1155,8 +1212,8 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button id="edit-save-apply-btn" class="btn-primary">Apply Edits</button>
         <button class="btn-secondary modal-close" data-tr="cancel">Cancel</button>
+        <button id="edit-save-apply-btn" class="btn-primary" data-tr="save">Save</button>
       </div>
     </div>
   </div>
@@ -1165,38 +1222,38 @@
   <div id="modal-edit-stat" class="modal-overlay">
     <div class="modal-box modal-lg modal-stat-editor">
       <div class="modal-header">
-        <h2 id="edit-stat-title">Edit stat</h2>
-        <button class="modal-close">&times;</button>
+        <h2 id="edit-stat-title"></h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
         <div class="stat-edit-grid">
           <div class="form-group">
-            <label>Name</label>
+            <label for="edit-stat-name" data-tr="web_col_name">Name</label>
             <input type="text" id="edit-stat-name">
           </div>
           <div class="form-group">
-            <label>Type</label>
+            <label for="edit-stat-type" data-tr="type">Type</label>
             <select id="edit-stat-type">
-              <option value="numeric">Numeric</option>
-              <option value="categorical">Categorical</option>
+              <option value="numeric" data-tr="web_cr_number">A number</option>
+              <option value="categorical" data-tr="web_cr_word">A word</option>
             </select>
           </div>
           <div class="form-group form-span-2">
-            <label>Description / note</label>
-            <textarea id="edit-stat-desc" rows="3" placeholder="What this meter is. Kept as you wrote it."></textarea>
+            <label for="edit-stat-desc" data-tr="web_col_desc">Description</label>
+            <textarea id="edit-stat-desc" rows="3" data-tr-placeholder="web_cr_stat_desc_ph"></textarea>
           </div>
           <div class="form-group">
-            <label>Range (numeric)</label>
+            <label data-tr="web_cr_range">Lowest and highest</label>
             <div class="dyn-scale">
-              <input type="number" id="edit-stat-min" placeholder="min" style="width:80px;">
-              <span class="save-meta">to</span>
-              <input type="number" id="edit-stat-max" placeholder="max" style="width:80px;">
+              <input type="number" id="edit-stat-min" data-tr-placeholder="min" style="width:80px;">
+              <span class="save-meta">–</span>
+              <input type="number" id="edit-stat-max" data-tr-placeholder="max" style="width:80px;">
             </div>
           </div>
           <div class="form-group">
-            <label>Applies to</label>
+            <label for="edit-stat-applies" data-tr="web_cr_who_has">Who has it?</label>
             <select id="edit-stat-applies" multiple></select>
-            <span class="save-meta">Empty = every entity type</span>
+            <span class="save-meta" data-tr="web_cr_who_has_d">Nothing chosen = everyone</span>
           </div>
         </div>
 
@@ -1257,8 +1314,8 @@
         </fieldset>
       </div>
       <div class="modal-footer">
-        <button type="button" id="edit-stat-reclassify-btn" class="btn-secondary">Re-classify from name + note</button>
-        <button type="button" id="edit-stat-done-btn" class="btn-primary">Done</button>
+        <button type="button" id="edit-stat-reclassify-btn" class="btn-secondary" data-tr="web_cr_reclassify">Let the AI decide</button>
+        <button type="button" id="edit-stat-done-btn" class="btn-primary" data-tr="web_done">Done</button>
       </div>
     </div>
   </div>
@@ -1267,15 +1324,16 @@
   <div id="modal-edit-message" class="modal-overlay">
     <div class="modal-box modal-lg">
       <div class="modal-header">
-        <h2 id="edit-message-title">Edit Message</h2>
-        <button class="modal-close">&times;</button>
+        <h2 id="edit-message-title"></h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
+        <p class="hint" id="edit-message-hint"></p>
         <textarea id="edit-message-textarea" style="width: 100%; height: 220px; font-size: 14px; background-color: var(--crust); color: var(--text); border: 1px solid var(--surface0); border-radius: var(--border-radius); padding: 12px; resize: vertical;"></textarea>
       </div>
       <div class="modal-footer">
-        <button id="edit-message-apply-btn" class="btn-primary" data-tr="save">Apply</button>
         <button class="btn-secondary modal-close" data-tr="cancel">Cancel</button>
+        <button id="edit-message-apply-btn" class="btn-primary" data-tr="save">Apply</button>
       </div>
     </div>
   </div>
@@ -1284,8 +1342,8 @@
   <div id="modal-explain" class="modal-overlay">
     <div class="modal-box modal-lg">
       <div class="modal-header">
-        <h2 id="explain-title">Explain Page</h2>
-        <button class="modal-close">&times;</button>
+        <h2 id="explain-title"></h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body" id="explain-body" style="font-size: 14px; line-height: 1.6; color: var(--text);">
         <!-- Injected explanation content -->
@@ -1301,7 +1359,7 @@
     <div class="modal-box modal-lg">
       <div class="modal-header">
         <h2 data-tr="doc_directory_title">Documentation Directory</h2>
-        <button class="modal-close">&times;</button>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body" style="font-size: 14px; display: flex; flex-direction: column; gap: 16px; max-height: 60vh;">
         <input type="text" id="help-search-input" data-tr-placeholder="doc_search_placeholder" placeholder="Search documentation..." style="width: 100%; padding: 8px 12px; font-size: 14px; border: 1px solid var(--surface0); border-radius: var(--border-radius); background-color: var(--crust); color: var(--text);">
@@ -1320,13 +1378,13 @@
     <div class="modal-box">
       <div class="modal-header">
         <h2 id="tour-step-title" data-tr="tour_title">Quick Tour</h2>
-        <button class="modal-close">&times;</button>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body" id="tour-step-body" style="font-size: 14px; line-height: 1.6; min-height: 120px; color: var(--text);">
         <!-- Injected step content -->
       </div>
       <div class="modal-footer" style="justify-content: space-between;">
-        <span id="tour-step-indicator" style="font-size: 13px; color: var(--subtext); align-self: center;">Step 1 of 7</span>
+        <span id="tour-step-indicator" style="font-size: 13px; color: var(--subtext); align-self: center;"></span>
         <div style="display: flex; gap: 8px;">
           <button id="tour-prev-btn" class="btn-secondary" data-tr="tour_back">Prev</button>
           <button id="tour-next-btn" class="btn-primary" data-tr="tour_next">Next</button>
@@ -1339,16 +1397,16 @@
   <div id="modal-checkpoints" class="modal-overlay">
     <div class="modal-box">
       <div class="modal-header">
-        <h2 data-tr="rewind_title">Rewind to turn</h2>
-        <button class="modal-close">&times;</button>
+        <h2 data-tr="web_go_back">Go back in time</h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="hint">Pick a checkpoint. Everything after that turn is discarded.</p>
+        <p class="hint" data-tr="web_go_back_d">Choose the last turn to keep. What came after is erased.</p>
         <ul id="checkpoint-list" class="checkpoint-list"></ul>
       </div>
       <div class="modal-footer">
-        <button id="checkpoint-apply-btn" class="btn-danger" data-tr="rewind">Rewind</button>
         <button class="btn-secondary modal-close" data-tr="cancel">Cancel</button>
+        <button id="checkpoint-apply-btn" class="btn-danger" data-tr="web_back_here">Go back to this turn</button>
       </div>
     </div>
   </div>
@@ -1357,7 +1415,7 @@
   <div id="modal-lightbox" class="modal-overlay">
     <div class="modal-box modal-lg" style="background: transparent; box-shadow: none; padding: 0;">
       <button class="modal-close" style="position:absolute; top:12px; right:12px;">&times;</button>
-      <img id="lightbox-image" alt="Illustration" style="max-width:100%; max-height:80vh; display:block; margin:0 auto; border-radius: var(--border-radius);">
+      <img id="lightbox-image" alt="" style="max-width:100%; max-height:80vh; display:block; margin:0 auto; border-radius: var(--border-radius);">
     </div>
   </div>
 
@@ -1366,6 +1424,10 @@
     <div class="modal-box">
       <div class="modal-header"><h2 data-tr="first_mods_title">Which game do you want?</h2></div>
       <div class="modal-body">
+        <div class="form-group" style="margin-bottom:14px;">
+          <label for="first-language" data-tr="language">Language:</label>
+          <select id="first-language"></select>
+        </div>
         <p data-tr="first_mods_intro" style="margin-bottom:14px;">Axiom is made of mods.</p>
         <button type="button" class="btn-primary" data-first-mods="all" style="display:block; width:100%; text-align:left; margin-bottom:10px; padding:12px;">
           <strong data-tr="first_mods_all" style="color:inherit;">Everything (recommended)</strong><br><span data-tr="first_mods_all_d" style="font-weight:normal;"></span>
@@ -1385,7 +1447,7 @@
     <div class="modal-box modal-lg mods-modal-box">
       <div class="modal-header">
         <h2 data-tr="mods_manager_title">Mods Manager</h2>
-        <button class="modal-close">&times;</button>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
         <nav class="settings-tabs" id="mods-modal-tabs">
@@ -1412,8 +1474,8 @@
               <div id="mods-list" class="mods-list"></div>
               <div class="mods-order-bar">
                 <span class="save-meta" data-tr="mods_priority_label">Priority</span>
-                <button type="button" id="mods-move-up-btn" class="btn-secondary btn-sm" title="Move Up">▲</button>
-                <button type="button" id="mods-move-down-btn" class="btn-secondary btn-sm" title="Move Down">▼</button>
+                <button type="button" id="mods-move-up-btn" class="btn-secondary btn-sm" data-tr-title="mods_priority_up">▲</button>
+                <button type="button" id="mods-move-down-btn" class="btn-secondary btn-sm" data-tr-title="mods_priority_down">▼</button>
                 <button type="button" id="mods-reset-order-btn" class="btn-secondary btn-sm" data-tr="mods_priority_reset">Reset Order</button>
               </div>
               <div id="mods-summary" class="save-meta" style="margin-top:4px;"></div>
@@ -1431,16 +1493,19 @@
                 <div id="mods-detail-badges" class="mods-badges"></div>
                 <div id="mods-detail-notice" class="mods-banner mods-banner-warn hidden"></div>
                 <div class="mods-detail-box">
-                  <div class="mods-detail-box-title">Description</div>
+                  <div class="mods-detail-box-title" data-tr="web_col_desc">Description</div>
                   <p id="mods-detail-desc"></p>
                 </div>
-                <div class="mods-detail-box">
-                  <div class="mods-detail-box-title" data-tr="mods_changes_title">What This Mod Modifies</div>
-                  <div id="mods-detail-changes"></div>
-                </div>
-                <div class="mods-detail-box mods-detail-meta">
-                  <div id="mods-detail-meta"></div>
-                </div>
+                <details class="advanced">
+                  <summary data-tr="web_details">Technical details</summary>
+                  <div class="mods-detail-box">
+                    <div class="mods-detail-box-title" data-tr="mods_changes_title">What This Mod Modifies</div>
+                    <div id="mods-detail-changes"></div>
+                  </div>
+                  <div class="mods-detail-box mods-detail-meta">
+                    <div id="mods-detail-meta"></div>
+                  </div>
+                </details>
               </div>
             </div>
           </div>
@@ -1474,10 +1539,11 @@
   <div id="modal-models" class="modal-overlay">
     <div class="modal-box">
       <div class="modal-header">
-        <h2>Browse models</h2>
-        <button class="modal-close">&times;</button>
+        <h2 data-tr="model_picker_title">Available models</h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
       <div class="modal-body">
+        <input type="text" id="model-search" class="w-100 m-b-8" data-tr-placeholder="web_ai_filter" autocomplete="off">
         <ul id="model-list" class="checkpoint-list"></ul>
       </div>
       <div class="modal-footer">

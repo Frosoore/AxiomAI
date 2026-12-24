@@ -41,9 +41,6 @@ const STATE = {
   mapCanvasOffset: { x: 0, y: 0 },
   mapConnectingSource: null,
 
-  // Text playback state
-  typewriterTimer: null,   // legacy interval id (cleared if set)
-  typewriterRaf: null,     // requestAnimationFrame id for fast reveal
   isGenerating: false,
   streamAbort: null,       // AbortController for SSE turn
   pendingCheckpointTurn: null,
@@ -72,15 +69,50 @@ const STATE = {
 // The server has one open game: every request about it names the game this page shows, so
 // that a game opened in another tab is never touched by mistake (409).
 const _plainFetch = window.fetch.bind(window);
-window.fetch = (url, options = {}) => {
+window.fetch = async (url, options = {}) => {
   const shown = STATE.activeSession && STATE.activeSession.save_id;
   if (shown && typeof url === 'string' && url.startsWith('/api/session/') && url !== '/api/session/start') {
     options = Object.assign({}, options, {
       headers: Object.assign({}, options.headers, { 'X-Axiom-Save': shown })
     });
   }
-  return _plainFetch(url, options);
+  let res;
+  try {
+    res = await _plainFetch(url, options);
+  } catch (err) {
+    if (err.name !== 'AbortError') showLinkBanner('offline');
+    throw err;
+  }
+  if (STATE.linkProblem === 'offline') {
+    showLinkBanner(null);
+    reopenAfterRestart();
+  }
+  if (res.status === 409 && shown) {
+    const data = await res.clone().json().catch(() => ({}));
+    if (String(data.error || '').startsWith('Another game')) showLinkBanner('other_tab');
+  }
+  return res;
 };
+
+// The two things that stop a page from playing: Axiom was closed, or the game was opened
+// in another tab. The banner says which, and how to go on.
+function showLinkBanner(problem) {
+  STATE.linkProblem = problem;
+  document.getElementById('link-banner').hidden = !problem;
+  clearTimeout(STATE.linkTimer);
+  if (!problem) return;
+  document.getElementById('link-banner-text').textContent = tr(problem === 'offline' ? 'web_offline' : 'web_other_tab');
+  const btn = document.getElementById('link-banner-btn');
+  btn.textContent = tr(problem === 'offline' ? 'web_retry' : 'web_play_here');
+  const ping = () => fetch('/api/settings').catch(() => {});
+  btn.onclick = problem === 'offline' ? ping : async () => {
+    showLinkBanner(null);
+    const g = STATE.activeSession;
+    STATE.activeSession = null;
+    if (g) await startSession(g.universe_path, g.save_id, g.difficulty);
+  };
+  if (problem === 'offline') STATE.linkTimer = setTimeout(ping, 4000);
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
   await loadTranslations();
@@ -94,16 +126,49 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupSidebarMiniTabs();
   setupSetupLobby();
   await refreshHub();
-  applyWebModVisibility();
-  if (STATE.modsOverview && STATE.modsOverview.first_choice) openModal('modal-first-mods');
-  else showTourOnce();
+  if (STATE.modsOverview && STATE.modsOverview.first_choice) {
+    await proposeBrowserLanguage();
+    openModal('modal-first-mods');
+    return;
+  }
+  // F5 in the middle of a game comes back to that game.
+  const last = readSession('axiom_game');
+  const uni = last && STATE.universes.find(u => u.path === last.universe);
+  const save = uni && (uni.saves || []).find(x => x.save_id === last.save);
+  if (save) await startSession(uni.path, save.save_id, save.difficulty);
 });
 
-function showTourOnce() {
-  if (!localStorage.getItem('axiom_tour_seen') && isModUsable('axiom.help_system')) {
-    localStorage.setItem('axiom_tour_seen', '1');
-    openQuickTour(0);
-  }
+function readSession(key) {
+  try { return JSON.parse(sessionStorage.getItem(key)); } catch (e) { return null; }
+}
+
+function writeSession(key, value) {
+  try {
+    if (value == null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify(value));
+  } catch (e) { /* private browsing: nothing to come back to */ }
+}
+
+// Very first launch: the game speaks the language of the browser, when it knows it.
+async function proposeBrowserLanguage() {
+  const wanted = (navigator.languages || [navigator.language || 'en'])
+    .map(l => String(l).slice(0, 2).toLowerCase()).find(l => LANGUAGES[l]);
+  if (wanted && STATE.config && wanted !== STATE.config.language) await changeLanguage(wanted);
+}
+
+// Axiom was closed and started again: it has forgotten which game was open.
+async function reopenAfterRestart() {
+  const g = STATE.activeSession;
+  if (!g || !document.getElementById('view-tabletop').classList.contains('active')) return;
+  const res = await fetch('/api/session/checkpoints').catch(() => null);
+  if (res && res.status === 400) await startSession(g.universe_path, g.save_id, g.difficulty);
+}
+
+async function changeLanguage(code) {
+  STATE.config.language = code;  // saved with the choice of mods (chooseFirstMods)
+  await loadTranslations(code);
+  document.getElementById('first-language').value = code;
+  await refreshHub();
 }
 
 // First launch: which mods to use ('all', 'minimal', or 'choose' = the manager, all on).
@@ -113,24 +178,30 @@ async function chooseFirstMods(choice) {
     const res = await fetch('/api/mods/first-choice', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ choice: choice === 'minimal' ? 'minimal' : 'all' })
+      body: JSON.stringify({ choice: choice === 'minimal' ? 'minimal' : 'all', language: STATE.config.language })
     });
-    if (!res.ok) alert((await res.json().catch(() => ({}))).error || 'Failed to save the choice.');
+    if (!res.ok) await failed(await res.json().catch(() => ({})));
   } catch (err) {
     console.error(err);
-    alert('Network error.');
   }
   await loadConfig();
   await refreshModsOverview();
   applyWebModVisibility();
+  await refreshAiStatus();
   if (choice === 'choose') await openModsManager();
-  else showTourOnce();
+  else if (STATE.ai && !STATE.ai.ready) {
+    await openSettings('settings-panel-llm');
+    if (STATE.ai.error === 'unreachable') {  // nothing on this computer: propose the free online one
+      document.getElementById('setting-llm-backend').value = 'gemini';
+      document.getElementById('setting-llm-backend').onchange();
+    }
+  }
 }
 
 // ── i18n & Translation ──
-async function loadTranslations() {
+async function loadTranslations(lang = '') {
   try {
-    const res = await fetch('/api/translations');
+    const res = await fetch('/api/translations' + (lang ? `?lang=${lang}` : ''));
     STATE.tr = await res.json();
     localizeDocument();
   } catch (err) {
@@ -139,47 +210,224 @@ async function loadTranslations() {
 }
 
 function tr(key, kwargs = {}) {
-  let text = STATE.tr[key] || key;
-  for (const [k, v] of Object.entries(kwargs)) {
-    text = text.replace(`{${k}}`, v);
-  }
   // Strip Qt mnemonics (e.g. "&Settings" -> "Settings", "Quick &Tour" -> "Quick Tour")
   // but preserve standard conjunction ampersands like "Session, Turn & Clock".
-  return text.replace(/&([a-zA-Z])/g, '$1');
+  let text = (STATE.tr[key] || key).replace(/ ?\(&\w\)/g, '').replace(/&(\p{L})/gu, '$1');
+  for (const [k, v] of Object.entries(kwargs)) {
+    text = text.split(`{${k}}`).join(v);
+  }
+  return text;
 }
 
 function localizeDocument() {
-  document.querySelectorAll('[data-tr]').forEach(el => {
-    const key = el.getAttribute('data-tr');
-    el.textContent = tr(key);
+  document.documentElement.lang = (STATE.config && STATE.config.language) || 'en';
+  document.querySelectorAll('[data-tr]').forEach(el => { el.textContent = tr(el.getAttribute('data-tr')); });
+  document.querySelectorAll('[data-tr-placeholder]').forEach(el => { el.placeholder = tr(el.getAttribute('data-tr-placeholder')); });
+  document.querySelectorAll('[data-tr-title]').forEach(el => {
+    el.title = tr(el.getAttribute('data-tr-title'));
+    el.setAttribute('aria-label', el.title);
   });
-  document.querySelectorAll('[data-tr-placeholder]').forEach(el => {
-    const key = el.getAttribute('data-tr-placeholder');
-    el.placeholder = tr(key);
+  document.querySelectorAll('[data-tr-label]').forEach(el => {
+    el.setAttribute(el.tagName === 'OPTGROUP' ? 'label' : 'aria-label', tr(el.getAttribute('data-tr-label')));
   });
+}
+
+// ── Talking to the player: questions, failures, short news ──
+
+// One question at a time, above whatever is open. Resolves to null when cancelled,
+// otherwise to the text (value / options given) or true.
+function uiAsk(text, opts = {}) {
+  const overlay = document.getElementById('modal-ask');
+  const fields = { input: document.getElementById('ask-input'), area: document.getElementById('ask-area'), select: document.getElementById('ask-select') };
+  const kind = opts.options ? 'select' : (opts.area ? 'area' : ('value' in opts ? 'input' : null));
+  if (STATE.closeAsk) STATE.closeAsk(null);
+  document.getElementById('ask-text').textContent = text;
+  Object.entries(fields).forEach(([k, el]) => el.classList.toggle('hidden', k !== kind));
+  const field = kind && fields[kind];
+  if (opts.options) field.innerHTML = opts.options.map(([v, label]) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`).join('');
+  else if (field) field.value = opts.value || '';
+  if (field) field.setAttribute('aria-labelledby', 'ask-text');
+  const ok = document.getElementById('ask-ok');
+  const cancel = document.getElementById('ask-cancel');
+  ok.textContent = opts.ok || 'OK';
+  ok.className = opts.danger ? 'btn-danger' : 'btn-primary';
+  cancel.classList.toggle('hidden', !!opts.alert);
+  const before = document.activeElement;
+  overlay.classList.add('show');
+  (field || ok).focus();
+  if (kind === 'input') field.select();
+  return new Promise(resolve => {
+    STATE.closeAsk = (answer) => {
+      STATE.closeAsk = null;
+      overlay.classList.remove('show');
+      if (before && before.focus) before.focus();
+      resolve(answer);
+    };
+    document.getElementById('ask-form').onsubmit = (e) => {
+      e.preventDefault();
+      if (field && !opts.empty && !field.value.trim()) return field.focus();
+      STATE.closeAsk(field ? field.value.trim() : true);
+    };
+    cancel.onclick = () => STATE.closeAsk(null);
+  });
+}
+
+const uiAlert = (text) => uiAsk(text, { alert: true });
+const uiConfirm = (text, ok, danger = true) => uiAsk(text, { ok, danger });
+const uiPrompt = (text, value = '', opts = {}) => uiAsk(text, Object.assign({ value }, opts));
+
+// `problem`: the answer of the server ({error}), an Error, or a text.
+function failed(problem) {
+  const raw = typeof problem === 'string' ? problem : (problem && (problem.error || problem.message)) || '';
+  showStatus(tr('ready'));
+  if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) return Promise.resolve();  // the banner says it
+  const known = explainError(raw);
+  return uiAlert(known.key ? known.text : [tr('web_failed'), raw].filter(Boolean).join('\n\n'));
+}
+
+function showToast(msg) {
+  showStatus(msg);
+  const box = document.createElement('div');
+  box.className = 'toast';
+  box.textContent = msg;
+  document.getElementById('toasts').appendChild(box);
+  setTimeout(() => box.remove(), 4000);
+}
+
+// The errors of the AI services, in the words of the player. {key: ''} = not one we know.
+function explainError(raw) {
+  const text = String(raw || '');
+  // The AI services: the server already says it in the player's language, "what to do\n\n(technical detail)".
+  const [said, ...detail] = text.split('\n\n(');
+  const known = Object.keys(STATE.tr || {}).find(k => k.startsWith('ai_') && said.startsWith(STATE.tr[k].split('{')[0]));
+  if (known || detail.length) return { key: known || 'ai_', text: said, raw: detail.join('\n\n(').replace(/\)$/, '') };
+  const rules = [
+    ['web_err_no_provider', /No AI provider available/i],
+    ['web_err_busy_turn', /turn is (already )?in progress/i],
+    ['web_err_cut', /connection was cut/i],
+  ];
+  const hit = rules.find(([, re]) => re.test(text));
+  return { key: hit ? hit[0] : '', text: hit ? tr(hit[0]) : tr('web_err_other'), raw: text };
+}
+
+// 85.00074405 -> 85 ; 12.3456 -> 12.3 ; 0.256 -> 0.26 ; anything that is not a number stays as is.
+function fmtNum(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return text;
+  const n = Number(text);
+  if (!text.includes('.') && !/e/i.test(text)) return text;
+  const digits = Math.abs(n) < 1 ? 2 : 1;
+  const shown = String(Number(n.toFixed(digits)));
+  return shown === '-0' ? '0' : shown;
 }
 
 // ── Config & Settings ──
-function stashCloudFieldsFromForm() {
-  if (!STATE.config) return;
-  const provider = (document.getElementById('setting-cloud-provider') || {}).value || STATE.cloudProvider;
-  const fields = CLOUD_FIELDS[provider];
-  if (!fields) return;
-  const keyEl = document.getElementById('setting-cloud-key');
-  const modelEl = document.getElementById('setting-cloud-model');
-  if (keyEl) STATE.config[fields.key] = keyEl.value;
-  if (modelEl) STATE.config[fields.model] = modelEl.value;
-  STATE.cloudProvider = provider;
+const LANGUAGES = {
+  en: 'English', fr: 'Français', es: 'Español', de: 'Deutsch', it: 'Italiano', pt: 'Português',
+  ru: 'Русский', zh: '简体中文', ja: '日本語', ko: '한국어'
+};
+
+// Where to get the key of each online service.
+const KEY_PAGES = {
+  gemini: 'https://aistudio.google.com/apikey',
+  openrouter: 'https://openrouter.ai/settings/keys',
+  venice: 'https://venice.ai/settings/api',
+  openai: 'https://platform.openai.com/api-keys',
+  claude: 'https://platform.claude.com/settings/keys',
+  fireworks: 'https://app.fireworks.ai/settings/users/api-keys',
+};
+
+const isLocalAi = (backend) => !CLOUD_FIELDS[backend];
+
+// Only the fields the chosen AI needs. Each online service keeps its own key and model.
+function showAiFields() {
+  const backend = document.getElementById('setting-llm-backend').value;
+  const fields = CLOUD_FIELDS[backend];
+  STATE.shownBackend = backend;
+  document.getElementById('ai-cloud-fields').classList.toggle('hidden', !fields);
+  document.getElementById('ai-local-fields').classList.toggle('hidden', !!fields);
+  document.getElementById('ai-gemini-fallback-row').classList.toggle('hidden', backend !== 'gemini');
+  document.getElementById('ai-context-row').classList.toggle('hidden', !isLocalAi(backend));
+  document.getElementById('ai-gemini-rpm-row').classList.toggle('hidden', backend !== 'gemini');
+  setTestStatus('', '');
+  if (!fields || !STATE.config) return;
+  document.getElementById('setting-cloud-key').value = STATE.config[fields.key] || '';
+  document.getElementById('setting-cloud-model').value = STATE.config[fields.model] || '';
+  document.getElementById('ai-provider-hint').textContent = tr(backend === 'gemini' ? 'web_ai_hint_free' : 'web_ai_hint_paid');
+  document.getElementById('ai-key-link').href = KEY_PAGES[backend] || '#';
 }
 
-function fillCloudFieldsToForm() {
+function stashAiFields() {
   if (!STATE.config) return;
-  const provider = (document.getElementById('setting-cloud-provider') || {}).value || STATE.cloudProvider || 'gemini';
-  const fields = CLOUD_FIELDS[provider] || CLOUD_FIELDS.gemini;
-  const keyEl = document.getElementById('setting-cloud-key');
-  const modelEl = document.getElementById('setting-cloud-model');
-  if (keyEl) keyEl.value = STATE.config[fields.key] || '';
-  if (modelEl) modelEl.value = STATE.config[fields.model] || '';
+  const fields = CLOUD_FIELDS[STATE.shownBackend];
+  if (fields) {
+    STATE.config[fields.key] = document.getElementById('setting-cloud-key').value.trim();
+    STATE.config[fields.model] = document.getElementById('setting-cloud-model').value.trim();
+  }
+  STATE.config.llm_backend = document.getElementById('setting-llm-backend').value;
+  STATE.config.universal_base_url = document.getElementById('setting-universal-url').value.trim();
+  STATE.config.universal_api_key = document.getElementById('setting-universal-key').value.trim();
+  STATE.config.universal_model = document.getElementById('setting-universal-model').value.trim();
+}
+
+function setTestStatus(kind, text) {
+  const el = document.getElementById('settings-test-status');
+  el.className = `status-msg ${kind}`;
+  el.textContent = text;
+}
+
+// Asks the AI typed in the form for one word, saved or not.
+async function testAi() {
+  const btn = document.getElementById('settings-test-btn');
+  stashAiFields();
+  btn.disabled = true;
+  setTestStatus('', tr('web_ai_testing'));
+  try {
+    const res = await fetch('/api/settings/test-connection', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ config: STATE.config })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      setTestStatus('ok', tr('web_ai_ok'));
+    } else {
+      const known = explainError(data.error);
+      setTestStatus('bad', known.key ? known.text : `${known.text} ${data.error || ''}`);
+    }
+  } catch (err) {
+    setTestStatus('bad', tr('web_offline'));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Is there an AI to play with? The home page says so before the player finds out.
+async function refreshAiStatus() {
+  try {
+    const res = await fetch('/api/ai/status');
+    STATE.ai = res.ok ? await res.json() : null;
+  } catch (err) {
+    STATE.ai = null;
+  }
+  const bad = !!(STATE.ai && !STATE.ai.ready);
+  document.getElementById('hub-ai-notice').hidden = !bad;
+  const badge = document.getElementById('ai-badge');
+  badge.hidden = !bad;
+  badge.textContent = tr('web_ai_none');
+  if (bad) {
+    document.getElementById('hub-ai-notice-text').textContent = tr(
+      STATE.ai.error === 'unreachable' ? 'web_ai_needed_local' : 'web_ai_needed');
+  }
+}
+
+async function openSettings(panel) {
+  await loadConfig();  // before it opens: a late answer would erase what is typed
+  loadModSettingsTabs();
+  applyWebModVisibility();
+  openModal('modal-settings');
+  const btn = document.querySelector(`#modal-settings .settings-tab-btn[data-target="${panel || 'settings-panel-general'}"]`);
+  if (btn && btn.style.display !== 'none') btn.click();
 }
 
 function applyWallpaper(path) {
@@ -200,19 +448,11 @@ async function loadConfig() {
   try {
     const res = await fetch('/api/settings');
     STATE.config = await res.json();
-    document.getElementById('setting-language').innerHTML = '';
-    const langs = {
-      "en": "English", "fr": "Français", "es": "Español", "de": "Deutsch",
-      "it": "Italiano", "pt": "Português", "ru": "Русский", "zh": "简体中文",
-      "ja": "日本語", "ko": "한국어"
-    };
-    for (const [code, name] of Object.entries(langs)) {
-      const opt = document.createElement('option');
-      opt.value = code;
-      opt.textContent = name;
-      document.getElementById('setting-language').appendChild(opt);
-    }
-    document.getElementById('setting-language').value = STATE.config.language || 'en';
+    ['setting-language', 'first-language'].forEach(id => {
+      const select = document.getElementById(id);
+      select.innerHTML = Object.entries(LANGUAGES).map(([code, name]) => `<option value="${code}">${name}</option>`).join('');
+      select.value = STATE.config.language || 'en';
+    });
     document.getElementById('setting-font-size').value = STATE.config.ui_font_size || 14;
     document.getElementById('setting-rag-chunks').value = STATE.config.rag_chunk_count || 5;
     document.getElementById('setting-audio-enabled').checked = STATE.config.enable_audio;
@@ -230,7 +470,12 @@ async function loadConfig() {
     const negative = document.getElementById('setting-negative-prompt');
     if (negative) negative.value = STATE.config.negative_prompt || '';
 
-    document.getElementById('setting-llm-backend').value = STATE.config.llm_backend || 'universal';
+    const backendSel = document.getElementById('setting-llm-backend');
+    const backend = STATE.config.llm_backend || 'universal';
+    if (![...backendSel.options].some(o => o.value === backend)) {
+      backendSel.add(new Option(backend, backend));  // an AI brought by a mod
+    }
+    backendSel.value = backend;
     document.getElementById('setting-universal-url').value = STATE.config.universal_base_url || '';
     const univKey = document.getElementById('setting-universal-key');
     if (univKey) univKey.value = STATE.config.universal_api_key || '';
@@ -244,11 +489,7 @@ async function loadConfig() {
     document.getElementById('setting-context-size').value = STATE.config.local_context_size || '';
     document.getElementById('setting-timekeeper-enabled').checked = STATE.config.timekeeper_enabled;
 
-    const backend = STATE.config.llm_backend || 'universal';
-    STATE.cloudProvider = CLOUD_FIELDS[backend] ? backend : 'gemini';
-    const cloudSel = document.getElementById('setting-cloud-provider');
-    if (cloudSel) cloudSel.value = STATE.cloudProvider;
-    fillCloudFieldsToForm();
+    showAiFields();
 
     document.getElementById('setting-image-enabled').checked = STATE.config.image_generation_enabled;
     document.getElementById('setting-image-backend').value = STATE.config.image_backend || 'gemini';
@@ -303,8 +544,6 @@ function refreshMemorySettingsEnabled() {
 
 async function saveConfig() {
   if (!STATE.config) return;
-  const backend = document.getElementById('setting-llm-backend').value;
-
   STATE.config.language = document.getElementById('setting-language').value;
   STATE.config.ui_font_size = parseInt(document.getElementById('setting-font-size').value) || 14;
   STATE.config.rag_chunk_count = parseInt(document.getElementById('setting-rag-chunks').value) || 5;
@@ -322,13 +561,7 @@ async function saveConfig() {
   const negative = document.getElementById('setting-negative-prompt');
   if (negative) STATE.config.negative_prompt = negative.value || '';
 
-  STATE.config.llm_backend = backend;
-  STATE.config.universal_base_url = document.getElementById('setting-universal-url').value;
-  const univKey = document.getElementById('setting-universal-key');
-  if (univKey) STATE.config.universal_api_key = univKey.value;
-  const univModel = document.getElementById('setting-universal-model');
-  if (univModel) STATE.config.universal_model = univModel.value;
-  stashCloudFieldsFromForm();
+  stashAiFields();
   STATE.config.gemini_fallback_model = document.getElementById('setting-fallback-model').value;
   STATE.config.llm_requests_per_minute = parseInt(document.getElementById('setting-requests-limit').value) || 0;
   STATE.config.default_verbosity = document.getElementById('setting-default-verbosity').value || 'talkative';
@@ -381,9 +614,11 @@ async function saveConfig() {
       closeAllModals();
       await refreshModsOverview();
       applyWebModVisibility();
-      showStatus('Settings saved successfully.');
+      await refreshHub();
+      if (STATE.activeSession) await refreshTabletopState();
+      showToast(tr('web_saved'));
     } else {
-      alert('Error saving settings.');
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
@@ -398,17 +633,22 @@ async function refreshUniverseParamsPanel() {
   if (!tempEl) return;
   const uni = STATE.selectedUniversePath || (STATE.activeSession && STATE.activeSession.universe_path);
   const qs = uni ? `?universe=${encodeURIComponent(uni)}` : '';
+  if (!uni) {
+    if (hint) hint.textContent = tr('web_params_none');
+    if (saveBtn) saveBtn.disabled = true;
+    return;
+  }
   try {
     const res = await fetch(`/api/universe/params${qs}`);
     if (!res.ok) {
-      if (hint) hint.textContent = tr('no_universe_loaded') || 'Load a universe or start a session to edit sampling params.';
+      if (hint) hint.textContent = tr('web_params_none');
       if (saveBtn) saveBtn.disabled = true;
       return;
     }
     const data = await res.json();
     tempEl.value = data.llm_temperature;
     topEl.value = data.llm_top_p;
-    if (hint) hint.textContent = tr('univ_params_info') || 'Temperature and top-p for the loaded universe.';
+    if (hint) hint.textContent = tr('web_params_d');
     if (saveBtn) saveBtn.disabled = false;
   } catch (err) {
     if (saveBtn) saveBtn.disabled = true;
@@ -432,24 +672,24 @@ function fillPersonasTable() {
   const tbody = table.querySelector('tbody');
   tbody.innerHTML = '';
   (STATE.personas || []).forEach((p, idx) => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
+    const row = document.createElement('tr');
+    row.innerHTML = `
       <td><input type="text" value="${escapeHtml(p.name || '')}" data-key="name" data-idx="${idx}"></td>
       <td><input type="text" value="${escapeHtml(p.description || '')}" data-key="description" data-idx="${idx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
-    tr.querySelector('.btn-table-del').onclick = () => {
+    row.querySelector('.btn-table-del').onclick = () => {
       STATE.personas.splice(idx, 1);
       fillPersonasTable();
     };
-    tr.querySelectorAll('input').forEach(el => {
+    row.querySelectorAll('input').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const i = parseInt(e.target.getAttribute('data-idx'));
         STATE.personas[i][key] = e.target.value;
       };
     });
-    tbody.appendChild(tr);
+    tbody.appendChild(row);
   });
 }
 
@@ -475,7 +715,8 @@ async function populateSetupPersonaPicker() {
   try {
     const res = await fetch('/api/personas');
     const personas = await res.json();
-    select.innerHTML = '<option value="">-- Write your own below --</option>';
+    document.getElementById('setup-persona-row').hidden = !personas.length;
+    select.innerHTML = `<option value="">${escapeHtml(tr('web_character_new'))}</option>`;
     personas.forEach(p => {
       const opt = document.createElement('option');
       opt.value = p.persona_id;
@@ -486,6 +727,7 @@ async function populateSetupPersonaPicker() {
     select.onchange = () => {
       const opt = select.selectedOptions[0];
       if (select.value && opt) {
+        document.getElementById('setup-player-name').value = opt.textContent;
         document.getElementById('setup-player-persona').value = opt.dataset.description || '';
       }
     };
@@ -496,10 +738,17 @@ async function populateSetupPersonaPicker() {
 
 // ── Screen Navigation Router ──
 function showScreen(screenId) {
-  document.querySelectorAll('.screen-view').forEach(view => {
-    view.classList.remove('active');
-  });
-  document.getElementById(screenId).classList.add('active');
+  document.querySelectorAll('.screen-view').forEach(view => view.classList.toggle('active', view.id === screenId));
+}
+
+// Every way back to the home page. A creator with unsaved work is asked first.
+async function goHome() {
+  if (!(await leaveCreator())) return;
+  stopAmbiance();
+  writeSession('axiom_game', null);
+  showScreen('view-hub');
+  showStatus(tr('ready'));
+  await refreshHub();
 }
 
 // ── Hub & Save Library ──
@@ -513,74 +762,95 @@ async function refreshHub() {
   }
   await refreshModsOverview();
   applyWebModVisibility();
+  refreshAiStatus();
+}
+
+const lastPlayed = (uni) => (uni.saves || []).reduce((max, s) => (s.last_updated > max ? s.last_updated : max), '');
+
+function showDate(iso) {
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso || '') ? iso : `${String(iso || '').replace(' ', 'T')}Z`);
+  if (isNaN(d)) return '';
+  return d.toLocaleString((STATE.config && STATE.config.language) || undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+const MODE_KEYS = { Normal: 'normal', Companion: 'companion', Hardcore: 'hardcore', Multiplayer: 'multiplayer' };
+
+function saveSummary(save) {
+  const mode = save.difficulty && save.difficulty !== 'Normal' ? tr(MODE_KEYS[save.difficulty] || save.difficulty) : '';
+  return [mode, tr('turn_fmt', { count: save.turn_id || 0 }), showDate(save.last_updated)].filter(Boolean).join(' · ');
 }
 
 function renderUniverseGrid() {
   const grid = document.getElementById('universe-grid');
   grid.innerHTML = '';
+  if (!STATE.universes.length) {
+    grid.innerHTML = `<p class="empty-state">${escapeHtml(tr('no_universes_placeholder'))}</p>`;
+    return;
+  }
+  // The world played last comes first.
+  const worlds = STATE.universes.slice().sort((a, b) =>
+    lastPlayed(b).localeCompare(lastPlayed(a)) || a.name.localeCompare(b.name));
 
-  STATE.universes.forEach(uni => {
+  worlds.forEach(uni => {
+    const saves = (uni.saves || []).slice().sort((a, b) => String(b.last_updated).localeCompare(String(a.last_updated)));
     const card = document.createElement('div');
     card.className = 'universe-card';
     card.innerHTML = `
-      <h3>${escapeHtml(uni.name)}</h3>
-      <p class="desc">${escapeHtml(uni.description || '')}</p>
-      <div class="path">${escapeHtml(uni.path)}</div>
-      <div class="card-saves-list">
-        <!-- Saves listed here -->
+      <div class="card-head">
+        <h2>${escapeHtml(uni.name)}</h2>
+        <div class="dropdown dropdown-right">
+          <button type="button" class="btn-secondary btn-sm menu-btn" aria-haspopup="true" aria-expanded="false">${escapeHtml(tr('web_more'))}</button>
+          <div class="dropdown-content">
+            <button type="button" class="edit-uni-btn" data-doc="hub.card_edit">${escapeHtml(tr('web_edit_world'))}</button>
+            <button type="button" class="export-uni-btn" data-doc="hub.card_export">${escapeHtml(tr('web_share_world'))}</button>
+            <hr>
+            <button type="button" class="delete-uni-btn danger" data-doc="hub.card_delete">${escapeHtml(tr('web_delete_world'))}</button>
+          </div>
+        </div>
       </div>
+      ${uni.description ? `<p class="desc">${escapeHtml(uni.description)}</p>` : ''}
+      ${uni.error ? `<p class="card-error">${escapeHtml(tr('web_world_broken'))} ${escapeHtml(uni.error)}</p>` : ''}
+      <div class="card-saves-list"></div>
       <div class="card-footer">
-        <button class="btn-primary play-new-btn" data-tr="play" data-doc="hub.card_play">Play New</button>
-        <button class="btn-secondary export-uni-btn" data-tr="export" data-doc="hub.card_export">Export</button>
-        <button class="btn-secondary edit-uni-btn" data-tr="edit" data-doc="hub.card_edit">Edit Universe</button>
-        <button class="btn-danger delete-uni-btn" data-tr="delete" data-doc="hub.card_delete">Delete</button>
+        <button type="button" class="play-new-btn" data-doc="hub.card_play">${escapeHtml(tr('web_new_game'))}</button>
       </div>
     `;
-
-    // Localize buttons in cards
-    card.querySelectorAll('[data-tr]').forEach(el => {
-      el.textContent = tr(el.getAttribute('data-tr'));
-    });
+    card.title = '';
+    const newBtn = card.querySelector('.play-new-btn');
+    newBtn.classList.add(saves.length ? 'btn-secondary' : 'btn-primary');
 
     const savesList = card.querySelector('.card-saves-list');
-    if (!uni.saves || uni.saves.length === 0) {
-      savesList.innerHTML = `<div class="save-meta" style="padding: 4px;">No save files.</div>`;
-    } else {
-      uni.saves.forEach(save => {
-        const item = document.createElement('div');
-        item.className = 'save-item';
-        item.innerHTML = `
-          <div>
-            <div class="save-name">${escapeHtml(save.player_name)}</div>
-            <div class="save-meta">${escapeHtml(save.difficulty)} · Turn ${escapeHtml(save.turn_id)} · ${escapeHtml(new Date(save.last_updated).toLocaleString())}</div>
-          </div>
-          <div class="save-actions">
-            <button class="btn-primary btn-sm play-save-btn">▶</button>
-            <button class="btn-secondary btn-sm edit-save-btn">Edit</button>
-            <button class="btn-secondary btn-sm fork-save-btn">Fork</button>
-            <button class="btn-danger btn-sm delete-save-btn">×</button>
-          </div>
-        `;
+    savesList.hidden = !saves.length;
+    saves.slice(0, 3).forEach((save, i) => {
+      const item = document.createElement('div');
+      item.className = 'save-item';
+      item.innerHTML = `
+        <div class="save-text">
+          <div class="save-name">${escapeHtml(save.player_name)}</div>
+          <div class="save-meta">${escapeHtml(saveSummary(save))}</div>
+        </div>
+        <button type="button" class="${i === 0 ? 'btn-primary' : 'btn-secondary'} btn-sm play-save-btn">${escapeHtml(tr('web_continue_game'))}</button>
+      `;
+      item.querySelector('.play-save-btn').onclick = () => startSession(uni.path, save.save_id, save.difficulty);
+      savesList.appendChild(item);
+    });
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.className = 'btn-link all-saves-btn';
+    all.textContent = saves.length > 3 ? tr('web_all_saves', { count: saves.length }) : tr('web_manage_saves');
+    all.onclick = () => loadSetupView(uni.path, 'saves');
+    if (saves.length) savesList.appendChild(all);
 
-        item.querySelector('.play-save-btn').onclick = () => startSession(uni.path, save.save_id, save.difficulty);
-        item.querySelector('.edit-save-btn').onclick = () => editSave(uni.path, save.save_id, save.db_path);
-        item.querySelector('.fork-save-btn').onclick = () => forkSave(uni.path, save.save_id, save.turn_id);
-        item.querySelector('.delete-save-btn').onclick = () => deleteSave(uni.path, save.save_id);
-        savesList.appendChild(item);
-      });
-    }
-
-    card.querySelector('.play-new-btn').onclick = () => loadSetupView(uni.path, 'story');
+    newBtn.onclick = () => loadSetupView(uni.path, 'story');
     card.querySelector('.export-uni-btn').onclick = () => exportUniverse(uni.path, uni.name);
     card.querySelector('.edit-uni-btn').onclick = () => openCreatorStudio(uni.path);
-    card.querySelector('.delete-uni-btn').onclick = () => deleteUniverse(uni.path);
-
+    card.querySelector('.delete-uni-btn').onclick = () => deleteUniverse(uni.path, uni.name);
     grid.appendChild(card);
   });
 }
 
-async function deleteUniverse(path) {
-  if (!confirm('Are you sure you want to delete this universe? All source files and compile databases will be lost.')) return;
+async function deleteUniverse(path, name) {
+  if (!(await uiConfirm(tr('web_delete_world_q', { name }), tr('delete')))) return;
   try {
     const res = await fetch('/api/universes/delete', {
       method: 'POST',
@@ -590,15 +860,15 @@ async function deleteUniverse(path) {
     if (res.ok) {
       refreshHub();
     } else {
-      alert('Failed to delete universe.');
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
   }
 }
 
-async function deleteSave(universePath, saveId) {
-  if (!confirm('Are you sure you want to delete this save? This action is permanent.')) return;
+async function deleteSave(universePath, saveId, name) {
+  if (!(await uiConfirm(tr('web_delete_save_q', { name: name || '' }), tr('delete')))) return;
   try {
     const res = await fetch('/api/saves/delete', {
       method: 'POST',
@@ -608,50 +878,20 @@ async function deleteSave(universePath, saveId) {
     if (res.ok) {
       refreshHub();
     } else {
-      alert('Failed to delete save.');
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
   }
 }
 
-async function forkSave(universePath, saveId, maxTurnId) {
-  const turnStr = prompt(`Enter turn number to fork from (0 to ${maxTurnId}):`, maxTurnId);
-  if (turnStr === null) return;
-  const turn = parseInt(turnStr);
-  if (isNaN(turn) || turn < 0 || turn > maxTurnId) {
-    alert('Invalid turn number.');
-    return;
-  }
-  const newName = prompt('Enter new player name for forked timeline:', 'Timeline B');
-  if (!newName) return;
-
-  try {
-    const res = await fetch('/api/saves/fork', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ universe_path: universePath, save_id: saveId, turn_id: turn, name: newName })
-    });
-    if (res.ok) {
-      refreshHub();
-      showStatus('Save forked successfully.');
-    } else {
-      alert('Failed to fork save.');
-    }
-  } catch (err) {
-    console.error(err);
-  }
-}
-
-// ── Setup View (3-tab lobby) ──
+// ── Setup View (a new game / a saved one) ──
 function showSetupTab(tab) {
   document.querySelectorAll('#setup-tabs .tab-btn').forEach(btn => {
     btn.classList.toggle('active', btn.getAttribute('data-setup-tab') === tab);
   });
-  ['saves', 'persona', 'story'].forEach(name => {
-    const panel = document.getElementById(`setup-panel-${name}`);
-    if (panel) panel.classList.toggle('hidden', name !== tab);
-  });
+  document.getElementById('setup-panel-saves').classList.toggle('hidden', tab !== 'saves');
+  document.getElementById('setup-form').classList.toggle('hidden', tab !== 'story');
   if (tab === 'saves') refreshSetupSavesList();
 }
 
@@ -664,9 +904,17 @@ function parseOptions(value) {
   return value.map(v => String(v).trim()).filter(Boolean);
 }
 
+// Shown to the author as "a, b, c"; a choice that holds a comma keeps the list as JSON.
+function optionsText(value) {
+  const list = parseOptions(value);
+  return list.some(o => /[,;\n]/.test(o)) ? JSON.stringify(list) : list.join(', ');
+}
+
 async function loadSetupView(universePath, tab = 'story') {
   STATE.selectedUniversePath = universePath;
   STATE.setupSelectedSaveId = null;
+  const uni = STATE.universes.find(u => u.path === universePath);
+  document.getElementById('setup-title').textContent = uni ? uni.name : tr('web_new_game');
   try {
     const res = await fetch(`/api/setup/questions?universe=${encodeURIComponent(universePath)}`);
     const data = await res.json();
@@ -675,6 +923,8 @@ async function loadSetupView(universePath, tab = 'story') {
     container.innerHTML = '';
 
     await populateSetupPersonaPicker();
+    if (!res.ok) throw new Error(data.error);
+    document.getElementById('setup-story-title').hidden = !(data.questions || []).length;
 
     if (data.questions && data.questions.length > 0) {
       data.questions.forEach(q => {
@@ -682,8 +932,12 @@ async function loadSetupView(universePath, tab = 'story') {
         box.className = 'setup-question-box';
         box.setAttribute('data-id', q.setup_id);
 
-        const label = document.createElement('label');
+        const label = document.createElement('div');
+        label.className = 'question';
+        label.id = `setup-label-${q.setup_id}`;
         label.textContent = q.question;
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-labelledby', label.id);
         box.appendChild(label);
 
         if (q.type === 'choice' || q.type === 'single_choice' || q.type === 'multi_choice') {
@@ -702,6 +956,12 @@ async function loadSetupView(universePath, tab = 'story') {
             choiceGrid.appendChild(optLabel);
           });
           const most = parseInt(q.max_selections, 10) || 0;
+          if (selectType === 'checkbox') {
+            const note = document.createElement('div');
+            note.className = 'save-meta';
+            note.textContent = most > 0 ? tr('web_choose_up_to', { count: most }) : tr('web_choose_several');
+            box.appendChild(note);
+          }
           if (selectType === 'checkbox' && most > 0) {
             choiceGrid.onchange = (e) => {
               if (choiceGrid.querySelectorAll('input:checked').length > most) e.target.checked = false;
@@ -713,7 +973,7 @@ async function loadSetupView(universePath, tab = 'story') {
           input.type = 'text';
           input.name = `setup_q_${q.setup_id}`;
           input.style.width = '100%';
-          input.placeholder = 'Type your answer...';
+          input.placeholder = tr('web_answer_ph');
           box.appendChild(input);
         }
         container.appendChild(box);
@@ -725,7 +985,7 @@ async function loadSetupView(universePath, tab = 'story') {
     await loadSetupSaves();
   } catch (err) {
     console.error(err);
-    alert('Failed to load questionnaire.');
+    await failed(err);
   }
 }
 
@@ -753,13 +1013,18 @@ function refreshSetupSavesList() {
   });
   list.innerHTML = '';
   if (!saves.length) {
-    list.innerHTML = '<li class="checkpoint-item">No save files.</li>';
+    list.innerHTML = `<li class="empty-state">${escapeHtml(tr('web_no_saves'))}</li>`;
+    document.getElementById('setup-saves-actions').hidden = true;
     return;
   }
+  document.getElementById('setup-saves-actions').hidden = false;
+  if (!saves.some(s => s.save_id === STATE.setupSelectedSaveId)) STATE.setupSelectedSaveId = saves[0].save_id;
   saves.forEach(save => {
     const li = document.createElement('li');
     li.className = 'checkpoint-item' + (save.save_id === STATE.setupSelectedSaveId ? ' selected' : '');
-    li.textContent = `${save.player_name} · ${save.difficulty} · Turn ${save.turn_id} · ${save.last_updated || ''}`;
+    li.innerHTML = `<div class="save-name">${escapeHtml(save.player_name)}</div><div class="save-meta">${escapeHtml(saveSummary(save))}</div>`;
+    li.tabIndex = 0;
+    li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); } };
     li.onclick = () => {
       STATE.setupSelectedSaveId = save.save_id;
       refreshSetupSavesList();
@@ -784,54 +1049,55 @@ function setupSetupLobby() {
   };
   const launchFromSaves = () => {
     const save = selectedSetupSave();
-    if (!save) {
-      alert('Select a save to launch.');
-      return;
-    }
+    if (!save) return;
     startSession(STATE.selectedUniversePath, save.save_id, save.difficulty);
   };
   const launchBtn = document.getElementById('setup-launch-save-btn');
   if (launchBtn) launchBtn.onclick = launchFromSaves;
   document.getElementById('setup-export-save-btn').onclick = () => {
     const save = selectedSetupSave();
-    if (!save) return alert('Select a save first.');
+    if (!save) return;
     window.location.href = `/api/saves/pack?universe=${encodeURIComponent(STATE.selectedUniversePath)}&save_id=${encodeURIComponent(save.save_id)}`;
   };
   document.getElementById('setup-duplicate-save-btn').onclick = async () => {
     const save = selectedSetupSave();
-    if (!save) return alert('Select a save first.');
-    const name = prompt('Name for the copy:', `${save.player_name} (copy)`);
+    if (!save) return;
+    const name = await uiPrompt(tr('duplicate_save_name_q'), `${save.player_name} (2)`);
     if (!name) return;
     const res = await fetch('/api/saves/duplicate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ universe_path: STATE.selectedUniversePath, save_id: save.save_id, name })
     });
-    if (res.ok) { await loadSetupSaves(); await refreshHub(); showStatus('Save duplicated.'); }
-    else alert('Failed to duplicate save.');
+    if (res.ok) { await loadSetupSaves(); await refreshHub(); showToast(tr('save_duplicated_msg', { name })); }
+    else await failed(await res.json().catch(() => ({})));
   };
   document.getElementById('setup-rename-save-btn').onclick = async () => {
     const save = selectedSetupSave();
-    if (!save) return alert('Select a save first.');
-    const name = prompt('New name:', save.player_name);
+    if (!save) return;
+    const name = await uiPrompt(tr('web_new_name'), save.player_name);
     if (!name) return;
     const res = await fetch('/api/saves/rename', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ universe_path: STATE.selectedUniversePath, save_id: save.save_id, name })
     });
-    if (res.ok) { await loadSetupSaves(); await refreshHub(); showStatus('Save renamed.'); }
-    else alert('Failed to rename save.');
+    if (res.ok) { await loadSetupSaves(); await refreshHub(); showToast(tr('web_saved')); }
+    else await failed(await res.json().catch(() => ({})));
+  };
+  document.getElementById('setup-fork-save-btn').onclick = () => {
+    const save = selectedSetupSave();
+    if (save) forkSave(save);
   };
   document.getElementById('setup-edit-save-btn').onclick = () => {
     const save = selectedSetupSave();
-    if (!save) return alert('Select a save first.');
+    if (!save) return;
     editSave(STATE.selectedUniversePath, save.save_id, save.db_path);
   };
   document.getElementById('setup-delete-save-btn').onclick = async () => {
     const save = selectedSetupSave();
-    if (!save) return alert('Select a save first.');
-    await deleteSave(STATE.selectedUniversePath, save.save_id);
+    if (!save) return;
+    await deleteSave(STATE.selectedUniversePath, save.save_id, save.player_name);
     STATE.setupSelectedSaveId = null;
     await loadSetupSaves();
   };
@@ -839,23 +1105,50 @@ function setupSetupLobby() {
   const importFile = document.getElementById('setup-import-save-file');
   if (importBtn && importFile) {
     importBtn.onclick = () => importFile.click();
-    importFile.onchange = () => unpackSaveUpload(importFile.files && importFile.files[0], false);
+    importFile.onchange = async () => {
+      await unpackSaveUpload(importFile.files && importFile.files[0], false);
+      importFile.value = '';  // the same file can be chosen again
+    };
   }
   const createPersona = document.getElementById('setup-persona-create-btn');
   if (createPersona) createPersona.onclick = async () => {
-    const name = prompt('Persona name:');
-    if (!name) return;
-    const description = prompt('Persona description:') || '';
+    const name = document.getElementById('setup-player-name').value.trim();
+    if (!name) return document.getElementById('setup-player-name').focus();
+    const description = document.getElementById('setup-player-persona').value;
     STATE.personas = STATE.personas || [];
-    STATE.personas.push({ persona_id: generatePersonaId(), name, description });
+    const known = STATE.personas.find(p => p.name === name);
+    if (known) known.description = description;
+    else STATE.personas.push({ persona_id: generatePersonaId(), name, description });
     await savePersonas();
     fillPersonasTable();
     await populateSetupPersonaPicker();
     const picker = document.getElementById('setup-persona-picker');
-    if (picker) picker.value = STATE.personas[STATE.personas.length - 1].persona_id;
-    const desc = document.getElementById('setup-player-persona');
-    if (desc) desc.value = description;
+    picker.value = (known || STATE.personas[STATE.personas.length - 1]).persona_id;
+    showToast(tr('web_character_saved', { name }));
   };
+}
+
+// A second game from an earlier turn of this one: the first is not touched.
+async function forkSave(save) {
+  const turn = await uiAsk(tr('web_fork_q'), {
+    options: Array.from({ length: (save.turn_id || 0) + 1 }, (_, i) => save.turn_id - i).map(t => [t, tr('turn_fmt', { count: t })])
+  });
+  if (turn === null) return;
+  const name = await uiPrompt(tr('duplicate_save_name_q'), `${save.player_name} (2)`);
+  if (!name) return;
+  try {
+    const res = await fetch('/api/saves/fork', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ universe_path: STATE.selectedUniversePath, save_id: save.save_id, turn_id: Number(turn), name })
+    });
+    if (!res.ok) return failed(await res.json().catch(() => ({})));
+    await loadSetupSaves();
+    await refreshHub();
+    showToast(tr('save_duplicated_msg', { name }));
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 async function unpackSaveUpload(file, force) {
@@ -868,19 +1161,19 @@ async function unpackSaveUpload(file, force) {
     const res = await fetch('/api/saves/unpack', { method: 'POST', body: fd });
     const data = await res.json().catch(() => ({}));
     if (res.status === 409 && data.needs_force) {
-      if (confirm(data.error + '\n\nImport anyway?')) return unpackSaveUpload(file, true);
+      if (await uiConfirm(tr('save_import_force_q'), tr('import'), false)) return unpackSaveUpload(file, true);
       return;
     }
     if (!res.ok) {
-      alert(data.error || 'Failed to import save.');
+      await failed(data);
       return;
     }
     await loadSetupSaves();
     await refreshHub();
-    showStatus('Save imported.');
+    showToast(tr('web_imported'));
   } catch (err) {
     console.error(err);
-    alert('Failed to import save.');
+    await failed(err);
   }
 }
 
@@ -893,13 +1186,15 @@ async function uploadUniverseFile(url, file) {
   fd.append('file', file);
   const res = await fetch(url, { method: 'POST', body: fd });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'Import failed');
+  if (!res.ok) throw new Error(data.error || '');
   return data;
 }
 
 // ── Game Session Logic (Tabletop) ──
 async function startSession(universePath, saveId, difficulty) {
-  showStatus('Loading session...');
+  if (STATE.startingSession) return;  // a double click opens the game once
+  STATE.startingSession = true;
+  showStatus(tr('web_loading'));
   try {
     const res = await fetch('/api/session/start', {
       method: 'POST',
@@ -911,9 +1206,16 @@ async function startSession(universePath, saveId, difficulty) {
       STATE.turnIllustrationUrls = {};
       STATE.activeSession = await res.json();
       STATE.activeSession.universe_path = universePath;
-      document.getElementById('chat-save-title').textContent = `${STATE.activeSession.universe_name} - ${STATE.activeSession.player_name}`;
-      document.getElementById('chat-mode-tag').textContent = STATE.activeSession.difficulty;
-      rebuildChatFromHistory();
+      document.getElementById('chat-save-title').textContent = `${STATE.activeSession.player_name} — ${STATE.activeSession.universe_name}`;
+      const mode = STATE.activeSession.difficulty;
+      const modeTag = document.getElementById('chat-mode-tag');
+      modeTag.textContent = tr(MODE_KEYS[mode] || mode);
+      modeTag.hidden = mode === 'Normal';
+      const seen = readSession('axiom_changes');
+      STATE.turnChanges = seen && seen.save === STATE.activeSession.save_id ? seen.turns : {};
+      writeSession('axiom_game', { universe: universePath, save: saveId });
+      showLinkBanner(null);
+      showPane('story');
       updateAmbiance('exploration'); // default ambiance on session load, mirrors tabletop_view.py
       STATE.pendingIntents = {};
       updateMultiplayerLobby();
@@ -924,130 +1226,266 @@ async function startSession(universePath, saveId, difficulty) {
         canonBox.checked = !!STATE.activeSession.auto_canonize;
       }
       showScreen('view-tabletop');
-      showStatus('Ready.');
+      rebuildChatFromHistory();
+      const box = document.getElementById('chat-history');
+      box.scrollTop = STATE.activeSession.turn_id ? box.scrollHeight : 0;  // a new story is read from its start
+      if (window.innerWidth > 900) document.getElementById('chat-input').focus();
+      showStatus(tr('ready'));
       if (STATE.activeSession.recommended_mods_warning) {
-        alert(tr('recommended_mods_warning', { details: STATE.activeSession.recommended_mods_warning }));
+        await uiAlert(tr('recommended_mods_warning', { details: STATE.activeSession.recommended_mods_warning }));
       }
       if (STATE.activeSession.modpack_warning) {
-        alert(tr('modpack_mismatch_warning', { details: STATE.activeSession.modpack_warning }));
+        await uiAlert(tr('modpack_mismatch_warning', { details: STATE.activeSession.modpack_warning }));
       }
       checkSessionIntegrity();
     } else {
-      let errMsg = 'Failed to start session.';
-      try {
-        const errData = await res.json();
-        if (errData && errData.error) {
-          errMsg += `\nError: ${errData.error}`;
-        }
-      } catch (e) {}
-      alert(errMsg);
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
-    alert('Network error starting session.');
+    await failed(err);
+  } finally {
+    STATE.startingSession = false;
   }
+}
+
+// Names of the places, characters and stats of this game ({} until loaded).
+function placeName(id) {
+  // A place the AI has just invented has no name in the world yet: "repos_du_chasseur".
+  const words = String(id || '').replace(/_/g, ' ');
+  return (STATE.names && STATE.names.places[id]) || words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function statInfo(key) {
+  const stats = (STATE.names && STATE.names.stats) || {};
+  const low = String(key).toLowerCase();
+  return stats[key] || Object.values(stats).find(x => String(x.name).toLowerCase() === low) || {};
+}
+
+const isPlaceStat = (key) => String(key).toLowerCase() === 'location';
+
+function visibleStats(stats) {
+  return Object.keys(stats || {}).filter(k => !k.startsWith('__') && !isPlaceStat(k)).sort((a, b) => a.localeCompare(b));
+}
+
+function locationOf(ent) {
+  const key = Object.keys(ent.stats || {}).find(isPlaceStat);
+  return key ? ent.stats[key] : '';
+}
+
+function showMinutes(min) {
+  const m = Math.round(Number(min) || 0);
+  if (m < 60) return tr('web_minutes', { count: m });
+  if (m < 2880) return tr('web_hours', { count: fmtNum(String((m / 60).toFixed(1))) });
+  return tr('web_days', { count: Math.round(m / 1440) });
+}
+
+function sessionEntities() {
+  const s = STATE.activeSession;
+  const playerEid = s.player_entity_id || 'player';
+  if (Array.isArray(s.entities) && s.entities.length) return s.entities;
+  return Object.entries(s.current_stats || {}).map(([eid, stats]) => ({
+    entity_id: eid,
+    name: eid === playerEid ? (s.player_name || eid) : eid,
+    entity_type: eid === playerEid ? 'player' : 'npc',
+    stats,
+  }));
+}
+
+function entityCard(ent) {
+  const isPlayer = ent.entity_id === (STATE.activeSession.player_entity_id || 'player');
+  const box = document.createElement('div');
+  box.className = 'entity-box' + (isPlayer ? ' is-player' : '');
+  const typeKey = `entity_${ent.entity_type || 'npc'}`;
+  const type = isPlayer ? tr('web_you') : (tr(typeKey) === typeKey ? ent.entity_type : tr(typeKey));
+  box.innerHTML = `
+    <div class="entity-box-header">
+      <span>${escapeHtml(isPlayer ? (STATE.activeSession.player_name || ent.name) : ent.name)}</span>
+      <span class="type">${escapeHtml(type)}</span>
+    </div>`;
+  const mods = (STATE.activeSession.modifiers || []).filter(m => m.entity_id === ent.entity_id);
+  const keys = visibleStats(ent.stats);
+  if (!keys.length) box.insertAdjacentHTML('beforeend', `<div class="save-meta">${escapeHtml(tr('web_no_stats'))}</div>`);
+  keys.forEach(k => {
+    const info = statInfo(k);
+    const value = ent.stats[k];
+    const hint = mods
+      .filter(m => String(m.stat_key || '').toLowerCase() === k.toLowerCase())
+      .map(m => `${Number(m.delta) >= 0 ? '+' : ''}${fmtNum(m.delta)} · ${showMinutes(m.minutes_remaining)}`)
+      .join(', ');
+    const number = Number(value);
+    const gauge = info.max != null && value !== '' && !isNaN(number) && Number(info.max) > Number(info.min || 0);
+    const row = document.createElement('div');
+    row.className = 'entity-stat-row';
+    row.title = info.description || '';
+    row.innerHTML = `<span>${escapeHtml(info.name || k)}${hint ? ` <span class="stat-mod-hint">${escapeHtml(hint)}</span>` : ''}</span>
+      <span class="val">${escapeHtml(fmtNum(value))}${gauge ? `<span class="val-max"> / ${escapeHtml(fmtNum(info.max))}</span>` : ''}</span>`;
+    box.appendChild(row);
+    if (gauge) {
+      const low = Number(info.min || 0);
+      const part = Math.max(0, Math.min(1, (number - low) / (Number(info.max) - low)));
+      row.insertAdjacentHTML('beforeend', `<span class="gauge"><span style="width:${Math.round(part * 100)}%"></span></span>`);
+    }
+  });
+  return box;
 }
 
 async function refreshTabletopState() {
   if (!STATE.activeSession) return;
   refreshModExtensions();
-  // Stats Sidebar
-  const statsList = document.getElementById('tabletop-entities-list');
-  statsList.innerHTML = '';
-  const playerEid = STATE.activeSession.player_entity_id || 'player';
-  const entityRows = Array.isArray(STATE.activeSession.entities) && STATE.activeSession.entities.length
-    ? STATE.activeSession.entities
-    : Object.entries(STATE.activeSession.current_stats || {}).map(([eid, estats]) => ({
-        entity_id: eid,
-        name: eid === playerEid ? (STATE.activeSession.player_name || eid) : eid,
-        entity_type: (eid === playerEid || eid === 'player') ? 'player' : 'npc',
-        stats: estats,
-      }));
-  entityRows.forEach(ent => {
-    const eid = ent.entity_id;
-    const name = ent.name || (eid === playerEid ? STATE.activeSession.player_name : eid);
-    const etype = ent.entity_type || ((eid === playerEid || eid === 'player') ? 'player' : 'npc');
-    const box = document.createElement('div');
-    box.className = 'entity-box';
-    box.innerHTML = `
-      <div class="entity-box-header">
-        <span>${escapeHtml(name)}</span>
-        <span class="type">${escapeHtml(etype)}</span>
-      </div>
-    `;
-    const stats = ent.stats || {};
-    const keys = Object.keys(stats).filter(k => !String(k).startsWith('__')).sort((a, b) => a.localeCompare(b));
-    const mods = (STATE.activeSession.modifiers || []).filter(m => m.entity_id === eid);
-    if (!keys.length) {
-      const empty = document.createElement('div');
-      empty.className = 'entity-stat-row';
-      empty.innerHTML = `<span class="save-meta">No stats yet.</span>`;
-      box.appendChild(empty);
-    } else {
-      keys.forEach(k => {
-        const row = document.createElement('div');
-        row.className = 'entity-stat-row';
-        const hint = mods
-          .filter(m => String(m.stat_key || '').toLowerCase() === String(k).toLowerCase())
-          .map(m => {
-            const d = Number(m.delta);
-            const sign = d >= 0 ? '+' : '';
-            return `${sign}${d} · ${m.minutes_remaining}m`;
-          })
-          .join(', ');
-        row.innerHTML = `<span>${escapeHtml(k)}${hint ? ` <span class="stat-mod-hint">${escapeHtml(hint)}</span>` : ''}</span><span class="val">${escapeHtml(stats[k])}</span>`;
-        box.appendChild(row);
-      });
-    }
-    statsList.appendChild(box);
-  });
-
-  // Current Location & Spatial nav
-  const currentLoc = STATE.activeSession.current_location || '-';
-  document.getElementById('tabletop-current-location').textContent = currentLoc;
-  const travelOps = document.getElementById('tabletop-travel-options');
-  travelOps.innerHTML = '';
-  if (STATE.activeSession.spatial_neighbors && STATE.activeSession.spatial_neighbors.length > 0) {
-    STATE.activeSession.spatial_neighbors.forEach(n => {
-      const btn = document.createElement('button');
-      btn.className = 'btn-secondary btn-sm w-100 m-b-8';
-      btn.textContent = `${n.name} (${n.distance_km} km)`;
-      btn.onclick = () => sendTravelIntent(n.location_id, n.name);
-      travelOps.appendChild(btn);
-    });
-  } else {
-    travelOps.innerHTML = `<span class="save-meta">No connection nodes.</span>`;
-  }
-
-  // Header + rewind clock
-  const clock = STATE.activeSession.time_formatted || '';
-  const turnId = STATE.activeSession.turn_id || 0;
-  const clockEl = document.getElementById('timeline-clock');
-  if (clockEl) clockEl.textContent = clock;
-  const headerClock = document.getElementById('chat-clock-label');
-  if (headerClock) headerClock.textContent = clock;
-  const headerTurn = document.getElementById('chat-turn-label');
-  if (headerTurn) headerTurn.textContent = `Turn ${turnId}`;
-  syncVerbositySlider(STATE.activeSession.verbosity);
-
-  refreshChroniclerTimeline();
-
-  // Fetch timeline checkpoints
   try {
-    const res = await fetch('/api/session/checkpoints');
-    const checkpoints = await res.json();
-    STATE.checkpoints = checkpoints;
-    const maxTurn = STATE.activeSession.turn_id;
-    const slider = document.getElementById('timeline-slider');
-    slider.max = maxTurn;
-    slider.value = maxTurn;
-    document.getElementById('timeline-turn-label').textContent = `Turn ${maxTurn}`;
+    const res = await fetch('/api/session/names');
+    if (res.ok) STATE.names = await res.json();
   } catch (err) {
     console.error(err);
   }
+  const session = STATE.activeSession;
+  const playerEid = session.player_entity_id || 'player';
+  const here = session.current_location || '';
 
+  // The player, then who is here; the rest of the world is one click away.
+  const statsList = document.getElementById('tabletop-entities-list');
+  const wasOpen = !!statsList.querySelector('details[open]');
+  statsList.innerHTML = '';
+  const everyone = sessionEntities();
+  everyone.filter(e => e.entity_id === playerEid).forEach(e => statsList.appendChild(entityCard(e)));
+  const others = everyone.filter(e => e.entity_id !== playerEid);
+  const near = others.filter(e => here && locationOf(e) === here);
+  const far = others.filter(e => !near.includes(e));
+  if (near.length) {
+    statsList.insertAdjacentHTML('beforeend', `<h3 class="group-title">${escapeHtml(tr('web_people_here'))}</h3>`);
+    near.forEach(e => statsList.appendChild(entityCard(e)));
+  }
+  if (far.length) {
+    const details = document.createElement('details');
+    details.className = 'far-people';
+    details.open = wasOpen;
+    details.innerHTML = `<summary>${escapeHtml(tr(near.length || here ? 'web_people_elsewhere' : 'web_people_others', { count: far.length }))}</summary>`;
+    far.forEach(e => {
+      const card = entityCard(e);
+      const place = placeName(locationOf(e));
+      if (place) card.querySelector('.entity-box-header').insertAdjacentHTML('afterend', `<div class="save-meta">${escapeHtml(place)}</div>`);
+      details.appendChild(card);
+    });
+    statsList.appendChild(details);
+  }
+
+  // Where one is, and the ways out
+  const place = placeName(here);
+  document.getElementById('chat-place-label').textContent = place;
+  document.getElementById('tabletop-current-location').textContent = place || '—';
+  const travelOps = document.getElementById('tabletop-travel-options');
+  travelOps.innerHTML = '';
+  (session.spatial_neighbors || []).forEach(n => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary btn-sm w-100';
+    btn.textContent = Number(n.distance_km) > 0 ? `${n.name} (${fmtNum(n.distance_km)} km)` : n.name;
+    btn.onclick = () => sendTravelIntent(n.location_id, n.name);
+    travelOps.appendChild(btn);
+  });
+  if (!travelOps.children.length) travelOps.innerHTML = `<span class="save-meta">${escapeHtml(tr('web_no_way'))}</span>`;
+
+  const clock = showClock(session.time_formatted || '');
+  const turnId = session.turn_id || 0;
+  document.getElementById('timeline-clock').textContent = clock;
+  document.getElementById('chat-clock-label').textContent = clock;
+  document.getElementById('chat-turn-label').textContent = tr('turn_fmt', { count: turnId });
+  syncVerbositySlider(session.verbosity);
+  refreshUndoButton();
+
+  const slider = document.getElementById('timeline-slider');
+  slider.max = turnId;
+  slider.value = turnId;
+  slider.disabled = !turnId;
+  document.getElementById('timeline-turn-label').textContent = tr('turn_fmt', { count: turnId });
+  document.getElementById('timeline-rewind-btn').disabled = true;
+
+  refreshChroniclerTimeline();
   await refreshInventory();
-  renderLoreHits(STATE.activeSession.lore_hits);
+  renderLoreHits(session.lore_hits);
+}
+
+// ── What a turn changed: compared before and after, shown under the text ──
+function flatItems(nodes, holder, out) {
+  (nodes || []).forEach(n => {
+    const key = `${holder}|${n.name || n.item_id}`;
+    out[key] = (out[key] || 0) + (Number(n.quantity) || 1);
+    flatItems(n.contents, holder, out);
+  });
+  return out;
+}
+
+function photographState() {
+  const s = STATE.activeSession;
+  const items = {};
+  (STATE.inventoryTree || []).forEach(root => flatItems(root.contents, `${root.holder_kind}:${root.holder_id}`, items));
+  const people = {};
+  sessionEntities().forEach(e => { people[e.entity_id] = { name: e.name, stats: Object.assign({}, e.stats) }; });
+  return { place: s.current_location || '', clock: s.time_formatted || '', items, people };
+}
+
+function describeChanges(before, after) {
+  const playerEid = STATE.activeSession.player_entity_id || 'player';
+  const out = [];
+  if (after.place && after.place !== before.place) out.push({ kind: 'place', text: `→ ${placeName(after.place)}` });
+  Object.entries(after.people).forEach(([eid, p]) => {
+    const old = before.people[eid];
+    if (!old) return;
+    const who = eid === playerEid ? '' : `${p.name} · `;
+    visibleStats(p.stats).forEach(k => {
+      const a = fmtNum(old.stats[k]);
+      const b = fmtNum(p.stats[k]);
+      if (a === b) return;
+      const label = statInfo(k).name || k;
+      const delta = Number(p.stats[k]) - Number(old.stats[k]);
+      const numeric = a !== '' && b !== '' && !isNaN(delta);
+      out.push({
+        kind: numeric ? (delta > 0 ? 'up' : 'down') : 'word',
+        text: numeric ? `${who}${label} ${delta > 0 ? '+' : '−'}${fmtNum(String(Math.abs(delta)))} (${b})` : `${who}${label}: ${b}`
+      });
+    });
+  });
+  const mine = `entity:${playerEid}|`;
+  new Set([...Object.keys(before.items), ...Object.keys(after.items)]).forEach(key => {
+    if (!key.startsWith(mine)) return;
+    const diff = (after.items[key] || 0) - (before.items[key] || 0);
+    if (!diff) return;
+    const name = key.slice(mine.length);
+    const count = Math.abs(diff) > 1 ? ` ×${fmtNum(String(Math.abs(diff)))}` : '';
+    out.push({ kind: diff > 0 ? 'up' : 'down', text: `${diff > 0 ? '+' : '−'} ${name}${count}` });
+  });
+  return out;
+}
+
+function rememberChanges(before) {
+  const turn = STATE.activeSession.turn_id;
+  STATE.turnChanges = STATE.turnChanges || {};
+  STATE.turnChanges[turn] = describeChanges(before, photographState());
+  writeSession('axiom_changes', { save: STATE.activeSession.save_id, turns: STATE.turnChanges });
+  const bubble = document.querySelector(`#chat-history .chat-bubble.narrator[data-turn="${turn}"]`);
+  if (bubble) addChanges(bubble, turn);
+}
+
+function addChanges(bubble, turnId) {
+  const list = (STATE.turnChanges || {})[turnId];
+  if (!list || !list.length || bubble.querySelector('.turn-changes')) return;
+  const box = document.createElement('div');
+  box.className = 'turn-changes';
+  box.setAttribute('aria-label', tr('web_changes'));
+  list.forEach(c => {
+    const chip = document.createElement('span');
+    chip.className = `change ${c.kind}`;
+    chip.textContent = c.text;
+    box.appendChild(chip);
+  });
+  bubble.insertBefore(box, bubble.querySelector('.bubble-controls'));
+}
+
+// ── Narrow screens: one column at a time ──
+function showPane(name) {
+  document.getElementById('tabletop-layout').dataset.pane = name;
+  document.querySelectorAll('#tabletop-pane-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.pane === name));
 }
 
 function syncVerbositySlider(level) {
@@ -1059,19 +1497,26 @@ function syncVerbositySlider(level) {
   if (label) label.textContent = tr(VERBOSITY_LEVELS[slider.value] || 'talkative');
 }
 
+// The engine writes the time in English, for the AI: "Year 1, Firstmelt 1, 08:14 (Morning)".
+function showClock(text) {
+  const m = /^Year (\d+), (.+) (\d+), (\d+):(\d+) \((\w+)\)$/.exec(text);
+  return m ? tr('time_fmt', { year: m[1], month: m[2], day: m[3], hour: m[4], minute: m[5], phase: tr(m[6].toLowerCase()) }) : text;
+}
+
 async function refreshChroniclerTimeline() {
   const container = document.getElementById('tabletop-timeline-list');
   if (!container) return;
   try {
     const res = await fetch('/api/session/timeline');
     if (!res.ok) {
-      container.innerHTML = `<span class="save-meta" style="padding:8px;">No timeline yet.</span>`;
+      container.innerHTML = `<p class="empty-state">${escapeHtml(tr('web_no_news'))}</p>`;
       return;
     }
-    const events = await res.json();
+    // A turn where only the time passed is not news.
+    const events = (await res.json()).filter(ev => !/^Turn advanced by \d+ mins$/.test(ev.description));
     container.innerHTML = '';
     if (!events.length) {
-      container.innerHTML = `<span class="save-meta" style="padding:8px;">No world-news events yet.</span>`;
+      container.innerHTML = `<p class="empty-state">${escapeHtml(tr('web_no_news'))}</p>`;
       return;
     }
     events.forEach(ev => {
@@ -1079,10 +1524,9 @@ async function refreshChroniclerTimeline() {
       box.className = 'entity-box';
       box.innerHTML = `
         <div class="entity-box-header">
-          <span>Turn ${ev.turn_id}</span>
-          <span class="type">${escapeHtml(ev.in_game_time)}</span>
+          <span>${escapeHtml(tr('turn_fmt', { count: ev.turn_id }))}</span>
         </div>
-        <div class="entity-stat-row"><span>${escapeHtml(ev.description)}</span></div>
+        <p>${escapeHtml(ev.description)}</p>
       `;
       container.appendChild(box);
     });
@@ -1103,83 +1547,93 @@ const CLOUD_FIELDS = {
 
 const VERBOSITY_LEVELS = ['short', 'balanced', 'talkative'];
 
-const RARITY_COLORS = {
-  common: '#cdd6f4',
-  rare: '#4fa3ff',
-  epic: '#a335ee',
-  legendary: '#ff8000'
-};
+const RARITIES = ['rare', 'epic', 'legendary'];  // others are shown as common
 
-function renderInvNodes(nodes, parent, names) {
+function renderInvNodes(nodes, parent) {
   (nodes || []).forEach(n => {
-    const color = RARITY_COLORS[(n.rarity || 'common').toLowerCase()] || RARITY_COLORS.common;
-    const row = document.createElement('div');
-    row.className = 'entity-stat-row inv-tree-item';
-    row.title = n.description || '';
-    const qty = n.quantity && n.quantity !== 1 ? `x${n.quantity}` : '';
-    const bag = n.is_container ? ' ▸' : '';
-    row.innerHTML = `<span style="color:${color}; font-weight:600;">${escapeHtml(n.name || n.item_id)}${bag}</span><span class="val">${escapeHtml(qty)}</span>`;
+    const rarity = String(n.rarity || '').toLowerCase();
+    const row = document.createElement(n.instance_id ? 'button' : 'div');
+    if (n.instance_id) row.type = 'button';
+    row.className = 'inv-tree-item' + (RARITIES.includes(rarity) ? ` rarity-${rarity}` : '');
+    row.innerHTML = `<span class="inv-name">${escapeHtml(n.name || n.item_id)}</span>
+      <span class="val">${n.quantity && n.quantity !== 1 ? `×${escapeHtml(fmtNum(n.quantity))}` : ''}</span>
+      ${n.description ? `<span class="save-meta">${escapeHtml(n.description)}</span>` : ''}`;
     if (n.instance_id) {
-      row.style.cursor = 'pointer';
-      row.onclick = async (e) => {
-        e.stopPropagation();
-        const dest = prompt('Move to holder (entity:id, location:id, or instance:id)', '');
-        if (!dest) return;
-        const parts = dest.split(':');
-        const res = await fetch('/api/session/inventory/move', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            instance_id: n.instance_id,
-            dest_holder_kind: parts[0],
-            dest_holder_id: parts.slice(1).join(':')
-          })
-        });
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          alert(errData.error || 'Failed to move item.');
-        }
-        refreshInventory();
-      };
+      row.title = tr('web_move_item');
+      row.onclick = () => moveItem(n);
     }
     parent.appendChild(row);
     if (n.contents && n.contents.length) {
       const nest = document.createElement('div');
       nest.className = 'inv-nested';
       parent.appendChild(nest);
-      renderInvNodes(n.contents, nest, names);
+      renderInvNodes(n.contents, nest);
     }
   });
 }
 
+function containersIn(nodes, skip, out) {
+  (nodes || []).forEach(n => {
+    if (n.instance_id === skip) return;  // an item does not go into itself
+    if (n.is_container && n.instance_id) out.push([`instance:${n.instance_id}`, tr('web_in', { name: n.name || n.item_id })]);
+    containersIn(n.contents, skip, out);
+  });
+  return out;
+}
+
+async function moveItem(item) {
+  const s = STATE.activeSession;
+  const here = s.current_location;
+  const playerEid = s.player_entity_id || 'player';
+  const people = sessionEntities();
+  const near = people.filter(e => e.entity_id !== playerEid && here && locationOf(e) === here);
+  const options = [[`entity:${playerEid}`, tr('web_on_me')]]
+    .concat(here ? [[`location:${here}`, tr('web_left_here', { name: placeName(here) })]] : [])
+    .concat(near.map(e => [`entity:${e.entity_id}`, tr('web_give_to', { name: e.name })]))
+    .concat((STATE.inventoryTree || []).flatMap(root => containersIn(root.contents, item.instance_id, [])));
+  const dest = await uiAsk(tr('web_move_q', { name: item.name || item.item_id }), { options });
+  if (!dest) return;
+  const cut = dest.indexOf(':');
+  try {
+    const res = await fetch('/api/session/inventory/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        instance_id: item.instance_id,
+        dest_holder_kind: dest.slice(0, cut),
+        dest_holder_id: dest.slice(cut + 1)
+      })
+    });
+    if (!res.ok) await failed(await res.json().catch(() => ({})));
+  } catch (err) {
+    console.error(err);
+  }
+  refreshInventory();
+}
+
 async function refreshInventory() {
   const container = document.getElementById('tabletop-inventory-list');
-  if (!container) return;
   try {
     const res = await fetch('/api/session/inventory');
+    if (!res.ok) return;
     const data = await res.json();
-    container.innerHTML = '';
-    const tree = data.tree || [];
+    const playerEid = STATE.activeSession.player_entity_id || 'player';
+    const here = STATE.activeSession.current_location;
     const names = data.names || {};
-    if (!tree.length) {
-      // Backward compat: old {entityId: [items]} shape
-      const entityIds = Object.keys(data || {}).filter(k => k !== 'tree' && k !== 'names');
-      if (!entityIds.length) {
-        container.innerHTML = `<span class="save-meta" style="padding: 8px;">No items.</span>`;
-        return;
-      }
-    }
-    if (!tree.length) {
-      container.innerHTML = `<span class="save-meta" style="padding: 8px;">No items.</span>`;
-      return;
+    // The player's own things first, then what lies here, then the rest.
+    const rank = r => (r.holder_id === playerEid ? 0 : (r.holder_id === here ? 1 : 2));
+    const tree = (data.tree || []).filter(r => (r.contents || []).length).sort((a, b) => rank(a) - rank(b));
+    STATE.inventoryTree = tree;
+    container.innerHTML = '';
+    if (!tree.some(r => r.holder_id === playerEid)) {
+      container.innerHTML = `<p class="empty-state">${escapeHtml(tr('web_no_items'))}</p>`;
     }
     tree.forEach(root => {
-      const title = names[root.holder_id] || root.holder_id;
-      const kind = root.holder_kind === 'location' ? 'at' : (root.holder_kind === 'entity' ? 'on' : '');
       const box = document.createElement('div');
       box.className = 'entity-box';
-      box.innerHTML = `<div class="entity-box-header"><span>${kind} ${escapeHtml(title)}</span><span class="type">inventory</span></div>`;
-      renderInvNodes(root.contents || [], box, names);
+      const title = root.holder_id === playerEid ? tr('web_on_me') : (names[root.holder_id] || root.holder_id);
+      box.innerHTML = `<div class="entity-box-header"><span>${escapeHtml(title)}</span></div>`;
+      renderInvNodes(root.contents, box);
       container.appendChild(box);
     });
   } catch (err) {
@@ -1192,7 +1646,7 @@ function renderLoreHits(hits) {
   if (!box) return;
   const list = hits || [];
   if (!list.length) {
-    box.innerHTML = `<span class="save-meta" style="padding:8px;">None this turn.</span>`;
+    box.innerHTML = `<span class="save-meta">${escapeHtml(tr('web_nothing_this_turn'))}</span>`;
     return;
   }
   box.innerHTML = '';
@@ -1200,24 +1654,20 @@ function renderLoreHits(hits) {
     const row = document.createElement('div');
     row.className = 'lore-hit';
     row.title = h.content || '';
-    row.innerHTML = `<strong>${escapeHtml(h.name || '(untitled)')}</strong>
-      <span class="save-meta">${escapeHtml(h.source || 'world')} · ${escapeHtml(h.why || 'match')}${h.category ? ' · ' + escapeHtml(h.category) : ''}</span>`;
+    row.innerHTML = `<strong>${escapeHtml(h.name || '—')}</strong>
+      <span class="save-meta">${escapeHtml(h.category || '')}</span>`;
     box.appendChild(row);
   });
 }
 
 function setupSidebarMiniTabs() {
   document.querySelectorAll('.sidebar-mini-tabs .tab-btn').forEach(btn => {
-    btn.onclick = (e) => {
-      const nav = e.target.closest('.sidebar-mini-tabs');
-      nav.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      e.target.classList.add('active');
-
-      const targetId = e.target.getAttribute('data-panel');
-      nav.parentElement.querySelectorAll('.entities-list').forEach(panel => panel.classList.add('hidden'));
-      document.getElementById(targetId).classList.remove('hidden');
+    btn.onclick = () => {
+      document.querySelectorAll('.sidebar-mini-tabs .tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.sidebar-left .entities-list').forEach(p => p.classList.toggle('hidden', p.id !== btn.dataset.panel));
     };
   });
+  document.querySelectorAll('#tabletop-pane-tabs .tab-btn').forEach(btn => { btn.onclick = () => showPane(btn.dataset.pane); });
 }
 
 // ── Ambiance audio (dual-<audio> crossfade, mirrors ui/ambiance_manager.py) ──
@@ -1309,31 +1759,48 @@ async function updateAmbiance(tag) {
   updateAmbianceLabel(track);
 }
 
-function updateAmbianceLabel(track) {
-  const label = document.getElementById('status-audio-label');
-  if (!label) return;
-  label.textContent = STATE.ambianceTag ? `Ambiance: ${STATE.ambianceTag}` : 'Ambiance: -';
+function updateAmbianceLabel() {
+  // Nothing plays (no track for this mood): no volume to set.
+  document.getElementById('status-audio').hidden = !STATE.ambianceTag;
+  document.getElementById('status-audio-label').textContent = STATE.ambianceTag ? `${tr('ambiance')} ${STATE.ambianceTag}` : '';
 }
 
 function sendTravelIntent(locId, locName) {
-  const promptText = `I travel to ${locName}.`;
-  document.getElementById('chat-input').value = promptText;
-  document.getElementById('chat-input').focus();
+  const input = document.getElementById('chat-input');
+  input.value = tr('web_i_go_to', { name: locName });
+  fitInput();
+  showPane('story');
+  input.focus();
+}
+
+// The writing box grows with the text.
+function fitInput() {
+  const input = document.getElementById('chat-input');
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight + 2, 160)}px`;
 }
 
 function setGenerating(on, statusMsg) {
   STATE.isGenerating = !!on;
-  const cancelBtn = document.getElementById('status-cancel-btn');
-  const sendBtn = document.getElementById('chat-send-btn');
-  if (cancelBtn) cancelBtn.classList.toggle('hidden', !on);
-  if (sendBtn) sendBtn.disabled = !!on;
+  document.getElementById('status-cancel-btn').classList.toggle('hidden', !on);
+  document.getElementById('chat-stop-btn').classList.toggle('hidden', !on);
+  document.getElementById('chat-send-btn').classList.toggle('hidden', !!on);
+  document.getElementById('chat-send-btn').disabled = !!on;
+  document.querySelectorAll('#chat-history .bubble-action-btn, #btn-open-memory, #tabletop-travel-options button')
+    .forEach(b => { b.disabled = !!on || b.dataset.off === '1'; });
+  refreshUndoButton();
   if (!on) {
     STATE.streamAbort = null;
-    showStatus(statusMsg || STATE.outcomeMessage || 'Ready.');
+    showStatus(statusMsg || STATE.outcomeMessage || tr('ready'));
     STATE.outcomeMessage = '';
   } else if (statusMsg) {
     showStatus(statusMsg);
   }
+}
+
+function refreshUndoButton() {
+  const off = STATE.isGenerating || !STATE.activeSession || !STATE.activeSession.turn_id;
+  ['btn-undo-turn', 'btn-tabletop-rewind'].forEach(id => { document.getElementById(id).disabled = off; });
 }
 
 async function cancelActiveGeneration() {
@@ -1349,7 +1816,7 @@ async function cancelActiveGeneration() {
   if (STATE.streamAbort) {
     try { STATE.streamAbort.abort(); } catch (e) {}
   }
-  setGenerating(false, 'Generation cancelled.');
+  setGenerating(false, tr('web_stopped'));
 }
 
 function parseSseChunk(buffer, onEvent) {
@@ -1370,6 +1837,62 @@ function parseSseChunk(buffer, onEvent) {
   return rest;
 }
 
+// The steps of a turn, as the server names them. An unknown one (a mod's) is shown as it is.
+function turnStatus(message) {
+  if (/^Generating narrative/.test(message)) return tr('web_writing');
+  if (/^Ready/.test(message)) return tr('web_finishing');
+  return message;
+}
+
+// As low as possible, without losing what the player just said: a long answer is read
+// from its first line.
+function scrollToTurn() {
+  const chat = document.getElementById('chat-history');
+  const said = [...chat.querySelectorAll('.chat-bubble.player')].pop();
+  const bottom = chat.scrollHeight - chat.clientHeight;
+  chat.scrollTop = said ? Math.min(bottom, said.offsetTop - chat.offsetTop - 8) : bottom;
+}
+
+function isChatAtBottom() {
+  const box = document.getElementById('chat-history');
+  return box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+}
+
+function showWaiting() {
+  const bubble = appendBubble('narrator', '', {});
+  bubble.id = 'waiting-bubble';
+  bubble.classList.add('waiting');
+  bubble.querySelector('.bubble-text').innerHTML = `<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> ${escapeHtml(tr('web_writing'))}`;
+}
+
+// A turn that failed: why, what to do, and the text is still in the writing box.
+function showTurnError(err, retry) {
+  if (STATE.linkProblem) return;  // the banner says it
+  const known = explainError(err && err.message);
+  const box = appendBubble('system', '', {});
+  box.querySelector('.bubble-text').textContent = known.text;
+  if (known.raw) {
+    const details = document.createElement('details');
+    details.innerHTML = `<summary>${escapeHtml(tr('web_details'))}</summary><code>${escapeHtml(known.raw)}</code>`;
+    box.appendChild(details);
+  }
+  const row = document.createElement('div');
+  row.className = 'bubble-controls';
+  const add = (label, action) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn-secondary btn-sm';
+    b.textContent = label;
+    b.onclick = action;
+    row.appendChild(b);
+  };
+  if (retry) add(tr('web_try_again'), retry);
+  if (known.key.startsWith('ai_') && !/^ai_(cut|too_slow|service_down|empty)$/.test(known.key)) add(tr('web_ai_settings'), () => openSettings('settings-panel-llm'));
+  box.appendChild(row);
+  const chat = document.getElementById('chat-history');
+  chat.scrollTop = chat.scrollHeight;
+}
+
 async function streamSessionTurn(body) {
   const controller = new AbortController();
   STATE.streamAbort = controller;
@@ -1380,7 +1903,7 @@ async function streamSessionTurn(body) {
     signal: controller.signal,
   });
   if (!res.ok || !res.body) {
-    let err = 'Failed to resolve turn.';
+    let err = '';
     try { err = (await res.json()).error || err; } catch (e) {}
     throw new Error(err);
   }
@@ -1392,6 +1915,7 @@ async function streamSessionTurn(body) {
   let liveBubble = null;
   let doneSnapshot = null;
   let streamError = null;
+  let cancelled = false;
 
   const ensureLiveBubble = () => {
     if (liveBubble) return liveBubble;
@@ -1404,27 +1928,35 @@ async function streamSessionTurn(body) {
     if (done) break;
     buf += decoder.decode(value, { stream: true });
     buf = parseSseChunk(buf, (event, data) => {
-      if (event === 'status' && data.message) showStatus(data.message);
+      if (event === 'status' && data.message) showStatus(turnStatus(data.message));
       else if (event === 'token') {
         liveText += data.text || '';
         const visibleText = liveText
           .replace(/~~~json[\s\S]*?(~~~|$)/g, '')
           .replace(/```json[\s\S]*?(```|$)/g, '');
+        if (!visibleText.trim()) return;
+        document.getElementById('waiting-bubble')?.remove();
+        const follow = isChatAtBottom();
         const bubble = ensureLiveBubble();
         const textDiv = bubble.querySelector('.bubble-text');
         if (textDiv) textDiv.textContent = visibleText;
         const chatHistory = document.getElementById('chat-history');
-        if (chatHistory) chatHistory.scrollTop = chatHistory.scrollHeight;
+        if (follow) scrollToTurn();  // unless one reads higher up
       } else if (event === 'done') {
         doneSnapshot = data;
       } else if (event === 'cancelled') {
-        streamError = data.error || 'Generation cancelled.';
+        streamError = '';
+        cancelled = true;
       } else if (event === 'error') {
-        streamError = data.error || 'Turn failed.';
+        streamError = data.error || '?';
       }
     });
   }
 
+  if (cancelled) {
+    if (liveBubble) liveBubble.remove();
+    throw new DOMException('cancelled', 'AbortError');
+  }
   if (streamError) {
     if (liveBubble) liveBubble.remove();
     throw new Error(streamError);
@@ -1441,13 +1973,14 @@ const CONTINUE_PROMPT =
 
 async function continueNarration() {
   if (STATE.isGenerating) return;
-  await submitTurn(CONTINUE_PROMPT, 'Continue');
+  await submitTurn(CONTINUE_PROMPT, tr('web_continue_story'));
 }
 
 async function submitTurn(overrideText, displayText) {
   const inputEl = document.getElementById('chat-input');
   const text = (overrideText != null ? String(overrideText) : inputEl.value).trim();
-  if (!text || STATE.isGenerating) return;
+  if (STATE.isGenerating) return;
+  if (!text) return inputEl.focus();
 
   const isMultiplayer = STATE.activeSession && STATE.activeSession.difficulty === 'Multiplayer';
 
@@ -1460,7 +1993,7 @@ async function submitTurn(overrideText, displayText) {
     STATE.pendingIntents[playerId] = text;
 
     const playerName = selEl.options[selEl.selectedIndex].text;
-    appendBubble('system', `[Queued] ${playerName}: "${text}"`, { isPrep: true });
+    appendBubble('system', `${playerName}: "${text}"`, { isPrep: true });
 
     inputEl.value = '';
     updateMultiplayerLobby();
@@ -1475,7 +2008,7 @@ async function submitTurn(overrideText, displayText) {
 
     const intentsPayload = Object.assign({}, STATE.pendingIntents);
     STATE.pendingIntents = {};
-    setGenerating(true, 'Consulting Arbitrator (Multiplayer)...');
+    setGenerating(true, tr('web_writing'));
     try {
       const result = await streamSessionTurn({ intents: intentsPayload });
       if (result) {
@@ -1489,7 +2022,7 @@ async function submitTurn(overrideText, displayText) {
       }
     } catch (err) {
       console.error(err);
-      appendBubble('system', err.message || 'Connection error resolving turn.', {});
+      if (err.name !== 'AbortError') showTurnError(err);
       STATE.pendingIntents = Object.assign({}, intentsPayload, STATE.pendingIntents);
       delete STATE.pendingIntents[playerId];  // the last player sends again, the others keep theirs
       if (!inputEl.value) inputEl.value = text;
@@ -1500,66 +2033,70 @@ async function submitTurn(overrideText, displayText) {
     return;
   }
 
+  const before = photographState();
   inputEl.value = '';
+  fitInput();
+  document.querySelectorAll('#chat-history .chat-bubble.system').forEach(b => b.remove());
   appendBubble('player', displayText || text, {});
-  setGenerating(true, displayText === 'Continue' ? 'Continuing…' : 'Consulting Arbitrator...');
-  if (isModUsable('axiom.illustrations') && STATE.config && STATE.config.image_generation_enabled) {
-    showImagePlaceholder();
-  }
+  showWaiting();
+  const chat = document.getElementById('chat-history');
+  chat.scrollTop = chat.scrollHeight;
+  setGenerating(true, tr('web_writing'));
+  const giveBack = () => {  // nothing to type again
+    if (overrideText == null && !inputEl.value) inputEl.value = text;
+    fitInput();
+  };
   try {
     const result = await streamSessionTurn({ player_input: text });
-    if (result) {
-      STATE.activeSession = Object.assign({}, STATE.activeSession, result);
-      rebuildChatFromHistory({ animateLastNarrative: false });
-      updateAmbiance(result.game_state_tag);
-      await refreshTabletopState();
-      reportRejectedChanges(result);
-      if (result.hardcore_death) await handleHardcoreDeath();
-    } else {
-      rebuildChatFromHistory({ animateLastNarrative: false });
-    }
+    const seen = isChatAtBottom() ? null : chat.scrollTop;
+    STATE.activeSession = Object.assign({}, STATE.activeSession, result);
+    rebuildChatFromHistory();
+    updateAmbiance(result.game_state_tag);
+    await refreshTabletopState();
+    rememberChanges(before);
+    if (seen === null) scrollToTurn();
+    else chat.scrollTop = seen;  // the page does not jump under the reader
+    reportRejectedChanges(result);
+    if (result.hardcore_death) await handleHardcoreDeath();
   } catch (err) {
-    console.error(err);
-    rebuildChatFromHistory({ animateLastNarrative: false });
-    appendBubble('system', err.message || 'Connection error resolving turn.', {});
-    if (overrideText == null && !inputEl.value) inputEl.value = text;  // nothing to type again
+    rebuildChatFromHistory();
+    chat.scrollTop = chat.scrollHeight;
+    giveBack();
+    if (err.name !== 'AbortError') {
+      console.error(err);
+      showTurnError(err, () => submitTurn(overrideText == null ? undefined : overrideText, displayText));
+    }
   } finally {
     const ph = document.getElementById('image-placeholder-bubble');
     if (ph) ph.remove();
     setGenerating(false);
+    if (window.innerWidth > 900) inputEl.focus();
   }
 }
 
 // ── Hardcore mode: permadeath confirm + irrevocable deletion ──
 function stripHtml(html) {
   const tmp = document.createElement('div');
-  tmp.innerHTML = html || '';
+  tmp.innerHTML = String(html || '').replace(/<br\s*\/?>/gi, '\n');
   return tmp.textContent || tmp.innerText || '';
 }
 
 async function handleHardcoreDeath() {
-  alert(stripHtml(tr('death_text')) || 'You have fallen. This Hardcore save will now be permanently deleted.');
+  await uiAlert(stripHtml(tr('death_text')));
   stopAmbiance();
-  showStatus(tr('releasing_connections') || 'Releasing connections...');
   try {
     const res = await fetch('/api/session/hardcore-delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({})
     });
-    if (res.ok) {
-      alert(stripHtml(tr('save_deleted_text')) || 'Your Hardcore save has been permanently erased.');
-    } else {
-      const err = await res.json();
-      alert(`${tr('deletion_failed_title') || 'Deletion Failed'}: ${err.error || ''}`);
-    }
+    if (res.ok) await uiAlert(stripHtml(tr('save_deleted_text')));
+    else await failed(await res.json().catch(() => ({})));
   } catch (err) {
     console.error(err);
   } finally {
     STATE.activeSession = null;
-    showScreen('view-hub');
-    await refreshHub();
-    showStatus('Ready.');
+    await goHome();
   }
 }
 
@@ -1567,6 +2104,7 @@ async function handleHardcoreDeath() {
 
 function rebuildChatFromHistory(opts = {}) {
   const chatHistory = document.getElementById('chat-history');
+  const top = isChatAtBottom() ? null : chatHistory.scrollTop;  // one stays where one was reading
   chatHistory.innerHTML = '';
   const history = (STATE.activeSession && STATE.activeSession.history) || [];
   history.forEach((ev, idx) => {
@@ -1574,6 +2112,7 @@ function rebuildChatFromHistory(opts = {}) {
     const animate = !!(opts.animateLastNarrative && isLast && ev.event_type === 'narrative_text');
     renderHistoryEvent(ev, animate, isLast);
   });
+  chatHistory.scrollTop = top === null ? chatHistory.scrollHeight : top;
 }
 
 function renderHistoryEvent(ev, animate, isLast) {
@@ -1609,6 +2148,7 @@ function appendBubble(role, text, opts = {}) {
   const chatHistory = document.getElementById('chat-history');
   const bubble = document.createElement('div');
   bubble.className = `chat-bubble ${role}`;
+  if (opts.turnId != null) bubble.dataset.turn = opts.turnId;
   chatHistory.appendChild(bubble);
 
   const textDiv = document.createElement('div');
@@ -1621,7 +2161,7 @@ function appendBubble(role, text, opts = {}) {
     if (opts.imgCandidate && STATE.activeSession && isModUsable('axiom.illustrations')) {
       const img = document.createElement('img');
       img.className = 'chat-illustration';
-      img.alt = 'Turn illustration';
+      img.alt = '';
       const customUrls = STATE.turnIllustrationUrls || {};
       const baseUrl = customUrls[opts.turnId] || `/assets/${STATE.activeSession.save_id}/turn_${opts.turnId}.png`;
       const bust = STATE.illustrationBust ? `?v=${STATE.illustrationBust}` : '';
@@ -1632,8 +2172,9 @@ function appendBubble(role, text, opts = {}) {
     }
     if (opts.turnId !== undefined && opts.turnId !== null) {
       appendBubbleControls(bubble, cleanText, opts);
+      if (role === 'narrator') addChanges(bubble, opts.turnId);
     }
-    chatHistory.scrollTop = chatHistory.scrollHeight;
+    if (!opts.turnId) chatHistory.scrollTop = chatHistory.scrollHeight;
   };
 
   if (!opts.animate) {
@@ -1742,32 +2283,20 @@ function startFastTypewriter(fullText, textDiv, chatHistory, onDone) {
 function appendBubbleControls(bubble, currentText, opts) {
   const controls = document.createElement('div');
   controls.className = 'bubble-controls';
-
-  const editBtn = document.createElement('button');
-  editBtn.className = 'bubble-action-btn';
-  editBtn.type = 'button';
-  editBtn.textContent = tr('edit') || 'Edit';
-  editBtn.onclick = () => startEditMessage(opts.turnId, opts.eventType, currentText);
-  controls.appendChild(editBtn);
+  const action = (label, tip, run) => {
+    const btn = document.createElement('button');
+    btn.className = 'bubble-action-btn';
+    btn.type = 'button';
+    btn.textContent = label;
+    btn.title = tip || '';
+    btn.disabled = STATE.isGenerating;
+    btn.onclick = run;
+    controls.appendChild(btn);
+  };
 
   if (opts.eventType === 'narrative_text') {
-    const regenBtn = document.createElement('button');
-    regenBtn.className = 'bubble-action-btn';
-    regenBtn.type = 'button';
-    regenBtn.textContent = tr('regenerate') || 'Regenerate';
-    regenBtn.onclick = () => regenerateMessage(opts.turnId);
-    if (opts.turnId > 0) controls.appendChild(regenBtn);  // the opening is written by the universe
-
-    if (opts.isLast) {
-      const contBtn = document.createElement('button');
-      contBtn.className = 'bubble-action-btn';
-      contBtn.type = 'button';
-      contBtn.textContent = 'Continue';
-      contBtn.title = 'Advance the scene without a new player action';
-      contBtn.onclick = () => continueNarration();
-      controls.appendChild(contBtn);
-    }
-
+    if (opts.isLast) action(tr('web_continue_story'), tr('web_continue_story_tip'), () => continueNarration());
+    if (opts.turnId > 0) action(tr('web_rewrite'), tr('web_rewrite_tip'), () => regenerateMessage(opts.turnId));  // the opening is written by the universe
     if (opts.totalVariants > 1) {
       const nav = document.createElement('span');
       nav.className = 'variant-nav';
@@ -1776,6 +2305,8 @@ function appendBubbleControls(bubble, currentText, opts) {
       prevBtn.className = 'bubble-action-btn';
       prevBtn.textContent = '<';
       prevBtn.disabled = opts.activeIdx <= 0;
+      prevBtn.dataset.off = prevBtn.disabled ? '1' : '';
+      prevBtn.setAttribute('aria-label', tr('web_other_version'));
       prevBtn.onclick = () => switchVariant(opts.turnId, opts.activeIdx - 1);
 
       const label = document.createElement('span');
@@ -1786,6 +2317,8 @@ function appendBubbleControls(bubble, currentText, opts) {
       nextBtn.className = 'bubble-action-btn';
       nextBtn.textContent = '>';
       nextBtn.disabled = opts.activeIdx >= opts.totalVariants - 1;
+      nextBtn.dataset.off = nextBtn.disabled ? '1' : '';
+      nextBtn.setAttribute('aria-label', tr('web_other_version'));
       nextBtn.onclick = () => switchVariant(opts.turnId, opts.activeIdx + 1);
 
       nav.appendChild(prevBtn);
@@ -1795,30 +2328,20 @@ function appendBubbleControls(bubble, currentText, opts) {
     }
   }
 
+  action(tr('edit'), '', () => startEditMessage(opts.turnId, opts.eventType, currentText));
   bubble.appendChild(controls);
 }
 
 function reportRejectedChanges(result) {
-  const rejected = (result && result.rejected_changes) || [];
-  const inv = (result && result.inventory_changes) || [];
-  const parts = [];
-  if (inv.length) {
-    parts.push(inv.map(c => `${c.action || 'add'} ${c.quantity || 1}× ${c.item_id}`).join(', '));
-  }
-  if (rejected.length) {
-    parts.push('skipped ' + rejected.slice(0, 3).map(r => {
-      const key = r.stat_key || r.stat || '?';
-      return `${r.entity_id || '?'}.${key}`;
-    }).join(', '));
-  }
-  if (parts.length) showOutcome(parts.join(' · '));
+  const names = ((result && result.rejected_changes) || []).slice(0, 3).map(r => r.stat_key || r.stat).filter(Boolean);
+  if (names.length) showOutcome(tr('web_refused', { names: names.join(', ') }));
 }
 
 function renderColoredDiff(el, text) {
   if (!el) return;
   const src = text || '';
   if (!src.trim()) {
-    el.textContent = '(no file-level diff — review the list above)';
+    el.textContent = tr('preview_no_changes');
     return;
   }
   el.innerHTML = '';
@@ -1841,7 +2364,9 @@ function startEditMessage(turnId, eventType, currentText) {
   STATE.editingMessageTurnId = turnId;
   STATE.editingMessageEventType = eventType;
   document.getElementById('edit-message-title').textContent =
-    eventType === 'user_input' ? 'Edit your action' : 'Edit AI message';
+    tr(eventType === 'user_input' ? 'web_edit_action' : 'web_edit_text');
+  document.getElementById('edit-message-hint').textContent =
+    tr(eventType === 'user_input' ? 'web_edit_action_d' : 'web_edit_text_d');
   document.getElementById('edit-message-textarea').value = currentText;
   openModal('modal-edit-message');
 }
@@ -1863,31 +2388,35 @@ async function submitMessageEdit() {
     });
     if (res.ok) {
       const updated = await res.json();
+      forgetChanges(STATE.editingMessageTurnId);
       applySessionUpdate(updated);
       if (updated.game_state_tag) updateAmbiance(updated.game_state_tag);
       await refreshTabletopState();
       if (updated.hardcore_death) await handleHardcoreDeath();
-      showOutcome('Message updated.');
+      showToast(tr('web_saved'));
     } else {
-      const err = await res.json();
-      alert(`Failed to edit message: ${err.error || ''}`);
-      showStatus('Ready.');
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
-    showStatus('Ready.');
+    showStatus(tr('ready'));
   } finally {
     setGenerating(false);
   }
 }
 
 function eventEditStatusLabel() {
-  return STATE.editingMessageEventType === 'user_input' ? 'Rewinding and resubmitting...' : 'Applying edit...';
+  return tr(STATE.editingMessageEventType === 'user_input' ? 'web_writing' : 'web_saving');
+}
+
+// The turns written again: what they changed is not known any more.
+function forgetChanges(fromTurn) {
+  Object.keys(STATE.turnChanges || {}).forEach(t => { if (Number(t) >= Number(fromTurn)) delete STATE.turnChanges[t]; });
 }
 
 async function regenerateMessage(turnId) {
   if (STATE.isGenerating) return;
-  setGenerating(true, 'Regenerating...');
+  setGenerating(true, tr('web_writing'));
   try {
     const res = await fetch('/api/session/regenerate', {
       method: 'POST',
@@ -1896,15 +2425,13 @@ async function regenerateMessage(turnId) {
     });
     if (res.ok) {
       applySessionUpdate(await res.json());
-      showOutcome('Regenerated.');
+      await refreshTabletopState();
     } else {
-      const err = await res.json();
-      alert(`Failed to regenerate: ${err.error || ''}`);
-      showStatus('Ready.');
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
-    showStatus('Ready.');
+    showStatus(tr('ready'));
   } finally {
     setGenerating(false);
   }
@@ -1920,8 +2447,7 @@ async function switchVariant(turnId, variantIndex) {
     if (res.ok) {
       applySessionUpdate(await res.json());
     } else {
-      const err = await res.json();
-      alert(`Failed to switch variant: ${err.error || ''}`);
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
@@ -1951,6 +2477,8 @@ function formatMarkdown(text) {
   html = html.replace(/!\[([^\]\u0000]*)\]\(([^)\u0000]*)\)/g, (_m, alt, url) => keep(`<img src="${safeUrl(url)}" alt="${alt}" style="max-width: 100%; max-height: 400px; border-radius: var(--border-radius); margin: 8px 0; display: block;">`));
   // Links: [text](url)
   html = html.replace(/\[([^\]]*)\]\(([^)\u0000]*)\)/g, (_m, label, url) => keep(`<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" style="color: var(--blue); text-decoration: underline;">`) + label + keep('</a>'));
+  // Titles
+  html = html.replace(/^#{1,4} +(.+)$/gm, '<b>$1</b>');
   // Bold
   html = html.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
   // Italics
@@ -1964,18 +2492,12 @@ function formatMarkdown(text) {
 async function runLoreSearch(query) {
   if (!STATE.activeSession) return;
   const container = document.getElementById('minidico-results');
-  container.innerHTML = `<span class="save-meta" style="display: block; text-align: center; margin-top: 12px; font-style: italic;">Consulting lore index...</span>`;
+  container.innerHTML = `<p class="empty-state">${escapeHtml(tr('web_thinking'))}</p>`;
   try {
     const res = await fetch(`/api/session/lore?query=${encodeURIComponent(query)}`);
     if (!res.ok) {
-      let errMsg = 'Error consulting lore.';
-      try {
-        const errData = await res.json();
-        if (errData && errData.error) {
-          errMsg += `<br>Error: ${escapeHtml(errData.error)}`;
-        }
-      } catch (e) {}
-      container.innerHTML = `<span class="save-meta" style="color: var(--red); font-size: 13px;">${errMsg}</span>`;
+      const err = await res.json().catch(() => ({}));
+      container.innerHTML = `<p class="card-error">${escapeHtml(explainError(err.error).text)}</p>`;
       return;
     }
     const data = await res.json();
@@ -1984,26 +2506,60 @@ async function runLoreSearch(query) {
       const card = document.createElement('div');
       card.className = 'lore-hit-card';
       card.innerHTML = `
-        <div class="title" style="margin-bottom: 8px;">
-          <span>${escapeHtml(query)}</span>
-          <span class="category">Mini-Dico</span>
-        </div>
+        <div class="title">${escapeHtml(query)}</div>
         <div class="content" style="line-height: 1.5; color: var(--text);">${formatMarkdown(data.answer)}</div>
       `;
       container.appendChild(card);
     } else {
-      container.innerHTML = `<span class="save-meta">No matching lore.</span>`;
+      container.innerHTML = `<p class="empty-state">${escapeHtml(tr('web_no_answer'))}</p>`;
     }
   } catch (err) {
     console.error(err);
-    container.innerHTML = `<span class="save-meta" style="color: var(--red);">Error consulting lore.</span>`;
+    container.innerHTML = `<p class="card-error">${escapeHtml(tr('web_offline'))}</p>`;
   }
 }
 
 // ── Creator Studio ──
+function creatorPicture() {
+  return JSON.stringify(collectCreator());
+}
+
+function creatorHasUnsavedWork() {
+  return document.getElementById('view-creator').classList.contains('active')
+    && !!STATE.creatorData && creatorPicture() !== STATE.creatorSaved;
+}
+
+// False: the player stays in the creator.
+async function leaveCreator() {
+  if (!creatorHasUnsavedWork()) return true;
+  const what = await uiAsk(tr('web_unsaved_q'), { options: [['save', tr('web_unsaved_save')], ['drop', tr('web_unsaved_drop')]] });
+  if (what === null) return false;
+  return what === 'drop' || saveCreatorChanges();
+}
+
+// The id of a new thing, made from its name when none is typed ("La Taverne" -> "la_taverne").
+function newId(typed, name, taken, prefix) {
+  if (typed) return typed;
+  const base = String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '') || prefix;
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}_${n}`;
+  return id;
+}
+
+// What an "Add" button needs: the name, and an id nobody has yet.
+function idForNew(idField, name, list, key, prefix) {
+  const taken = (list || []).map(x => x[key]);
+  const id = newId(document.getElementById(idField).value.trim(), name, taken, prefix);
+  if (!taken.includes(id)) return id;
+  uiAlert(tr('web_id_taken', { id }));
+  return '';
+}
+
 async function openCreatorStudio(universePath) {
   STATE.selectedUniversePath = universePath;
-  showStatus('Loading Creator Studio...');
+  STATE.selectedMapNodeId = STATE.selectedMapEdge = null;
+  showStatus(tr('web_loading'));
   try {
     const res = await fetch(`/api/creator/data?universe=${encodeURIComponent(universePath)}`);
     const data = await res.json();
@@ -2026,11 +2582,17 @@ async function openCreatorStudio(universePath) {
     fillCreatorLore();
     fillCreatorFiles();
 
+    const world = document.getElementById('meta-name').value || tr('creator_studio');
+    document.getElementById('creator-title').textContent = world;
+    STATE.creatorSaved = creatorPicture();
+    // A world still empty: everything is proposed to the AI. Otherwise, one chooses.
+    const empty = !(data.entities || []).length && !(data.lore || []).length;
+    document.querySelectorAll('.populate-targets-grid input').forEach(box => { box.checked = empty; });
     showScreen('view-creator');
-    showStatus('Creator Studio ready.');
+    showStatus(tr('ready'));
   } catch (err) {
     console.error(err);
-    alert(`Failed to load Creator Studio data: ${err.message || err}`);
+    await failed(err);
   }
 }
 
@@ -2041,10 +2603,16 @@ function fillCreatorMeta() {
   document.getElementById('meta-system-prompt').value = meta.system_prompt || '';
   document.getElementById('meta-global-lore').value = meta.global_lore || '';
   document.getElementById('meta-first-message').value = meta.first_message || '';
-  document.getElementById('meta-tension').value = meta.world_tension_level || 0.5;
+  document.getElementById('meta-tension').value = meta.world_tension_level ?? 0.5;
   const rawComp = meta.companion_mode_enabled !== undefined ? meta.companion_mode_enabled : meta.companion_enabled;
   document.getElementById('meta-companion-enabled').checked = (rawComp === true || rawComp === 1 || rawComp === '1' || rawComp === 'true');
   document.getElementById('meta-companion-hero-id').value = meta.companion_hero_id || 'hero';
+}
+
+const trStat = (type) => tr(type === 'categorical' ? 'web_cr_word' : 'web_cr_number');
+
+function emptyRow(tbody, columns, key) {
+  tbody.innerHTML = `<tr><td colspan="${columns}" class="empty-state">${escapeHtml(tr(key))}</td></tr>`;
 }
 
 function fillCreatorStats() {
@@ -2063,26 +2631,27 @@ function fillCreatorStats() {
   }
 
   const defs = STATE.creatorData.stats || [];
+  if (!defs.length) emptyRow(table, 6, 'web_cr_none');
   defs.forEach((stat, rIdx) => {
-    const tr = document.createElement('tr');
-    if (stat.stat_id === STATE.creatorEditingStatId) tr.className = 'selected';
+    const row = document.createElement('tr');
+    if (stat.stat_id === STATE.creatorEditingStatId) row.className = 'selected';
     const desc = stat.description || '';
-    tr.innerHTML = `
+    row.innerHTML = `
       <td class="stat-id-cell">${escapeHtml(stat.stat_id)}</td>
       <td>${escapeHtml(stat.name || '')}</td>
-      <td><span class="save-meta">${escapeHtml(stat.value_type || 'numeric')}</span></td>
+      <td><span class="save-meta">${escapeHtml(trStat(stat.value_type || 'numeric'))}</span></td>
       <td class="stat-desc-cell" title="${escapeHtml(desc)}">${escapeHtml(desc)}</td>
       <td>${creatorStatSummaryBadge(stat)}</td>
       <td class="col-actions">
-        <button type="button" class="btn-secondary btn-sm" data-edit="1">Edit</button>
+        <button type="button" class="btn-secondary btn-sm" data-edit="1">${escapeHtml(tr('edit'))}</button>
         <button type="button" class="btn-table-del">&times;</button>
       </td>
     `;
-    tr.querySelector('[data-edit]').onclick = (e) => {
+    row.querySelector('[data-edit]').onclick = (e) => {
       e.stopPropagation();
       openCreatorStatEditor(stat.stat_id);
     };
-    tr.querySelector('.btn-table-del').onclick = (e) => {
+    row.querySelector('.btn-table-del').onclick = (e) => {
       e.stopPropagation();
       if (STATE.creatorEditingStatId === stat.stat_id) {
         STATE.creatorEditingStatId = null;
@@ -2091,8 +2660,8 @@ function fillCreatorStats() {
       STATE.creatorData.stats.splice(rIdx, 1);
       fillCreatorStats();
     };
-    tr.onclick = () => openCreatorStatEditor(stat.stat_id);
-    table.appendChild(tr);
+    row.onclick = () => openCreatorStatEditor(stat.stat_id);
+    table.appendChild(row);
   });
 }
 
@@ -2139,7 +2708,7 @@ async function runModAction(actionId) {
       body: JSON.stringify({ id: actionId })
     });
     const data = await res.json();
-    showStatus(res.ok ? (data.message || 'Ready.') : (data.error || 'Mod action failed.'));
+    if (res.ok) { if (data.message) showToast(data.message); } else await failed(data);
   } catch (err) {
     console.error(err);
   }
@@ -2216,7 +2785,7 @@ async function saveModSettingsTabs() {
       });
       if (!res.ok) {
         const data = await res.json();
-        alert(`${tab.title}: ${data.error || 'save failed'}`);
+        await failed(`${tab.title} : ${data.error || ''}`);
       }
     } catch (err) {
       console.error(err);
@@ -2235,11 +2804,11 @@ function escapeHtml(s) {
 
 function creatorStatSummaryBadge(stat) {
   const p = creatorStatParams(stat);
-  if (!p.temporary) return `<span class="stat-badge lasting">Lasting</span>`;
+  if (!p.temporary) return `<span class="stat-badge lasting">${escapeHtml(tr('web_cr_lasting'))}</span>`;
   const dyn = (p.dynamics && typeof p.dynamics === 'object') ? p.dynamics : {};
   const kind = dyn.kind || 'heal';
   const pace = dyn.pace || 'medium';
-  return `<span class="stat-badge temp">${escapeHtml(kind)} · ${escapeHtml(pace)}</span>`;
+  return `<span class="stat-badge temp">${escapeHtml([tr(`dyn_kind_${kind}`), tr(`dyn_pace_${pace}`)].map(t => t.split(' — ')[0]).join(' · '))}</span>`;
 }
 
 function creatorStatParams(stat) {
@@ -2302,7 +2871,7 @@ function fillCreatorStatEditor() {
   const kind = dyn.kind || 'heal';
   const minutes = Number(kind === 'buildup' ? (dyn.peak_hold_minutes || 8) : (dyn.heal_minutes || 10080));
   const scale = minutesToScale(minutes);
-  title.textContent = `Edit ${stat.name || stat.stat_id}`;
+  title.textContent = stat.name || stat.stat_id;
   document.getElementById('edit-stat-name').value = stat.name || '';
   document.getElementById('edit-stat-type').value = stat.value_type || 'numeric';
   document.getElementById('edit-stat-desc').value = stat.description || '';
@@ -2322,7 +2891,7 @@ function fillCreatorStatEditor() {
   creatorTypeCatalog().forEach(t => {
     const opt = document.createElement('option');
     opt.value = t.type_id;
-    opt.textContent = t.name || t.type_id;
+    opt.textContent = typeName(t);
     opt.selected = selected.has(t.type_id);
     applies.appendChild(opt);
   });
@@ -2397,7 +2966,7 @@ async function classifyCreatorStat(statId) {
   if (!STATE.creatorData) return;
   const stat = (STATE.creatorData.stats || []).find(s => s.stat_id === statId);
   if (!stat) return;
-  showStatus(`Classifying ${stat.name || statId}…`);
+  showStatus(tr('web_thinking'));
   try {
     const hint = (STATE.creatorData.metadata && (STATE.creatorData.metadata.global_lore || STATE.creatorData.metadata.name)) || '';
     const res = await fetch('/api/creator/infer-stats', {
@@ -2406,7 +2975,7 @@ async function classifyCreatorStat(statId) {
       body: JSON.stringify({ stats: [stat], world_hint: hint })
     });
     if (!res.ok) {
-      showStatus('Could not classify that stat — set Temporary by hand if you want.');
+      showStatus(tr('web_cr_not_classified'));
       return;
     }
     const data = await res.json();
@@ -2418,21 +2987,16 @@ async function classifyCreatorStat(statId) {
     if (hit.description && !(live.description || '').trim()) live.description = hit.description;
     fillCreatorStats();
     if (STATE.creatorEditingStatId === statId) fillCreatorStatEditor();
-    const dyn = (live.parameters && live.parameters.dynamics) || {};
-    if (live.parameters && live.parameters.temporary) {
-      showStatus(`${live.name}: temporary · ${dyn.kind || '?'} · ${dyn.pace || 'medium'}`);
-    } else {
-      showStatus(`${live.name}: lasting (won’t tick on its own).`);
-    }
+    showStatus(tr('ready'));
   } catch (err) {
     console.error(err);
-    showStatus('Could not classify that stat — set Temporary by hand if you want.');
+    showStatus(tr('web_cr_not_classified'));
   }
 }
 
 async function inferCreatorStatDynamics() {
   if (!STATE.creatorData || !STATE.selectedUniversePath) return;
-  showStatus('Classifying temporary stats…');
+  showStatus(tr('web_thinking'));
   try {
     const hint = (STATE.creatorData.metadata && (STATE.creatorData.metadata.global_lore || STATE.creatorData.metadata.name)) || '';
     const res = await fetch('/api/creator/infer-stats', {
@@ -2441,8 +3005,7 @@ async function inferCreatorStatDynamics() {
       body: JSON.stringify({ stats: STATE.creatorData.stats || [], world_hint: hint })
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      alert(err.error || 'Failed to infer temporary stats.');
+      await failed(await res.json().catch(() => ({})));
       return;
     }
     const data = await res.json();
@@ -2457,11 +3020,17 @@ async function inferCreatorStatDynamics() {
     });
     fillCreatorStats();
     if (STATE.creatorEditingStatId) fillCreatorStatEditor();
-    showStatus('Profiles updated — open Edit on a row to review.');
+    showToast(tr('web_done'));
   } catch (err) {
     console.error(err);
-    alert('Failed to infer temporary stats.');
+    await failed(err);
   }
+}
+
+// The types the game knows are translated, those of the author keep their name.
+function typeName(t) {
+  const key = `entity_${t.type_id}`;
+  return tr(key) !== key ? tr(key) : (t.name || t.type_id);
 }
 
 function creatorTypeCatalog() {
@@ -2473,14 +3042,6 @@ function creatorTypeCatalog() {
     { type_id: 'faction', name: 'Faction', role: 'faction', is_builtin: true },
     { type_id: 'world', name: 'World', role: 'world', is_builtin: true },
   ];
-}
-
-function creatorAppliesToCell(stat, rIdx) {
-  const selected = new Set(stat.applies_to || []);
-  const opts = creatorTypeCatalog().map(t =>
-    `<option value="${escapeHtml(t.type_id)}" ${selected.has(t.type_id) ? 'selected' : ''}>${escapeHtml(t.name || t.type_id)}</option>`
-  ).join('');
-  return `<select multiple data-applies="1" data-idx="${rIdx}" title="Empty = all types">${opts}</select>`;
 }
 
 function statAppliesToType(def, typeId) {
@@ -2497,10 +3058,21 @@ function refreshCreatorTypeSelect() {
   creatorTypeCatalog().forEach(t => {
     const opt = document.createElement('option');
     opt.value = t.type_id;
-    opt.textContent = `${t.name || t.type_id} (${t.role || t.type_id})`;
+    opt.textContent = `${typeName(t)}`;
     sel.appendChild(opt);
   });
   if ([...sel.options].some(o => o.value === current)) sel.value = current;
+  // One player is enough: the next one is somebody met.
+  if (sel.value === 'player' && (STATE.creatorData.entities || []).some(e => e.entity_type === 'player')) sel.value = 'npc';
+}
+
+// The table is drawn again to mark the chosen row: the cell just clicked keeps the cursor.
+function redrawAndRefocus(tableId, cell, draw) {
+  const { key, idx } = (cell && cell.dataset) || {};
+  draw();
+  if (!key) return;
+  const again = document.querySelector(`#${tableId} [data-key="${key}"][data-idx="${idx}"]`);
+  if (again) again.focus();
 }
 
 function fillCreatorEntities() {
@@ -2508,34 +3080,35 @@ function fillCreatorEntities() {
   const table = document.getElementById('table-entities').querySelector('tbody');
   table.innerHTML = '';
   const list = STATE.creatorData.entities || [];
+  if (!list.length) emptyRow(table, 5, 'web_cr_none');
   list.forEach((ent, rIdx) => {
-    const tr = document.createElement('tr');
-    if (ent.entity_id === STATE.creatorActiveEntityId) tr.className = 'selected';
-    tr.innerHTML = `
+    const row = document.createElement('tr');
+    if (ent.entity_id === STATE.creatorActiveEntityId) row.className = 'selected';
+    row.innerHTML = `
       <td><input type="text" value="${escapeHtml(ent.entity_id)}" readonly></td>
-      <td><input type="text" value="${escapeHtml(ent.entity_type)}" readonly></td>
+      <td><input type="text" value="${escapeHtml(typeName({ type_id: ent.entity_type }))}" readonly></td>
       <td><input type="text" value="${escapeHtml(ent.name)}" data-key="name" data-idx="${rIdx}"></td>
       <td><input type="text" value="${escapeHtml(ent.description || '')}" data-key="description" data-idx="${rIdx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
-    tr.onclick = (e) => {
-      if (e.target.className === 'btn-table-del') return;
+    row.onclick = (e) => {
+      if (e.target.className === 'btn-table-del' || STATE.creatorActiveEntityId === ent.entity_id) return;
       STATE.creatorActiveEntityId = ent.entity_id;
-      fillCreatorEntities();
+      redrawAndRefocus('table-entities', e.target, fillCreatorEntities);
     };
-    tr.querySelector('.btn-table-del').onclick = () => {
+    row.querySelector('.btn-table-del').onclick = () => {
       STATE.creatorData.entities.splice(rIdx, 1);
       if (STATE.creatorActiveEntityId === ent.entity_id) STATE.creatorActiveEntityId = null;
       fillCreatorEntities();
     };
-    tr.querySelectorAll('input').forEach(el => {
+    row.querySelectorAll('input').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
         STATE.creatorData.entities[idx][key] = e.target.value;
       };
     });
-    table.appendChild(tr);
+    table.appendChild(row);
   });
 
   // Load right panel initial stats for active entity
@@ -2543,12 +3116,15 @@ function fillCreatorEntities() {
   const grid = document.getElementById('entity-stats-grid');
   grid.innerHTML = '';
   if (!STATE.creatorActiveEntityId) {
-    header.textContent = 'Select an entity to configure initial stats.';
+    header.textContent = tr('web_cr_choose_character');
+    document.getElementById('entities-assign-stats-btn').hidden = true;
     return;
   }
   
   const ent = list.find(e => e.entity_id === STATE.creatorActiveEntityId);
-  header.textContent = `Initial Stats for ${ent.name}`;
+  if (!ent) return;
+  header.textContent = tr('web_cr_starts_with', { name: ent.name });
+  document.getElementById('entities-assign-stats-btn').hidden = false;
   
   const activeStats = ent.stats || {};
   const statDefs = (STATE.creatorData.stats || []).filter(def => statAppliesToType(def, ent.entity_type));
@@ -2556,10 +3132,10 @@ function fillCreatorEntities() {
   statDefs.forEach(def => {
     const row = document.createElement('div');
     row.className = 'form-group';
-    const val = activeStats[def.stat_id] || '';
+    const val = activeStats[def.stat_id] ?? '';
     row.innerHTML = `
-      <label>${escapeHtml(def.name)} (${escapeHtml(def.stat_id)}):</label>
-      <input type="text" value="${escapeHtml(val)}" placeholder="E.g., 50 or friendly" data-stat="${escapeHtml(def.stat_id)}">
+      <label>${escapeHtml(def.name)}</label>
+      <input type="text" value="${escapeHtml(val)}" aria-label="${escapeHtml(def.name)}" data-stat="${escapeHtml(def.stat_id)}">
     `;
     row.querySelector('input').onchange = (e) => {
       const sId = e.target.getAttribute('data-stat');
@@ -2577,35 +3153,43 @@ function fillCreatorMap() {
   
   // Fill Add Scale Combo
   const scaleCombo = document.getElementById('map-new-scale');
+  const scaleBefore = scaleCombo.value || 'building';
   scaleCombo.innerHTML = '';
   const scales = ["universe", "galaxy", "world", "country", "zone", "city", "district", "building", "room", "poi"];
   scales.forEach(s => {
     const opt = document.createElement('option');
     opt.value = s;
-    opt.textContent = s;
+    opt.textContent = tr(`scale_${s}`);
     scaleCombo.appendChild(opt);
   });
+  scaleCombo.value = scaleBefore;
+
+  if (!locations.length) tree.innerHTML = `<li class="empty-state">${escapeHtml(tr('web_cr_none'))}</li>`;
 
   // Group by parent hierarchy
-  const roots = locations.filter(l => !l.parent_id);
+  const known = new Set(locations.map(l => l.location_id));
+  const roots = locations.filter(l => !l.parent_id || !known.has(l.parent_id));  // a lost parent hides nothing
   roots.forEach(root => {
     tree.appendChild(renderMapTreeNode(root, locations));
   });
 
   // Load graph canvas arrays
+  STATE.mapView = null;
   STATE.mapNodes = locations.map(l => ({
     id: l.location_id,
     name: l.name,
     scale: l.scale,
-    x: typeof l.x === 'number' ? l.x * 20 + 200 : Math.random() * 400 + 50,
-    y: typeof l.y === 'number' ? l.y * 20 + 200 : Math.random() * 250 + 50
+    x: 0,
+    y: 0,
+    kmX: typeof l.x === 'number' ? l.x : Math.random() * 20,
+    kmY: typeof l.y === 'number' ? l.y : Math.random() * 12
   }));
 
   const connections = STATE.creatorData.connections || [];
   STATE.mapEdges = connections.map(c => ({
     source: c.source_id,
     target: c.target_id,
-    distance: c.distance_km || 1
+    distance: c.distance_km ?? 1
   }));
 
   drawCanvasMap();
@@ -2614,7 +3198,7 @@ function fillCreatorMap() {
 function renderMapTreeNode(loc, allLocs) {
   const li = document.createElement('li');
   const children = allLocs.filter(l => l.parent_id === loc.location_id);
-  li.innerHTML = `<span>${escapeHtml(loc.name)} (${escapeHtml(loc.scale)})</span>`;
+  li.innerHTML = `<span>${escapeHtml(loc.name)}</span> <span class="save-meta">${escapeHtml(tr(`scale_${loc.scale}`))}</span>`;
   li.onclick = (e) => {
     e.stopPropagation();
     STATE.selectedMapNodeId = loc.location_id;
@@ -2639,26 +3223,27 @@ function fillCreatorRules() {
   table.innerHTML = '';
   const rules = STATE.creatorData.rules || [];
   
+  if (!rules.length) emptyRow(table, 4, 'web_cr_none');
   rules.forEach((rule, rIdx) => {
-    const tr = document.createElement('tr');
-    if (rule.rule_id === STATE.creatorActiveRuleId) tr.className = 'selected';
-    tr.innerHTML = `
+    const row = document.createElement('tr');
+    if (rule.rule_id === STATE.creatorActiveRuleId) row.className = 'selected';
+    row.innerHTML = `
       <td><input type="text" value="${escapeHtml(rule.rule_id)}" readonly></td>
       <td><input type="number" value="${rule.priority || 0}" data-key="priority" data-idx="${rIdx}"></td>
       <td><input type="text" value="${escapeHtml(rule.target_entity || '*')}" data-key="target_entity" data-idx="${rIdx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
-    tr.onclick = (e) => {
-      if (e.target.className === 'btn-table-del') return;
+    row.onclick = (e) => {
+      if (e.target.className === 'btn-table-del' || STATE.creatorActiveRuleId === rule.rule_id) return;
       STATE.creatorActiveRuleId = rule.rule_id;
-      fillCreatorRules();
+      redrawAndRefocus('table-rules', e.target, fillCreatorRules);
     };
-    tr.querySelector('.btn-table-del').onclick = () => {
+    row.querySelector('.btn-table-del').onclick = () => {
       STATE.creatorData.rules.splice(rIdx, 1);
       if (STATE.creatorActiveRuleId === rule.rule_id) STATE.creatorActiveRuleId = null;
       fillCreatorRules();
     };
-    tr.querySelectorAll('input').forEach(el => {
+    row.querySelectorAll('input').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
@@ -2667,7 +3252,7 @@ function fillCreatorRules() {
         STATE.creatorData.rules[idx][key] = val;
       };
     });
-    table.appendChild(tr);
+    table.appendChild(row);
   });
 
   // Conditions & Actions subgrids
@@ -2676,7 +3261,14 @@ function fillCreatorRules() {
   condTable.innerHTML = '';
   actionTable.innerHTML = '';
 
-  if (!STATE.creatorActiveRuleId) return;
+  const noRule = !rules.some(r => r.rule_id === STATE.creatorActiveRuleId);
+  document.getElementById('cond-add-btn').disabled = noRule;
+  document.getElementById('action-add-btn').disabled = noRule;
+  if (noRule) {
+    emptyRow(condTable, 4, 'web_cr_choose_rule');
+    emptyRow(actionTable, 4, 'web_cr_choose_rule');
+    return;
+  }
 
   const rule = rules.find(r => r.rule_id === STATE.creatorActiveRuleId);
   if (!rule) return;
@@ -2702,8 +3294,8 @@ function fillCreatorRules() {
   const conditions = rule.conditions.clauses;
   conditions.forEach((cond, cIdx) => {
     const cmp = cond.comparator || cond.operator || '==';
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
+    const row = document.createElement('tr');
+    row.innerHTML = `
       <td>${statSelectHtml(cond.stat || '', cIdx)}</td>
       <td>
         <select data-key="comparator" data-idx="${cIdx}">
@@ -2718,11 +3310,11 @@ function fillCreatorRules() {
       <td><input type="text" value="${escapeHtml(cond.value !== undefined ? cond.value : '')}" data-key="value" data-idx="${cIdx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
-    tr.querySelector('.btn-table-del').onclick = () => {
+    row.querySelector('.btn-table-del').onclick = () => {
       rule.conditions.clauses.splice(cIdx, 1);
       fillCreatorRules();
     };
-    tr.querySelectorAll('input, select').forEach(el => {
+    row.querySelectorAll('input, select').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
@@ -2730,7 +3322,7 @@ function fillCreatorRules() {
         if (key === 'comparator') delete rule.conditions.clauses[idx].operator;
       };
     });
-    condTable.appendChild(tr);
+    condTable.appendChild(row);
   });
 
   // Fill actions
@@ -2741,25 +3333,25 @@ function fillCreatorRules() {
       : (act.type === 'stat_change'
           ? (act.delta !== undefined ? act.delta : (act.value || ''))
           : (act.value !== undefined ? act.value : (act.delta || '')));
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
+    const row = document.createElement('tr');
+    row.innerHTML = `
       <td>
         <select data-key="type" data-idx="${aIdx}">
-          <option value="stat_change" ${act.type === 'stat_change' ? 'selected' : ''}>stat_change</option>
-          <option value="stat_set" ${act.type === 'stat_set' ? 'selected' : ''}>stat_set</option>
-          <option value="trigger_event" ${act.type === 'trigger_event' ? 'selected' : ''}>trigger_event</option>
-          <option value="set_status" ${act.type === 'set_status' ? 'selected' : ''}>set_status</option>
+          <option value="stat_change" ${act.type === 'stat_change' ? 'selected' : ''}>${escapeHtml(tr('action_stat_change'))}</option>
+          <option value="stat_set" ${act.type === 'stat_set' ? 'selected' : ''}>${escapeHtml(tr('action_stat_set'))}</option>
+          <option value="trigger_event" ${act.type === 'trigger_event' ? 'selected' : ''}>${escapeHtml(tr('action_trigger_event'))}</option>
+          <option value="set_status" ${act.type === 'set_status' ? 'selected' : ''}>${escapeHtml(tr('action_set_status'))}</option>
         </select>
       </td>
       <td>${statSelectHtml(act.stat || '', aIdx)}</td>
       <td><input type="text" value="${escapeHtml(displayVal)}" data-key="value" data-idx="${aIdx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
-    tr.querySelector('.btn-table-del').onclick = () => {
+    row.querySelector('.btn-table-del').onclick = () => {
       rule.actions.splice(aIdx, 1);
       fillCreatorRules();
     };
-    tr.querySelectorAll('input, select').forEach(el => {
+    row.querySelectorAll('input, select').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
@@ -2793,7 +3385,7 @@ function fillCreatorRules() {
         }
       };
     });
-    actionTable.appendChild(tr);
+    actionTable.appendChild(row);
   });
   wireStudioFillDown(document.getElementById('table-rules'));
   wireStudioFillDown(document.getElementById('table-conditions'));
@@ -2844,20 +3436,21 @@ function fillCreatorEvents() {
   const events = STATE.creatorData.events || [];
   const table = document.getElementById('table-events').querySelector('tbody');
   table.innerHTML = '';
+  if (!events.length) emptyRow(table, 5, 'web_cr_none');
   events.forEach((ev, rIdx) => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
+    const row = document.createElement('tr');
+    row.innerHTML = `
       <td><input type="text" value="${escapeHtml(ev.event_id)}" readonly></td>
       <td><input type="number" value="${ev.trigger_minute}" data-key="trigger_minute" data-idx="${rIdx}"></td>
       <td><input type="text" value="${escapeHtml(ev.title)}" data-key="title" data-idx="${rIdx}"></td>
       <td><input type="text" value="${escapeHtml(ev.description || '')}" data-key="description" data-idx="${rIdx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
-    tr.querySelector('.btn-table-del').onclick = () => {
+    row.querySelector('.btn-table-del').onclick = () => {
       STATE.creatorData.events.splice(rIdx, 1);
       fillCreatorEvents();
     };
-    tr.querySelectorAll('input').forEach(el => {
+    row.querySelectorAll('input').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
@@ -2866,7 +3459,7 @@ function fillCreatorEvents() {
         STATE.creatorData.events[idx][key] = val;
       };
     });
-    table.appendChild(tr);
+    table.appendChild(row);
   });
   updateCalendarPreview();
 }
@@ -2875,42 +3468,43 @@ function fillCreatorSetup() {
   const table = document.getElementById('table-setup').querySelector('tbody');
   table.innerHTML = '';
   const qs = STATE.creatorData.setup_questions || [];
+  if (!qs.length) emptyRow(table, 7, 'web_cr_none');
   qs.forEach((q, rIdx) => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
+    const row = document.createElement('tr');
+    row.innerHTML = `
       <td><input type="text" value="${escapeHtml(q.setup_id)}" readonly></td>
       <td><input type="text" value="${escapeHtml(q.question)}" data-key="question" data-idx="${rIdx}"></td>
       <td>
         <select data-key="type" data-idx="${rIdx}">
-          <option value="text" ${q.type === 'text' ? 'selected' : ''}>text</option>
-          <option value="single_choice" ${q.type === 'single_choice' ? 'selected' : ''}>single_choice</option>
-          <option value="multi_choice" ${q.type === 'multi_choice' ? 'selected' : ''}>multi_choice</option>
+          <option value="text" ${q.type === 'text' ? 'selected' : ''}>${escapeHtml(tr('web_cr_q_text'))}</option>
+          <option value="single_choice" ${q.type === 'single_choice' ? 'selected' : ''}>${escapeHtml(tr('web_cr_q_single'))}</option>
+          <option value="multi_choice" ${q.type === 'multi_choice' ? 'selected' : ''}>${escapeHtml(tr('web_cr_q_multi'))}</option>
         </select>
       </td>
-      <td><input type="text" value="${escapeHtml(q.options ? JSON.stringify(q.options) : '')}" data-key="options" data-idx="${rIdx}"></td>
+      <td><input type="text" value="${escapeHtml(optionsText(q.options))}" data-key="options" data-idx="${rIdx}"></td>
       <td><input type="number" value="${q.max_selections || 1}" data-key="max_selections" data-idx="${rIdx}"></td>
       <td><input type="number" value="${q.priority || 0}" data-key="priority" data-idx="${rIdx}"></td>
       <td><button class="btn-table-del">&times;</button></td>
     `;
-    tr.querySelector('.btn-table-del').onclick = () => {
+    row.querySelector('.btn-table-del').onclick = () => {
       STATE.creatorData.setup_questions.splice(rIdx, 1);
       fillCreatorSetup();
     };
-    tr.querySelectorAll('input, select').forEach(el => {
+    row.querySelectorAll('input, select').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
         let val = e.target.value;
         if (key === 'options') {
           val = parseOptions(val);
-          e.target.value = JSON.stringify(val);
+          e.target.value = optionsText(val);
         } else if (key === 'max_selections' || key === 'priority') {
           val = parseInt(val) || 0;
         }
         STATE.creatorData.setup_questions[idx][key] = val;
       };
     });
-    table.appendChild(tr);
+    table.appendChild(row);
   });
 }
 
@@ -2923,6 +3517,7 @@ function fillCreatorLore() {
   const catCombo = document.getElementById('lore-new-category');
   catCombo.innerHTML = '';
   const cats = ["General", "Faction", "Location", "Character", "Magic"];
+  (STATE.creatorData.lore || []).forEach(e => { if (e.category && !cats.includes(e.category)) cats.push(e.category); });
   cats.forEach(c => {
     const opt = document.createElement('option');
     opt.value = c;
@@ -2930,34 +3525,30 @@ function fillCreatorLore() {
     catCombo.appendChild(opt);
   });
 
+  if (!lore.length) emptyRow(table, 5, 'web_cr_none');
   lore.forEach((entry, rIdx) => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
+    const row = document.createElement('tr');
+    row.innerHTML = `
       <td><input type="text" value="${escapeHtml(entry.category || 'General')}" data-key="category" data-idx="${rIdx}"></td>
       <td><input type="text" value="${escapeHtml(entry.name)}" data-key="name" data-idx="${rIdx}"></td>
-      <td><input type="text" value="${escapeHtml(entry.keywords || '')}" data-key="keywords" data-idx="${rIdx}" class="${entry.keywords ? '' : 'warn-empty'}" placeholder="keywords help recall"></td>
+      <td><input type="text" value="${escapeHtml(entry.keywords || '')}" data-key="keywords" data-idx="${rIdx}" class="${entry.keywords ? '' : 'warn-empty'}" placeholder="${escapeHtml(tr('web_cr_keywords_ph'))}"></td>
       <td><input type="text" value="${escapeHtml(entry.text || '')}" data-key="text" data-idx="${rIdx}"></td>
       <td>
-        <button class="btn-secondary btn-sm lore-row-pop" type="button">AI</button>
         <button class="btn-table-del">&times;</button>
       </td>
     `;
-    tr.querySelector('.lore-row-pop').onclick = (e) => {
-      e.stopPropagation();
-      triggerPopulateTargets(['lore'], false);
-    };
-    tr.querySelector('.btn-table-del').onclick = () => {
+    row.querySelector('.btn-table-del').onclick = () => {
       STATE.creatorData.lore.splice(rIdx, 1);
       fillCreatorLore();
     };
-    tr.querySelectorAll('input').forEach(el => {
+    row.querySelectorAll('input').forEach(el => {
       el.onchange = (e) => {
         const key = e.target.getAttribute('data-key');
         const idx = parseInt(e.target.getAttribute('data-idx'));
         STATE.creatorData.lore[idx][key] = e.target.value;
       };
     });
-    table.appendChild(tr);
+    table.appendChild(row);
   });
   wireStudioFillDown(document.getElementById('table-lore'));
 }
@@ -2983,8 +3574,11 @@ function renderFilesTree(files) {
     const li = document.createElement('li');
     li.textContent = f.rel_path;
     li.onclick = () => loadFileToEditor(f.rel_path);
+    li.tabIndex = 0;
+    li.onkeydown = (e) => { if (e.key === 'Enter') li.click(); };
     tree.appendChild(li);
   });
+  document.getElementById('files-current-path').textContent = tr('web_cr_choose_file');
 }
 
 async function loadFileToEditor(relPath) {
@@ -2993,6 +3587,7 @@ async function loadFileToEditor(relPath) {
     const data = await res.json();
     const ed = document.getElementById('files-editor-textarea');
     ed.value = data.content;
+    STATE.openFile = relPath;
     ed.removeAttribute('readonly');
     document.getElementById('files-current-path').textContent = relPath;
     const saveBtn = document.getElementById('files-save-btn');
@@ -3004,7 +3599,8 @@ async function loadFileToEditor(relPath) {
 }
 
 async function saveActiveFile() {
-  const relPath = document.getElementById('files-current-path').textContent;
+  const relPath = STATE.openFile;
+  if (!relPath) return;
   const content = document.getElementById('files-editor-textarea').value;
   try {
     const res = await fetch(`/api/creator/file?universe=${encodeURIComponent(STATE.selectedUniversePath)}&rel_path=${encodeURIComponent(relPath)}`, {
@@ -3013,11 +3609,11 @@ async function saveActiveFile() {
       body: JSON.stringify({ content })
     });
     if (res.ok) {
-      showStatus(`Saved ${relPath} successfully.`);
       // Reload creator Studio to fetch compiled updates
-      openCreatorStudio(STATE.selectedUniversePath);
+      await openCreatorStudio(STATE.selectedUniversePath);
+      showToast(tr('files_saved_refreshed'));
     } else {
-      alert('Failed to save file.');
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
@@ -3025,7 +3621,8 @@ async function saveActiveFile() {
 }
 
 async function convertLegacyUniverse() {
-  showStatus('Converting database structure...');
+  if (!(await uiConfirm(tr('files_convert_confirm'), tr('files_convert_btn'), false))) return;
+  showStatus(tr('web_saving'));
   try {
     const res = await fetch('/api/creator/convert', {
       method: 'POST',
@@ -3034,20 +3631,18 @@ async function convertLegacyUniverse() {
     });
     if (res.ok) {
       const data = await res.json();
-      showStatus('Converted successfully.');
-      openCreatorStudio(data.new_path);
+      await openCreatorStudio(data.new_path);
+      showToast(tr('files_converted_msg'));
     } else {
-      alert('Failed to convert database.');
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
   }
 }
 
-async function saveCreatorChanges() {
-  if (!STATE.creatorData) return;
-  showStatus('Saving universe changes...');
-  
+// What the page shows, back into STATE.creatorData.
+function collectCreator() {
   // Sync metadata edits (canonical engine keys)
   if (!STATE.creatorData.metadata) STATE.creatorData.metadata = {};
   const meta = STATE.creatorData.metadata;
@@ -3074,7 +3669,15 @@ async function saveCreatorChanges() {
   cal.start_minute = calInt('cal-start-minute', 0);
   cal.month_names = document.getElementById('cal-months').value.split(',').map(s => s.trim()).filter(Boolean);
   STATE.creatorData.calendar = cal;
+  return STATE.creatorData;
+}
 
+// True when it is saved.
+async function saveCreatorChanges() {
+  if (!STATE.creatorData || STATE.savingCreator) return false;
+  const picture = creatorPicture();
+  STATE.savingCreator = true;
+  showStatus(tr('web_saving'));
   try {
     const res = await fetch(`/api/creator/save?universe=${encodeURIComponent(STATE.selectedUniversePath)}`, {
       method: 'POST',
@@ -3082,15 +3685,20 @@ async function saveCreatorChanges() {
       body: JSON.stringify(STATE.creatorData)
     });
     if (res.ok) {
-      showStatus('Saved and compiled successfully.');
-      // Refresh Hub views
+      STATE.creatorSaved = picture;
+      document.getElementById('creator-title').textContent = document.getElementById('meta-name').value || tr('creator_studio');
       await refreshHub();
-    } else {
-      alert('Failed to save universe changes.');
+      showToast(tr('universe_saved'));
+      return true;
     }
+    await failed(await res.json().catch(() => ({})));
   } catch (err) {
     console.error(err);
+    await failed(err);
+  } finally {
+    STATE.savingCreator = false;
   }
+  return false;
 }
 
 // ── 2D Canvas Interactive Map Editor ──
@@ -3107,14 +3715,45 @@ function mapEdgeAt(x, y) {
   }) || null;
 }
 
+// The whole map fits in the frame, whatever its size and the screen's: a world is stored
+// in km, the nodes are placed in pixels.
+function fitMap(width, height) {
+  const nodes = STATE.mapNodes;
+  if (!nodes.length || !width || !height) return { k: 20, dx: 200, dy: 200 };
+  const xs = nodes.map(n => n.kmX), ys = nodes.map(n => n.kmY);
+  const left = Math.min(...xs), top = Math.min(...ys);
+  const w = Math.max(...xs) - left, h = Math.max(...ys) - top;
+  const k = Math.min(20, (width - 140) / (w || 1), (height - 110) / (h || 1));
+  const view = { k, dx: (width - w * k) / 2 - left * k, dy: (height - 20 - h * k) / 2 - top * k };
+  nodes.forEach(n => { n.x = n.kmX * k + view.dx; n.y = n.kmY * k + view.dy; });
+  return view;
+}
+
+// Where to put a new place: beside the others, not on top of them.
+function freeSpot(n) {
+  const nodes = STATE.mapNodes;
+  if (!n || !nodes.length) return { x: 0, y: 0 };
+  const step = Math.max(6, 90 / (STATE.mapView || { k: 20 }).k);
+  return { x: Math.round(Math.min(...nodes.map(p => p.kmX)) + (n % 4) * step), y: Math.round(Math.max(...nodes.map(p => p.kmY)) + (n % 4 ? 0 : step)) };
+}
+
+function mapPoint(e) {
+  const rect = document.getElementById('map-canvas').getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+function mapKm(point) {
+  const { k, dx, dy } = STATE.mapView || { k: 20, dx: 200, dy: 200 };
+  const digits = k < 20 ? 0 : 1;
+  return { x: Number(((point.x - dx) / k).toFixed(digits)), y: Number(((point.y - dy) / k).toFixed(digits)) };
+}
+
 function setupCanvasMapHandlers() {
   const canvas = document.getElementById('map-canvas');
   if (!canvas) return;
 
-  canvas.addEventListener('mousedown', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+  canvas.addEventListener('pointerdown', (e) => {
+    const { x: mouseX, y: mouseY } = mapPoint(e);
 
     // Check hit node
     const hit = STATE.mapNodes.find(n => {
@@ -3138,73 +3777,48 @@ function setupCanvasMapHandlers() {
     drawCanvasMap();
   });
 
-  canvas.addEventListener('mousemove', (e) => {
+  canvas.addEventListener('pointermove', (e) => {
     if (!STATE.mapDragNode) return;
-    const rect = canvas.getBoundingClientRect();
-    STATE.mapDragNode.x = e.clientX - rect.left;
-    STATE.mapDragNode.y = e.clientY - rect.top;
+    Object.assign(STATE.mapDragNode, mapPoint(e));
     
     // Update raw positions in creator data
     const rawNode = STATE.creatorData.locations.find(l => l.location_id === STATE.mapDragNode.id);
     if (rawNode) {
-      rawNode.x = Math.round((STATE.mapDragNode.x - 200) / 20);
-      rawNode.y = Math.round((STATE.mapDragNode.y - 200) / 20);
+      Object.assign(rawNode, mapKm(STATE.mapDragNode));
     }
 
     drawCanvasMap();
   });
 
-  canvas.addEventListener('mouseup', (e) => {
+  canvas.addEventListener('pointerup', async (e) => {
     if (STATE.mapConnectingSource) {
-      const rect = canvas.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
+      const { x: mouseX, y: mouseY } = mapPoint(e);
       const hit = STATE.mapNodes.find(n => {
         const dist = Math.hypot(n.x - mouseX, n.y - mouseY);
         return dist <= 25;
       });
-      if (hit && hit.id !== STATE.mapConnectingSource) {
-        // Connect nodes
-        const distStr = prompt('Enter travel distance (km):', '1');
-        const dist = parseInt(distStr) || 1;
-        
-        STATE.mapEdges.push({ source: STATE.mapConnectingSource, target: hit.id, distance: dist });
-        
-        if (!STATE.creatorData.connections) STATE.creatorData.connections = [];
-        STATE.creatorData.connections.push({
-          source_id: STATE.mapConnectingSource,
-          target_id: hit.id,
-          distance_km: dist
-        });
-      }
+      const source = STATE.mapConnectingSource;
       STATE.mapConnectingSource = null;
+      if (hit && hit.id !== source) await linkPlaces(source, hit.id);
     }
     STATE.mapDragNode = null;
     drawCanvasMap();
   });
 
-  canvas.addEventListener('dblclick', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+  canvas.addEventListener('dblclick', async (e) => {
+    const { x, y } = mapKm(mapPoint(e));
 
-    const locId = prompt('Enter new Location ID (E.g., "tavern"):');
-    if (!locId) return;
-    const locName = prompt('Enter Location Display Name (E.g., "The Rusty Cog"):');
+    const locName = await uiPrompt(tr('location_name'));
     if (!locName) return;
+    const locId = newId('', locName, (STATE.creatorData.locations || []).map(l => l.location_id), 'place');
 
-    const rawX = Math.round((x - 200) / 20);
-    const rawY = Math.round((y - 200) / 20);
-
-    STATE.mapNodes.push({ id: locId, name: locName, scale: 'room', x, y });
-    
     if (!STATE.creatorData.locations) STATE.creatorData.locations = [];
     STATE.creatorData.locations.push({
       location_id: locId,
       name: locName,
       scale: 'room',
-      x: rawX,
-      y: rawY
+      x,
+      y
     });
 
     fillCreatorMap();
@@ -3218,42 +3832,59 @@ function setupCanvasMapHandlers() {
       saveCreatorChanges();
       return;
     }
-    if (e.key === 'Delete' && (STATE.selectedMapNodeId || STATE.selectedMapEdge) && isCreatorActive) {
+    if (e.key === 'Delete' && isCreatorActive) {
       const mapTab = document.getElementById('studio-tab-map');
       const tag = (e.target && e.target.tagName) || '';
       if (!mapTab || !mapTab.classList.contains('active') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
         return;
       }
-      if (STATE.selectedMapEdge) {
-        const { source, target } = STATE.selectedMapEdge;
-        const linked = (a, b) => (a === source && b === target) || (a === target && b === source);
-        STATE.mapEdges = STATE.mapEdges.filter(edge => !linked(edge.source, edge.target));
-        STATE.creatorData.connections = STATE.creatorData.connections.filter(c => !linked(c.source_id, c.target_id));
-        STATE.selectedMapEdge = null;
-        drawCanvasMap();
-        return;
-      }
-      // Delete selected location
-      const idx = STATE.mapNodes.findIndex(n => n.id === STATE.selectedMapNodeId);
-      if (idx !== -1) {
-        STATE.mapNodes.splice(idx, 1);
-        STATE.creatorData.locations.splice(idx, 1);
-        
-        // Remove connected edges
-        STATE.mapEdges = STATE.mapEdges.filter(edge => edge.source !== STATE.selectedMapNodeId && edge.target !== STATE.selectedMapNodeId);
-        STATE.creatorData.connections = STATE.creatorData.connections.filter(c => c.source_id !== STATE.selectedMapNodeId && c.target_id !== STATE.selectedMapNodeId);
-        
-        STATE.selectedMapNodeId = null;
-        fillCreatorMap();
-      }
+      deleteMapSelection();
     }
   });
+  document.getElementById('map-delete-btn').onclick = deleteMapSelection;
+  // The same without Shift, for a phone
+  document.getElementById('map-link-btn').onclick = async () => {
+    const source = STATE.selectedMapNodeId;
+    const others = STATE.mapNodes.filter(n => n.id !== source).map(n => [n.id, n.name]);
+    const target = await uiAsk(tr('web_cr_link_q'), { options: others });
+    if (target) await linkPlaces(source, target);
+  };
+}
+
+async function linkPlaces(source, target) {
+  const answer = await uiPrompt(tr('web_cr_distance_q'), '1');
+  if (answer === null) return;
+  const distance = Math.max(0, parseFloat(String(answer).replace(',', '.')) || 0);
+  STATE.mapEdges.push({ source, target, distance });
+  if (!STATE.creatorData.connections) STATE.creatorData.connections = [];
+  STATE.creatorData.connections.push({ source_id: source, target_id: target, distance_km: distance });
+  drawCanvasMap();
+}
+
+function deleteMapSelection() {
+  if (STATE.selectedMapEdge) {
+    const { source, target } = STATE.selectedMapEdge;
+    const linked = (a, b) => (a === source && b === target) || (a === target && b === source);
+    STATE.mapEdges = STATE.mapEdges.filter(edge => !linked(edge.source, edge.target));
+    STATE.creatorData.connections = (STATE.creatorData.connections || []).filter(c => !linked(c.source_id, c.target_id));
+    STATE.selectedMapEdge = null;
+    drawCanvasMap();
+    return;
+  }
+  const id = STATE.selectedMapNodeId;
+  if (!id) return;
+  STATE.creatorData.locations = (STATE.creatorData.locations || []).filter(l => l.location_id !== id);
+  STATE.creatorData.connections = (STATE.creatorData.connections || []).filter(c => c.source_id !== id && c.target_id !== id);
+  STATE.selectedMapNodeId = null;
+  fillCreatorMap();
 }
 
 function drawCanvasMap() {
   const canvas = document.getElementById('map-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
+  document.getElementById('map-delete-btn').disabled = !(STATE.selectedMapNodeId || STATE.selectedMapEdge);
+  document.getElementById('map-link-btn').disabled = !STATE.selectedMapNodeId || STATE.mapNodes.length < 2;
   
   // Set dimensions based on bounding element
   const parent = canvas.parentElement;
@@ -3278,6 +3909,8 @@ function drawCanvasMap() {
     ctx.lineTo(canvas.width, y);
     ctx.stroke();
   }
+
+  if (!STATE.mapView && canvas.width) STATE.mapView = fitMap(canvas.width, canvas.height);
 
   // Draw Connections (Lines)
   STATE.mapEdges.forEach(edge => {
@@ -3324,32 +3957,78 @@ function drawCanvasMap() {
     ctx.fillStyle = '#cdd6f4';
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(node.name, node.x, node.y + 35);
+    ctx.fillText(node.name, node.x, node.y + 40);
   });
 }
 
 // ── Modal Handlers & UI Events ──
-function setupModalHandlers() {
-  document.querySelectorAll('.modal-close').forEach(btn => {
-    btn.onclick = () => closeAllModals();
-  });
+// A picture the AI names in its text and that does not exist leaves no broken frame.
+document.addEventListener('error', (e) => {
+  if (e.target.tagName === 'IMG' && e.target.closest('.bubble-text')) e.target.remove();
+}, true);
 
-  window.onclick = (e) => {
-    if (e.target.classList.contains('modal-overlay')) {
-      closeAllModals();
+function setupModalHandlers() {
+  document.querySelectorAll('.modal-close').forEach(btn => { btn.onclick = () => closeAllModals(); });
+  document.querySelectorAll('.modal-overlay').forEach(overlay => {
+    const box = overlay.querySelector('.modal-box');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    const title = overlay.querySelector('.modal-header h2');
+    if (title) {
+      title.id = title.id || `${overlay.id}-title`;
+      box.setAttribute('aria-labelledby', title.id);
     }
-  };
+  });
+  // A dialog that holds typed text is not lost by a click beside it.
+  const KEEP = ['modal-settings', 'modal-edit-save', 'modal-edit-message', 'modal-edit-stat', 'modal-ask', 'modal-first-mods', 'modal-mods'];
+  window.addEventListener('click', (e) => {
+    if (e.target.classList.contains('modal-overlay') && !KEEP.includes(e.target.id)) closeAllModals();
+    // Menus: open on click, closed by any other click (a slider or a box of the menu keeps it open)
+    const menu = e.target.closest('.menu-btn');
+    document.querySelectorAll('.menu-btn[aria-expanded="true"]').forEach(b => {
+      if (b !== menu && !(e.target.closest('.dropdown-keep') && !e.target.closest('button'))) b.setAttribute('aria-expanded', 'false');
+    });
+    if (menu) menu.setAttribute('aria-expanded', menu.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const menu = document.querySelector('.menu-btn[aria-expanded="true"]');
+      if (menu) { menu.setAttribute('aria-expanded', 'false'); menu.focus(); }
+      else if (STATE.closeAsk) STATE.closeAsk(null);
+      else if (!document.getElementById('modal-first-mods').classList.contains('show')) closeAllModals();
+    }
+    if (e.key === 'Tab') keepFocusInside(e);
+  });
+}
+
+function keepFocusInside(e) {
+  const open = [...document.querySelectorAll('.modal-overlay.show')];
+  const top = open.find(o => o.id === 'modal-ask') || open[0];
+  if (!top) return;
+  const items = [...top.querySelectorAll('button, input, select, textarea, a[href], summary, [tabindex="0"]')]
+    .filter(el => !el.disabled && el.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (!top.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 
 function closeAllModals() {
-  document.querySelectorAll('.modal-overlay').forEach(modal => {
-    modal.classList.remove('show');
-  });
+  const open = document.querySelectorAll('.modal-overlay.show:not(#modal-ask)');
+  open.forEach(modal => modal.classList.remove('show'));
+  if (open.length && STATE.beforeModal && STATE.beforeModal.isConnected) STATE.beforeModal.focus();
+  STATE.beforeModal = null;
 }
 
 function openModal(id) {
-  closeAllModals();
-  document.getElementById(id).classList.add('show');
+  const opener = STATE.beforeModal || document.activeElement;
+  document.querySelectorAll('.modal-overlay.show:not(#modal-ask)').forEach(modal => modal.classList.remove('show'));
+  STATE.beforeModal = opener;
+  const overlay = document.getElementById(id);
+  overlay.classList.add('show');
+  const target = overlay.querySelector('.modal-body input:not([type=file]):not([hidden]), .modal-body textarea, .modal-body select, .modal-body button, button');
+  if (target) target.focus({ preventScroll: true });
 }
 
 function setupTabHandlers() {
@@ -3390,18 +4069,16 @@ function setupTabHandlers() {
 
 function setupUIEventListeners() {
   // Menu Actions
-  document.getElementById('btn-menu-settings').onclick = () => {
-    openModal('modal-settings');
-    loadModSettingsTabs();
-    refreshUniverseParamsPanel();
-    applyWebModVisibility();
-  };
+  document.getElementById('btn-menu-settings').onclick = () => openSettings();
+  document.getElementById('hub-ai-btn').onclick = () => openSettings('settings-panel-llm');
+  document.getElementById('ai-badge').onclick = () => openSettings('settings-panel-llm');
   const modsMenuBtn = document.getElementById('btn-menu-mods');
   if (modsMenuBtn) modsMenuBtn.onclick = () => openModsManager();
   setupModsManagerListeners();
   const illustrateBtn = document.getElementById('btn-illustrate-scene');
   if (illustrateBtn) illustrateBtn.onclick = () => illustrateCurrentScene();
   document.getElementById('btn-menu-diag').onclick = () => openModal('modal-diagnostics');
+  document.getElementById('first-language').onchange = (e) => changeLanguage(e.target.value);
   document.getElementById('btn-menu-about').onclick = () => {
     document.getElementById('about-content').innerHTML = tr('about_text');
     openModal('modal-about');
@@ -3429,19 +4106,20 @@ function setupUIEventListeners() {
       closeAllModals();
     }
   };
-  document.getElementById('btn-menu-hub').onclick = () => showScreen('view-hub');
-  document.getElementById('btn-menu-quit').onclick = () => {
-    if (confirm('Quit Axiom AI?')) {
-      window.close();
-    }
+  document.getElementById('btn-menu-hub').onclick = goHome;
+  document.getElementById('btn-menu-quit').onclick = async () => {
+    if (!(await leaveCreator())) return;
+    window.close();  // browsers often refuse: then one is told what to do
+    uiAlert(tr('web_quit'));
   };
+  window.addEventListener('beforeunload', (e) => { if (creatorHasUnsavedWork()) e.preventDefault(); });
   document.getElementById('status-cancel-btn').onclick = () => cancelActiveGeneration();
+  document.getElementById('chat-stop-btn').onclick = () => cancelActiveGeneration();
+  document.getElementById('btn-undo-turn').onclick = () => undoLastTurn();
+  document.getElementById('chat-input').oninput = fitInput;
 
   const hubBtn = document.getElementById('btn-tabletop-hub');
-  if (hubBtn) hubBtn.onclick = () => {
-    stopAmbiance();
-    showScreen('view-hub');
-  };
+  if (hubBtn) hubBtn.onclick = goHome;
 
   const rewindHdr = document.getElementById('btn-tabletop-rewind');
   if (rewindHdr) rewindHdr.onclick = () => openCheckpointDialog();
@@ -3490,24 +4168,9 @@ function setupUIEventListeners() {
   const checkpointApply = document.getElementById('checkpoint-apply-btn');
   if (checkpointApply) checkpointApply.onclick = () => applyCheckpointRewind();
 
-  const cloudSel = document.getElementById('setting-cloud-provider');
-  if (cloudSel) {
-    cloudSel.onchange = () => {
-      const prev = STATE.cloudProvider;
-      const fields = CLOUD_FIELDS[prev];
-      if (fields && STATE.config) {
-        const keyEl = document.getElementById('setting-cloud-key');
-        const modelEl = document.getElementById('setting-cloud-model');
-        if (keyEl) STATE.config[fields.key] = keyEl.value;
-        if (modelEl) STATE.config[fields.model] = modelEl.value;
-      }
-      STATE.cloudProvider = cloudSel.value;
-      fillCloudFieldsToForm();
-    };
-  }
-
-  const browseModels = document.getElementById('settings-browse-models-btn');
-  if (browseModels) browseModels.onclick = () => openModelBrowser();
+  document.getElementById('setting-llm-backend').onchange = () => { stashAiFields(); showAiFields(); };
+  document.querySelectorAll('[data-browse-models]').forEach(btn => { btn.onclick = () => openModelBrowser(); });
+  document.getElementById('model-search').oninput = renderModelList;
 
   const paramsSave = document.getElementById('settings-params-save-btn');
   if (paramsSave) paramsSave.onclick = () => saveUniverseParams();
@@ -3531,7 +4194,7 @@ function setupUIEventListeners() {
       const file = wallpaperFile.files && wallpaperFile.files[0];
       if (!file) return;
       if (file.size > 5 * 1024 * 1024) {
-        alert('Wallpaper image must be under 5 MB.');
+        uiAlert(tr('web_wallpaper_too_big'));
         return;
       }
       const reader = new FileReader();
@@ -3558,9 +4221,7 @@ function setupUIEventListeners() {
   if (memBtn) memBtn.onclick = () => openMemoryEditor();
   document.querySelectorAll('#memory-tabs .settings-tab-btn').forEach(btn => {
     btn.onclick = () => {
-      document.querySelectorAll('#memory-tabs .settings-tab-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      STATE.memoryTab = btn.getAttribute('data-memory-tab') || 'models';
+      showMemoryTab(btn.getAttribute('data-memory-tab'));
       STATE.memorySelectedId = null;
       renderMemoryList();
     };
@@ -3632,17 +4293,20 @@ function setupUIEventListeners() {
     if (!STATE.editingSaveState) return;
     if (!STATE.editingSaveState.session_lore) STATE.editingSaveState.session_lore = [];
     STATE.editingSaveState.session_lore.push({
-      entry_id: '', name: 'New entry', category: 'General', keywords: '', content: ''
+      entry_id: '', name: '', category: 'General', keywords: '', content: ''
     });
     renderSaveLore();
   };
   const addTypeBtn = document.getElementById('entities-add-type-btn');
-  if (addTypeBtn) addTypeBtn.onclick = () => {
-    const typeId = prompt('New entity type id (e.g. robot, humanoid):');
+  if (addTypeBtn) addTypeBtn.onclick = async () => {
+    const typeId = await uiPrompt(tr('web_cr_type_q'));
     if (!typeId) return;
-    const role = prompt('Engine role: player, npc, faction, or world', 'npc') || 'npc';
+    const role = await uiAsk(tr('web_cr_role_q', { name: typeId }), {
+      options: ['npc', 'faction', 'player', 'world'].map(r => [r, tr(`entity_${r}`)])
+    });
+    if (!role) return;
     if (!STATE.creatorData.entity_types) STATE.creatorData.entity_types = creatorTypeCatalog();
-    const id = typeId.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+    const id = newId('', typeId, [], 'type');
     if (STATE.creatorData.entity_types.some(t => t.type_id === id)) return;
     STATE.creatorData.entity_types.push({
       type_id: id,
@@ -3655,46 +4319,38 @@ function setupUIEventListeners() {
   };
   
   // Test connection settings
-  document.getElementById('settings-test-btn').onclick = async () => {
-    const statusEl = document.getElementById('settings-test-status');
-    statusEl.textContent = 'Testing...';
-    try {
-      stashCloudFieldsFromForm();
-      const res = await fetch('/api/settings/test-connection', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...STATE.config,
-          llm_backend: document.getElementById('setting-llm-backend').value,
-          universal_base_url: document.getElementById('setting-universal-url').value,
-          universal_api_key: document.getElementById('setting-universal-key').value,
-          universal_model: document.getElementById('setting-universal-model').value,
-        })
-      });
-      const data = await res.json();
-      statusEl.textContent = data.message;
-    } catch(err) {
-      statusEl.textContent = 'Failed to request test.';
-    }
-  };
+  document.getElementById('settings-test-btn').onclick = testAi;
 
   // Run diagnostics
   document.getElementById('diag-run-btn').onclick = async () => {
     const out = document.getElementById('diag-output');
-    out.textContent = 'Running diagnostics, please wait...';
+    out.textContent = tr('diagnostic_running');
+    document.getElementById('diag-run-btn').disabled = true;
     const runTests = document.getElementById('diag-tests-checkbox').checked;
     try {
       const res = await fetch(`/api/diagnostic?tests=${runTests}`);
       const data = await res.json();
-      out.textContent = data.report;
+      out.textContent = data.report || data.error;
+      document.getElementById('diag-copy-btn').disabled = !data.report;
     } catch(err) {
-      out.textContent = 'Error running diagnostics.';
+      out.textContent = tr('web_offline');
+    } finally {
+      document.getElementById('diag-run-btn').disabled = false;
+    }
+  };
+  document.getElementById('diag-copy-btn').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById('diag-output').textContent);
+      showToast(tr('diagnostic_copied'));
+    } catch (err) {
+      getSelection().selectAllChildren(document.getElementById('diag-output'));
     }
   };
 
   // Setup Form Submit (Start New Save)
   document.getElementById('setup-form').onsubmit = async (e) => {
     e.preventDefault();
+    if (STATE.startingGame) return;  // a double click makes one game
     const answers = {};
     document.querySelectorAll('.setup-question-box[data-id]').forEach(box => {
       const id = box.getAttribute('data-id');
@@ -3708,10 +4364,13 @@ function setupUIEventListeners() {
       }
     });
 
-    const playerName = document.getElementById('setup-player-name').value;
+    const playerName = document.getElementById('setup-player-name').value.trim() || tr('web_default_name');
     const playerPersona = document.getElementById('setup-player-persona').value;
     const difficulty = document.getElementById('setup-difficulty').value;
 
+    const submit = document.getElementById('setup-submit-btn');
+    STATE.startingGame = true;
+    submit.disabled = true;
     try {
       const res = await fetch('/api/saves/create', {
         method: 'POST',
@@ -3728,62 +4387,41 @@ function setupUIEventListeners() {
         const data = await res.json();
         await startSession(STATE.selectedUniversePath, data.save_id, difficulty);
       } else {
-        alert('Failed to start new adventure.');
+        await failed(await res.json().catch(() => ({})));
       }
     } catch (err) {
       console.error(err);
+    } finally {
+      STATE.startingGame = false;
+      submit.disabled = false;
     }
   };
 
-  document.getElementById('setup-back-btn').onclick = () => showScreen('view-hub');
+  document.getElementById('setup-back-btn').onclick = goHome;
 
   // Tabletop Controls
   document.getElementById('chat-send-btn').onclick = () => submitTurn();
   document.getElementById('chat-input').onkeydown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {  // isComposing: Chinese, Japanese, Korean typing
       e.preventDefault();
       submitTurn();
     }
   };
 
   // Timeline Rewind
-  document.getElementById('timeline-rewind-btn').onclick = async () => {
-    const slider = document.getElementById('timeline-slider');
-    const turn = parseInt(slider.value);
-    if (!confirm(`Rewind session back to turn ${turn}? This will permanently remove all actions taken after it.`)) return;
-
-    showStatus('Rewinding...');
-    try {
-      const res = await fetch('/api/session/rewind', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target_turn_id: turn })
-      });
-      if (res.ok) {
-        STATE.activeSession = Object.assign({}, STATE.activeSession, await res.json());
-        rebuildChatFromHistory();
-        await refreshTabletopState();
-        showStatus('Rewind completed.');
-      if (STATE.activeSession.backup_failed) alert(tr('rewind_backup_failed'));
-      } else {
-        alert('Failed to rewind session.');
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
+  document.getElementById('timeline-rewind-btn').onclick = () => rewindTo(parseInt(document.getElementById('timeline-slider').value, 10));
   document.getElementById('timeline-slider').oninput = (e) => {
-    document.getElementById('timeline-turn-label').textContent = `Turn ${e.target.value}`;
+    document.getElementById('timeline-turn-label').textContent = tr('turn_fmt', { count: e.target.value });
+    document.getElementById('timeline-rewind-btn').disabled = Number(e.target.value) >= STATE.activeSession.turn_id;
   };
 
   // Creator back & Save changes
-  document.getElementById('creator-back-btn').onclick = () => showScreen('view-hub');
+  document.getElementById('creator-back-btn').onclick = goHome;
   document.getElementById('creator-save-btn').onclick = saveCreatorChanges;
 
   // Add category lore btn
-  document.getElementById('lore-add-category-btn').onclick = () => {
-    const catName = prompt('Enter name of new Lore category:');
+  document.getElementById('lore-add-category-btn').onclick = async () => {
+    const catName = await uiPrompt(tr('add_category_tooltip'));
     if (!catName) return;
     const combo = document.getElementById('lore-new-category');
     const opt = document.createElement('option');
@@ -3796,8 +4434,9 @@ function setupUIEventListeners() {
   // Add Persona (Settings tab)
   document.getElementById('personas-add-btn').onclick = () => {
     if (!STATE.personas) STATE.personas = [];
-    STATE.personas.push({ persona_id: generatePersonaId(), name: 'New Persona', description: '' });
+    STATE.personas.push({ persona_id: generatePersonaId(), name: tr('web_character_new'), description: '' });
     fillPersonasTable();
+    document.querySelector('#table-personas tr:last-child input').select();
   };
 
   // Add Stats Creator Studio
@@ -3827,11 +4466,12 @@ function setupUIEventListeners() {
     if (el) el.onchange = () => applyCreatorStatEditor(true);
   });
   document.getElementById('stats-add-btn').onclick = () => {
-    const id = document.getElementById('stats-new-id').value.trim();
     const name = document.getElementById('stats-new-name').value.trim();
+    if (!name) return document.getElementById('stats-new-name').focus();
+    const id = idForNew('stats-new-id', name, STATE.creatorData.stats, 'stat_id', 'stat');
     const note = (document.getElementById('stats-new-desc').value || '').trim();
     const type = document.getElementById('stats-new-type').value;
-    if (!id || !name) return;
+    if (!id) return;
     STATE.creatorData.stats.push({ stat_id: id, name, value_type: type, description: note, parameters: {} });
     fillCreatorStats();
     document.getElementById('stats-new-id').value = '';
@@ -3861,11 +4501,14 @@ function setupUIEventListeners() {
 
   // Add Entities Creator Studio
   document.getElementById('entities-add-btn').onclick = () => {
-    const id = document.getElementById('entities-new-id').value.trim();
     const type = document.getElementById('entities-new-type').value;
     const name = document.getElementById('entities-new-name').value.trim();
-    if (!id || !name) return;
+    if (!name) return document.getElementById('entities-new-name').focus();
+    const id = idForNew('entities-new-id', name, STATE.creatorData.entities, 'entity_id', 'character');
+    if (!id) return;
+    STATE.creatorActiveEntityId = id;
     STATE.creatorData.entities.push({ entity_id: id, entity_type: type, name, description: '', stats: {} });
+    refreshCreatorTypeSelect();
     fillCreatorEntities();
     document.getElementById('entities-new-id').value = '';
     document.getElementById('entities-new-name').value = '';
@@ -3873,10 +4516,12 @@ function setupUIEventListeners() {
 
   // Add Rules Creator Studio
   document.getElementById('rules-add-btn').onclick = () => {
-    const id = document.getElementById('rules-new-id').value.trim();
+    const typed = document.getElementById('rules-new-id').value.trim();
+    const id = newId('', typed, (STATE.creatorData.rules || []).map(r => r.rule_id), 'rule');
+    if (!STATE.creatorData.rules) STATE.creatorData.rules = [];
+    STATE.creatorActiveRuleId = id;
     const priority = parseInt(document.getElementById('rules-new-priority').value) || 0;
     const target = document.getElementById('rules-new-target').value.trim() || '*';
-    if (!id) return;
     STATE.creatorData.rules.push({
       rule_id: id,
       priority,
@@ -3889,9 +4534,9 @@ function setupUIEventListeners() {
   };
 
   const lorePop = document.getElementById('lore-populate-btn');
-  if (lorePop) lorePop.onclick = () => triggerPopulateTargets(['lore'], false);
+  if (lorePop) lorePop.onclick = () => triggerPopulateTargets(['lore']);
   const mapPop = document.getElementById('map-populate-btn');
-  if (mapPop) mapPop.onclick = () => triggerPopulateTargets(['map'], false);
+  if (mapPop) mapPop.onclick = () => triggerPopulateTargets(['map']);
   const assignStats = document.getElementById('entities-assign-stats-btn');
   if (assignStats) assignStats.onclick = () => {
     if (!STATE.creatorActiveEntityId || !STATE.creatorData) return;
@@ -3904,7 +4549,7 @@ function setupUIEventListeners() {
       }
     });
     fillCreatorEntities();
-    showStatus('Assigned defined stats to the selected entity.');
+    showStatus(tr('web_done'));
   };
 
   document.getElementById('cond-add-btn').onclick = () => {
@@ -3932,18 +4577,19 @@ function setupUIEventListeners() {
 
   // Add Map Locations Creator Studio
   document.getElementById('map-add-btn').onclick = () => {
-    const id = document.getElementById('map-new-id').value.trim();
     const name = document.getElementById('map-new-name').value.trim();
     const scale = document.getElementById('map-new-scale').value;
-    if (!id || !name) return;
+    if (!name) return document.getElementById('map-new-name').focus();
+    const id = idForNew('map-new-id', name, STATE.creatorData.locations, 'location_id', 'place');
+    if (!id) return;
     
     if (!STATE.creatorData.locations) STATE.creatorData.locations = [];
+    const n = STATE.creatorData.locations.length;
     STATE.creatorData.locations.push({
       location_id: id,
       name,
       scale,
-      x: 10 + Math.random() * 5,
-      y: 10 + Math.random() * 5
+      ...freeSpot(n)
     });
 
     fillCreatorMap();
@@ -3955,8 +4601,7 @@ function setupUIEventListeners() {
   document.getElementById('lore-add-btn').onclick = () => {
     const cat = document.getElementById('lore-new-category').value;
     const name = document.getElementById('lore-new-name').value.trim();
-    if (!name) return;
-    
+    if (!name) return document.getElementById('lore-new-name').focus();
     if (!STATE.creatorData.lore) STATE.creatorData.lore = [];
     STATE.creatorData.lore.push({
       entry_id: generatePersonaId(),
@@ -3972,10 +4617,11 @@ function setupUIEventListeners() {
 
   // Add setup questions Creator Studio
   document.getElementById('setup-add-btn').onclick = () => {
-    const id = document.getElementById('setup-new-id').value.trim();
     const question = document.getElementById('setup-new-question').value.trim();
     const type = document.getElementById('setup-new-type').value;
-    if (!id || !question) return;
+    if (!question) return document.getElementById('setup-new-question').focus();
+    const id = idForNew('setup-new-id', question.slice(0, 40), STATE.creatorData.setup_questions, 'setup_id', 'question');
+    if (!id) return;
 
     if (!STATE.creatorData.setup_questions) STATE.creatorData.setup_questions = [];
     STATE.creatorData.setup_questions.push({
@@ -3994,11 +4640,11 @@ function setupUIEventListeners() {
 
   // Add Event Creator Studio
   document.getElementById('events-add-btn').onclick = () => {
-    const id = document.getElementById('events-new-id').value.trim();
     const trigger = parseInt(document.getElementById('events-new-trigger').value) || 0;
     const title = document.getElementById('events-new-title').value.trim();
-    if (!id || !title) return;
-    
+    if (!title) return document.getElementById('events-new-title').focus();
+    const id = idForNew('events-new-id', title, STATE.creatorData.events, 'event_id', 'event');
+    if (!id) return;
     if (!STATE.creatorData.events) STATE.creatorData.events = [];
     STATE.creatorData.events.push({
       event_id: id,
@@ -4022,17 +4668,17 @@ function setupUIEventListeners() {
 
   // Apply populate preview (Creator Studio)
   document.getElementById('diff-apply-btn').onclick = async () => {
-    showStatus('Applying generated changes...');
+    showStatus(tr('web_saving'));
     try {
       const res = await fetch(`/api/creator/populate/apply?universe=${encodeURIComponent(STATE.selectedUniversePath)}`, {
         method: 'POST'
       });
       if (res.ok) {
         closeAllModals();
-        openCreatorStudio(STATE.selectedUniversePath);
-        showStatus('Populate applied successfully.');
+        await openCreatorStudio(STATE.selectedUniversePath);
+        showToast(tr('web_done'));
       } else {
-        alert('Failed to apply changes.');
+        await failed(await res.json().catch(() => ({})));
       }
     } catch(err) {
       console.error(err);
@@ -4051,7 +4697,7 @@ function setupUIEventListeners() {
 
   // New Universe creation
   document.getElementById('hub-create-btn').onclick = async () => {
-    const name = prompt('Enter a name for the new Universe:');
+    const name = await uiPrompt(tr('web_world_name_q'));
     if (!name) return;
     try {
       const res = await fetch('/api/universes/create', {
@@ -4059,10 +4705,15 @@ function setupUIEventListeners() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name })
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        refreshHub();
+        await refreshHub();
+        // An empty world cannot be played: one goes straight to writing it.
+        await openCreatorStudio(data.path);
+        document.querySelector('#view-creator [data-target="studio-tab-populate"]').click();
+        document.getElementById('pop-prompt').focus();
       } else {
-        alert('Failed to create universe.');
+        await failed(res.status === 409 ? tr('web_world_exists', { name }) : data);
       }
     } catch(err) {
       console.error(err);
@@ -4078,13 +4729,13 @@ function setupUIEventListeners() {
     hubImportFile.onchange = async () => {
       const file = hubImportFile.files && hubImportFile.files[0];
       if (!file) return;
-      showStatus('Importing universe...');
+      showStatus(tr('web_loading'));
       try {
         await uploadUniverseFile('/api/universes/import', file);
         await refreshHub();
-        showStatus('Universe imported.');
+        showToast(tr('web_imported'));
       } catch (err) {
-        alert(err.message || 'Failed to import universe.');
+        await failed(err);
       }
       hubImportFile.value = '';
     };
@@ -4097,13 +4748,13 @@ function setupUIEventListeners() {
     hubImportStFile.onchange = async () => {
       const file = hubImportStFile.files && hubImportStFile.files[0];
       if (!file) return;
-      showStatus('Importing SillyTavern card...');
+      showStatus(tr('web_loading'));
       try {
         await uploadUniverseFile('/api/universes/import-st', file);
         await refreshHub();
-        showStatus('SillyTavern card imported.');
+        showToast(tr('web_imported'));
       } catch (err) {
-        alert(err.message || 'Failed to import card.');
+        await failed(err);
       }
       hubImportStFile.value = '';
     };
@@ -4135,94 +4786,75 @@ function updateCalendarPreview() {
   const monthsStr = document.getElementById('cal-months').value;
   const months = monthsStr.split(',').map(s => s.trim()).filter(Boolean);
 
-  const monthName = months.length > 0 ? months[0] : 'Month 1';
-  document.getElementById('cal-preview-text').textContent = `Year 1, ${monthName} Day ${startDay}, ${String(startHour).padStart(2,'0')}:${String(startMinute).padStart(2,'0')}`;
+  const monthName = months.length > 0 ? months[0] : '1';
+  document.getElementById('cal-preview-text').textContent = tr('time_fmt', {
+    year: 1, month: monthName, day: startDay,
+    hour: String(startHour).padStart(2, '0'), minute: String(startMinute).padStart(2, '0'), phase: ''
+  }).replace(/\s*[(（]\s*[)）]/, '');
 }
+
+const POPULATE_TARGETS = ['meta', 'stats', 'entities', 'map', 'rules', 'events', 'lore'];
 
 async function triggerPopulate(previewOnly) {
-  const meta = document.getElementById('pop-target-meta').checked;
-  const stats = document.getElementById('pop-target-stats').checked;
-  const entities = document.getElementById('pop-target-entities').checked;
-  const map = document.getElementById('pop-target-map').checked;
-  const rules = document.getElementById('pop-target-rules').checked;
-  const events = document.getElementById('pop-target-events').checked;
-  const lore = document.getElementById('pop-target-lore').checked;
-
-  const targets = [];
-  if (meta) targets.push('meta');
-  if (stats) targets.push('stats');
-  if (entities) targets.push('entities');
-  if (map) targets.push('map');
-  if (rules) targets.push('rules');
-  if (events) targets.push('events');
-  if (lore) targets.push('lore');
-
-  if (targets.length === 0) {
-    alert('Please select at least one content target.');
-    return;
-  }
-
-  const promptText = document.getElementById('pop-prompt').value.trim();
-  const logContainer = document.getElementById('pop-log-container');
-  const logBox = document.getElementById('pop-logs');
-  logContainer.classList.remove('hidden');
-  logBox.textContent = 'Generating content... calling LLM backend...\n';
-
-  try {
-    const res = await fetch(`/api/creator/populate?universe=${encodeURIComponent(STATE.selectedUniversePath)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targets, prompt: promptText, preview: previewOnly })
-    });
-    
-    if (res.ok) {
-      const data = await res.json();
-      logBox.textContent += 'Generation complete!\n';
-      Object.entries(data.counts || {}).forEach(([target, made]) => {
-        const n = made && typeof made === 'object' ? `${made.added_locs} places, ${made.added_conns} ways` : Number(made);
-        logBox.textContent += n ? `  ${target}: ${n}\n` : `  ${target}: nothing new\n`;
-      });
-      if (previewOnly) {
-        renderColoredDiff(document.getElementById('diff-content'), data.diff || 'No changes proposed.');
-        openModal('modal-diff');
-      } else {
-        logBox.textContent += 'Changes written directly to the database.\n';
-        openCreatorStudio(STATE.selectedUniversePath);
-      }
-    } else {
-      const err = await res.json();
-      logBox.textContent += `Error: ${err.error || 'LLM generation failed.'}\n`;
-    }
-  } catch(err) {
-    console.error(err);
-    logBox.textContent += 'Connection error occurred.\n';
-  }
+  const targets = POPULATE_TARGETS.filter(t => document.getElementById(`pop-target-${t}`).checked);
+  if (!targets.length) return uiAlert(tr('web_pop_nothing'));
+  await populate(targets, document.getElementById('pop-prompt').value.trim(), previewOnly);
 }
 
-async function triggerPopulateTargets(targets, previewOnly) {
-  if (!STATE.selectedUniversePath) return;
-  showStatus('Generating content…');
+const triggerPopulateTargets = (targets) => populate(targets, '', false);
+
+// The AI writes `targets`. What was typed in the creator is saved first: the AI builds on it.
+async function populate(targets, promptText, previewOnly) {
+  if (!STATE.selectedUniversePath || STATE.populating) return;
+  if (creatorHasUnsavedWork() && !(await saveCreatorChanges())) return;
+  const buttons = ['pop-run-btn', 'pop-preview-btn', 'lore-populate-btn', 'map-populate-btn', 'creator-save-btn'].map(id => document.getElementById(id));
+  const logBox = document.getElementById('pop-logs');
+  STATE.populating = true;
+  buttons.forEach(b => { b.disabled = true; });
+  document.getElementById('pop-log-container').classList.remove('hidden');
+  const started = Date.now();
+  const tick = () => {
+    const text = tr('web_pop_working', { seconds: Math.round((Date.now() - started) / 1000) });
+    logBox.textContent = text;
+    showStatus(text);
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  const universe = STATE.selectedUniversePath;
   try {
-    const res = await fetch(`/api/creator/populate?universe=${encodeURIComponent(STATE.selectedUniversePath)}`, {
+    const res = await fetch(`/api/creator/populate?universe=${encodeURIComponent(universe)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targets, prompt: '', preview: !!previewOnly })
+      body: JSON.stringify({ targets, prompt: promptText, preview: !!previewOnly })
     });
     const data = await res.json().catch(() => ({}));
+    clearInterval(timer);
     if (!res.ok) {
-      alert(data.error || 'Populate failed.');
+      const known = explainError(data.error);
+      logBox.textContent = known.key ? known.text : `${known.text} ${data.error || ''}`;
+      await failed(data);
       return;
     }
+    const lines = Object.entries(data.counts || {}).map(([target, made]) => {
+      const n = made && typeof made === 'object' ? (made.added_locs || 0) + (made.added_conns || 0) : Number(made);
+      return `${tr(`web_pop_${target}`)} : ${n ? `+${n}` : tr('web_pop_none')}`;
+    });
     if (previewOnly) {
-      renderColoredDiff(document.getElementById('diff-content'), data.diff || 'No changes proposed.');
+      renderColoredDiff(document.getElementById('diff-content'), data.diff);
+      document.getElementById('diff-apply-btn').disabled = !data.diff;
       openModal('modal-diff');
-    } else {
-      await openCreatorStudio(STATE.selectedUniversePath);
-      showStatus('Populate applied.');
+    } else if (STATE.selectedUniversePath === universe) {
+      await openCreatorStudio(universe);
     }
+    logBox.textContent = lines.join('\n');
+    showToast(tr('web_done'));
   } catch (err) {
     console.error(err);
-    alert('Populate failed.');
+    logBox.textContent = tr('web_offline');
+  } finally {
+    clearInterval(timer);
+    STATE.populating = false;
+    buttons.forEach(b => { b.disabled = false; });
   }
 }
 
@@ -4269,6 +4901,7 @@ function applyWebModVisibility() {
   const timeUsable = isModUsable('axiom.time');
   _setVisible('#chat-clock-label', timeUsable);
   _setVisible('#timeline-clock', timeUsable);
+  _setVisible('#btn-undo-turn', isModUsable('axiom.turn'));
   _setVisible('.sidebar-mini-tabs [data-panel="tabletop-timeline-list"]', timeUsable);
   if (!timeUsable) {
     const tlPanel = document.getElementById('tabletop-timeline-list');
@@ -4295,7 +4928,6 @@ function applyWebModVisibility() {
   // Settings modal tabs & controls
   const providersUsable = isModUsable('axiom.providers');
   _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-llm"]', providersUsable);
-  _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-cloud"]', providersUsable);
   _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-image"]', illusUsable);
   _setVisible('#modal-settings .settings-tab-btn[data-target="settings-panel-memory"]', livingUsable);
   // If the currently active settings tab was just hidden, switch to the first visible tab.
@@ -4362,8 +4994,8 @@ async function checkSessionIntegrity() {
     if (!res.ok) return;
     const data = await res.json();
     if (data.ok === false) {
-      const n = Object.keys(data.mismatches || {}).length;
-      showStatus(tr('integrity_warning') || `State cache mismatch on ${n} entit${n === 1 ? 'y' : 'ies'}.`);
+      console.warn('State cache mismatch', data.mismatches);
+      showStatus(tr('integrity_mismatch'));
     }
   } catch (err) {
     console.error(err);
@@ -4383,32 +5015,28 @@ function showStatus(msg) {
 
 // ── Story Memory editor (facts / beliefs / mental models) ──
 async function openMemoryEditor() {
-  if (!STATE.activeSession) {
-    alert(tr('memory_browser_no_session') || 'Load a game to browse its memory.');
-    return;
-  }
-  STATE.memoryTab = 'models';
+  if (!STATE.activeSession) return uiAlert(tr('memory_browser_no_session'));
   STATE.memorySelectedId = null;
-  document.querySelectorAll('#memory-tabs .settings-tab-btn').forEach((b, i) => {
-    b.classList.toggle('active', i === 0);
-  });
+  showMemoryTab('story');
   openModal('modal-memory');
   await loadMemoryData();
+}
+
+function showMemoryTab(tab) {
+  STATE.memoryTab = tab;
+  document.querySelectorAll('#memory-tabs .settings-tab-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-memory-tab') === tab);
+  });
 }
 
 async function loadMemoryData() {
   try {
     const res = await fetch('/api/session/memory');
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showStatus(err.error || 'Failed to load memory');
-      return;
-    }
+    if (!res.ok) return failed(await res.json().catch(() => ({})));
     STATE.memoryData = await res.json();
     renderMemoryList();
   } catch (err) {
     console.error(err);
-    showStatus('Failed to load memory');
   }
 }
 
@@ -4417,27 +5045,37 @@ function renderMemoryList() {
   if (!root) return;
   const data = STATE.memoryData || { facts: [], beliefs: [], mental_models: [] };
   const tab = STATE.memoryTab || 'models';
-  const addBtn = document.getElementById('memory-add-fact-btn');
-  if (addBtn) addBtn.style.display = tab === 'facts' ? '' : 'none';
+  document.getElementById('memory-add-fact-btn').hidden = tab !== 'facts';
+  document.getElementById('memory-edit-btn').hidden = tab === 'story' || STATE.memorySelectedId == null;
+  document.getElementById('memory-delete-btn').hidden = tab === 'story' || STATE.memorySelectedId == null;
+  document.getElementById('memory-extract-btn').hidden = data.living === false;
+  document.getElementById('memory-hint').textContent = tr(tab === 'story' ? 'web_mem_story_d' : 'web_mem_list_d');
+
+  if (tab === 'story') {
+    root.innerHTML = data.story
+      ? `<div class="memory-story">${formatMarkdown(data.story)}</div>`
+      : `<p class="empty-state">${escapeHtml(tr(data.living === false ? 'web_mem_off' : 'web_mem_story_none'))}</p>`;
+    return;
+  }
 
   let rows = [];
   if (tab === 'facts') {
     rows = (data.facts || []).map(f => ({
       id: f.fact_id,
       title: f.statement,
-      meta: `T${f.turn_id} · ${f.fact_type}${(f.entities && f.entities.length) ? ' · ' + f.entities.join(', ') : ''}`,
+      meta: [tr('turn_fmt', { count: f.turn_id })].concat(f.entities || []).join(' · '),
     }));
   } else if (tab === 'beliefs') {
     rows = (data.beliefs || []).map(b => ({
       id: b.observation_id,
       title: b.statement,
-      meta: `${b.subject || tr('memory_browser_world') || '(world)'} · ${b.trend || ''} · T${b.updated_turn_id}`,
+      meta: `${b.subject || tr('memory_browser_world')} · ${tr('turn_fmt', { count: b.updated_turn_id })}`,
     }));
   } else {
     rows = (data.mental_models || []).map(m => ({
       id: m.model_id,
       title: m.summary,
-      meta: `${m.subject || tr('memory_browser_world') || '(world)'} · T${m.updated_turn_id}`,
+      meta: `${m.subject || tr('memory_browser_world')} · ${tr('turn_fmt', { count: m.updated_turn_id })}`,
     }));
   }
 
@@ -4445,7 +5083,7 @@ function renderMemoryList() {
     const emptyKey = tab === 'facts'
       ? 'memory_browser_empty_facts'
       : (tab === 'beliefs' ? 'memory_browser_empty_beliefs' : 'memory_browser_empty_models');
-    root.innerHTML = `<p class="hint">${tr(emptyKey) || 'Nothing here yet.'}</p>`;
+    root.innerHTML = `<p class="empty-state">${escapeHtml(tr(emptyKey))}</p>`;
     return;
   }
 
@@ -4463,7 +5101,9 @@ function renderMemoryList() {
     el.onclick = () => {
       STATE.memorySelectedId = Number(el.getAttribute('data-id'));
       renderMemoryList();
+      root.querySelector('.memory-row.selected')?.focus();
     };
+    el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
   });
 }
 
@@ -4476,7 +5116,7 @@ async function memoryMutate(path, body) {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.disabled || data.error) {
-    alert(data.error || 'Memory update failed');
+    await failed(data);
     return null;
   }
   if (data.memory) {
@@ -4488,7 +5128,7 @@ async function memoryMutate(path, body) {
 }
 
 async function memoryAddFact() {
-  const statement = prompt(tr('memory_browser_col_fact') || 'Fact', '');
+  const statement = await uiPrompt(tr('memory_browser_col_fact'), '', { area: true });
   if (statement == null) return;
   const text = statement.trim();
   if (!text) return;
@@ -4497,7 +5137,6 @@ async function memoryAddFact() {
 
 async function memoryEditSelected() {
   if (STATE.memorySelectedId == null) {
-    alert(tr('memory_browser_select_row') || 'Select a row first.');
     return;
   }
   const tab = STATE.memoryTab;
@@ -4505,7 +5144,7 @@ async function memoryEditSelected() {
   if (tab === 'facts') {
     const f = (data.facts || []).find(x => x.fact_id === STATE.memorySelectedId);
     if (!f) return;
-    const statement = prompt(tr('memory_browser_col_fact') || 'Fact', f.statement);
+    const statement = await uiPrompt(tr('memory_browser_col_fact'), f.statement, { area: true });
     if (statement == null) return;
     await memoryMutate('/api/session/memory/fact', {
       action: 'update', fact_id: f.fact_id, statement: statement.trim(),
@@ -4513,9 +5152,9 @@ async function memoryEditSelected() {
   } else if (tab === 'beliefs') {
     const b = (data.beliefs || []).find(x => x.observation_id === STATE.memorySelectedId);
     if (!b) return;
-    const statement = prompt(tr('memory_browser_col_belief') || 'Belief', b.statement);
+    const statement = await uiPrompt(tr('memory_browser_col_belief'), b.statement, { area: true });
     if (statement == null) return;
-    const subject = prompt(tr('memory_browser_col_subject') || 'Subject', b.subject || '');
+    const subject = await uiPrompt(tr('memory_browser_col_subject'), b.subject || '', { empty: true });
     if (subject == null) return;
     await memoryMutate('/api/session/memory/belief', {
       action: 'update',
@@ -4526,9 +5165,9 @@ async function memoryEditSelected() {
   } else {
     const m = (data.mental_models || []).find(x => x.model_id === STATE.memorySelectedId);
     if (!m) return;
-    const summary = prompt(tr('memory_browser_col_profile') || 'Profile', m.summary);
+    const summary = await uiPrompt(tr('memory_browser_col_profile'), m.summary, { area: true });
     if (summary == null) return;
-    const subject = prompt(tr('memory_browser_col_subject') || 'Subject', m.subject || '');
+    const subject = await uiPrompt(tr('memory_browser_col_subject'), m.subject || '', { empty: true });
     if (subject == null) return;
     await memoryMutate('/api/session/memory/model', {
       action: 'update',
@@ -4541,10 +5180,9 @@ async function memoryEditSelected() {
 
 async function memoryDeleteSelected() {
   if (STATE.memorySelectedId == null) {
-    alert(tr('memory_browser_select_row') || 'Select a row first.');
     return;
   }
-  if (!confirm(tr('memory_browser_delete_confirm') || 'Delete this memory entry?')) return;
+  if (!(await uiConfirm(tr('memory_browser_delete_confirm'), tr('delete')))) return;
   const tab = STATE.memoryTab;
   if (tab === 'facts') {
     await memoryMutate('/api/session/memory/fact', {
@@ -4562,49 +5200,31 @@ async function memoryDeleteSelected() {
 }
 
 async function memoryExtractNow() {
-  showStatus(tr('memory_extracting') || 'Distilling memory from recent story…');
+  if (!STATE.activeSession) return uiAlert(tr('memory_browser_no_session'));
+  const btn = document.getElementById('memory-extract-btn');
+  btn.disabled = true;
+  showStatus(tr('memory_extracting'));
+  document.getElementById('memory-hint').textContent = tr('memory_extracting');
   try {
-    // Relative URL — must be same origin as the page (127.0.0.1 vs localhost).
     const res = await fetch('/api/session/memory/extract', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const errMsg = data.error || `Extract failed (HTTP ${res.status})`;
-      alert(errMsg);
-      showStatus(errMsg);
-      return;
-    }
+    if (!res.ok || data.status === 'error') return await failed(data);
     if (data.memory) {
       STATE.memoryData = data.memory;
       STATE.memorySelectedId = null;
-      // Jump to Facts so a successful extract is visible (Profiles is default tab).
-      STATE.memoryTab = 'facts';
-      document.querySelectorAll('#memory-tabs .settings-tab-btn').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-memory-tab') === 'facts');
-      });
-      renderMemoryList();
+      if ((data.facts_stored || 0) > 0) showMemoryTab('facts');  // where the news is
     }
-    const msg = data.message || data.error || `Stored ${data.facts_stored || 0} fact(s).`;
-    showStatus(msg);
-    if (data.status === 'skipped' || data.status === 'error') {
-      alert(msg);
-    } else if ((data.facts_stored || 0) > 0) {
-      showStatus(msg);
-    }
+    showToast(data.status === 'skipped' ? tr('web_mem_nothing_new') : tr('memory_extracted_fmt', { count: data.facts_stored || 0 }));
   } catch (err) {
     console.error(err);
-    // Browser "Could not connect" / Failed to fetch — network or server process gone.
-    const detail = (err && err.message) ? err.message : String(err);
-    const hint =
-      `Could not reach the web server for memory extract (${detail}).\n\n` +
-      `Check: (1) terminal still running python main_web.py, ` +
-      `(2) open the app at the same host as the server (use http://127.0.0.1:8000 not file://), ` +
-      `(3) if you restarted the server, re-open the save so a session is loaded.`;
-    alert(hint);
-    showStatus('Extract failed — server not reachable');
+    await failed(err);
+  } finally {
+    btn.disabled = false;
+    renderMemoryList();
   }
 }
 
@@ -4629,69 +5249,96 @@ function showImagePlaceholder() {
 }
 
 async function openCheckpointDialog() {
-  if (!STATE.activeSession) return;
+  if (!STATE.activeSession || STATE.isGenerating) return;
+  const now = STATE.activeSession.turn_id || 0;
+  let turns = [];
   try {
     const res = await fetch('/api/session/checkpoints');
-    const checkpoints = res.ok ? await res.json() : [];
-    const list = document.getElementById('checkpoint-list');
-    if (!list) return;
-    list.innerHTML = '';
-    const turns = Array.isArray(checkpoints) ? checkpoints.slice().reverse() : [];
-    if (!turns.length && STATE.activeSession.turn_id != null) {
-      for (let t = STATE.activeSession.turn_id; t >= 0; t--) turns.push(t);
-    }
-    turns.forEach((turn, i) => {
-      const li = document.createElement('li');
-      li.className = 'checkpoint-item' + (i === 0 ? ' selected' : '');
-      li.dataset.turn = turn;
-      li.textContent = tr('turn_fmt', { count: turn }) || `Turn ${turn}`;
-      li.onclick = () => {
-        list.querySelectorAll('.checkpoint-item').forEach(el => el.classList.remove('selected'));
-        li.classList.add('selected');
-        STATE.pendingCheckpointTurn = parseInt(turn, 10);
-      };
-      list.appendChild(li);
-    });
-    STATE.pendingCheckpointTurn = turns.length ? parseInt(turns[0], 10) : 0;
-    openModal('modal-checkpoints');
+    if (res.ok) turns = (await res.json()).map(Number);
   } catch (err) {
     console.error(err);
-    alert('Could not load checkpoints.');
+    return;
   }
+  if (!turns.length) turns = Array.from({ length: now + 1 }, (_, i) => i);
+  turns = turns.filter(t => t < now).sort((a, b) => b - a);
+  // Each turn is known by what the player did.
+  const said = {};
+  (STATE.activeSession.history || []).forEach(ev => {
+    if (ev.event_type !== 'user_input') return;
+    const text = (ev.payload && ev.payload.text) || (typeof ev.payload === 'string' ? ev.payload : '');
+    said[ev.turn_id] = text === CONTINUE_PROMPT ? tr('web_continue_story') : text;
+  });
+  const list = document.getElementById('checkpoint-list');
+  list.innerHTML = '';
+  STATE.pendingCheckpointTurn = turns.length ? turns[0] : null;
+  document.getElementById('checkpoint-apply-btn').disabled = !turns.length;
+  if (!turns.length) list.innerHTML = `<li class="empty-state">${escapeHtml(tr('web_no_turn_yet'))}</li>`;
+  turns.forEach((turn, i) => {
+    const li = document.createElement('li');
+    li.className = 'checkpoint-item' + (i === 0 ? ' selected' : '');
+    li.tabIndex = 0;
+    li.innerHTML = `<div class="save-name">${escapeHtml(tr('turn_fmt', { count: turn }))}</div>
+      <div class="save-meta clamp">${escapeHtml(turn === 0 ? tr('web_story_start') : (said[turn] || ''))}</div>`;
+    li.onclick = () => {
+      list.querySelectorAll('.checkpoint-item').forEach(el => el.classList.toggle('selected', el === li));
+      STATE.pendingCheckpointTurn = turn;
+    };
+    li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); } };
+    list.appendChild(li);
+  });
+  openModal('modal-checkpoints');
 }
 
 async function applyCheckpointRewind() {
-  const turn = STATE.pendingCheckpointTurn;
-  if (turn == null) return;
-  if (!confirm(`Rewind session back to turn ${turn}? This will permanently remove all actions taken after it.`)) return;
-  showStatus('Rewinding...');
+  if (STATE.pendingCheckpointTurn == null) return;
+  if (await rewindTo(STATE.pendingCheckpointTurn)) closeAllModals();
+}
+
+// One click back; the action is put back in the writing box, to be said otherwise.
+async function undoLastTurn() {
+  const turn = STATE.activeSession && STATE.activeSession.turn_id;
+  if (!turn) return;
+  const last = (STATE.activeSession.history || []).filter(ev => ev.event_type === 'user_input' && ev.turn_id === turn).pop();
+  const text = last && last.payload && last.payload.text;
+  if (!(await rewindTo(turn - 1, tr('web_undo_q')))) return;
+  const input = document.getElementById('chat-input');
+  if (text && text !== CONTINUE_PROMPT && !input.value) input.value = text;
+  fitInput();
+}
+
+// Resolves to true when the game went back.
+async function rewindTo(turn, question) {
+  if (STATE.isGenerating) return false;
+  if (!(await uiConfirm(question || tr('web_go_back_q', { turn }), tr('web_go_back_ok')))) return false;
+  showStatus(tr('web_loading'));
   try {
     const res = await fetch('/api/session/rewind', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target_turn_id: turn })
     });
-    if (res.ok) {
-      STATE.activeSession = Object.assign({}, STATE.activeSession, await res.json());
-      rebuildChatFromHistory();
-      await refreshTabletopState();
-      closeAllModals();
-      showStatus('Rewind completed.');
-      if (STATE.activeSession.backup_failed) alert(tr('rewind_backup_failed'));
-    } else {
-      alert('Failed to rewind session.');
+    if (!res.ok) {
+      await failed(await res.json().catch(() => ({})));
+      return false;
     }
+    forgetChanges(turn + 1);
+    STATE.activeSession = Object.assign({}, STATE.activeSession, await res.json());
+    rebuildChatFromHistory();
+    await refreshTabletopState();
+    const chat = document.getElementById('chat-history');
+    chat.scrollTop = chat.scrollHeight;
+    showToast(tr('web_went_back', { turn }));
+    if (STATE.activeSession.backup_failed) await uiAlert(tr('rewind_backup_failed'));
+    return true;
   } catch (err) {
     console.error(err);
+    return false;
   }
 }
 
 async function runCanonize(preview) {
-  if (!STATE.activeSession) {
-    alert('Start a session first.');
-    return;
-  }
-  showStatus(tr('canonize_running') || 'Canonizing recent story…');
+  if (!STATE.activeSession || STATE.isGenerating) return;
+  showToast(tr('web_canonize_working'));
   try {
     const res = await fetch('/api/session/canonize', {
       method: 'POST',
@@ -4700,28 +5347,24 @@ async function runCanonize(preview) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data.error || 'Canonize failed.';
-      showStatus(msg);
-      if (preview) alert(msg);
+      await failed(data);
       return;
     }
     if (data.applied) {
-      const counts = data.counts || {};
-      showStatus(tr('canon_applied_msg') || `Canon applied (${counts.entities || 0} entities, ${counts.lore || 0} lore).`);
+      showToast(tr('web_done'));
       return;
     }
     if (!data.diff && !(data.diffs && data.diffs.length)) {
-      showStatus(tr('canon_none_msg') || 'Nothing new to canonize.');
+      showToast(tr('web_canonize_none'));
       return;
     }
     STATE.canonPreview = data;
     renderCanonizePicker(data);
     openModal('modal-canonize');
-    showStatus('Review the canonize preview.');
+    showStatus(tr('ready'));
   } catch (err) {
     console.error(err);
-    showStatus('Canonize failed.');
-    if (preview) alert('Canonize failed.');
+    await failed(err);
   }
 }
 
@@ -4732,7 +5375,7 @@ function renderCanonizePicker(data) {
   const lore = data.lore_entries || [];
   const ents = data.entities || [];
   if (!lore.length && !ents.length) {
-    box.innerHTML = '<p class="hint">Nothing new to pick.</p>';
+    box.innerHTML = `<p class="empty-state">${escapeHtml(tr('web_canonize_none'))}</p>`;
   }
   lore.forEach((entry, i) => {
     const id = `canon-lore-${i}`;
@@ -4741,7 +5384,7 @@ function renderCanonizePicker(data) {
     wrap.innerHTML = `
       <input type="checkbox" id="${id}" data-kind="lore" data-idx="${i}" checked>
       <div>
-        <strong>${escapeHtml(entry.name || 'Untitled')}</strong>
+        <strong>${escapeHtml(entry.name || '—')}</strong>
         <span class="save-meta"> ${escapeHtml(entry.category || 'General')}${entry.keywords ? ' · ' + escapeHtml(entry.keywords) : ''}</span>
         <div class="canon-pick-body">${escapeHtml(entry.content || '')}</div>
       </div>
@@ -4755,7 +5398,7 @@ function renderCanonizePicker(data) {
     wrap.innerHTML = `
       <input type="checkbox" id="${id}" data-kind="entity" data-idx="${i}" checked>
       <div>
-        <strong>${escapeHtml(ent.name || 'Unnamed')}</strong>
+        <strong>${escapeHtml(ent.name || '—')}</strong>
         <span class="save-meta"> ${escapeHtml(ent.entity_type || 'npc')}</span>
         <div class="canon-pick-body">${escapeHtml(ent.description || '')}</div>
       </div>
@@ -4781,12 +5424,11 @@ async function applyCanonizeSelection() {
     }
   });
   if (!lore.length && !entities.length) {
-    alert('Tick at least one entry, or cancel.');
-    return;
+    return uiAlert(tr('web_tick_one'));
   }
   const scopeEl = document.querySelector('input[name="canon-scope"]:checked');
   const scope = (scopeEl && scopeEl.value) || 'save';
-  showStatus('Applying selected canon…');
+  showStatus(tr('web_saving'));
   try {
     const res = await fetch('/api/session/canonize/apply', {
       method: 'POST',
@@ -4796,49 +5438,68 @@ async function applyCanonizeSelection() {
     const data = await res.json().catch(() => ({}));
     STATE.canonPreview = null;
     if (!res.ok) {
-      alert(data.error || 'Failed to apply canonize.');
+      await failed(data);
       return;
     }
     closeAllModals();
-    const n = (data.counts && data.counts.lore) || lore.length;
-    const where = data.scope === 'world' ? 'world lorebook' : 'this save only';
-    showStatus(`Canon applied (${n} lore) — ${where}.`);
+    showToast(tr('web_done'));
   } catch (err) {
     console.error(err);
-    alert('Failed to apply canonize.');
+    await failed(err);
   }
 }
 
+// The models the AI typed in the form offers (saved or not).
 async function openModelBrowser() {
-  const list = document.getElementById('model-list');
-  if (!list) return;
-  list.innerHTML = '<li class="checkpoint-item">Loading…</li>';
+  stashAiFields();
+  STATE.models = null;
+  document.getElementById('model-search').value = '';
+  renderModelList();
   openModal('modal-models');
+  document.querySelectorAll('#modal-models .modal-close').forEach(b => { b.onclick = () => openModal('modal-settings'); });
   try {
-    const res = await fetch('/api/models');
-    const data = res.ok ? await res.json() : { models: [] };
-    const models = data.models || [];
-    list.innerHTML = '';
-    if (!models.length) {
-      list.innerHTML = '<li class="checkpoint-item">No models returned.</li>';
-      return;
-    }
-    models.forEach(mid => {
-      const li = document.createElement('li');
-      li.className = 'checkpoint-item';
-      li.textContent = mid;
-      li.onclick = () => {
-        const local = ['universal', 'ollama'].includes(document.getElementById('setting-llm-backend').value);
-        const field = document.getElementById(local ? 'setting-universal-model' : 'setting-cloud-model');
-        if (field) field.value = mid;
-        closeAllModals();
-        openModal('modal-settings');
-      };
-      list.appendChild(li);
+    const res = await fetch('/api/models', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ config: STATE.config })
     });
+    const data = await res.json().catch(() => ({}));
+    STATE.models = data.models || [];
+    STATE.modelsError = data.error || '';
   } catch (err) {
-    list.innerHTML = '<li class="checkpoint-item">Failed to list models.</li>';
+    STATE.models = [];
   }
+  renderModelList();
+}
+
+function renderModelList() {
+  const list = document.getElementById('model-list');
+  if (!STATE.models) {
+    list.innerHTML = `<li class="empty-state">${escapeHtml(tr('loading_models'))}</li>`;
+    return;
+  }
+  const wanted = document.getElementById('model-search').value.trim().toLowerCase();
+  const models = STATE.models.filter(m => m.toLowerCase().includes(wanted)).sort();
+  list.innerHTML = '';
+  if (!models.length) {
+    const why = STATE.modelsError ? explainError(STATE.modelsError).text : tr('web_ai_no_models');
+    list.innerHTML = `<li class="empty-state">${escapeHtml(wanted ? '—' : why)}</li>`;
+    return;
+  }
+  models.forEach(mid => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'checkpoint-item w-100';
+    btn.textContent = mid;
+    btn.onclick = () => {
+      const local = isLocalAi(document.getElementById('setting-llm-backend').value);
+      document.getElementById(local ? 'setting-universal-model' : 'setting-cloud-model').value = mid;
+      openModal('modal-settings');
+    };
+    li.appendChild(btn);
+    list.appendChild(li);
+  });
 }
 
 async function saveUniverseParams() {
@@ -4855,8 +5516,8 @@ async function saveUniverseParams() {
         llm_top_p: topP,
       })
     });
-    if (res.ok) showStatus('Universe params saved.');
-    else alert('Failed to save universe params.');
+    if (res.ok) showToast(tr('web_saved'));
+    else await failed(await res.json().catch(() => ({})));
   } catch (err) {
     console.error(err);
   }
@@ -4901,7 +5562,7 @@ function renderSaveEntityList() {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'edit-save-entity-btn' + (STATE.editingSaveEntityId === ent.entity_id ? ' active' : '');
-    row.innerHTML = `<strong>${escapeHtml(ent.name || ent.entity_id)}</strong><span class="save-meta">${escapeHtml(ent.entity_type)} · ${escapeHtml(ent.entity_role)}</span>`;
+    row.innerHTML = `<strong>${escapeHtml(ent.name || ent.entity_id)}</strong><span class="save-meta">${escapeHtml(typeName({ type_id: ent.entity_type }))}</span>`;
     row.onclick = () => {
       STATE.editingSaveEntityId = ent.entity_id;
       renderSaveEntityList();
@@ -4918,11 +5579,11 @@ function renderSaveEntityStats() {
   if (!grid || !st) return;
   const ent = (st.entities || []).find(e => e.entity_id === STATE.editingSaveEntityId);
   if (!ent) {
-    header.textContent = 'Select an entity';
+    header.textContent = '';
     grid.innerHTML = '';
     return;
   }
-  header.textContent = `${ent.name} (${ent.entity_type})`;
+  header.textContent = ent.name;
   grid.innerHTML = '';
   const defs = st.stat_definitions || [];
   const shown = defs.filter(d => statAppliesToSaveEntity(d, ent.entity_type));
@@ -4935,7 +5596,7 @@ function renderSaveEntityStats() {
     wrap.className = 'form-group';
     const found = lookupEntityStat(ent.stats, def);
     const val = found.value != null ? found.value : '';
-    wrap.innerHTML = `<label>${escapeHtml(def.name || def.stat_id)}</label><input type="text" value="${escapeHtml(val)}">`;
+    wrap.innerHTML = `<label>${escapeHtml(def.name || def.stat_id)}</label><input type="text" aria-label="${escapeHtml(def.name || def.stat_id)}" value="${escapeHtml(fmtNum(val))}">`;
     wrap.querySelector('input').onchange = (e) => {
       if (!ent.stats) ent.stats = {};
       const writeKey = found.key || def.stat_id;
@@ -4945,7 +5606,7 @@ function renderSaveEntityStats() {
     grid.appendChild(wrap);
   });
   if (!rows.length) {
-    grid.innerHTML = `<span class="save-meta">No stats linked to type ${escapeHtml(ent.entity_type)}.</span>`;
+    grid.innerHTML = `<span class="save-meta">${escapeHtml(tr('web_no_stats'))}</span>`;
   }
 }
 
@@ -4984,7 +5645,7 @@ function renderSaveModifiers() {
   const items = STATE.editingSaveState.modifiers || [];
   box.innerHTML = '';
   if (!items.length) {
-    box.innerHTML = `<span class="save-meta">No temporary effects. Add one for arousal, a drug, adrenaline…</span>`;
+    box.innerHTML = `<p class="empty-state">${escapeHtml(tr('web_cr_none'))}</p>`;
     return;
   }
   items.forEach((m, idx) => {
@@ -4992,7 +5653,7 @@ function renderSaveModifiers() {
     row.className = 'inv-row';
     const name = (STATE.editingSaveNames || {})[m.entity_id] || m.entity_id;
     const sign = Number(m.delta) >= 0 ? '+' : '';
-    row.innerHTML = `<span>${escapeHtml(name)} · ${escapeHtml(m.stat_key)} ${sign}${m.delta}</span><span class="save-meta">${m.minutes_remaining} min</span>`;
+    row.innerHTML = `<span>${escapeHtml(name)} · ${escapeHtml(m.stat_key)} ${sign}${escapeHtml(fmtNum(m.delta))}</span><span class="save-meta">${escapeHtml(showMinutes(m.minutes_remaining))}</span>`;
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'btn-table-del';
@@ -5025,12 +5686,9 @@ function addSaveModifier() {
 
 function saveInvHolderLabel(it) {
   const names = STATE.editingSaveNames || {};
-  if (it.holder_kind === 'instance') {
-    const parent = (STATE.editingSaveState.inventory || []).find(x => x.instance_id === it.holder_id);
-    return parent ? `in ${escapeHtml(parent.name || parent.item_id)}` : `in ${escapeHtml(it.holder_id)}`;
-  }
-  if (it.holder_kind === 'location') return `at ${escapeHtml(names[it.holder_id] || it.holder_id)}`;
-  return `on ${escapeHtml(names[it.holder_id] || it.holder_id)}`;
+  if (it.holder_kind !== 'instance') return escapeHtml(names[it.holder_id] || it.holder_id);
+  const parent = (STATE.editingSaveState.inventory || []).find(x => x.instance_id === it.holder_id);
+  return escapeHtml(tr('web_in', { name: parent ? (parent.name || parent.item_id) : it.holder_id }));
 }
 
 function renderSaveInventory() {
@@ -5040,12 +5698,12 @@ function renderSaveInventory() {
   const items = STATE.editingSaveState.inventory || [];
   box.innerHTML = '';
   if (!items.length) {
-    box.innerHTML = `<span class="save-meta">No items yet. Add a purse, a toy, cash — whatever this run created.</span>`;
+    box.innerHTML = `<p class="empty-state">${escapeHtml(tr('web_cr_none'))}</p>`;
   }
   items.forEach((it, idx) => {
     const row = document.createElement('div');
     row.className = 'inv-row';
-    const label = `${escapeHtml(it.name || it.item_id)}${it.is_container ? ' [bag]' : ''}`;
+    const label = `${escapeHtml(it.name || it.item_id)}`;
     row.innerHTML = `<span>${label}</span><span class="save-meta">${saveInvHolderLabel(it)}</span>
       <input type="number" min="1" value="${it.quantity || 1}" style="width:64px;">
       <button type="button" class="btn-table-del">&times;</button>`;
@@ -5061,13 +5719,13 @@ function renderSaveInventory() {
     (STATE.editingSaveState.entities || []).forEach(e => {
       const o = document.createElement('option');
       o.value = `entity:${e.entity_id}`;
-      o.textContent = `On ${e.name}`;
+      o.textContent = e.name;
       holderSel.appendChild(o);
     });
     items.filter(i => i.is_container).forEach(i => {
       const o = document.createElement('option');
       o.value = `instance:${i.instance_id}`;
-      o.textContent = `In ${i.name || i.item_id}`;
+      o.textContent = tr('web_in', { name: i.name || i.item_id });
       holderSel.appendChild(o);
     });
   }
@@ -5082,12 +5740,12 @@ function renderSaveLore() {
     card.className = 'lore-edit-card';
     const emptyKw = !(entry.keywords || '').trim();
     card.innerHTML = `
-      <div class="form-group"><label>Name</label><input data-k="name" value="${escapeHtml(entry.name || '')}"></div>
-      <div class="form-group"><label>Category</label><input data-k="category" value="${escapeHtml(entry.category || '')}"></div>
-      <div class="form-group"><label>Keywords ${emptyKw ? '<span class="warn-empty-label">(empty — weaker recall)</span>' : ''}</label>
-        <input data-k="keywords" value="${escapeHtml(entry.keywords || '')}" class="${emptyKw ? 'warn-empty' : ''}"></div>
-      <div class="form-group"><label>Content</label><textarea data-k="content" rows="3">${escapeHtml(entry.content || '')}</textarea></div>
-      <button type="button" class="btn-table-del">Remove</button>`;
+      <div class="form-group"><label>${escapeHtml(tr('web_col_name'))}</label><input data-k="name" value="${escapeHtml(entry.name || '')}"></div>
+      <div class="form-group"><label>${escapeHtml(tr('web_cr_category'))}</label><input data-k="category" value="${escapeHtml(entry.category || '')}"></div>
+      <div class="form-group"><label>${escapeHtml(tr('web_cr_keywords'))}</label>
+        <input data-k="keywords" value="${escapeHtml(entry.keywords || '')}" placeholder="${escapeHtml(tr('web_cr_keywords_ph'))}" class="${emptyKw ? 'warn-empty' : ''}"></div>
+      <div class="form-group"><label>${escapeHtml(tr('web_cr_content'))}</label><textarea data-k="content" rows="3">${escapeHtml(entry.content || '')}</textarea></div>
+      <button type="button" class="btn-table-del">${escapeHtml(tr('remove'))}</button>`;
     card.querySelectorAll('input, textarea').forEach(el => {
       el.onchange = () => { entry[el.getAttribute('data-k')] = el.value; };
     });
@@ -5100,26 +5758,22 @@ function renderSaveLore() {
 }
 
 async function editSave(universePath, saveId, dbPath) {
-  showStatus('Loading save state...');
+  showStatus(tr('web_loading'));
   try {
     const q = new URLSearchParams({ save_id: saveId || '' });
     if (universePath) q.set('universe', universePath);
     if (dbPath) q.set('db', dbPath);
     const res = await fetch(`/api/saves/state?${q.toString()}`);
     if (!res.ok) {
-      let msg = 'Failed to load save state.';
-      try {
-        const err = await res.json();
-        if (err && err.error) msg += '\n' + err.error;
-      } catch (e) {}
-      alert(msg);
-      return;
+      return await failed(await res.json().catch(() => ({})));
     }
     const data = await res.json();
     STATE.editingSaveUniversePath = universePath;
     STATE.editingSaveId = saveId;
     STATE.editingSaveDbPath = dbPath || data.db_path || '';
     STATE.editingSaveState = data;
+    // The player first: it is mostly them one corrects.
+    (data.entities || []).sort((x, y) => (y.entity_type === 'player') - (x.entity_type === 'player'));
     STATE.editingSaveEntityId = (data.entities && data.entities[0] && data.entities[0].entity_id) || null;
     STATE.editingSaveNames = {};
     (data.entities || []).forEach(e => { STATE.editingSaveNames[e.entity_id] = e.name; });
@@ -5131,7 +5785,6 @@ async function editSave(universePath, saveId, dbPath) {
       document.getElementById('edit-save-toml-textarea').value = t.toml || '';
     }
 
-    document.getElementById('edit-save-title').textContent = `Edit Game State (${saveId.substring(0, 8)}…)`;
     switchSaveEditTab('entities');
     renderSaveEntityList();
     renderSaveEntityStats();
@@ -5139,15 +5792,15 @@ async function editSave(universePath, saveId, dbPath) {
     renderSaveLore();
     renderSaveModifiers();
     openModal('modal-edit-save');
-    showStatus('Save state loaded.');
+    showStatus(tr('ready'));
   } catch (err) {
     console.error(err);
-    alert('Error loading save state.');
+    await failed(err);
   }
 }
 
 async function submitSaveEdit() {
-  showStatus('Applying save state edits...');
+  showStatus(tr('web_saving'));
   try {
     const tomlPanel = document.getElementById('edit-save-panel-toml');
     const isTomlTab = tomlPanel && !tomlPanel.classList.contains('hidden');
@@ -5167,9 +5820,10 @@ async function submitSaveEdit() {
       if (res.ok) {
         closeAllModals();
         await refreshHub();
-        showStatus(data.status === 'no_change' ? 'No TOML changes detected.' : `Save edited (turn ${data.turn}).`);
+        await loadSetupSaves();
+        showToast(data.status === 'no_change' ? tr('save_edit_nochange_msg') : tr('web_saved'));
       } else {
-        alert(`Failed to apply TOML save edits: ${data.error || res.statusText}`);
+        await failed(data);
       }
       return;
     }
@@ -5191,17 +5845,16 @@ async function submitSaveEdit() {
       })
     });
     if (res.ok) {
-      const data = await res.json();
       closeAllModals();
       await refreshHub();
-      showStatus(`Save edited (turn ${data.turn}).`);
+      await loadSetupSaves();
+      showToast(tr('web_saved'));
     } else {
-      const err = await res.json();
-      alert(`Failed to apply save edits: ${err.error}`);
+      await failed(await res.json().catch(() => ({})));
     }
   } catch (err) {
     console.error(err);
-    alert('Error applying save edits.');
+    await failed(err);
   }
 }
 
@@ -5286,7 +5939,6 @@ const HELP_PAGES = {
     "time_model",
     "context_size",
     "test_connection",
-    "tab_cloud",
     "cloud_provider",
     "cloud_key",
     "cloud_model",
@@ -5426,7 +6078,6 @@ function explainCurrentPage() {
   
   const elements = HELP_PAGES[page] || [];
   if (elements.length > 0) {
-    html += `<h3 style="color: var(--blue); margin-bottom: 12px; font-size: 15px;">Elements:</h3>`;
     html += `<div style="display: flex; flex-direction: column; gap: 12px;">`;
     elements.forEach(el => {
       const elTitleKey = `doc_${page}_${el}_t`;
@@ -5518,7 +6169,7 @@ function renderHelpDirectory(searchQuery = '') {
   }
   
   if (container.children.length === 0) {
-    container.innerHTML = `<p style="color: var(--subtext); text-align: center; margin-top: 24px;">No documentation matches your search.</p>`;
+    container.innerHTML = `<p style="color: var(--subtext); text-align: center; margin-top: 24px;">${escapeHtml(tr('web_no_answer'))}</p>`;
   }
 }
 
@@ -5578,9 +6229,9 @@ function updateMultiplayerLobby() {
       const pObj = session.players.find(p => p.entity_id === pid);
       return pObj ? pObj.name : pid;
     });
-    statusSpan.textContent = `Waiting for: ${remainingNames.join(', ')}`;
+    statusSpan.textContent = tr('mp_waiting_for', { name: remainingNames.join(', ') });
   } else {
-    statusSpan.textContent = `All players ready! Resolving turn...`;
+    statusSpan.textContent = tr('web_writing');
   }
 
   const queuedContainer = document.getElementById('mp-queued-container');
@@ -5620,7 +6271,7 @@ async function illustrateCurrentScene() {
   if (!isModUsable('axiom.illustrations')) return;
   // "mock" (the default) draws a one-pixel test picture: say that nothing is set up.
   if ((STATE.config || {}).image_backend === 'mock') {
-    alert(tr('image_not_configured'));
+    uiAlert(tr('image_not_configured'));
     return;
   }
   const btn = document.getElementById('btn-illustrate-scene');
@@ -5645,13 +6296,11 @@ async function illustrateCurrentScene() {
       rebuildChatFromHistory({ animateLastNarrative: false });
       showStatus(tr('ready') || 'Ready.');
     } else {
-      alert(data.error || 'Failed to generate illustration.');
-      showStatus('Ready.');
+      await failed(data);
     }
   } catch (err) {
     console.error(err);
-    alert('Network error generating illustration.');
-    showStatus('Ready.');
+    await failed(err);
   } finally {
     const ph = document.getElementById('image-placeholder-bubble');
     if (ph) ph.remove();
@@ -5790,7 +6439,7 @@ function renderModsManager() {
 
   const summary = document.getElementById('mods-summary');
   if (summary) {
-    summary.textContent = `${mods.length} mod(s) • ${enabledCount} ${tr('mods_status_enabled').toLowerCase()} • ${disabledCount} ${tr('mods_status_disabled').toLowerCase()}`;
+    summary.textContent = `${mods.length} mods • ${enabledCount} ${tr('mods_status_enabled').toLowerCase()} • ${disabledCount} ${tr('mods_status_disabled').toLowerCase()}`;
   }
 
   const listEl = document.getElementById('mods-list');
@@ -5810,7 +6459,7 @@ function renderModsManager() {
     const sym = on ? '✔' : '✖';
     btn.innerHTML = `
       <div><strong>${escapeHtml(prio)}${sym} ${escapeHtml(m.name)}</strong> <span class="save-meta">(v${escapeHtml(m.version)})</span></div>
-      <div class="mods-list-item-sub">[${escapeHtml(m.category_icon || '🧩')} ${escapeHtml(m.category || '')}] ${escapeHtml(m.id)}</div>
+      <div class="mods-list-item-sub">${escapeHtml(m.category || '')}</div>
     `;
     btn.onclick = () => {
       STATE.selectedModId = m.id;
@@ -5878,11 +6527,8 @@ function renderModDetails(m) {
   }
 
   document.getElementById('mods-detail-badges').innerHTML = `
-    <span class="mods-badge">ID: ${escapeHtml(m.id)}</span>
-    <span class="mods-badge">v${escapeHtml(m.version)}</span>
     <span class="mods-badge ${statusCls}">${escapeHtml(statusText)}</span>
     <span class="mods-badge">${escapeHtml(m.category_icon || '🧩')} ${escapeHtml(m.category || '')}</span>
-    <span class="mods-badge">#${escapeHtml(m.priority)}</span>
   `;
 
   const noticeEl = document.getElementById('mods-detail-notice');
@@ -5895,7 +6541,7 @@ function renderModDetails(m) {
 
   document.getElementById('mods-detail-desc').textContent = (m.description || '').trim() || tr('mods_no_description');
 
-  const lines = [];
+  const lines = [`<code>${escapeHtml(m.id)}</code> v${escapeHtml(m.version)} · #${escapeHtml(m.priority)}`];
   lines.push(`<strong>${escapeHtml(tr('mods_meta_provides'))}:</strong> <code>${escapeHtml((m.provides || []).join(', ') || '—')}</code>`);
   if ((m.hooks || []).length) {
     lines.push(`<strong>${escapeHtml(tr('mods_meta_hooks_subscribed'))}:</strong> ${m.hooks.map(h => `<code>${escapeHtml(h)}</code>`).join(', ')}`);
@@ -5943,9 +6589,7 @@ async function toggleSelectedMod() {
   const newState = !currentlyOn;
 
   if (m.id === 'axiom.ui.web' && !newState) {
-    const ok = confirm(
-      `Disabling '${m.name}' (${m.id}) will prevent the Web interface from starting on next launch.\n\nRe-enable later with:\n  axiom mods enable axiom.ui.web\n\nContinue?`
-    );
+    const ok = await uiConfirm(tr('web_mod_disable_self'), tr('mods_btn_disable'));
     if (!ok) return;
   }
 
@@ -5957,26 +6601,26 @@ async function toggleSelectedMod() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      alert(data.error || 'Failed to toggle mod.');
+      await failed(data);
       return;
     }
     if (data.hot_result === 'next_launch') {
-      alert(tr(newState ? 'mods_enable_next_launch_notice' : 'mods_restart_required_notice'));
+      await uiAlert(tr(newState ? 'mods_enable_next_launch_notice' : 'mods_restart_required_notice'));
     } else if (newState && data.reason) {
-      alert(tr('mods_enable_failed', { mod_id: m.id, reason: data.reason }));
+      await uiAlert(tr('mods_enable_failed', { mod_id: m.id, reason: data.reason }));
     } else if (!newState) {
       if (Array.isArray(data.dependents) && data.dependents.length > 0) {
-        alert(tr('mods_dependents_disabled', { mod_id: m.id, dependents: data.dependents.join(', ') }));
+        await uiAlert(tr('mods_dependents_disabled', { mod_id: m.id, dependents: data.dependents.join(', ') }));
       }
     }
     await loadConfig();
     await refreshModsOverview();
     applyWebModVisibility();
     renderModsManager();
-    showStatus(`${m.id}: ${newState ? tr('mods_status_enabled') : tr('mods_status_disabled')}.`);
+    showToast(`${m.name} : ${newState ? tr('mods_status_enabled') : tr('mods_status_disabled')}`);
   } catch (err) {
     console.error(err);
-    alert('Network error toggling mod.');
+    await failed(err);
   }
 }
 
@@ -6092,7 +6736,7 @@ async function generateModFromWeb(problem = '') {
     if (!data.tests_passed) showModProblem(data.error_report || '');
   } catch (err) {
     console.error(err);
-    if (statusEl) statusEl.textContent = tr('mod_creator_error', { reason: 'network' });
+    if (statusEl) statusEl.textContent = tr('web_offline');
   } finally {
     if (genBtn) genBtn.disabled = false;
   }
@@ -6132,7 +6776,7 @@ async function applyGeneratedModFromWeb() {
     renderModsManager();
   } catch (err) {
     console.error(err);
-    alert('Network error installing mod.');
+    await failed(err);
   } finally {
     if (applyBtn) applyBtn.disabled = false;
   }

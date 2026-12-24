@@ -76,6 +76,12 @@ _IMAGE_CONTENT_TYPES = {
     ".gif": "image/gif",
 }
 _MAX_JSON_BODY_BYTES = 20 * 1024 * 1024
+# The page runs its own script and nothing else: a text of the AI that would slip through
+# the escaping of app.js still could not run anything.
+_PAGE_POLICY = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob: https: http:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
 
 
 def _get_assets_base_dir() -> Path:
@@ -516,7 +522,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         # Serve static files
         if path == "/":
-            self.serve_file(WEB_DIR / "index.html", "text/html")
+            self.serve_file(WEB_DIR / "index.html", "text/html; charset=utf-8", {"Content-Security-Policy": _PAGE_POLICY})
         elif path == "/style.css":
             self.serve_file(WEB_DIR / "style.css", "text/css")
         elif path == "/app.js":
@@ -643,7 +649,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def serve_file(self, file_path: Path, content_type: str):
+    def serve_file(self, file_path: Path, content_type: str, headers: dict[str, str] | None = None):
         if not file_path.exists():
             self.send_error_json(404, f"File not found: {file_path.name}")
             return
@@ -653,6 +659,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             self.send_cors_headers()
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(content)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(content)
         except Exception as exc:
@@ -861,7 +870,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             # Load translation dictionary for configured language
             try:
                 cfg = load_config()
-                lang = getattr(cfg, "language", "en")
+                # ?lang= : the first launch shows a language before anything is saved
+                lang = query_params.get("lang", [""])[0] or getattr(cfg, "language", "en")
                 dicts = get_translations_dict()
                 lang_dict = dicts.get(lang, dicts.get("en", {}))
                 self.send_json(lang_dict)
@@ -972,10 +982,12 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     if p.suffix == ".db" or (p.is_dir() and not p.name.startswith(".")):
                         # Load saves (compile fresh folder universes on demand)
                         db_path = p
+                        uni_error = ""
                         if p.is_dir():
                             try:
                                 db_path = _ensure_universe_db(p)
-                            except Exception:
+                            except Exception as exc:
+                                uni_error = str(exc)
                                 db_path = p / ".axiom-cache" / "universe.db"
                         
                         saves = []
@@ -1012,6 +1024,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                             "description": uni_desc,
                             "path": str(p),
                             "is_folder": p.is_dir(),
+                            "error": uni_error,
                             "saves": saves
                         })
                 self.send_json(universes)
@@ -1180,6 +1193,17 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 })
             except Exception as exc:
                 self.send_error_json(500, str(exc))
+
+        elif path == "/api/session/names":
+            if not self._require_active_session():
+                return
+            try:
+                self.send_json(session_names(ACTIVE_SESSION._db_path))
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+
+        elif path == "/api/ai/status":
+            self.send_json(ai_status(load_config()))
 
         elif path == "/api/session/checkpoints":
             if not ACTIVE_SESSION:
@@ -1679,19 +1703,21 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/settings/test-connection":
+            # With the settings typed in the page ("config"), saved or not: one tests first.
+            from axiom.backends.failures import text
             try:
-                # What is typed in the form, saved or not.
-                import dataclasses
-                fields = {f.name for f in dataclasses.fields(AppConfig)}
-                cfg = dataclasses.replace(
-                    load_config(), **{k: v for k, v in payload.items() if k in fields and isinstance(v, str)}
-                )
-                from axiom.backends.failures import text
-                from axiom.session import resolve_llm_backend
-                llm = resolve_llm_backend(cfg)
-                self.send_json({"message": llm.problem() or text("ai_ready")})
+                cfg = _config_from_payload(payload)
+                error = _narrator(cfg).problem()
+                self.send_json({"ok": not error, "error": error, "message": error or text("ai_ready")})
             except Exception as exc:
-                self.send_json({"message": str(exc)})
+                self.send_json({"ok": False, "error": str(exc), "message": str(exc)})
+
+        elif path == "/api/models":
+            try:
+                models = _narrator(_config_from_payload(payload)).list_models()
+                self.send_json({"models": list(models or [])})
+            except Exception as exc:
+                self.send_json({"models": [], "error": str(exc)})
 
         elif path == "/api/universes/create":
             name = payload.get("name", "New Universe").strip()
@@ -3234,11 +3260,15 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 return
             try:
                 cfg = load_config()
+                if payload.get("language") in get_translations_dict():
+                    cfg.language = payload["language"]
                 turned_off = choose_mods(cfg, str(payload.get("choice", "")))
             except ValueError as exc:
                 self.send_error_json(400, str(exc))
                 return
             save_config(cfg)
+            from core.localization import reload_translations
+            reload_translations()  # the texts of the server follow the language chosen
             for mod_id in turned_off:
                 disable_mod_hot(mod_id)
             self.send_json({"status": "success", "turned_off": turned_off})
@@ -3492,10 +3522,69 @@ def run_living_memory_extract_now(*, force_catchup: bool = False) -> dict:
 
 
 def build_memory_snapshot() -> dict:
-    """Facts + beliefs + mental models for the active session (web Memory UI)."""
+    """The story so far + facts + beliefs + mental models (web Memory UI)."""
     if ACTIVE_SESSION is None:
         raise RuntimeError("No active session")
-    return ACTIVE_SESSION.get_memory_snapshot()
+    snapshot = ACTIVE_SESSION.get_memory_snapshot()
+    memory = ACTIVE_SESSION.kernel_registry.get_service("living_memory")
+    story = getattr(memory, "story_so_far", None)
+    snapshot["story"] = (
+        story(ACTIVE_SESSION._db_path, ACTIVE_SESSION._save_id, ACTIVE_SESSION._turn_id) if callable(story) else ""
+    )
+    from axiom.config import memory_mode_is_living
+    snapshot["living"] = memory_mode_is_living(load_config())
+    return snapshot
+
+
+def session_names(db_path: str) -> dict:
+    """What the page needs to show names instead of ids: places, characters, stats."""
+    names: dict = {"places": {}, "entities": {}, "stats": {}}
+    with get_connection(db_path) as conn:
+        for row in conn.execute("SELECT entity_id, name FROM Entities;"):
+            names["entities"][row["entity_id"]] = row["name"]
+        for row in conn.execute("SELECT location_id, name FROM Locations;"):
+            names["places"][row["location_id"]] = row["name"]
+        for row in conn.execute("SELECT stat_id, name, description, parameters FROM Stat_Definitions;"):
+            try:
+                params = json.loads(row["parameters"] or "{}")
+            except ValueError:
+                params = {}
+            params = params if isinstance(params, dict) else {}
+            names["stats"][row["stat_id"]] = {
+                "name": row["name"], "description": row["description"] or "",
+                "min": params.get("min"), "max": params.get("max"),
+            }
+    return names
+
+
+def _config_from_payload(payload: dict) -> AppConfig:
+    """The saved settings, with those of payload["config"] (not saved) on top."""
+    import dataclasses
+    cfg = load_config()
+    typed = payload.get("config")
+    if isinstance(typed, dict):
+        fields = {f.name for f in dataclasses.fields(AppConfig)} - {"mod_settings"}
+        cfg = dataclasses.replace(cfg, **{k: v for k, v in typed.items() if k in fields})
+    return cfg
+
+
+def _narrator(cfg: AppConfig):
+    """The AI these settings describe (the slot of axiom.turn only knows the saved ones)."""
+    from axiom.kernel.loader import get_kernel_registry
+    from axiom.session import resolve_llm_backend
+    providers = get_kernel_registry().get_service("providers")
+    return providers.get_backend(cfg) if providers is not None else resolve_llm_backend(cfg)
+
+
+def ai_status(cfg: AppConfig) -> dict:
+    """Can one play? {"ready", "backend", "error"}, without asking the AI for a text."""
+    backend = (cfg.llm_backend or "universal").lower().strip()
+    try:
+        llm = _narrator(cfg)
+        ready = llm.is_available() if backend in ("universal", "ollama") else True
+        return {"ready": bool(ready), "backend": backend, "error": "" if ready else "unreachable"}
+    except Exception as exc:  # noqa: BLE001 — "no key", "no provider": the page says what to do
+        return {"ready": False, "backend": backend, "error": str(exc)}
 
 
 def _resolve_universe_db_path(uni_path: str | None) -> str | None:
