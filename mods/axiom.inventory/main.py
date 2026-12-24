@@ -408,6 +408,19 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
             queue("; ".join(rejections))
 
 
+_MAX_WORLD_OBJECTS = 30
+
+
+def _objects_of_the_world(db_path: str) -> str:
+    """The objects written by the universe or by a mod (those born in play have no description)."""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT item_id, name, description FROM Item_Definitions WHERE description != '' "
+            "ORDER BY item_id LIMIT ?;", (_MAX_WORLD_OBJECTS,)
+        ).fetchall()
+    return "\n".join(f"- {r[1]} ({r[0]}): {' '.join(str(r[2]).split())[:200]}" for r in rows)
+
+
 def build_inventory_prompt_section(ctx: Any) -> dict[str, str] | None:
     """Dynamic prompt section builder providing the player's nested equipment/items."""
     db_path = getattr(ctx, "db_path", "")
@@ -420,12 +433,15 @@ def build_inventory_prompt_section(ctx: Any) -> dict[str, str] | None:
         tree = load_inventory_tree(db_path, save_id, at_turn)
         id_to_name = getattr(ctx, "id_to_name", None)
         text = format_inventory_prompt(tree, id_to_name)
+        parts = []
         if text and text.strip() != "(empty)":
-            return {
-                "position": "system",
-                "text": f"INVENTORY (nested: on person / in containers / at locations):\n{text}",
-                "depth": 4,
-            }
+            parts.append(f"INVENTORY (nested: on person / in containers / at locations):\n{text}")
+        objects = _objects_of_the_world(db_path)
+        if objects:
+            parts.append("OBJECTS OF THIS WORLD (they exist somewhere; bring one in when the story calls for "
+                         f"it, under its item_id):\n{objects}")
+        if parts:
+            return {"position": "system", "text": "\n\n".join(parts), "depth": 4}
     except Exception as err:
         logger.debug("[axiom.inventory] Error building prompt section: %s", err)
     return None

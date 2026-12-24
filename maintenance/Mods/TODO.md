@@ -76,7 +76,7 @@
   - [x] Serveur et pages web dans `axiom.ui.web` (2026-12-24) ; `main_web.py` n'est plus qu'un lanceur
   - [ ] `workers/` vers `axiom.ui.qt` (TICKET-154)
 - [x] Mods sans code : lore, stats, règles, consignes (`phase-2-mods-sans-code/`)
-  - [ ] Objets, personnages, lieux, événements (TICKET-152)
+  - [x] Objets, personnages, lieux, événements (TICKET-152, 2026-12-24)
 - [x] Installation tous / aucun / au choix (TICKET-153, 2026-12-24)
 - [x] Mod « chat minimal » `axiom.minimal_chat` (installation « tout décoché ») [M3] : respect de `step_context.auto_commit`
 - [x] Emplacements du tour (`output_fields` & `prompt_sections`) [M5, M6, TICKET-123] :

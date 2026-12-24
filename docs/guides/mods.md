@@ -103,9 +103,15 @@ myauthor.horror/
     ├── lore/moon.md             # lore entries
     ├── stats/definitions.toml   # gauges; parameters.start = value at the start
     ├── rules/madness.toml       # "when Sanity falls to 0, Mind becomes Mad"
+    ├── entities/hermit.toml     # characters
+    ├── locations/map.toml       # places and the ways between them
+    ├── items/lantern.toml       # objects (with a description: the narrator reads it)
+    ├── events/eclipse.toml      # events at a given time
     └── prompts/style.md         # instructions for the narrator
 ```
-The content is added to every game while the mod is on, whatever the universe; the files of the universe never change. On the same identifier, the universe wins, then the first mod of the order. When the mod is turned off its content is no longer used; its gauges come back with their value when it is turned on again. Any other file in `data/` is refused by `axiom mod test`. A mod with code may have a `data/` folder too. Items, characters and places are not supported yet.
+The content is added to every game while the mod is on, whatever the universe; the files of the universe never change. On the same identifier, the universe wins, then the first mod of the order. When the mod is turned off its content is no longer used; its gauges and characters come back as they were when it is turned on again, and an object that someone holds stays. Any other file in `data/` is refused by `axiom mod test`. A mod with code may have a `data/` folder too.
+
+A mod does not know the map of the universe it is played in: write `start` for "the place where the player begins", as an end of a connection, as `parent_id`, or as the `Location` of a character. Ways go in both directions. An event whose time has already passed when the mod is turned on happens on the next turn. A mod cannot bring a player character.
 
 ### C. Via manual scaffolding & live development
 ```bash

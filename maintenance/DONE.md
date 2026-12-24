@@ -1620,6 +1620,7 @@ mods en octobre. Pages vides ou en erreur à la génération.
 | TICKET-099| **Clés Fireworks intégrées expirées (2026-06-30) mais `BUILTIN_KEYS_ENABLED = True`** → un nouvel utilisateur est configuré par défaut sur des clés mortes | ✅ résolu (2026-12-24 : clés, interrupteur et réglage par défaut supprimés : chacun met sa clé, un nouveau joueur part sur l'IA locale) |
 | TICKET-150| **Myria : le joueur n'a pas de personnage** → tout objet, lieu ou stat donné au joueur est refusé, et l'IA reçoit la consigne de raconter un échec | ✅ résolu (2026-12-24 : fiche dans `universes/Myria/entities/player.toml` ; toute partie sans joueur en reçoit un, parties et copies existantes complétées) |
 | TICKET-151| **`axiom play` affiche toutes les introductions à la suite, avec la ligne `---VARIANT---`** (Myria en a deux), au lieu de la première | ✅ résolu (2026-12-24 : seule la première introduction est affichée et enregistrée) |
+| TICKET-152| Mods sans code : objets, personnages, lieux et événements n'étaient pas lus depuis `data/` | ✅ résolu (2026-12-24, `Mods/phase-2-mods-sans-code/`) |
 
 ### TICKET-099 — Clés intégrées expirées toujours proposées
 

@@ -421,7 +421,7 @@ def run_mod_new(args: argparse.Namespace) -> int:
         print("\nNext steps:")
         print(f"  1. Edit {created_dir}/{'data/' if args.type == 'content' else 'main.py'}")
         print(f"  2. Run tests: axiom mod test {created_dir}")
-        print(f"  3. Enable mod: axiom mod enable {args.mod_id}")
+        print(f"  3. Enable mod: axiom mods enable {args.mod_id}")
         return 0
     except (ValueError, FileExistsError) as err:
         print(f"Error creating mod: {err}", file=sys.stderr)

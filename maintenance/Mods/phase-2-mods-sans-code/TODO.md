@@ -6,6 +6,6 @@
 - [x] Valeur de départ d'une jauge (`parameters.start`), aussi pour les univers
 - [x] `axiom mod new --type content` ; erreurs expliquées par `validate` et `test` ; un mod vide est signalé
 - [x] Le créateur de mods par IA préfère un mod sans code quand il suffit
-- [ ] Objets, personnages, lieux, événements
+- [x] Objets, personnages, lieux, événements ; `start` = là où commence le joueur
 - [ ] Le chat minimal ne lit pas les consignes (il ne lit aucune section de prompt)
 - [ ] Essai avec une vraie IA

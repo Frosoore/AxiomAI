@@ -260,7 +260,8 @@ description = "The clockwork sun grinds to a halt."
 
 ## Items — `items/*.toml`
 
-Optional **definitions** only (name, category, whether it is a container).
+Optional **definitions** only (name, category, whether it is a container). The
+narrator is told about the ones that have a description (30 at most) and may bring them in.
 There is no world-template inventory: what a character carries or stashes
 appears during play (or in the save editor). Worlds like Myria may still
 ship a few named relics here.

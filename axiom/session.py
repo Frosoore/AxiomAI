@@ -570,7 +570,8 @@ class Session:
         ):
             return
         try:
-            apply_to_save(self._db_path, registry)
+            if apply_to_save(self._db_path, registry):
+                self._entity_names = None  # characters came or left
             self._mod_data_folders = folders
         except Exception:
             logger.exception("Content of the mods not applied to %s; session continues", self._db_path)

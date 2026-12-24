@@ -272,6 +272,36 @@ type = "set_status"
 stat = "Mind"
 value = "Mad"
 """,
+    "entities/hermit.toml": """entity_id = "old_hermit"
+entity_type = "npc"
+name = "The Old Hermit"
+description = "He watches the moon every night and knows how to calm the spectres."
+
+[stats]
+Location = "forgotten_crypt"
+""",
+    "locations/map.toml": """[[locations]]
+location_id = "forgotten_crypt"
+name = "The Forgotten Crypt"
+scale = "building"
+description = "Cold stairs, extinguished candles and a door that never quite closes."
+
+# "start" is the place where the player begins, in every universe.
+[[connections]]
+source_id = "start"
+target_id = "forgotten_crypt"
+distance_km = 3
+""",
+    "items/lantern.toml": """item_id = "silver_lantern"
+name = "Silver Lantern"
+description = "Its light keeps the spectres away."
+category = "tool"
+""",
+    "events/eclipse.toml": """event_id = "eclipse"
+trigger_minute = 1440
+title = "The moon goes out"
+description = "On the second day the moon disappears for an hour, and the spectres walk freely."
+""",
     "prompts/style.md": """Tell the story in a horror style: slow, unsettling, never explain everything.
 """,
 }

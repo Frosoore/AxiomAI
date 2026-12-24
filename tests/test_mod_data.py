@@ -152,7 +152,12 @@ def test_a_malformed_mod_is_turned_off_with_the_reason(world, config, tmp_path):
 
 
 @pytest.mark.parametrize("name, text, reason", [
-    ("items/lamp.toml", 'item_id = "lamp"', "not read"),
+    ("music/lamp.toml", 'item_id = "lamp"', "not read"),
+    ("entities/a.toml", 'entity_id = "a"\nentity_type = "player"', "player character"),
+    ("items/a.toml", 'item_id = "start"', "where the player begins"),
+    ("locations/map.toml", '[[locations]]\nlocation_id = "a"\nscale = "village"', "scale"),
+    ("locations/map.toml", '[[locations]]\nlocation_id = "a"\nparent_id = "b"', "not a location"),
+    ("locations/map.toml", '[[connections]]\nsource_id = "a"\ntarget_id = "b"', "at least one end"),
     ("rules/a.toml", 'rule_id = "a"\n[conditions]\nstat = "X"\ncomparator = "<"\nvalue = 1', "actions"),
     ("rules/a.toml", 'rule_id = "a"\n[[actions]]\ntype = "set_status"\nstat = "X"\nvalue = 1', "condition"),
     ("stats/definitions.toml", '[[definitions]]\nstat_id = "X"\nvalue_type = "number"', "value_type"),
@@ -182,3 +187,144 @@ def test_a_universe_can_give_a_starting_value_too(world, tmp_path):
     save = create_save(compile_universe(world, tmp_path / "w.db", force=True), "Ysa", "Normal")
     stats = EventSourcer(save["db_path"]).read_all_stats(save["save_id"])
     assert stats["player"]["Luck"] == "7" and stats["player"]["Health"] != "1"
+
+
+# --- Characters, places, objects and events -------------------------------------
+
+def _rows(db, sql):
+    with closing(sqlite3.connect(db)) as conn:
+        return conn.execute(sql).fetchall()
+
+
+def _held(db):
+    return [tuple(r) for r in _rows(db, "SELECT item_id, holder_id FROM Item_Instances ORDER BY 1")]
+
+
+def test_characters_places_and_objects_join_the_story(world, config, tmp_path):
+    session, llm = _play(world, [
+        ("You reach the crypt.", {"state_changes": [
+            {"entity_id": "player", "stat_key": "Location", "value": "forgotten_crypt"}]}),
+        ("He gives you his lantern.", {
+            "state_changes": [{"entity_id": "old_hermit", "stat_key": "Location", "value": "inn"}],
+            "inventory_changes": [{"action": "add", "item_id": "silver_lantern", "entity_id": "player"}]}),
+    ], tmp_path)
+    db = session._db_path
+    # "inn" is on no map in this universe: it gets one.
+    assert ("inn", "forgotten_crypt") in _rows(db, "SELECT source_id, target_id FROM Location_Connections")
+    assert _ids(db, "SELECT name FROM Locations ORDER BY 1") == ["Inn", "The Forgotten Crypt"]
+    session.take_turn("I look for the old hermit.")
+    prompt = " ".join(llm.prompts)
+    assert "The Old Hermit" in prompt and "watches the moon" in prompt
+    assert "The Forgotten Crypt" in prompt
+    assert "silver_lantern" in prompt and "keeps the spectres away" in prompt
+    llm.prompts.clear()
+    session.take_turn("I greet him.")
+    assert "Cold stairs" in " ".join(llm.prompts)
+    everyone = EventSourcer(db).read_all_stats(session._save_id)
+    assert everyone["old_hermit"]["Location"] == "inn" and everyone["player"]["Location"] == "forgotten_crypt"
+    assert _held(db) == [("silver_lantern", "player")]
+    session.rewind(1)
+    assert EventSourcer(db).read_all_stats(session._save_id)["old_hermit"]["Location"] == "forgotten_crypt"
+
+
+def _with_map(world):
+    (world / "locations").mkdir(exist_ok=True)
+    (world / "locations" / "map.toml").write_text(
+        '[[locations]]\nlocation_id = "inn"\nname = "The Inn"\n', encoding="utf-8")
+
+
+def test_a_place_is_linked_to_where_the_player_begins(world, config, tmp_path):
+    from axiom.kernel.loader import get_user_mods_dir
+
+    _with_map(world)
+    hermit = get_user_mods_dir() / MOD / "data" / "entities" / "hermit.toml"
+    hermit.write_text(hermit.read_text().replace('"forgotten_crypt"', '"start"'))
+    session, _ = _play(world, [], tmp_path)
+    assert set(_rows(session._db_path, "SELECT source_id, target_id, distance_km FROM Location_Connections")) == {
+        ("inn", "forgotten_crypt", 3), ("forgotten_crypt", "inn", 3)}
+    assert EventSourcer(session._db_path).read_all_stats(session._save_id)["old_hermit"]["Location"] == "inn"
+
+
+def test_characters_sleep_with_their_mod_and_a_held_object_stays(world, config, tmp_path):
+    _with_map(world)
+    session, llm = _play(world, [
+        ("Take it.", {
+            "state_changes": [{"entity_id": "old_hermit", "stat_key": "Location", "value": "inn"}],
+            "inventory_changes": [{"action": "add", "item_id": "silver_lantern", "entity_id": "player"}]}),
+        ("Silence.", {}), ("He is back.", {}),
+    ], tmp_path)
+    db, sourcer = session._db_path, EventSourcer(session._db_path)
+    session.take_turn("I ask for the lantern.")
+    sourcer.take_snapshot(session._save_id, 1)
+
+    disable_mod_hot(MOD)
+    llm.prompts.clear()
+    session.take_turn("I look for the old hermit.")
+    assert "watches the moon" not in " ".join(llm.prompts)
+    assert "old_hermit" not in sourcer.read_all_stats(session._save_id)
+    assert sourcer.validate_integrity(session._save_id)[0]
+    assert _ids(db, "SELECT location_id FROM Locations") == ["inn"]
+    assert not _rows(db, "SELECT 1 FROM Location_Connections") and not _rows(db, "SELECT 1 FROM Scheduled_Events")
+    assert _held(db) == [("silver_lantern", "player")]
+    assert _ids(db, "SELECT name FROM Item_Definitions WHERE item_id = 'silver_lantern'") == ["Silver Lantern"]
+
+    enable_mod_hot(MOD, config=config)
+    session.take_turn("And now?")
+    assert sourcer.read_all_stats(session._save_id)["old_hermit"]["Location"] == "inn"
+    assert len(_rows(db, "SELECT 1 FROM Locations")) == 2 and len(_rows(db, "SELECT 1 FROM Location_Connections")) == 2
+    from axiom.mod_data import apply_to_save
+    assert apply_to_save(db) is False  # nothing left to do
+
+
+def test_a_universe_edited_later_takes_its_ids_back(world, config, tmp_path):
+    """The author of the universe adds a character, a place and an object that the mod has too."""
+    _with_map(world)
+    universe_db = world / ".axiom-cache" / "universe.db"
+    compile_universe(world, universe_db, force=True)
+    save = create_save(universe_db, "Ysa", "Normal")
+    db = save["db_path"]
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("INSERT INTO Fired_Scheduled_Events (save_id, event_id, fired_turn_id) VALUES (?, ?, 1)",
+                     (save["save_id"], f"mod:{MOD}:eclipse"))
+    (world / "entities" / "h.toml").write_text(
+        'entity_id = "old_hermit"\nname = "Brother Tom"\n', encoding="utf-8")
+    (world / "locations" / "map.toml").write_text(
+        '[[locations]]\nlocation_id = "inn"\n[[locations]]\nlocation_id = "forgotten_crypt"\nname = "The Cellar"\n',
+        encoding="utf-8")
+    (world / "items").mkdir()
+    (world / "items" / "l.toml").write_text(
+        'item_id = "silver_lantern"\nname = "Tin Lantern"\n', encoding="utf-8")
+    prepare_save_for_play(universe_db, save["save_id"])
+    assert _rows(db, "SELECT name, origin FROM Entities WHERE entity_id = 'old_hermit'") == [("Brother Tom", "definition")]
+    assert _ids(db, "SELECT name FROM Locations WHERE location_id = 'forgotten_crypt'") == ["The Cellar"]
+    assert _ids(db, "SELECT name FROM Item_Definitions") == ["Tin Lantern"]
+    # What already happened does not happen again.
+    assert _ids(db, "SELECT event_id FROM Fired_Scheduled_Events") == [f"mod:{MOD}:eclipse"]
+    disable_mod_hot(MOD)
+    prepare_save_for_play(universe_db, save["save_id"])
+    assert len(_rows(db, "SELECT 1 FROM Entities WHERE entity_id = 'old_hermit'")) == 1
+    assert len(_rows(db, "SELECT 1 FROM Locations")) == 2
+
+
+def test_an_event_of_a_mod_happens_once(world, config, tmp_path):
+    session, llm = _play(world, [("A day goes by.", {"elapsed_minutes": 1500}),
+                                   *[("Dark.", {"elapsed_minutes": 5})] * 4], tmp_path)  # the time skip asks the Chronicler too
+    session.take_turn("I sleep.")
+    llm.prompts.clear()
+    session.take_turn("I wake up.")
+    assert "moon goes out" in " ".join(llm.prompts)
+    llm.prompts.clear()
+    session.take_turn("I go out.")
+    assert "moon disappears for an hour" not in " ".join(llm.prompts)
+
+
+def test_a_copy_and_an_export_keep_or_drop_the_right_things(world, config, tmp_path):
+    from axiom.savestore import pack_save, unpack_save
+
+    universe_db = compile_universe(world, tmp_path / "world.db", force=True)
+    save = create_save(universe_db, "Ysa", "Normal")
+    archive = pack_save(universe_db, save["save_id"], tmp_path / "g.axiomsave")
+    disable_mod_hot(MOD)
+    copy = unpack_save(archive, universe_db)
+    db = prepare_save_for_play(universe_db, copy["save_id"])
+    assert _ids(str(db), "SELECT entity_id FROM Entities ORDER BY 1") == ["guide", "player"]

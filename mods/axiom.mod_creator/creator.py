@@ -142,7 +142,7 @@ def init(ctx: ModContext) -> None:
 ```
 
 ### Mods without code (preferred whenever they are enough):
-When the request only adds content (lore, stats, rules, a narration style), write NO main.py, no tests, no
+When the request only adds content (lore, stats, rules, characters, places, objects, dated events, a narration style), write NO main.py, no tests, no
 `[contributes]`: only mod.toml and files under `data/` (no other file is accepted there). They apply to every universe.
 - `data/lore/<name>.md`: a header between two `+++` lines (TOML: name, category, keywords = "a, b"), then the text.
 - `data/stats/definitions.toml`: `[[definitions]]` with stat_id, name, description, value_type = "numeric" or
@@ -150,6 +150,15 @@ When the request only adds content (lore, stats, rules, a narration style), writ
 - `data/rules/<name>.toml`: rule_id, target_entity = "player", `[conditions]` with stat, comparator
   (<=, >=, ==, !=, <, >), value; one `[[actions]]` or more: type = "stat_change" (stat, delta), "stat_set" or
   "set_status" (stat, value).
+- `data/entities/<id>.toml`: one character. entity_id (snake_case), entity_type = "npc" or "faction", name,
+  description, then `[stats]` with text values, e.g. Location = "<location_id>" or Location = "start".
+- `data/locations/map.toml`: `[[locations]]` with location_id (snake_case), name, scale (country, zone, city, district,
+  building, room or poi), description, optional parent_id; `[[connections]]` with source_id, target_id, distance_km (integer).
+  A mod is played in any universe and does not know its map: the word "start" is the place where the player begins. Always
+  connect at least one new place to "start", or nobody can go there. Mention a new place in `data/lore/` too.
+- `data/items/<id>.toml`: one object. item_id (snake_case), name, description (needed: the narrator reads it),
+  category, is_container = false.
+- `data/events/<id>.toml`: event_id, trigger_minute (integer, in-game minutes since the beginning), title, description.
 - `data/prompts/<name>.md`: instructions for the narrator, in plain text.
 Something that changes by itself every turn, or a new button or panel, needs code.
 

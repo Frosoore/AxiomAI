@@ -103,9 +103,15 @@ monauteur.horreur/
     ├── lore/moon.md             # du lore
     ├── stats/definitions.toml   # des jauges ; parameters.start = valeur de départ
     ├── rules/madness.toml       # « quand Sanity tombe à 0, Mind devient Mad »
+    ├── entities/hermit.toml     # des personnages
+    ├── locations/map.toml       # des lieux et les chemins entre eux
+    ├── items/lantern.toml       # des objets (avec une description : le narrateur la lit)
+    ├── events/eclipse.toml      # des événements à une heure donnée
     └── prompts/style.md         # des consignes au narrateur
 ```
-Le contenu s'ajoute à toutes les parties tant que le mod est actif, quel que soit l'univers ; les fichiers de l'univers ne changent jamais. Sur le même identifiant, l'univers gagne, puis le premier mod de l'ordre. Quand le mod est éteint, son contenu n'est plus utilisé ; ses jauges reviennent avec leur valeur quand on le rallume. Tout autre fichier dans `data/` est refusé par `axiom mod test`. Un mod avec du code peut aussi avoir un dossier `data/`. Les objets, personnages et lieux ne sont pas encore pris en charge.
+Le contenu s'ajoute à toutes les parties tant que le mod est actif, quel que soit l'univers ; les fichiers de l'univers ne changent jamais. Sur le même identifiant, l'univers gagne, puis le premier mod de l'ordre. Quand le mod est éteint, son contenu n'est plus utilisé ; ses jauges et ses personnages reviennent tels quels quand on le rallume, et un objet que quelqu'un possède reste. Tout autre fichier dans `data/` est refusé par `axiom mod test`. Un mod avec du code peut aussi avoir un dossier `data/`.
+
+Un mod ne connaît pas la carte de l'univers où il est joué : écrivez `start` pour « l'endroit où commence le joueur », au bout d'un chemin, comme `parent_id`, ou comme `Location` d'un personnage. Les chemins vont dans les deux sens. Un événement dont l'heure est déjà passée quand on allume le mod a lieu au tour suivant. Un mod ne peut pas apporter de personnage joueur.
 
 ### C. Échafaudage manuel & développement en direct
 ```bash

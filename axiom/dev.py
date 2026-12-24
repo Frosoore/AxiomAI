@@ -254,27 +254,10 @@ def _sync_definition(
     # Preserve emergent Item_Definitions still referenced by runtime tables
     # (e.g. inventory item instances) so editing universe text files never
     # CASCADE-deletes player items (H-3), without hardcoding feature SQL in kernel.
-    protected_item_ids: set[str] = set()
-    try:
-        from axiom.storage_registry import get_runtime_tables
+    from axiom.mod_data import definition_replaced, items_in_play
 
-        for rtable in get_runtime_tables():
-            try:
-                cols = {
-                    str(r[1])
-                    for r in conn.execute(f"PRAGMA table_info({rtable});").fetchall()
-                }
-                if "item_id" in cols:
-                    protected_item_ids.update(
-                        str(r[0])
-                        for r in conn.execute(
-                            f"SELECT DISTINCT item_id FROM {rtable} WHERE item_id IS NOT NULL;"
-                        ).fetchall()
-                    )
-            except sqlite3.OperationalError:
-                continue
-    except Exception:
-        protected_item_ids = set()
+    protected_item_ids = items_in_play(conn)
+    definition_replaced(conn, {row[0] for row in parsed["items"]})
     _sync_by_pk(
         conn,
         table="Item_Definitions",
@@ -289,6 +272,9 @@ def _sync_definition(
         pk="event_id",
         columns=("event_id", "trigger_minute", "title", "description"),
         rows=parsed["events"],
+        # Those of the mods stay: which ones already happened is remembered with them.
+        protected_pks={r[0] for r in conn.execute(
+            "SELECT event_id FROM Scheduled_Events WHERE event_id LIKE 'mod:%';")},
     )
 
 

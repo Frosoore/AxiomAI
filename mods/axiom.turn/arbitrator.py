@@ -898,16 +898,21 @@ class ArbitratorEngine:
         with get_connection(self._db_path) as conn:
             try:
                 rows = conn.execute(
-                    "SELECT entity_id, entity_type FROM Entities WHERE is_active = 1;"
+                    "SELECT entity_id, entity_type, name FROM Entities WHERE is_active = 1;"
                 ).fetchall()
             except sqlite3.OperationalError:
-                rows = conn.execute("SELECT entity_id, entity_type FROM Entities;").fetchall()
+                rows = conn.execute("SELECT entity_id, entity_type, name FROM Entities;").fetchall()
             # Map lowercase ID -> Original ID
             original_case_map = {row[0].lower(): row[0] for row in rows}
             id_to_type = {row[0]: row[1] for row in rows}
             all_ids_lower = set(original_case_map.keys())
 
         matched_ids = {original_case_map[ml] for ml in words_in_text.intersection(all_ids_lower)}
+
+        # A player writes the name ("the old hermit"), rarely the id ("old_hermit").
+        for entity_id, _type, name in rows:
+            if name and re.search(rf"\b{re.escape(name.strip().lower())}\b", text_to_scan):
+                matched_ids.add(entity_id)
 
         # 2. Location-based and Type-based inclusion
         relevant = set(matched_ids)
