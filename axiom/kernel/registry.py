@@ -38,7 +38,6 @@ class RegistryError(Exception):
 
 # Hooks whose exceptions must reach the caller (not a mod bug: e.g. LLM unreachable).
 DEFAULT_CRITICAL_HOOKS: tuple[str, ...] = (
-    "axiom.kernel:collect_intents",
     "axiom.kernel:execute_step",
     "axiom.kernel:regenerate_step",
 )
@@ -218,6 +217,23 @@ class KernelRegistry:
             self._hooks[hook_name] = [
                 (mid, cb) for mid, cb in self._hooks[hook_name] if mid != mod_id
             ]
+
+    def invoke_hook_letting(
+        self, expected: tuple[type[BaseException], ...], hook_name: str, *args: Any
+    ) -> list[Any]:
+        """`invoke_hook`, but the ``expected`` errors (not a mod bug: unreachable service...)
+        reach the caller."""
+        results: list[Any] = []
+        for mod_id, callback in self._ordered(list(self._hooks.get(hook_name, []))):
+            if mod_id in self._faulted or not self._still_registered(hook_name, mod_id, callback):
+                continue
+            try:
+                results.append(callback(*args))
+            except (*_PROPAGATE, *expected):
+                raise
+            except Exception as err:
+                self._on_fault(mod_id, f"hook '{hook_name}'", err)
+        return results
 
     def invoke_hook(self, hook_name: str, *args: Any, **kwargs: Any) -> list[Any]:
         """Invoke all callbacks registered for a hook with exception isolation.

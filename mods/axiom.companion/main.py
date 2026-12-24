@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from axiom.backends.base import LLMConnectionError
 from axiom.db_helpers import get_spatial_context, load_active_entities
 from axiom.events import EventSourcer
 from axiom.kernel.context import ModContext
@@ -52,7 +53,10 @@ def _resolve_hero_llm(step: TurnStepContext, mod_ctx: ModContext) -> Any:
     from axiom.session import resolve_llm_backend
 
     cfg = load_config()
-    return resolve_llm_backend(cfg, model_override=resolve_extraction_model(cfg), registry=mod_ctx)
+    try:
+        return resolve_llm_backend(cfg, model_override=resolve_extraction_model(cfg), registry=mod_ctx)
+    except ValueError as err:  # settings (missing key...): tell the player, the mod is fine
+        raise LLMConnectionError(str(err)) from err
 
 
 def _hero_memories(step: TurnStepContext, mod_ctx: ModContext, hero_name: str) -> list[str]:

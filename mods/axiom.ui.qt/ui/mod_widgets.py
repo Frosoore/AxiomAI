@@ -3,8 +3,9 @@
 The tabs mods contribute to a QTabWidget (slots ``axiom.ui.qt:sidebar_widget`` and
 ``axiom.ui.qt:settings_tab``). Official mods have no other way in (D2).
 
-A contribution is a QWidget class, a ``(title, widget or class)`` pair, or a dict with
-``title`` and ``widget`` or ``factory(config)``. Optional class attributes:
+A contribution is a QWidget class, a ``(title, class)`` pair, or a dict with ``title`` and
+``widget`` (a class) or ``factory(config)``. Never a widget already built: Qt destroys it with
+the window, and the next one could not show it. Optional class attributes:
 ``title_key`` (translated title), ``widget_id`` / ``tab_id``, ``order`` (place among the tabs,
 default 100; the application's own tabs start at 0) and ``help_ref`` (help entry of the tab).
 """
@@ -82,6 +83,9 @@ class ModTabs:
     def call(self, method: str, *args: Any) -> list[tuple[str, Any]]:
         """Call ``method`` on every contributed widget that has it: [(mod id, result)].
         An error is a fault of its mod, not of the application."""
+        return [(entry.mod_id, value) for entry, value in self._ask(method, *args)]
+
+    def _ask(self, method: str, *args: Any) -> list[tuple[_ModTab, Any]]:
         from axiom.kernel.registry import get_active_registry
 
         results = []
@@ -90,7 +94,7 @@ class ModTabs:
             if not callable(func):
                 continue
             try:
-                results.append((entry.mod_id, func(*args)))
+                results.append((entry, func(*args)))
             except Exception as err:
                 registry = get_active_registry()
                 if registry is None:
@@ -98,16 +102,22 @@ class ModTabs:
                 registry.report_fault(entry.mod_id, f"{method} of a tab in '{self._slot}'", err)
         return results
 
+    def focus(self, config: Any) -> None:
+        """Show the tab that asks for it (``wants_focus(config)``)."""
+        for entry, wanted in self._ask("wants_focus", config):
+            if wanted:
+                self._tabs.setCurrentWidget(entry.widget)
+
     def retranslate(self) -> None:
         for entry in self._entries:
             self._tabs.setTabText(self._tabs.indexOf(entry.widget), entry.label())
         self.call("retranslate_ui")
 
     def _add(self, mod_id: str, item: Any, config: Any) -> None:
-        title = ""
+        title, built = "", False
         if isinstance(item, dict):
-            title = item["title"]
-            made = item["widget"] if "widget" in item else item["factory"](config)
+            title, built = item["title"], "widget" not in item
+            made = item["factory"](config) if built else item["widget"]
         elif isinstance(item, tuple):
             title, made = item
         else:
@@ -118,9 +128,15 @@ class ModTabs:
                 made = made(parent=self._tabs)
             except TypeError:
                 made = made()
+        elif not built:
+            raise TypeError("a widget class (or a dict with a `factory`) is expected, not a widget already built")
         entry = _ModTab(mod_id, item, made, str(title), getattr(made, "order", _DEFAULT_ORDER))
         if self._on_added is not None:
-            self._on_added(made)
+            try:
+                self._on_added(made)
+            except Exception:
+                made.deleteLater()
+                raise
         orders = {e.widget: e.order for e in self._entries} | self._own_order
         position = sum(
             1 for i in range(self._tabs.count())

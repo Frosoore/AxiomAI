@@ -157,6 +157,8 @@ def _play(source: Path, work: Path) -> GameCheck:
         if mod_id in installed and mod_id not in config.mod_settings:
             config.mod_settings[mod_id] = {"enabled": True}
             todo += [d.name for d in installed[mod_id].dependencies.values() if not d.optional]
+    # Semantic memory loads (and may download) an embedding model: only for a mod that needs it.
+    config.mod_settings.setdefault("axiom.rag", {"enabled": False})
     get_kernel_registry(config)
     status = get_mod_status(manifest.id)
     if status is None or not status.is_loaded:

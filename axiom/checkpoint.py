@@ -32,12 +32,15 @@ def set_rewind_backup_handler(handler: Callable[[str, str], Any] | None) -> None
     _REWIND_BACKUP = handler
 
 
-def _auto_backup(db_path: str, reason: str) -> None:
+def _auto_backup(db_path: str, reason: str) -> bool:
+    """False when the copy could not be made."""
     handler = _REWIND_BACKUP
     if handler is None:
-        return
+        return True
     if handler(db_path, reason) is None:
         logger.warning("Auto-backup failed before %s of %s; rewinding anyway.", reason, db_path)
+        return False
+    return True
 
 
 class CheckpointManager:
@@ -91,7 +94,8 @@ class CheckpointManager:
         Returns:
             A summary dict with keys deleted_events, rebuilt_to_turn and
             external_failures (number of external stores that failed to rewind;
-            their errors are logged).
+            their errors are logged), plus backup_failed = 1 when the copy of step 2
+            could not be made.
 
         Raises:
             sqlite3.Error: On any database failure (nothing is committed then).
@@ -103,8 +107,7 @@ class CheckpointManager:
 
         get_session_epoch_manager(save_id).bump()
 
-        if backup:
-            _auto_backup(self._db_path, f"rewind_to_turn_{target_turn_id}")
+        backup_failed = backup and not _auto_backup(self._db_path, f"rewind_to_turn_{target_turn_id}")
 
         with get_connection(self._db_path) as conn:
             summary = execute_rewind(conn, save_id, target_turn_id, external=False)
@@ -118,6 +121,8 @@ class CheckpointManager:
 
         failed = execute_external_rewind(save_id, target_turn_id)
         summary["external_failures"] = len(failed)
+        if backup_failed:
+            summary["backup_failed"] = 1
         return summary
 
     def list_checkpoints(self, save_id: str) -> list[int]:

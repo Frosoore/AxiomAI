@@ -190,6 +190,8 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
             err.write(f"Rewind failed: {exc}\n")
             err.flush()
             return "continue"
+        if summary.pop("backup_failed", 0):
+            err.write("Warning: no backup copy could be made before this rewind.\n")
         out.write(f"Rewound. {summary}\n")
         out.write(f"Current turn: {session.turn_id}\n")
         out.flush()
@@ -328,6 +330,12 @@ def run_play(args: argparse.Namespace) -> int:
         # Resynchronise la définition de la save si la source a été patchée.
         db_path = prepare_save_for_play(universe_db, save_id)
     elif args.new or not saves:
+        if args.difficulty == "Companion":
+            from axiom.kernel.loader import get_kernel_registry, is_mod_usable
+            get_kernel_registry(load_config())
+            if not is_mod_usable("axiom.companion"):
+                print("Companion mode needs the mod 'axiom.companion', which is not active.", file=sys.stderr)
+                return 2
         info = create_save(universe_db, args.name, args.difficulty)
         save_id = info["save_id"]
         db_path = info["db_path"]

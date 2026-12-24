@@ -245,5 +245,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `phase-2-schema-et-mods-recommandes` | ✅ | Version des données d'un mod et mods recommandés par un univers (2026-12-24, TICKET-113, TICKET-127) |
 | `phase-2-onglets-qt-des-mods` | ✅ | Les onglets Qt des mods viennent des mods (2026-12-24, TICKET-124, TICKET-107, TICKET-061) |
 | `phase-2-partie-de-test` | ✅ | `axiom mod test` joue une courte partie avec le mod (2026-12-24, C3) |
+| `phase-2-relecture-nuit` | ✅ | Relecture hostile du travail du 2026-12-24 : 25 points triés |
 
 

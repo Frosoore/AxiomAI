@@ -98,3 +98,21 @@ def test_kernel_schema_names_no_mod_table():
 
     source = (Path(sr.__file__).parent / "schema.py").read_text(encoding="utf-8")
     assert not [t for t in _MOD_TABLES if f"TABLE IF NOT EXISTS {t} " in source or f'"{t}"' in source]
+
+
+def test_a_create_that_commits_does_not_lock_the_save(tmp_path, monkeypatch):
+    import sqlite3
+    from types import SimpleNamespace
+
+    def script(conn):
+        conn.executescript("CREATE TABLE IF NOT EXISTS Scripted (a);")
+
+    def commit_then_fail(conn):
+        conn.commit()
+        raise RuntimeError("boom")
+
+    specs = [SimpleNamespace(create_table=f, table_name="T", owner="x.y") for f in (script, commit_then_fail)]
+    monkeypatch.setattr(sr, "_specs", lambda: specs)
+    with sqlite3.connect(tmp_path / "s.db") as conn:
+        sr.create_mod_tables(conn)
+        assert conn.execute("SELECT COUNT(*) FROM Scripted;").fetchone()[0] == 0

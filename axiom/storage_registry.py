@@ -296,8 +296,17 @@ def create_mod_tables(conn: sqlite3.Connection) -> None:
             spec.create_table(conn)
         except Exception:
             logger.exception("Table '%s' (mod %s) could not be created", spec.table_name, spec.owner)
-            conn.execute("ROLLBACK TO SAVEPOINT create_mod_table;")
-        conn.execute("RELEASE SAVEPOINT create_mod_table;")
+            try:
+                conn.execute("ROLLBACK TO SAVEPOINT create_mod_table;")
+            except sqlite3.OperationalError:
+                pass  # it committed before failing: nothing left to undo
+        try:
+            conn.execute("RELEASE SAVEPOINT create_mod_table;")
+        except sqlite3.OperationalError:
+            logger.warning(
+                "Table '%s' (mod %s): `create` must not commit (executescript does)",
+                spec.table_name, spec.owner,
+            )
 
 
 def find_storage_spec(table_name: str) -> TableStorageSpec | None:

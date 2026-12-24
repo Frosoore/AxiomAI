@@ -1022,7 +1022,11 @@ class ModLoadState:
         if is_safe_mode():
             return "next_launch"
 
-        known = [(s.manifest, s.path) for s in self.statuses.values() if s.manifest and s.path]
+        # A mod that crashed provides nothing until the next launch: its fallback stays.
+        known = [
+            (s.manifest, s.path) for s in self.statuses.values()
+            if s.manifest and s.path and s.state not in (STATE_FAILED, STATE_FAULTED)
+        ]
         target = plan_modpack(known, config, self.user_order).load_order
 
         # What can start right now, in plan order: idle mods without patches nor raw code
@@ -1041,7 +1045,20 @@ class ModLoadState:
                 for name, dep in cur.manifest.dependencies.items()
             ):
                 starting.append(mid)
-        replaced = [m for m in self.contexts if self.statuses[m].is_loaded and m not in target]
+
+        def replaced_by(providers: list[str]) -> list[str]:
+            """Running fallbacks the plan does without, whose every role has a provider."""
+            return [
+                m for m in self.contexts
+                if self.statuses[m].state == STATE_ACTIVE and m not in target
+                and self.statuses[m].manifest.ordering.fallback_for
+                and all(
+                    any(p != m and _provides(self.statuses[p].manifest, role) for p in providers)
+                    for role in self.statuses[m].manifest.ordering.fallback_for
+                )
+            ]
+
+        replaced = replaced_by([m for m in target if m in starting or self.is_active(m)])
         if mod_id not in starting or not all(self.contexts[m].can_disable_hot for m in replaced):
             return "next_launch"
 
@@ -1065,9 +1082,8 @@ class ModLoadState:
             self.contexts[mid], self.modules[mid] = ctx, module
             if mid not in self.load_order:
                 self.load_order.append(mid)
-        if self.is_active(mod_id):
-            for mid in replaced:
-                self.disable(mid, "Its replacement was enabled.", _allow_fallback=False)
+        for mid in replaced_by([m for m in target if self.is_active(m)]):
+            self.disable(mid, "Its replacement was enabled.", _allow_fallback=False)
         rank = {m: i for i, m in enumerate(target)}
         self.load_order.sort(key=lambda m: rank.get(m, len(rank)))
         for i, mid in enumerate(self.load_order):
@@ -1594,8 +1610,13 @@ def describe_missing_mods(wanted: dict[str, str], registry: KernelRegistry | Non
     """One line per mod of ``wanted`` ({id: version spec}) that is not active as asked ("" if none)."""
     from axiom.kernel.api import version_satisfies
 
+    state = get_load_state(registry)
     lines = []
     for mod_id, spec in wanted.items():
+        if state is not None and mod_id not in state.statuses and any(
+            st.is_loaded and _provides(st.manifest, mod_id) for st in state.statuses.values()
+        ):
+            continue  # a role that a running mod holds
         st = get_mod_status(mod_id, registry)
         label = mod_id if spec in ("", "*") else f"{mod_id} ({spec})"
         if st is None:
@@ -1603,7 +1624,8 @@ def describe_missing_mods(wanted: dict[str, str], registry: KernelRegistry | Non
         elif st.manifest is not None and not version_satisfies(st.manifest.version, spec or "*"):
             lines.append(f"- {label}: version {st.manifest.version} installed")
         elif not st.is_loaded:
-            lines.append(f"- {label}: turned off")
+            off = st.state in (STATE_DISABLED, STATE_ENABLED) or not st.reason
+            lines.append(f"- {label}: turned off" if off else f"- {label}: not running ({st.reason})")
     return "\n".join(lines)
 
 

@@ -766,8 +766,14 @@ class ModsDialog(QDialog):
         save_config(self._cfg)
 
         if new_state:
-            from axiom.kernel.loader import enable_mod_hot
-            if enable_mod_hot(mod_id, config=self._cfg) == "next_launch":
+            from axiom.kernel.loader import enable_mod_hot, get_mod_status
+            outcome = enable_mod_hot(mod_id, config=self._cfg)
+            if outcome == "failed":
+                reason = getattr(get_mod_status(mod_id), "reason", "") or outcome
+                QMessageBox.warning(
+                    self, tr("mods_manager_title"), tr("mods_enable_failed", mod_id=mod_id, reason=reason)
+                )
+            elif outcome == "next_launch":
                 QMessageBox.information(
                     self,
                     tr("mods_manager_title"),

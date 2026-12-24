@@ -32,6 +32,10 @@ _TYPE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 Reducer = Callable[[Any, dict[str, Any]], Any]
 
 
+def _decode(payload: Any) -> Any:
+    return json.loads(payload) if isinstance(payload, str) else payload
+
+
 class ModJournal:
     """Typed events and reducers of one mod (``ctx.journal``)."""
 
@@ -39,29 +43,28 @@ class ModJournal:
         self.mod_id = mod_id
         self._prefix = f"mod.{mod_id}."
         self._reducers: dict[str, tuple[Reducer, Any]] = {}
-        # (db_path, save_id, reducer) -> (last event id, number of events, state)
-        self._cache: dict[tuple[str, str, str], tuple[int, int, Any]] = {}
 
     def register_reducer(self, name: str, reducer: Reducer, initial: Any = None) -> None:
         """Declare the state ``name``: ``initial``, then ``reducer`` applied to every event of
         this mod. Pure: the result depends on its arguments only."""
         self._reducers[name] = (reducer, initial)
-        for key in [k for k in self._cache if k[2] == name]:
-            del self._cache[key]
 
     # In a turn: staged in the turn's write batch -----------------------
     def emit(self, turn_ctx: Any, event_type: str, payload: Any = None, *, target: str = "system") -> None:
-        """Stage an event of this mod, written with the turn."""
-        turn_ctx.write_batch.stage_event(self._full_type(event_type), payload, target_entity=target)
+        """Stage an event of this mod, written with the turn. ``payload``: JSON values."""
+        payload = json.loads(json.dumps({} if payload is None else payload))  # as it will be read back
+        if isinstance(payload, str):
+            payload = json.dumps(payload)  # the batch writes a string as it is
+        _turn_fields(turn_ctx, writing=True)[3].stage_event(self._full_type(event_type), payload, target_entity=target)
 
     def state(self, turn_ctx: Any, name: str) -> Any:
         """State ``name`` for this turn (events staged this turn included)."""
         db_path, save_id, step, batch = _turn_fields(turn_ctx)
         state = self.state_at(db_path, save_id, name, at_step=_past_step(turn_ctx))
-        if batch.committed:  # its events are already in the journal
+        if batch is None or batch.committed:  # its events are already in the journal
             return state
         staged = [
-            self._event(e["event_type"], e["payload"], step, e["target_entity"])
+            self._event(e["event_type"], _decode(e["payload"]), step, e["target_entity"])
             for e in batch.events if isinstance(e, dict) and self._is_mine(e["event_type"])
         ]
         return self._fold(name, state, copy.deepcopy(staged))
@@ -88,30 +91,17 @@ class ModJournal:
 
         if name not in self._reducers:
             raise KeyError(f"No reducer '{name}' registered by mod '{self.mod_id}'.")
-        key = (str(db_path), save_id, name)
-        last_id, count, state = self._cache.get(key, (0, 0, None)) if at_step is None else (0, 0, None)
-        mine = "save_id = ? AND substr(event_type, 1, ?) = ? AND turn_id <= ?"
         limit = 2**62 if at_step is None else int(at_step)
-        args = (save_id, len(self._prefix), self._prefix, limit)
         with get_connection(db_path) as conn:
-            if count:
-                kept = conn.execute(
-                    f"SELECT COUNT(*) FROM Event_Log WHERE {mine} AND event_id <= ?;", (*args, last_id)
-                ).fetchone()[0]
-                if kept != count:  # rewound since
-                    last_id, count, state = 0, 0, None
             rows = conn.execute(
-                f"SELECT event_id, event_type, payload, turn_id, target_entity FROM Event_Log "
-                f"WHERE {mine} AND event_id > ? ORDER BY event_id;", (*args, last_id)
+                "SELECT event_type, payload, turn_id, target_entity FROM Event_Log "
+                "WHERE save_id = ? AND substr(event_type, 1, ?) = ? AND turn_id <= ? ORDER BY event_id;",
+                (save_id, len(self._prefix), self._prefix, limit),
             ).fetchall()
-        if not count:
-            state = self._reducers[name][1]
-        state = self._fold(name, copy.deepcopy(state), [
-            self._event(r[1], json.loads(r[2]), r[3], r[4]) for r in rows if self._is_mine(r[1])
+        # Folded from the start every time: a rewind, an edit or a restored file is never missed.
+        return self._fold(name, copy.deepcopy(self._reducers[name][1]), [
+            self._event(r[0], _decode(r[1]), r[2], r[3]) for r in rows if self._is_mine(r[0])
         ])
-        if at_step is None and rows:
-            self._cache[key] = (rows[-1][0], count + len(rows), state)
-        return copy.deepcopy(state)
 
     # --------------------------------------------------------------------
     def _fold(self, name: str, state: Any, events: list[dict[str, Any]]) -> Any:

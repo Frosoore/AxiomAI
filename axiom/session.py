@@ -141,7 +141,7 @@ def _emit(callback: Callable[[str], None] | None, message: str) -> None:
 
 
 def is_player_death_triggered(result: Any) -> bool:
-    """Scan an TurnResult's triggered rules for a Player_Death event."""
+    """Scan a TurnResult's triggered rules for a Player_Death event."""
     triggered = getattr(result, "triggered_rules", None) or []
     for item in triggered:
         if isinstance(item, dict):
@@ -548,11 +548,13 @@ class Session:
         """Let the mods add the actions of the characters they play (e.g. the companion
         hero). Returns the hero's entity id if one of them set it.
 
-        Unguarded: an unreachable LLM must stop the turn with its own error, before
-        anything is written."""
+        An unreachable LLM stops the turn with its own error, before anything is written;
+        any other error is a fault of the mod, and the turn goes on without it."""
         hook = "axiom.kernel:collect_intents"
         if not self.kernel_registry or not self.kernel_registry.has_hook(hook):
             return None
+        self._sync_mod_schema()
+        from axiom.backends.base import LLMConnectionError, LLMParseError
         from axiom.turn_contract import TurnStepContext
         step_context = TurnStepContext(
             save_id=self._save_id,
@@ -570,11 +572,15 @@ class Session:
             aux_llm=self._hero_llm,
             on_status=on_status,
         )
-        self.kernel_registry.invoke_hook_unguarded(hook, step_context)
+        self.kernel_registry.invoke_hook_letting(
+            (LLMConnectionError, LLMParseError, ConnectionError, TimeoutError), hook, step_context
+        )
         for actor_id, action in step_context.intents.items():
             if actor_id not in self._intent_pool:
                 _emit(on_hero_decision, action)
                 self.submit_intent(actor_id, action)
+            elif action != self._intent_pool[actor_id]:
+                logger.warning("A mod changed the action of '%s': ignored, it is the player's.", actor_id)
         return step_context.hero_entity_id
 
     def take_turn_multiplayer(
@@ -760,6 +766,7 @@ class Session:
             history: event-sourced history (`user_input`/`narrative_text`)
                      up to the previous turn.
         """
+        self._sync_mod_schema()
         cfg = getattr(self, "config", None)
         if cfg is None:
             from axiom.config import load_config

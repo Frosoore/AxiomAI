@@ -1270,6 +1270,8 @@ class TabletopView(HardcoreMixin, QWidget):
                 self, tr("error"),
                 "Some memory stores could not be rewound (see the log).",
             )
+        if summary.get("backup_failed"):
+            QMessageBox.warning(self, tr("error"), tr("rewind_backup_failed"))
         self._finalize_rewind()
 
     def _finalize_rewind(self) -> None:

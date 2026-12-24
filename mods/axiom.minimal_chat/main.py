@@ -11,9 +11,8 @@ from typing import Any
 
 from axiom.backends.base import GenerationCancelled, LLMMessage
 from axiom.kernel.context import ModContext
-from axiom.turn_contract import TurnStepContext
+from axiom.turn_contract import TurnResult, TurnStepContext
 from axiom.turn_batch import TurnWriteBatch
-from axiom.turn_contract import TurnResult
 
 
 def _resolve_llm(step_context: TurnStepContext, mod_ctx: ModContext) -> Any:

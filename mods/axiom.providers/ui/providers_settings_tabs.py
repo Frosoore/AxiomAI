@@ -63,6 +63,16 @@ _CLOUD_MODEL_PLACEHOLDERS: dict[str, str] = {
 }
 
 
+_RUNNING: set[Any] = set()
+
+
+def _start(worker: Any) -> None:
+    """Start a thread that outlives its tab: Qt aborts the program when a running one is destroyed."""
+    _RUNNING.add(worker)
+    worker.finished.connect(lambda: _RUNNING.discard(worker))
+    worker.start()
+
+
 def _status(ok: bool, msg: str) -> str:
     return f'<span style="color:{"#27ae60" if ok else "#c0392b"};">{html.escape(msg)}</span>'
 
@@ -189,7 +199,7 @@ class UniversalLLMSettingsTab(QWidget):
         self._time_model.setText(str(t_model or "llama3.2:1b"))
 
     def wants_focus(self, config: Any) -> bool:
-        return getattr(config, "llm_backend", "") not in CLOUD_BACKENDS
+        return getattr(config, "llm_backend", "") == "universal"
 
     def collect_config(
         self,
@@ -252,7 +262,7 @@ class UniversalLLMSettingsTab(QWidget):
 
         self._test_worker = ConnectionTestWorker(llm)
         self._test_worker.result_ready.connect(self._on_test_result)
-        self._test_worker.start()
+        _start(self._test_worker)
 
     @Slot(bool, str)
     def _on_test_result(self, ok: bool, msg: str) -> None:
@@ -277,7 +287,9 @@ class CloudSettingsTab(QWidget):
             provider: {"key": "", "model": ""} for _, provider in _CLOUD_PROVIDERS
         }
         self._cloud_current_provider: str | None = None
-        self._in_use = False  # the player's choice between this tab and the universal one
+        # The player's choice between this tab (True) and the universal one (False);
+        # None: untouched, e.g. a backend that another mod provides.
+        self._in_use: bool | None = None
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -406,7 +418,7 @@ class CloudSettingsTab(QWidget):
         }
         backend = getattr(config, "llm_backend", "gemini")
         provider = backend if backend in CLOUD_BACKENDS else "gemini"
-        self._in_use = self.wants_focus(config)
+        self._in_use = True if self.wants_focus(config) else None
         self._cloud_current_provider = None
         idx = self._cloud_provider_combo.findData(provider)
         if idx >= 0:
@@ -429,7 +441,6 @@ class CloudSettingsTab(QWidget):
         cloud = self._cloud_values
 
         data = {
-            "llm_backend": (self._cloud_provider_combo.currentData() or "gemini") if self._in_use else "universal",
             "gemini_api_key": cloud["gemini"]["key"],
             "gemini_model": cloud["gemini"]["model"] or "gemini-2.0-flash",
             "anthropic_api_key": cloud["claude"]["key"],
@@ -445,6 +456,8 @@ class CloudSettingsTab(QWidget):
             "gemini_fallback_model": self._gemini_fallback.text().strip(),
             "llm_requests_per_minute": self._llm_rpm_spin.value(),
         }
+        if self._in_use is not None:
+            data["llm_backend"] = (self._cloud_provider_combo.currentData() or "gemini") if self._in_use else "universal"
         if target_dict is not None:
             target_dict.update(data)
         if config is not None:
@@ -496,7 +509,7 @@ class CloudSettingsTab(QWidget):
         self._cloud_test_btn.setEnabled(False)
         self._test_worker = ConnectionTestWorker(llm, probe_model=True)
         self._test_worker.result_ready.connect(self._on_test_result)
-        self._test_worker.start()
+        _start(self._test_worker)
 
     @Slot(bool, str)
     def _on_test_result(self, ok: bool, msg: str) -> None:
@@ -518,7 +531,7 @@ class CloudSettingsTab(QWidget):
         self._browse_models_btn.setEnabled(False)
         self._model_worker = ModelListWorker(llm)
         self._model_worker.models_ready.connect(self._on_models_listed)
-        self._model_worker.start()
+        _start(self._model_worker)
 
     @Slot(list)
     def _on_models_listed(self, models: list) -> None:

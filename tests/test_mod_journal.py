@@ -106,3 +106,25 @@ def test_names(game, journal):
         journal.emit_at(*game, "x.y", step=1)
     with pytest.raises(KeyError, match="No reducer 'silver'"):
         journal.state_at(*game, "silver")
+
+
+@pytest.mark.parametrize("payload", ["text", "123", 5, [1, "a"], None, {"t": (1, 2)}])
+def test_any_json_payload_reads_the_same_before_and_after_the_commit(game, payload):
+    j = ModJournal("p.q")
+    j.register_reducer("all", lambda seen, e: seen + [e["payload"]], [])
+    turn = _Turn(*game, 1)
+    j.emit(turn, "said", payload)
+    before = j.state(turn, "all")
+    turn.commit()
+    assert j.state_at(*game, "all") == before
+    if payload == "123":
+        assert before == ["123"]
+
+
+def test_an_edited_or_restored_save_is_read_again(game, journal):
+    _play(journal, game, 1, 1)
+    assert journal.state_at(*game, "gold") == 1
+    with get_connection(game[0]) as conn:
+        conn.execute("UPDATE Event_Log SET payload = '{\"n\": 99}' WHERE event_type = 'mod.a.b.gain';")
+        conn.commit()
+    assert journal.state_at(*game, "gold") == 99

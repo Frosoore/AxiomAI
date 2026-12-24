@@ -85,3 +85,17 @@ def test_any_mod_can_play_a_character(save):
         "axiom.kernel:collect_intents", lambda step: step.intents.update(kael="I bark."))
     session.take_turn("I wait.")
     assert {e["target_entity"] for e in _events(save, "user_input")} >= {"kael"}
+
+
+def test_a_bug_in_collect_intents_turns_the_mod_off_not_the_game(save):
+    session = _session(save, None, mode="Normal")
+    pet = ModContext("someone.pet", session.kernel_registry)
+
+    def collect(step):
+        assert pet.store.get(step, "mood", "calm") == "calm"  # readable before the turn
+        step.intents["kael"] = 1 / 0
+
+    pet.register_hook("axiom.kernel:collect_intents", collect)
+    assert session.take_turn("I wait.").narrative_text
+    assert not session.kernel_registry.has_hook("axiom.kernel:collect_intents") or \
+        "someone.pet" in session.kernel_registry._faulted

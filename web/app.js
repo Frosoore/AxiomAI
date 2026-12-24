@@ -4144,6 +4144,13 @@ function applyWebModVisibility() {
   // Hub SillyTavern button
   _setVisible('#hub-import-st-btn', isModUsable('axiom.sillytavern'));
 
+  // Companion mode
+  const companionOption = document.querySelector('#setup-difficulty option[value="Companion"]');
+  if (companionOption) {
+    companionOption.hidden = companionOption.disabled = !isModUsable('axiom.companion');
+    if (companionOption.disabled && companionOption.selected) companionOption.parentElement.value = 'Normal';
+  }
+
   // Tabletop controls
   const illusUsable = isModUsable('axiom.illustrations');
   _setVisible('#btn-illustrate-scene', illusUsable);
@@ -5828,6 +5835,8 @@ async function toggleSelectedMod() {
     }
     if (data.hot_result === 'next_launch') {
       alert(tr(newState ? 'mods_enable_next_launch_notice' : 'mods_restart_required_notice'));
+    } else if (newState && data.reason) {
+      alert(tr('mods_enable_failed', { mod_id: m.id, reason: data.reason }));
     } else if (!newState) {
       if (Array.isArray(data.dependents) && data.dependents.length > 0) {
         alert(tr('mods_dependents_disabled', { mod_id: m.id, dependents: data.dependents.join(', ') }));

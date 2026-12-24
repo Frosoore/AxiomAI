@@ -111,3 +111,29 @@ def test_every_text_of_the_qt_code_exists(monkeypatch):
     assert not missing
     for lang, texts in known.items():
         assert not [k for k in ("select_model", "quantity", "recommended_mods_warning") if k not in texts], lang
+
+
+def test_the_provider_changes_only_when_the_player_changes_it(qtbot, registry):
+    def saved(backend, *tabs):
+        dialog = SettingsDialog(AppConfig(llm_backend=backend))
+        qtbot.addWidget(dialog)
+        for tab in tabs:
+            dialog._tabs.setCurrentWidget(dialog.mod_tab(tab))
+        return dialog.collect_config().llm_backend
+
+    assert saved("someone.else") == "someone.else"  # provided by another mod
+    assert saved("gemini", "living_memory") == "gemini" and saved("universal") == "universal"
+    assert saved("someone.else", "cloud_llm") == "gemini"
+
+
+def test_a_faulty_tab_does_not_block_the_settings(qtbot, registry):
+    class Focus(QWidget):
+        def wants_focus(self, config):
+            raise RuntimeError("boom")
+
+    registry.add_to_slot("axiom.ui.qt:settings_tab", "axiom.help_system", Focus)
+    registry.add_to_slot("axiom.ui.qt:settings_tab", "axiom.sillytavern", ("Built", QLabel("x")))
+    dialog = SettingsDialog(AppConfig())
+    qtbot.addWidget(dialog)
+    assert "Built" not in [dialog._tabs.tabText(i) for i in range(dialog._tabs.count())]
+    assert dialog.mod_tab("cloud_llm") is not None

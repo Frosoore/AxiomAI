@@ -406,9 +406,7 @@ class SettingsDialog(QDialog):
         self._config = config
 
         self._mod_tabs.call("load_from_config", config)
-        for tab in self._mod_tabs.widgets():
-            if hasattr(tab, "wants_focus") and tab.wants_focus(config):
-                self._tabs.setCurrentWidget(tab)
+        self._mod_tabs.focus(config)
 
         # Core fields
         if hasattr(self, "_temp_spin"):

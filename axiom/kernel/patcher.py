@@ -343,12 +343,21 @@ def reinstall_patches(module_names: tuple[str, ...]) -> None:
     than a patch listed as active that never runs (D13)."""
     lost: list[tuple[PatchRecord, Exception]] = []
     with _freeze_lock:
-        for target in list(_APPLIED_FALLBACKS):
+        if is_patching_locked():
+            raise PatchingDuringStepError("Cannot reinstall patches while a turn step is executing.")
+        for target in dict.fromkeys([*_APPLIED_FALLBACKS, *_PATCHABLE_TARGETS]):
             module = _split_target(target)[0]
             if not any(module == name or module.startswith(name + ".") for name in module_names):
                 continue
             _restore_fallback(target)
             records = _ACTIVE_PATCHES.pop(target, [])
+            _PATCHABLE_TARGETS.pop(target, None)
+            if not records:
+                # Declared again by its decorator if it still exists.
+                func = _still_patchable(target)
+                if func is not None:
+                    _PATCHABLE_TARGETS[target] = func
+                continue
             try:
                 canonical = _install_fallback(target)
             except PatchTargetError as err:
@@ -358,7 +367,15 @@ def reinstall_patches(module_names: tuple[str, ...]) -> None:
                 record.target_name = canonical
             _ACTIVE_PATCHES.setdefault(canonical, []).extend(records)
     for record, err in lost:
-        _fault(record, err)
+        _fault(record, err, f"Patch target '{record.target_name}' is gone after a reload: {err}")
+
+
+def _still_patchable(target: str) -> Callable[..., Any] | None:
+    try:
+        func = resolve_target(target)[2]
+    except PatchTargetError:
+        return None
+    return getattr(func, "_orig_func", None) if getattr(func, "_patchable_target", None) == target else None
 
 
 def register_patch(
@@ -513,8 +530,8 @@ def _is_record_live(record: PatchRecord) -> bool:
         return record in _ACTIVE_PATCHES.get(record.target_name, ())
 
 
-def _fault(record: PatchRecord, err: Exception) -> None:
-    reason = f"Patch handler on '{record.target_name}' raised {type(err).__name__}: {err}"
+def _fault(record: PatchRecord, err: Exception, reason: str = "") -> None:
+    reason = reason or f"Patch handler on '{record.target_name}' raised {type(err).__name__}: {err}"
     logger.error("Faulty mod '%s': %s", record.mod_id, reason, exc_info=err)
     with _freeze_lock:
         _SUSPENDED_MODS.add(record.mod_id)

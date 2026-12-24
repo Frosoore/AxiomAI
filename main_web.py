@@ -3099,8 +3099,12 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 set_mod_enabled(cfg, mod_id, new_state)
                 save_config(cfg)
                 dependents: list[str] = []
+                reason = ""
                 if new_state:
                     hot_result = enable_mod_hot(mod_id, config=cfg)
+                    if hot_result == "failed":
+                        from axiom.kernel.loader import get_mod_status
+                        reason = getattr(get_mod_status(mod_id), "reason", "") or hot_result
                 else:
                     state = get_load_state()
                     dependents = list(state.dependents_of(mod_id)) if state is not None else []
@@ -3131,6 +3135,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     "mod_id": mod_id,
                     "enabled": new_state,
                     "hot_result": hot_result,
+                    "reason": reason,
                     "dependents": dependents,
                 })
             except Exception as exc:
@@ -3542,7 +3547,7 @@ def build_session_snapshot(include_history: bool = True) -> dict:
 
 
 def is_player_death_triggered(result) -> bool:
-    """Scan an TurnResult's triggered rules for a Player_Death event."""
+    """Scan a TurnResult's triggered rules for a Player_Death event."""
     from axiom.session import is_player_death_triggered as _death_check
     return _death_check(result)
 

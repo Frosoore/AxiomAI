@@ -41,6 +41,11 @@ def create_auto_backup(db_path: str, reason: str) -> str | None:
         db_name = source_path.name
         backup_filename = f"{timestamp}_{reason}_{db_name}"
         backup_path = backup_dir / backup_filename
+        number = 1
+        while backup_path.exists():  # same second: never overwrite a copy
+            number += 1
+            backup_filename = f"{timestamp}_{reason}_{number}_{db_name}"
+            backup_path = backup_dir / backup_filename
 
         # TICKET-028 : vide le WAL dans le fichier principal avant la copie,
         # pour que chaque backup tienne en UN seul fichier (pas de sidecars).

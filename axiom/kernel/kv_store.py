@@ -114,15 +114,16 @@ def _decode(raw: Any, default: Any) -> Any:
         return raw
 
 
-def _turn_fields(turn_ctx: Any) -> tuple[str, str, int, Any]:
-    """(db_path, save_id, step, write_batch) of a turn context."""
+def _turn_fields(turn_ctx: Any, *, writing: bool = False) -> tuple[str, str, int, Any]:
+    """(db_path, save_id, step, write_batch) of a turn context. Before the turn starts (hook
+    `axiom.kernel:collect_intents`) there is no write batch: values can only be read."""
     db_path = getattr(turn_ctx, "db_path", "")
     save_id = getattr(turn_ctx, "save_id", "")
     step = getattr(turn_ctx, "step_id", None)
     if step is None:
         step = getattr(turn_ctx, "turn_id", None)
     batch = getattr(turn_ctx, "write_batch", None)
-    if not db_path or not save_id or step is None or batch is None:
+    if not db_path or not save_id or step is None or (writing and batch is None):
         raise TypeError(
             "ctx.store.get/set/delete take the turn context a hook receives "
             "(db_path, save_id, step_id, write_batch); outside a turn use get_at/set_at."
@@ -148,19 +149,19 @@ class ModStore:
     def get(self, turn_ctx: Any, key: str, default: Any = None) -> Any:
         """Current value of ``key`` for this turn (values staged this turn included)."""
         db_path, save_id, _step, batch = _turn_fields(turn_ctx)
-        staged = batch.get_staged_kv(self.mod_id, key)
+        staged = batch.get_staged_kv(self.mod_id, key) if batch is not None else None
         if staged is not None:
             return default if staged is _DELETED else _decode(staged, default)
         return self.get_at(db_path, save_id, key, default, at_step=_past_step(turn_ctx))
 
     def set(self, turn_ctx: Any, key: str, value: Any) -> None:
         """Stage ``key = value`` from this turn's step (committed with the turn)."""
-        _db, _save_id, step, batch = _turn_fields(turn_ctx)
+        _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
         batch.stage_kv(self.mod_id, key, json.dumps(value, ensure_ascii=False), step)
 
     def delete(self, turn_ctx: Any, key: str) -> None:
         """Stage the deletion of ``key`` from this turn's step."""
-        _db, _save_id, step, batch = _turn_fields(turn_ctx)
+        _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
         batch.stage_kv(self.mod_id, key, None, step)
 
     # ------------------------------------------------------------------

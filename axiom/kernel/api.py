@@ -41,7 +41,8 @@ PUBLIC_HOOKS: dict[str, str] = {
     ),
     "axiom.kernel:collect_intents": (
         "Before a solo turn: add to `intents` the actions of the characters a mod plays "
-        "(TurnStepContext; `hero_entity_id` for a companion). Critical: exceptions propagate."
+        "(TurnStepContext; `hero_entity_id` for a companion). Values can be read, not written. "
+        "An unreachable LLM stops the turn; any other error is a fault of the mod."
     ),
     "axiom.session:on_narrative_edited": (
         "The narration of a played turn changed outside a turn: message edited, variant "

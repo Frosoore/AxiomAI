@@ -4,8 +4,16 @@ from __future__ import annotations
 
 import importlib
 
+import pytest
+
 from axiom.kernel.dev import reload_mod_instance
-from axiom.kernel.patcher import add_patch_fault_listener, get_active_patches, remove_patch_fault_listener
+from axiom.kernel.patcher import (
+    PatchingDuringStepError,
+    add_patch_fault_listener,
+    get_active_patches,
+    remove_patch_fault_listener,
+    step_patch_freeze,
+)
 from axiom.kernel.context import ModContext
 from axiom.kernel.registry import KernelRegistry
 
@@ -48,5 +56,35 @@ def test_patch_survives_a_reload_or_is_reported(tmp_path):
         assert faults and faults[0][0] == "reload.discount" and "Shop.price" in faults[0][1]
     finally:
         remove_patch_fault_listener(listener)
+        discount.cleanup()
+        ctx.cleanup()
+
+
+def test_a_patchable_function_too(tmp_path):
+    root = tmp_path / "reload.marked"
+    root.mkdir()
+    (root / "mod.toml").write_text(_TOML.format("reload.marked"), encoding="utf-8")
+    (root / "main.py").write_text("def init(ctx):\n    pass\n", encoding="utf-8")
+    target = "mods.reload.marked.shop:price"
+    marked = f"from axiom.kernel.patcher import patchable\n\n@patchable({target!r})\ndef price():\n    return {{0}}\n"
+    (root / "shop.py").write_text(marked.format(10), encoding="utf-8")
+    registry = KernelRegistry(activate=False)
+    ctx = reload_mod_instance(root, registry)[1]
+    importlib.import_module("mods.reload.marked.shop")
+    discount = ModContext("reload.discount", registry)
+    try:
+        discount.patch(target, "around", lambda original: original() - 1)
+        for source, expected in ((marked.format(2000), 1999), ("def price():\n    return 300000\n", 299999)):
+            (root / "shop.py").write_text(source, encoding="utf-8")
+            importlib.invalidate_caches()
+            ctx = reload_mod_instance(root, registry, ctx)[1]
+            assert importlib.import_module("mods.reload.marked.shop").price() == expected
+        (root / "shop.py").write_text("# gone\n", encoding="utf-8")
+        ctx = reload_mod_instance(root, registry, ctx)[1]
+        assert not get_active_patches(target)
+
+        with step_patch_freeze(), pytest.raises(PatchingDuringStepError):
+            reload_mod_instance(root, registry, ctx)
+    finally:
         discount.cleanup()
         ctx.cleanup()

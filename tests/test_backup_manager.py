@@ -92,3 +92,16 @@ def test_command_line_rewind_makes_a_backup(tmp_path, capsys):
     assert list((tmp_path / "auto_backups").glob("*rewind_to_turn_0*"))
     CheckpointManager(db).rewind(save_id, 0, backup=False)
     assert len(list((tmp_path / "auto_backups").glob("*.db"))) == 1
+
+
+def test_two_rewinds_in_a_second_keep_both_copies_and_a_failure_is_told(tmp_path, monkeypatch):
+    import axiom.checkpoint as checkpoint
+    from axiom.db_helpers import create_new_save
+    from axiom.schema import create_universe_db
+
+    db = str(tmp_path / "u.db")
+    create_universe_db(db)
+    save_id = create_new_save(db, "Aria", "Normal")
+    assert len({create_auto_backup(db, "rewind") for _ in range(3)}) == 3
+    monkeypatch.setattr(checkpoint, "_REWIND_BACKUP", lambda *_: None)
+    assert checkpoint.CheckpointManager(db).rewind(save_id, 0)["backup_failed"] == 1

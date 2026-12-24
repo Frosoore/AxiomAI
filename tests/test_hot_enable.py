@@ -105,3 +105,18 @@ def test_the_open_save_gets_the_tables_of_the_new_mod(tmp_path):
             assert conn.execute("SELECT COUNT(*) FROM Late;").fetchone()[0] == 0
     finally:
         ctx.cleanup()
+
+
+@pytest.mark.parametrize("crash", ["at launch", "during the game"])
+def test_an_unrelated_mod_does_not_remove_the_fallback_of_a_crashed_one(mods_dir, crash):  # noqa: F811
+    _mod(mods_dir, "x.main", _provider("weather"), _BOOM if crash == "at launch" else _HOOK)
+    _mod(mods_dir, "x.spare", _fallback("weather"), code=_HOOK, default=False)
+    _mod(mods_dir, "x.user", _NEEDS.format("weather"), code=_HOOK)
+    _mod(mods_dir, "y.other", code=_HOOK)
+    config = _off("y.other")
+    state = _boot(config)
+    if crash == "during the game":
+        state.registry.report_fault("x.main", "a test", RuntimeError("boom"))
+    assert state.is_active("x.spare") and state.is_active("x.user")
+    assert _enable(state, config, "y.other") == "now"
+    assert state.is_active("x.spare") and state.is_active("x.user") and state.is_active("y.other")

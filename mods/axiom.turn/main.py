@@ -18,8 +18,7 @@ from typing import Any
 import weakref
 
 from axiom.kernel.context import ModContext
-from axiom.turn_contract import TurnStepContext
-from axiom.turn_contract import TurnResult
+from axiom.turn_contract import TurnResult, TurnStepContext
 from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
