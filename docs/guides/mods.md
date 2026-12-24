@@ -236,6 +236,9 @@ axiom --safe-mode play universes/Myria
 
 ## 7. Testing & Current Status
 
+For the unit tests of a mod, `axiom.testing.mod_fakes` gives a stand-in for the game (`FakeContext`, `fake_turn`,
+`stat_changes`): no save, no AI, no other mod.
+
 * **Automated Test Suite:** Run `bash test.sh` (which isolates Qt GUI tests that otherwise conflict in-process). Includes the Golden Step harness and audit regression suites.
 * **Golden Step Harness:** 10 deterministic turns with `ScriptedLLMBackend`, followed by mid-campaign Fork, Rewind to T8, and `.axiomsave` Pack/Unpack — verified with a **strictly zero diff** across all registered save-scoped tables (`Event_Log`, `State_Cache`, `Snapshots`, `Timeline`, `Fired_Scheduled_Events`, `Active_Modifiers`, `Item_Instances`, `Facts`, `Observations`, `Mental_Models`, `Mod_KV`).
 * **Headless Engine Packaging (`export_engine.py`):** the exported `axiomai-engine` package carries three basic mods and plays a simple game on its own; version 1.0.0 is not published on PyPI yet.

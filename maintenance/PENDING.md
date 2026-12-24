@@ -358,9 +358,9 @@ sur le corpus lore figé ; négligeable sur petits volumes. À ne faire que si u
 - **154** : déplacer `main_web.py` et `web/` dans `mods/axiom.ui.web/`, puis `workers/` et les parties Qt de `core/`
   dans `mods/axiom.ui.qt/`. Déplacement mécanique, mais large.
 
-## TICKET-160 — Tour non enregistré quand l'IA oublie le bloc de données (relevé le 2026-12-24)
+## TICKET-161 — Livre de lore SillyTavern écrit en anglais, joueur français (relevé le 2026-12-24)
 
-Avec une vraie IA (`deepseek-v4-flash`), la réponse s'arrête parfois après l'histoire, sans bloc `~~~json` : objets, stats et
-champs des mods de ce tour sont perdus, sans que le joueur le sache. Un rappel en fin de demande aide (2 sur 3 sur un petit
-essai). Remède complet proposé : redemander le bloc seul, par un second appel, quand il manque. Il remplacerait l'appel qui
-estime déjà le temps écoulé dans ce cas. À décider : ce tour-là est plus lent et coûte un peu plus.
+Une entrée venue d'une carte SillyTavern n'est donnée à l'IA que si un de ses mots-clés est écrit dans la conversation. Avec
+des mots-clés anglais (« Drowned Bell ») et un joueur français (« la Cloche Noyée »), elle ne l'est jamais : l'IA invente.
+Le filtre strict est voulu (ne pas parler de personnages que personne n'a nommés). Piste : accepter aussi les entrées très
+proches par le sens (mod de recherche), ou faire traduire les mots-clés à l'import. À décider.

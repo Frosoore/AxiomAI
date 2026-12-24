@@ -146,6 +146,18 @@ def init(ctx: ModContext) -> None:
     ctx.register_hook("axiom.step:after_step", on_after_step)
 ```
 
+### Changing a stat of the game from code
+The stats of the game (Health, Coin, Energy...) belong to the world: never keep your own copy of one in `ctx.store`. In
+`axiom.step:after_step`, `turn_ctx.all_stats` gives the values (texts) of every character, and a change is an event:
+```python
+player = turn_ctx.player_entity_id
+health = turn_ctx.all_stats.get(player, {}).get("Health")
+if health is not None:  # not every world has it
+    turn_ctx.write_batch.events.append((turn_ctx.save_id, turn_ctx.turn_id, "stat_change", player,
+                                        {"entity_id": player, "stat_key": "Health", "delta": -min(2, max(0, float(health)))}))
+```
+Count by the time elapsed (`elapsed_minutes`), not by the turn: a turn lasts from a minute to several days.
+
 ### Mods without code (preferred whenever they are enough):
 When the request only adds content (lore, stats, rules, characters, places, objects, dated events, a narration style), write NO main.py, no tests, no
 `[contributes]`: only mod.toml and files under `data/` (no other file is accepted there). They apply to every universe.
@@ -170,31 +182,33 @@ Something that changes by itself every turn, or a new button or panel, needs cod
 ### Tests of a mod with code:
 Keep them SHORT: 2 to 5 tests, under 60 lines in all, on the behaviour the player notices. Axiom itself then plays a few
 turns with the mod, rewinds and turns it off: do not test that, nor what happens without Axiom (it is always importable).
-Copy this pattern (`FakeContext` stands for `ctx`):
+Use the stand-ins of `axiom.testing.mod_fakes` as below, never your own version of them, never a `dict` in place of `store`:
+- `FakeContext()` is the `ctx` of `init`. `ctx.run_hook(name, turn)` calls your hooks; `ctx.store.values` (a dict) is
+  what you saved; `ctx.prompt_text(turn)` is the text you add to the prompt; `ctx.answer_field(name, value, turn)` plays
+  the answer of the AI to one of your output fields; `ctx.journal.events` lists what you emitted.
+- `fake_turn(elapsed_minutes=60, total_mins=480)` is one turn (`new_time` is their sum); any attribute can be given.
+- `stat_changes(turn)` is the sum of your "stat_change" events, e.g. {"Health": -2}; {} when there is none.
 ```python
 # tests/test_hunger.py
 import importlib.util
 from pathlib import Path
-from types import SimpleNamespace
+
+from axiom.testing.mod_fakes import FakeContext, fake_turn, stat_changes
 
 spec = importlib.util.spec_from_file_location("hunger_main", Path(__file__).resolve().parents[1] / "main.py")
 main = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(main)
 
-class FakeContext:
-    def __init__(self):
-        self.hooks, self.slots, self.values, self.store = {}, {}, {}, self
-    def register_hook(self, name, callback): self.hooks[name] = callback
-    def contribute_slot(self, name, value): self.slots.setdefault(name, []).append(value)
-    def get(self, turn_ctx, key, default=None): return self.values.get(key, default)
-    def set(self, turn_ctx, key, value): self.values[key] = value
-
 def test_hunger_drops_with_time():
     ctx = FakeContext()
     main.init(ctx)
-    ctx.hooks["axiom.step:after_step"](SimpleNamespace(elapsed_minutes=60))
-    assert ctx.values["hunger"] == 98
+    turn = fake_turn(elapsed_minutes=60)
+    ctx.run_hook("axiom.step:after_step", turn)
+    assert ctx.store.values["hunger"] == 98
+    assert "98/100" in ctx.prompt_text(turn)
+    assert stat_changes(turn) == {}
 ```
+Chance: set the value you want in `ctx.store.values` before the call, never rely on a random draw.
 
 ### Output Format Requirement:
 You MUST respond with a single valid JSON object containing:

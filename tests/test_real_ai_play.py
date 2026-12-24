@@ -1,6 +1,7 @@
 """Defects seen while playing with a real AI (2026-12-24): each test replays what it answered."""
 
 import json
+import re
 import sqlite3
 from contextlib import closing
 
@@ -231,3 +232,60 @@ def test_the_default_temperature_is_lower_without_min_p(monkeypatch):
     assert client._get_payload(ask, temperature=1.3)["temperature"] == 1.3  # chosen by the player
     client.allow_local_samplers = True
     assert client._get_payload(ask, temperature=1.12)["temperature"] == 1.12
+
+
+def test_the_creator_shows_a_working_way_to_change_a_stat(save):  # noqa: F811
+    """The example given to the AI that writes mods is run as it is."""
+    from axiom.kernel.loader import get_kernel_registry
+    from mods.axiom.mod_creator.creator import build_system_prompt
+
+    code = build_system_prompt().split("### Changing a stat")[1].split("```python\n")[1].split("```")[0]
+    with closing(sqlite3.connect(save[0])) as conn, conn:
+        conn.execute("INSERT OR IGNORE INTO Entities (entity_id, entity_type, name) VALUES ('player', 'player', 'Ann')")
+        conn.execute("INSERT OR REPLACE INTO Entity_Stats VALUES ('player', 'Health', '3')")
+        conn.execute("INSERT INTO Stat_Definitions (stat_id, name, description, value_type, parameters) "
+                     "VALUES ('Health', 'Health', '', 'numeric', '{}')")
+    registry = get_kernel_registry()
+    registry.add_hook("axiom.step:after_step", "test.rain", lambda turn_ctx: exec(code, {"turn_ctx": turn_ctx}))
+    seen = []
+    try:
+        session = _play(save, Narrator(['Rain.\n~~~json\n{"elapsed_minutes": 1}\n~~~'] * 2))
+        for _ in range(2):
+            session.take_turn("I wait")
+            seen.append(float(EventSourcer(save[0]).read_all_stats(save[1])["player"]["Health"]))
+    finally:
+        registry.remove_hook("axiom.step:after_step", "test.rain")
+    assert seen == [1, 0]
+
+
+def test_the_example_mod_of_the_creator_passes_its_example_test(tmp_path):
+    """Both are copied by the AI: they must work together."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from mods.axiom.mod_creator.creator import build_system_prompt
+
+    blocks = [part.split("```")[0] for part in build_system_prompt().split("```python\n")[1:]]
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "main.py").write_text(next(b for b in blocks if "hunger_section" in b), encoding="utf-8")
+    (tmp_path / "tests" / "test_hunger.py").write_text(next(b for b in blocks if "spec_from_file" in b), encoding="utf-8")
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(tmp_path / "tests")],
+                          cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stdout
+
+
+def test_the_stand_in_offers_what_the_real_context_does():
+    from axiom.kernel.context import ModContext
+    from axiom.kernel.journal import ModJournal
+    from axiom.kernel.kv_store import ModStore
+    from axiom.testing.mod_fakes import FakeContext, FakeJournal, FakeStore
+    from mods.axiom.mod_creator.creator import build_system_prompt
+
+    def public(cls):
+        return {name for name in dir(cls) if not name.startswith("_") and callable(getattr(cls, name))}
+
+    told = set(re.findall(r"`ctx\.(\w+)\(", build_system_prompt()))
+    assert told & public(ModContext) <= public(FakeContext)
+    assert {"get", "set", "delete"} <= public(FakeStore) & public(ModStore)
+    assert {"register_reducer", "emit", "state"} <= public(FakeJournal) & public(ModJournal)

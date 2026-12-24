@@ -77,3 +77,12 @@
   GLM 5, Kimi K3, MiniMax M et Qwen 3 reconnus comme modèles qui réfléchissent ; compte suspendu (412) → clé suivante.
 - Parties courtes avec une vraie IA : rappel du bloc de données à la fin de la demande au narrateur ; un champ décrit en
   JSON Schema (ce qu'écrivent les IA) est montré au narrateur comme un exemple ; un objet rangé aussitôt = un seul ajout.
+- Tout le jeu essayé avec cinq vraies IA (détail dans `ETAT_REEL.md`). Corrigé :
+  - bloc de données oublié : redemandé seul, et remontré dans l'historique (TICKET-160) ;
+  - l'IA écrit dans la langue du joueur, reconnue à ses messages (pas à ceux des boutons, qui sont en anglais) ;
+  - un objet acheté restait dans la boutique quand l'IA donnait aussi le lieu ; un lieu nommé à peu près est reconnu ;
+  - services en ligne : créativité ramenée de 1,12 à 0,9 par défaut (sans `min_p`, Mistral écrivait du charabia) ;
+    place en plus pour les IA qui réfléchissent, reconnues à leurs réponses ; réponse vide redemandée une fois ;
+  - réponses en JSON coupées (carte, classement des stats, chroniqueur) ; ids et mots-clés de la création d'univers ;
+  - mini-dico : connaît personnages, lieux et ce qui a été appris ; marche sans le mod de recherche.
+- Créateur de mods : faux jeu fourni pour les essais des mods (`axiom/testing/mod_fakes.py`), façon de changer une vraie stat.

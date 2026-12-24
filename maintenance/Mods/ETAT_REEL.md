@@ -39,10 +39,19 @@ ensuite avec un contrôle plus strict : 2 des 12 sont refusés (panneau web en H
 **Joué avec une vraie IA (Venice, `deepseek-v4-flash`, 2026-12-24) :** 14 tours dans Myria avec 6 de ces mods, environ
 0,03 $. Vus en marche : auberge (lieu, personnages, clé), soif, dés affichés dans le texte, loup-garou (transformé à
 minuit, humain à l'aube), santé mentale, réputation. Défaut du jeu trouvé : l'IA oublie parfois le bloc de données, et rien
-du tour n'est enregistré ; rappel ajouté (2 blocs sur 3 essais, contre 0 sur 3 avant), reste TICKET-160.
+du tour n'est enregistré ; rappel ajouté (2 blocs sur 3 essais, contre 0 sur 3 avant), puis remède complet ci-dessous.
 
-**Jamais vérifié :** une longue partie avec une vraie IA, le mod de météo en jeu, l'application de bureau à la main, Windows,
-un mod écrit par quelqu'un d'extérieur.
+**Tout le jeu avec de vraies IA (Venice, 2026-12-24) :** une centaine de tours courts, estimés à moins de 0,50 $ en tout.
+- Interfaces : le site dans un vrai navigateur (parties de 8 tours, variantes, « Continuer », retour en arrière,
+  mini-dico, canonisation), l'application de bureau (fenêtre réelle sans écran), le mode Compagnon.
+- IA : DeepSeek V4 Flash, Mistral Small 3.2, Gemma 3 27B, Qwen 4 35B, GLM 5.2 ; toutes jouent.
+- Import d'une carte SillyTavern, création d'univers, mémoire, nouvelles du monde, illustration (la demande seulement).
+- Mods créés par l'IA puis joués : loup-garou sans code, météo avec code (la pluie fait baisser la vraie santé).
+  Cinq demandes, cinq mods installables, dont trois sans correction.
+- Limite constatée : l'IA oublie parfois de noter une arrivée ; le joueur reste alors au lieu précédent.
+
+**Jamais vérifié :** une partie de plusieurs dizaines de tours avec une vraie IA, une vraie génération d'image, le mod de
+recherche avec son modèle réel, un essai à la main par un joueur, Windows, un mod écrit par quelqu'un d'extérieur.
 
 **Fusion dans `main` :** pas faite. La branche contient tout `main` et tout `mods`.
 
