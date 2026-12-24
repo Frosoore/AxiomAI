@@ -42,10 +42,21 @@ _REASONING_MODEL_HINTS: tuple[str, ...] = (
     "glm-5", "kimi-k3", "minimax-m", "qwen3",  # seen on Fireworks, 2026-12-24
 )
 _REASONING_TOKEN_FLOOR: int = 2048
+# Online services have room: what the reasoning may use on top of the answer.
+_REASONING_TOKEN_RESERVE: int = 4096
+# Models seen reasoning by their own answers, whatever their name says.
+_SEEN_REASONING: set[str] = set()
+
+# The default temperature is high because min_p cuts the unlikely words. Online services do
+# not get min_p: without it some models (Mistral) end up writing gibberish.
+_DEFAULT_TEMPERATURE: float = 1.12
+_DEFAULT_TEMPERATURE_WITHOUT_MIN_P: float = 0.9
 
 
 def _is_reasoning_model(model_name: str) -> bool:
     """Heuristic match on the model id (after the last '/')."""
+    if model_name in _SEEN_REASONING:
+        return True
     tail = model_name.lower().rsplit("/", 1)[-1]
     # OpenAI o-series ids start with the family name (o1-mini, o3, o4-mini…).
     if tail.startswith(("o1", "o3", "o4")):
@@ -201,12 +212,16 @@ class UniversalClient(LLMBackend):
             floor = _REASONING_TOKEN_FLOOR
             if response_format == "json":
                 floor = max(floor, 4096)
+            if not self.allow_local_samplers:
+                floor = max(floor, budget + _REASONING_TOKEN_RESERVE)
             budget = max(budget, floor)
         eff_temp = temperature
         if eff_temp is None:
             eff_temp = getattr(self, "temperature", None)
         if eff_temp is None:
-            eff_temp = 1.12
+            eff_temp = _DEFAULT_TEMPERATURE
+        if eff_temp == _DEFAULT_TEMPERATURE and not self.allow_local_samplers:
+            eff_temp = _DEFAULT_TEMPERATURE_WITHOUT_MIN_P
 
         eff_top_p = top_p
         if getattr(self, "top_p", None) is not None and top_p is None:
@@ -268,6 +283,18 @@ class UniversalClient(LLMBackend):
             payload["response_format"] = {"type": "json_object"}
         return payload
 
+    def _spent_on_reasoning(self, message: dict, payload: dict) -> bool:
+        """Note that the model reasons; True when it is worth asking again with more room:
+        nothing was answered, and the limit had not foreseen it."""
+        if not (message.get("reasoning_content") or message.get("reasoning")):
+            return False
+        known = _is_reasoning_model(self.model_name)
+        _SEEN_REASONING.add(self.model_name)
+        if known:
+            return False
+        payload["max_tokens"] += _REASONING_TOKEN_RESERVE
+        return True
+
     def complete(
         self,
         messages: list[LLMMessage],
@@ -315,6 +342,14 @@ class UniversalClient(LLMBackend):
             # (TICKET-066). Prefer `content`; fall back to reasoning only when
             # content is empty and the body looks like JSON (structured calls).
             msg = choice.get("message", {}) or {}
+            if self._spent_on_reasoning(msg, payload) and not str(msg.get("content") or "").strip():
+                response = self._send_with_rotation(
+                    lambda: self._client.post("/chat/completions", json=payload)
+                )
+                self._check_cancelled()
+                response.raise_for_status()
+                choice = response.json()["choices"][0]
+                msg = choice.get("message", {}) or {}
             raw_text = msg.get("content") or ""
             if not str(raw_text).strip():
                 for key in ("reasoning_content", "reasoning"):
@@ -382,7 +417,7 @@ class UniversalClient(LLMBackend):
                         continue
                     response.raise_for_status()
                     self.last_finish_reason = "stop"
-                    finished = False
+                    finished = answered = ask_again = False
                     for line in response.iter_lines():
                         self._check_cancelled()
                         if not line:
@@ -408,12 +443,16 @@ class UniversalClient(LLMBackend):
                                         self.last_finish_reason = "length"
                                     else:
                                         self.last_finish_reason = reason
-                                delta = choice.get("delta", {})
+                                delta = choice.get("delta") or {}
                                 content = delta.get("content", "")
+                                ask_again = self._spent_on_reasoning(delta, payload) or ask_again
                                 if content:
+                                    answered = True
                                     yield content
                             except (json.JSONDecodeError, KeyError, IndexError):
                                 continue
+                    if ask_again and not answered:
+                        continue
                     if not finished:  # cut before its end: the last sentence is not whole
                         self.last_finish_reason = "length"
                     return

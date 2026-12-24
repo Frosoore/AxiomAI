@@ -187,3 +187,47 @@ def test_the_mini_dico_knows_the_characters_and_works_without_the_search_mod(bag
 
     answer = answer_lore_question(Echo(), None, "Who is Maela?", bag[1], db_path=bag[0])
     assert "Innkeeper." in answer and "It began." in answer
+
+
+def _online(monkeypatch, answers):
+    import httpx
+
+    from axiom.backends import universal
+
+    monkeypatch.setattr(universal, "_SEEN_REASONING", set())
+    asked = []
+
+    def answer(request):
+        asked.append(json.loads(request.content))
+        return httpx.Response(200, **answers[min(len(asked), len(answers)) - 1])
+
+    client = universal.UniversalClient("https://api.example.com/v1", "k", "plain-model", allow_local_samplers=False)
+    client._client = httpx.Client(base_url="https://api.example.com/v1", transport=httpx.MockTransport(answer))
+    return client, asked
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_a_model_that_only_reasoned_is_asked_again_with_more_room(monkeypatch, stream):
+    def said(**message):
+        reason = "stop" if message.get("content") else "length"
+        if not stream:
+            return {"json": {"choices": [{"message": message, "finish_reason": reason}]}}
+        return {"text": "data: " + json.dumps({"choices": [{"delta": message, "finish_reason": reason}]}) + "\n\ndata: [DONE]\n\n"}
+
+    client, asked = _online(monkeypatch, [said(reasoning_content="Hmm."), said(content="Rain.", reasoning_content="Hmm.")])
+    ask = [{"role": "user", "content": "x"}]
+
+    def play():
+        return "".join(client.stream_tokens(ask, max_tokens=1000)) if stream else client.complete(ask, max_tokens=1000).narrative_text
+
+    assert play() == "Rain." and play() == "Rain."
+    assert [a["max_tokens"] for a in asked] == [1000, 5096, 5096]  # known from then on
+
+
+def test_the_default_temperature_is_lower_without_min_p(monkeypatch):
+    client, _ = _online(monkeypatch, [])
+    ask = [{"role": "user", "content": "x"}]
+    assert client._get_payload(ask, temperature=1.12)["temperature"] == 0.9
+    assert client._get_payload(ask, temperature=1.3)["temperature"] == 1.3  # chosen by the player
+    client.allow_local_samplers = True
+    assert client._get_payload(ask, temperature=1.12)["temperature"] == 1.12
