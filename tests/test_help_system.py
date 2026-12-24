@@ -270,12 +270,12 @@ class TestSetupViewRetranslation:
         monkeypatch.setattr(locz, "_current_language", lambda: "en")
         view = SetupView(main_window=None)
         qtbot.addWidget(view)
-        assert view._save_name_label.text() == "Save Name:"
-        assert view._tabs.tabText(1) == "Persona"
+        assert view._save_name_label.text() == "Character name:"
+        assert view._tabs.tabText(1) == "New game"
 
         monkeypatch.setattr(locz, "_current_language", lambda: "fr")
         view.retranslate_ui()
-        assert view._save_name_label.text() == "Nom de la sauvegarde :"
+        assert view._save_name_label.text() == "Nom du personnage :"
         assert view._difficulty_label.text() == "Difficulté :"
         assert view._difficulty_combo.itemText(0) == "Normal"  # fr value
-        assert "persona" in view._select_persona_label.text().lower()
+        assert "personnage" in view._select_persona_label.text().lower()

@@ -43,6 +43,7 @@ from .widgets.chat_display import ChatDisplayWidget
 from axiom.db_helpers import get_max_turn_id, load_rules_for_session, load_saves, get_current_time
 from workers.db_worker import DbWorker
 from workers.hardcore_worker import HardcoreWorker
+from workers.llm_errors import friendly_llm_error
 from workers.vector_worker import VectorInitWorker
 from axiom.config import load_config, memory_mode_is_living, save_config
 from axiom.logger import logger
@@ -156,12 +157,17 @@ class TabletopView(HardcoreMixin, QWidget):
         layout.setSpacing(4)
         
         # --- Top Bar ---
+        # One row for what a player does every turn; the rest opens on demand.
         top_bar_container = QWidget()
         top_bar_container.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         top_bar = QHBoxLayout(top_bar_container)
         top_bar.setContentsMargins(10, 5, 10, 5)
 
         from .help_bridge import doc, make_help_button
+
+        self._hub_btn = doc(QPushButton(tr("hub")), "tabletop.back")
+        top_bar.addWidget(self._hub_btn)
+        top_bar.addSpacing(10)
 
         # 1. Left Section
         left_layout = QHBoxLayout()
@@ -189,6 +195,8 @@ class TabletopView(HardcoreMixin, QWidget):
         self._player_selector.setFixedWidth(120)
         self._player_selector.addItem("player_1") # Fallback
         player_layout.addWidget(self._player_selector)
+        self._active_player_label.hide()  # shown only with several players
+        self._player_selector.hide()
         top_bar.addSpacing(20)
         top_bar.addLayout(player_layout)
 
@@ -202,10 +210,15 @@ class TabletopView(HardcoreMixin, QWidget):
         # Align content to the far right to keep it compact
         right_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         
+        # Second row, hidden until asked for: the occasional actions.
+        self._extras_row = QWidget()
+        self._extras_row.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        extras = QHBoxLayout(self._extras_row)
+        extras.setContentsMargins(10, 0, 10, 0)
         # Verbosity
         self._verb_label = QLabel(tr("verbosity"))
         self._verb_label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed) # Compact label
-        right_layout.addWidget(self._verb_label)
+        extras.addWidget(self._verb_label)
         
         self._verbosity_slider = doc(QSlider(Qt.Horizontal), "tabletop.verbosity")
         self._verbosity_slider.setRange(0, 2)
@@ -213,65 +226,67 @@ class TabletopView(HardcoreMixin, QWidget):
         self._verbosity_slider.setValue(_v0)
         self._verbosity_slider.setFixedWidth(70) # Keep slider compact
         self._verbosity_slider.valueChanged.connect(self._on_verbosity_changed)
-        right_layout.addWidget(self._verbosity_slider)
+        extras.addWidget(self._verbosity_slider)
         
-        self._verbosity_status_label = QLabel(tr(self._llm_verbosity))
-        self._verbosity_status_label.setFixedWidth(60)
-        right_layout.addWidget(self._verbosity_status_label)
+        self._verbosity_status_label = QLabel(tr(self._llm_verbosity).capitalize())
+        self._verbosity_status_label.setMinimumWidth(60)
+        extras.addWidget(self._verbosity_status_label)
         
         # Small fixed spacing between verbosity and buttons
-        right_layout.addSpacing(15)
+        extras.addSpacing(15)
         
+        extras.addStretch()
+
         # TICKET-030 : canonisation de l'histoire vers l'univers (OFF par défaut).
         from PySide6.QtWidgets import QCheckBox
         from axiom.session import get_auto_canonize
         self._canon_auto_check = doc(QCheckBox(tr("canon_auto")), "tabletop.canon_auto")
         self._canon_auto_check.setChecked(get_auto_canonize(load_config()))
         self._canon_auto_check.toggled.connect(self._on_canon_auto_toggled)
-        right_layout.addWidget(self._canon_auto_check)
+        extras.addWidget(self._canon_auto_check)
         self._canonize_btn = doc(QPushButton(tr("canonize_btn")), "tabletop.canonize")
-        self._canonize_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        right_layout.addWidget(self._canonize_btn)
-        right_layout.addSpacing(15)
-
-        # Living-memory editor (facts / beliefs / mental models).
-        self._memory_btn = doc(QPushButton(tr("memory_browser_btn")), "tabletop.memory")
-        self._memory_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        right_layout.addWidget(self._memory_btn)
-        right_layout.addSpacing(10)
+        extras.addWidget(self._canonize_btn)
 
         # Image generation button (axiom.illustrations)
         self._image_btn = doc(QPushButton("🎨 " + tr("image_gen_btn")), "tabletop.image")
-        self._image_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self._image_btn.clicked.connect(self._on_generate_image_clicked)
-        right_layout.addWidget(self._image_btn)
-        right_layout.addSpacing(10)
+        extras.addWidget(self._image_btn)
+
+        # Living-memory editor (facts / beliefs / mental models).
+        self._memory_btn = doc(QPushButton(tr("memory_short")), "tabletop.memory")
+        self._memory_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        right_layout.addWidget(self._memory_btn)
 
         # Buttons (Dynamic size based on content)
         self._rewind_btn = doc(QPushButton(tr("rewind")), "tabletop.rewind")
-        self._hub_btn = doc(QPushButton(tr("hub")), "tabletop.back")
         self._rewind_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self._hub_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         right_layout.addWidget(self._rewind_btn)
-        right_layout.addWidget(self._hub_btn)
+        self._more_btn = doc(QPushButton(tr("more_options") + " ▾"), "tabletop.more")
+        self._more_btn.setCheckable(True)
+        self._more_btn.toggled.connect(self._extras_row.setVisible)
+        right_layout.addWidget(self._more_btn)
         self._help_btn = make_help_button("tabletop", self)
         right_layout.addWidget(self._help_btn)
 
         top_bar.addLayout(right_layout)
         layout.addWidget(top_bar_container)
-        
+        layout.addWidget(self._extras_row)
+        self._extras_row.hide()
+
         # --- Splitter (Main Content) ---
         self._splitter = QSplitter(Qt.Horizontal)
         self._sidebar = ConstantsSidebar()
         self._chat = ChatDisplayWidget()
         self._mini_dico = MiniDicoPanel()
         
+        self._sidebar.extensions.action_done.connect(self._on_mod_action_done)
         self._splitter.addWidget(self._sidebar)
         self._splitter.addWidget(self._chat)
         self._splitter.addWidget(self._mini_dico)
         self._splitter.setStretchFactor(0, 2)
         self._splitter.setStretchFactor(1, 6)
         self._splitter.setStretchFactor(2, 2)
+        self._splitter.setSizes([260, 780, 240])
         layout.addWidget(self._splitter, 1)
 
         # --- Connections ---
@@ -408,6 +423,18 @@ class TabletopView(HardcoreMixin, QWidget):
         if hasattr(self, "_main_window") and hasattr(self._main_window, "on_status_update"):
             self._main_window.on_status_update(f"{tr('error')}: {message}")
 
+    @Slot()
+    def _refresh_mod_extensions(self) -> None:
+        """Panels and buttons of the mods, for the game as it now stands."""
+        self._sidebar.extensions.refresh(self._db_path, self._save_id, self._turn_id, self._is_busy)
+
+    @Slot(str)
+    def _on_mod_action_done(self, message: str) -> None:
+        if message:
+            self._main_window.on_status_update(message)
+        if self._db_worker is not None and not self._is_busy():
+            self._db_worker.load_full_game_state(self._save_id)
+
     def update_mod_visibility(self, config=None) -> None:
         """Dynamically update visibility of UI elements based on active mods."""
         from axiom.config import load_config
@@ -441,6 +468,8 @@ class TabletopView(HardcoreMixin, QWidget):
 
         if hasattr(self, "_sidebar") and hasattr(self._sidebar, "update_mod_visibility"):
             self._sidebar.update_mod_visibility(cfg)
+        if getattr(self, "_save_id", ""):
+            self._refresh_mod_extensions()
 
     # ------------------------------------------------------------------
     # Public API
@@ -464,10 +493,11 @@ class TabletopView(HardcoreMixin, QWidget):
         self._verb_label.setText(tr("verbosity"))
         self._verbosity_status_label.setText(tr(self._llm_verbosity).capitalize())
         self._rewind_btn.setText(tr("rewind"))
+        self._more_btn.setText(tr("more_options") + " ▾")
         self._hub_btn.setText(tr("hub"))
         self._canon_auto_check.setText(tr("canon_auto"))
         self._canonize_btn.setText(tr("canonize_btn"))
-        self._memory_btn.setText(tr("memory_browser_btn"))
+        self._memory_btn.setText(tr("memory_short"))
         if hasattr(self, "_image_btn"):
             self._image_btn.setText("🎨 " + tr("image_gen_btn"))
         # NB: les tooltips (doc intégrée) sont retraduits globalement par
@@ -592,6 +622,8 @@ class TabletopView(HardcoreMixin, QWidget):
         self._db_worker.history_loaded.connect(self._on_history_loaded)
         self._db_worker.universe_meta_loaded.connect(self._on_meta_loaded)
         self._db_worker.stats_loaded.connect(self._sidebar.refresh)
+        # Every turn, rewind and variant ends by reading the stats again.
+        self._db_worker.stats_loaded.connect(self._refresh_mod_extensions)
         self._db_worker.inventory_loaded.connect(self._sidebar.refresh_inventory)
         self._db_worker.timeline_loaded.connect(self._sidebar.refresh_timeline)
         self._db_worker.entities_loaded.connect(self._on_entities_loaded)
@@ -776,6 +808,9 @@ class TabletopView(HardcoreMixin, QWidget):
             self._player_selector.addItem("Hero", "player_1")
 
         self._player_selector.blockSignals(False)
+        several = self._player_selector.count() > 1
+        self._active_player_label.setVisible(several)
+        self._player_selector.setVisible(several)
 
         # Multiplayer: remember the roster of human players so we know when every
         # one of them has queued an intent for the current turn.
@@ -809,7 +844,8 @@ class TabletopView(HardcoreMixin, QWidget):
             return
         if self._db_loaded and self._lore_loaded and self._history_loaded and self._vector_loaded:
             # Re-read name from DB path
-            self._active_session_name = Path(self._db_path).stem.replace("_", " ").title()
+            # The character's name says which game this is; a file name does not.
+            self._active_session_name = self._player_selector.currentText()
             self._save_label.setText(self._active_session_name)
             self._chat.set_send_enabled(True)
 
@@ -1361,7 +1397,10 @@ class TabletopView(HardcoreMixin, QWidget):
             QMessageBox.information(self, tr("rewind"), tr("no_checkpoints"))
             return
 
-        dialog = CheckpointDialog(turn_ids, parent=self)
+        actions = {e.get("turn_id"): (e.get("payload") or {}) for e in self._history
+                   if e.get("event_type") == "user_input"}
+        labels = {t: str(p.get("text", "")) if isinstance(p, dict) else str(p) for t, p in actions.items()}
+        dialog = CheckpointDialog(turn_ids, parent=self, labels=labels)
         if dialog.exec() == QDialog.Accepted:
             target_id = dialog.selected_turn_id()
             if target_id is not None and not self._is_busy():
@@ -1583,25 +1622,12 @@ class TabletopView(HardcoreMixin, QWidget):
 
         self._main_window.on_status_update(tr("error") + ": " + message)
 
-        lowered = message.lower()
-        if (
-            "llm unreachable" in lowered
-            or "llm api error" in lowered
-            or "connection" in lowered
-            or "404" in message
-        ):
-            # The "start Ollama" guide only makes sense on the local/universal
-            # backend; on a cloud provider it used to hide the real cause
-            # (e.g. a 400 from the API) — show the actual error instead.
-            backend = load_config().llm_backend.lower().strip()
-            if backend in ("universal", "ollama"):
-                detail = tr("ollama_guide")
-            else:
-                detail = message
+        cause = friendly_llm_error(message)
+        if cause:
             QMessageBox.critical(
                 self,
                 tr("error"),
-                f"{tr('llm_unreachable')}\n\n{detail}"
+                f"{cause}\n\n{tr('error_detail')} {message[:500]}",
             )
 
     @Slot(bool)

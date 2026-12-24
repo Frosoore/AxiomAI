@@ -13,6 +13,8 @@ delegated exclusively to workers in the workers/ directory.
 
 from __future__ import annotations
 
+import time
+
 from PySide6.QtCore import Slot, Qt, QUrl
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
@@ -28,6 +30,24 @@ from PySide6.QtWidgets import (
 
 from axiom.config import load_config
 from core.localization import tr
+
+
+# Progress messages the engine and the workers send in English.
+_INTERNAL_STATUS = {
+    "Ready.": "ready",
+    "Universe exported.": "export_complete",
+    **{message: "working" for message in (
+        "Loading stats...", "Loading checkpoints...", "Updating database event...", "Deleting save...",
+        "Renaming save...", "Exporting save...", "Importing save...", "Duplicating save...",
+        "Preparing save...", "Reading save state...", "Applying save edit...",
+        "Recompiling universe definition...", "Converting universe to source folder...",
+        "Applying changes to universe source...", "Reading universe canon...",
+        "Canonizing recent story...", "Validating state integrity...", "Importing universe…",
+        "Exporting universe…", "Importing SillyTavern card...", "Generating new variant...",
+        "Checking model cache...", "Erasing future memories...",
+        "Loading AI embedding model (this may take time at first launch)...", "VectorMemory ready.",
+    )},
+}
 
 
 class MainWindow(QMainWindow):
@@ -51,6 +71,8 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
+        self._qt_translator = None
+        self._install_qt_translator()
         self.setWindowTitle(tr("app_title"))
         self.setMinimumSize(1024, 700)
         from PySide6.QtWidgets import QApplication
@@ -125,8 +147,24 @@ class MainWindow(QMainWindow):
         
         self._status_bar.addPermanentWidget(self._volume_container)
 
+    def _install_qt_translator(self, language: str | None = None) -> None:
+        """Qt's own buttons (OK, Cancel, Close...) in the player's language."""
+        from PySide6.QtCore import QLibraryInfo, QLocale, QTranslator
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if self._qt_translator is not None:
+            app.removeTranslator(self._qt_translator)
+            self._qt_translator = None
+        translator = QTranslator(self)
+        locale = QLocale(language or load_config().language)
+        if translator.load(locale, "qtbase", "_", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+            app.installTranslator(translator)
+            self._qt_translator = translator
+
     def retranslate_ui(self) -> None:
         """Dynamic text update for MainWindow elements."""
+        self._install_qt_translator()
         self.setWindowTitle(tr("app_title"))
         self._setup_menu()
         self.update_mod_visibility()
@@ -215,13 +253,11 @@ class MainWindow(QMainWindow):
         file_menu = menu_bar.addMenu(tr("menu_file"))
         settings_action = QAction(tr("menu_settings"), self)
         settings_action.setShortcut("Ctrl+,")
-        settings_action.setToolTip("Open the global configuration dialog.")
         settings_action.triggered.connect(self._show_settings)
         file_menu.addAction(settings_action)
         file_menu.addSeparator()
         quit_action = QAction(tr("menu_quit"), self)
         quit_action.setShortcut("Ctrl+Q")
-        quit_action.setToolTip("Close the application.")
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
 
@@ -294,6 +330,33 @@ class MainWindow(QMainWindow):
             # Coopératif : l'arrêt est effectif à la prochaine frontière
             # (fin d'attente de retry, frontière de chunk).
             self.on_status_update(tr("generation_cancelling"))
+
+    # ------------------------------------------------------------------
+    # Closing
+    # ------------------------------------------------------------------
+
+    def closeEvent(self, event) -> None:
+        """Stop what is being generated: a half-written turn is not kept."""
+        from workers.db_tasks import cancel_active_generations
+        if self._stack.currentIndex() == self._CREATOR_INDEX and not self._creator_view.confirm_leave():
+            event.ignore()
+            return
+        self._tabletop_view._leave_session()
+        cancel_active_generations()
+        super().closeEvent(event)
+
+    def finish_background_work(self, timeout: float = 4.0) -> bool:
+        """Give running work time to end; False if some of it is still running."""
+        import gc
+        from PySide6.QtCore import QThread, QThreadPool
+        from shiboken6 import isValid
+
+        deadline = time.monotonic() + timeout
+        done = QThreadPool.globalInstance().waitForDone(int(timeout * 1000))
+        for thread in [o for o in gc.get_objects() if issubclass(type(o), QThread) and isValid(o)]:
+            if thread.isRunning():
+                done = thread.wait(max(0, int((deadline - time.monotonic()) * 1000))) and done
+        return done
 
     # ------------------------------------------------------------------
     # Navigation
@@ -376,7 +439,8 @@ class MainWindow(QMainWindow):
         Args:
             message: Short human-readable status string.
         """
-        self._status_bar.showMessage(message)
+        key = _INTERNAL_STATUS.get(message)
+        self._status_bar.showMessage(tr(key) if key else message)
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -527,10 +591,18 @@ class MainWindow(QMainWindow):
         from axiom.paths import SETTINGS_FILE
         if SETTINGS_FILE.exists():
             return
+        # A first launch speaks the computer's language (the dialog can change it).
+        from PySide6.QtCore import QLocale
+        from core.localization import SUPPORTED_LANGUAGES, set_language
+        language = QLocale.system().name().split("_")[0]
+        if language in SUPPORTED_LANGUAGES and language != "en":
+            set_language(language)
+            self._install_qt_translator(language)
         if not is_safe_mode():
             from .first_mods_dialog import ask_first_mods
             if ask_first_mods(self) == "choose":
                 self._show_mods_manager()
+        self.retranslate_ui()
         if is_mod_usable("axiom.help_system", load_config()):
             self._show_quick_tour()
 

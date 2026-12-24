@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.localization import tr
+from mods.axiom.ui.qt.ui.widgets.advanced_section import AdvancedSection
 
 try:
     from mods.axiom.help_system.ui.help_system import doc
@@ -93,14 +94,16 @@ class MemorySettingsTab(QWidget):
         self._memory_model_label = QLabel(tr("memory_fact_model_label"))
 
         memory_form.addRow(self._memory_mode_label, self._memory_mode_combo)
-        memory_form.addRow(self._memory_interval_label, self._memory_interval_spin)
-        memory_form.addRow(self._memory_model_label, self._memory_model_edit)
-        memory_form.addRow("", self._memory_reranker_cb)
-        memory_form.addRow("", self._memory_beliefs_cb)
-        memory_form.addRow("", self._memory_mental_models_cb)
-        memory_form.addRow("", self._memory_prompt_cache_cb)
+        self._advanced = AdvancedSection()
+        self._advanced.form.addRow(self._memory_interval_label, self._memory_interval_spin)
+        self._advanced.form.addRow(self._memory_model_label, self._memory_model_edit)
+        self._advanced.form.addRow("", self._memory_reranker_cb)
+        self._advanced.form.addRow("", self._memory_beliefs_cb)
+        self._advanced.form.addRow("", self._memory_mental_models_cb)
+        self._advanced.form.addRow("", self._memory_prompt_cache_cb)
         memory_form.addRow("", self._memory_extract_btn)
         memory_form.addRow("", self._memory_browse_btn)
+        memory_form.addRow(self._advanced)
 
         self._memory_mode_combo.currentIndexChanged.connect(self._on_memory_mode_changed)
         self._memory_beliefs_cb.toggled.connect(self._refresh_memory_controls)
@@ -207,6 +210,7 @@ class MemorySettingsTab(QWidget):
 
     def retranslate_ui(self) -> None:
         """Update localized text for all labels and controls."""
+        self._advanced.retranslate()
         self._memory_mode_label.setText(tr("memory_mode_label"))
         for i, key in enumerate(("memory_mode_auto", "memory_mode_lite", "memory_mode_living")):
             self._memory_mode_combo.setItemText(i, tr(key))

@@ -219,9 +219,8 @@ class MapEditorWidget(QWidget):
         
         self._tree = QTreeView()
         self._tree_model = QStandardItemModel()
-        self._tree_model.setHorizontalHeaderLabels([tr("name"), "Scale"])
+        self._tree_model.setHorizontalHeaderLabels([tr("name"), tr("map_scale")])
         self._tree.setModel(self._tree_model)
-        self._tree.header().setSectionResizeMode(QHeaderView.Stretch)
         left_layout.addWidget(self._tree)
         
         splitter.addWidget(left_widget)
@@ -255,6 +254,7 @@ class MapEditorWidget(QWidget):
         
         splitter.addWidget(right_widget)
         splitter.setStretchFactor(1, 3)
+        splitter.setSizes([340, 660])
         layout.addWidget(splitter)
         
         # Connections
@@ -312,7 +312,7 @@ class MapEditorWidget(QWidget):
 
     def _rebuild_tree(self):
         self._tree_model.clear()
-        self._tree_model.setHorizontalHeaderLabels([tr("name"), "Scale"])
+        self._tree_model.setHorizontalHeaderLabels([tr("name"), tr("map_scale")])
         
         # Map parent_id -> list of children
         children_map = {}
@@ -343,6 +343,10 @@ class MapEditorWidget(QWidget):
             add_node(self._tree_model.invisibleRootItem(), root)
         
         self._tree.expandAll()
+        # clear() forgets the column widths.
+        self._tree.header().setStretchLastSection(False)
+        self._tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
+        self._tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
 
     def _refresh_scene(self):
         self._store_positions()
@@ -352,6 +356,12 @@ class MapEditorWidget(QWidget):
         # Find locations belonging to this parent
         filtered_locs = [l for l in self._locations if l.get("parent_id") == self._selected_parent_id]
         
+        # Places drawn on top of each other (never positioned by hand) are spread out.
+        points = [(l.get("x", 0), l.get("y", 0)) for l in filtered_locs]
+        if any(abs(a[0] - b[0]) < 60 and abs(a[1] - b[1]) < 60
+               for i, a in enumerate(points) for b in points[i + 1:]):
+            for i, loc in enumerate(filtered_locs):
+                loc["x"], loc["y"] = (i % 4) * 160, (i // 4) * 130
         node_items = {}
         for loc in filtered_locs:
             item = LocationNodeItem(loc["location_id"], loc["name"], loc.get("x", 0), loc.get("y", 0))

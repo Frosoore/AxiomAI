@@ -10,6 +10,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -27,7 +28,7 @@ class PopulateTabWidget(QWidget):
     """Refactored AI Population interface."""
 
     # Emits (targets: list[str], mode: str, text: str|None, preview: bool)
-    # targets may contain: "meta", "stats", "entities", "rules", "events", "lore"
+    # targets may contain: "meta", "stats", "lore", "map", "entities", "rules", "events"
     # preview (TICKET-030) : True = sandbox + diff texte à valider avant application
     populate_requested = Signal(list, str, object, bool)
 
@@ -45,8 +46,10 @@ class PopulateTabWidget(QWidget):
 
         # --- Target Group ---
         self._target_group = QGroupBox(tr("generation_target"))
-        target_layout = QVBoxLayout(self._target_group)
-        
+        target_layout = QGridLayout(self._target_group)
+
+        self._check_all = QCheckBox(tr("populate_all"))
+        self._check_all.setStyleSheet("font-weight: bold;")
         self._check_meta = QCheckBox(tr("tab_meta"))
         self._check_stats = QCheckBox(tr("stats"))
         self._check_entities = QCheckBox(tr("tab_entities"))
@@ -54,13 +57,14 @@ class PopulateTabWidget(QWidget):
         self._check_rules = QCheckBox(tr("tab_rules"))
         self._check_events = QCheckBox(tr("tab_events"))
         self._check_lore = QCheckBox(tr("tab_lore"))
+        self._check_map = QCheckBox(tr("tab_map"))
         
-        target_layout.addWidget(self._check_meta)
-        target_layout.addWidget(self._check_stats)
-        target_layout.addWidget(self._check_entities)
-        target_layout.addWidget(self._check_rules)
-        target_layout.addWidget(self._check_events)
-        target_layout.addWidget(self._check_lore)
+        # Four per row, so the button below stays on screen.
+        for i, box in enumerate((self._check_all, *self._target_boxes())):
+            target_layout.addWidget(box, i // 4, i % 4)
+        self._check_all.clicked.connect(self._on_check_all)
+        for box in self._target_boxes():
+            box.toggled.connect(self._sync_check_all)
         layout.addWidget(self._target_group)
 
         # --- Source Group ---
@@ -78,10 +82,10 @@ class PopulateTabWidget(QWidget):
         
         self._custom_text = QPlainTextEdit()
         self._custom_text.setPlaceholderText(tr("populate_example_placeholder"))
-        self._custom_text.setEnabled(False)
+        self._custom_text.setVisible(False)
         self._custom_text.setMaximumHeight(150)
         
-        self._radio_custom.toggled.connect(self._custom_text.setEnabled)
+        self._radio_custom.toggled.connect(self._custom_text.setVisible)
         
         source_layout.addWidget(self._radio_auto)
         source_layout.addWidget(self._radio_custom)
@@ -116,6 +120,8 @@ class PopulateTabWidget(QWidget):
         self._check_rules.setText(tr("tab_rules"))
         self._check_events.setText(tr("tab_events"))
         self._check_lore.setText(tr("tab_lore"))
+        self._check_map.setText(tr("tab_map"))
+        self._check_all.setText(tr("populate_all"))
         
         self._source_group.setTitle(tr("generation_source"))
         self._radio_auto.setText(tr("populate_auto"))
@@ -135,6 +141,7 @@ class PopulateTabWidget(QWidget):
         if self._check_rules.isChecked(): targets.append("rules")
         if self._check_events.isChecked(): targets.append("events")
         if self._check_lore.isChecked(): targets.append("lore")
+        if self._check_map.isChecked(): targets.append("map")
 
         if not targets:
             return
@@ -144,6 +151,19 @@ class PopulateTabWidget(QWidget):
 
         preview = self._preview_check.isEnabled() and self._preview_check.isChecked()
         self.populate_requested.emit(targets, mode, text, preview)
+
+    def _target_boxes(self) -> tuple[QCheckBox, ...]:
+        return (self._check_meta, self._check_stats, self._check_entities, self._check_rules,
+                self._check_events, self._check_lore, self._check_map)
+
+    @Slot(bool)
+    def _on_check_all(self, checked: bool) -> None:
+        for box in self._target_boxes():
+            box.setChecked(checked)
+
+    @Slot()
+    def _sync_check_all(self) -> None:
+        self._check_all.setChecked(all(box.isChecked() for box in self._target_boxes()))
 
     def set_preview_supported(self, supported: bool) -> None:
         """La prévisualisation exige un univers-dossier (source texte)."""

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.localization import tr
+from mods.axiom.ui.qt.ui.widgets.advanced_section import AdvancedSection
 
 try:
     from mods.axiom.help_system.ui.help_system import doc
@@ -51,7 +52,7 @@ class ImageSettingsTab(QWidget):
         self._image_enabled_cb = doc(QCheckBox(tr("image_enable")), "settings.image_enable")
 
         self._image_backend_combo = doc(QComboBox(), "settings.image_backend")
-        self._image_backend_combo.addItem("Mock Generator", "mock")
+        self._image_backend_combo.addItem(tr("image_backend_test"), "mock")
         self._image_backend_combo.addItem("Stable Diffusion (WebUI)", "stable_diffusion")
         self._image_backend_combo.addItem("ComfyUI", "comfyui")
         self._image_backend_combo.addItem("Google Gemini (cloud)", "gemini")
@@ -105,12 +106,15 @@ class ImageSettingsTab(QWidget):
         image_form.addRow(self._image_backend_label, self._image_backend_combo)
         image_form.addRow(self._image_url_label, self._image_url)
         image_form.addRow(self._image_gemini_model_label, self._image_gemini_model)
-        image_form.addRow(self._image_width_label, self._image_width_spin)
-        image_form.addRow(self._image_height_label, self._image_height_spin)
-        image_form.addRow(self._image_steps_label, self._image_steps_spin)
-        image_form.addRow(self._image_cfg_label, self._image_cfg_spin)
-        image_form.addRow(self._image_timeout_label, self._image_timeout_spin)
-        image_form.addRow(self._image_workflow_label, self._image_workflow)
+        self._advanced = AdvancedSection()
+        for label, field in ((self._image_width_label, self._image_width_spin),
+                             (self._image_height_label, self._image_height_spin),
+                             (self._image_steps_label, self._image_steps_spin),
+                             (self._image_cfg_label, self._image_cfg_spin),
+                             (self._image_timeout_label, self._image_timeout_spin),
+                             (self._image_workflow_label, self._image_workflow)):
+            self._advanced.form.addRow(label, field)
+        image_form.addRow(self._advanced)
 
         layout.addLayout(image_form)
         layout.addStretch()
@@ -204,6 +208,7 @@ class ImageSettingsTab(QWidget):
 
     def retranslate_ui(self) -> None:
         """Update localized text for all labels and controls."""
+        self._advanced.retranslate()
         self._image_enabled_cb.setText(tr("image_enable"))
         self._image_backend_label.setText(tr("image_backend"))
         self._image_url_label.setText(tr("image_api_url"))

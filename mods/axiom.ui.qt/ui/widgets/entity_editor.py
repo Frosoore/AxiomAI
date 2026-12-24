@@ -104,6 +104,9 @@ class EntityEditorWidget(QWidget):
         ])
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self._table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        self._table.setColumnWidth(0, 120)
+        self._table.setColumnWidth(1, 90)
+        self._table.setColumnWidth(2, 190)
         self._table.setSelectionBehavior(QAbstractItemView.SelectItems)
         self._table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._table.setAlternatingRowColors(True)
@@ -126,6 +129,7 @@ class EntityEditorWidget(QWidget):
         self._stats_table = QTableWidget(0, 2)
         self._stats_table.setHorizontalHeaderLabels([tr("stat_name"), tr("initial_value")])
         self._stats_table.horizontalHeader().setStretchLastSection(True)
+        self._stats_table.setColumnWidth(0, 130)
         self._stats_table.setSelectionBehavior(QAbstractItemView.SelectItems)
         stats_layout.addWidget(self._stats_table)
 

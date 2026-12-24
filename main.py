@@ -7,6 +7,8 @@ Bootstraps the QApplication, installs a global exception handler, and
 launches the MainWindow.  Contains zero business logic.
 """
 
+import logging
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -187,6 +189,9 @@ QListWidget, QListView {
     border-radius: 8px;
     outline: none;
 }
+QAbstractItemView {
+    alternate-background-color: #25253a;
+}
 QListWidget::item:selected {
     background-color: #313244;
     color: #89b4fa;
@@ -237,6 +242,13 @@ ChatDisplayWidget QTextEdit {
     background-color: #1e1e2e;
     padding: 12px 16px;
     line-height: 1.6;
+}
+QCheckBox::indicator, QRadioButton::indicator, QListView::indicator {
+    width: 14px; height: 14px; border: 1px solid #7f849c; background: #181825; border-radius: 3px;
+}
+QRadioButton::indicator { border-radius: 8px; }
+QCheckBox::indicator:checked, QRadioButton::indicator:checked, QListView::indicator:checked {
+    background: #89b4fa; border: 1px solid #cdd6f4;
 }
 """
 
@@ -451,7 +463,12 @@ def main() -> None:
     from mods.axiom.ui.qt.ui.runtime_check import maybe_warn_missing_runtime
     maybe_warn_missing_runtime(window)
 
-    return app.exec()
+    code = app.exec()
+    if not window.finish_background_work():
+        # An AI request still hangs: tearing down its thread would abort the program.
+        logging.shutdown()
+        os._exit(code)
+    return code
 
 
 if __name__ == "__main__":

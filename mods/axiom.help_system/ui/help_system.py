@@ -46,6 +46,7 @@ def is_help_system_enabled(config: Any = None) -> bool:
 
 PAGES: dict[str, tuple[str, ...]] = {
     "hub": (
+        "connect_ai",
         "import_st",
         "import",
         "create",
@@ -79,6 +80,7 @@ PAGES: dict[str, tuple[str, ...]] = {
         "verbosity",
         "canon_auto",
         "canonize",
+        "more",
         "image",
         "memory",
         "rewind",
@@ -132,6 +134,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     "creator_populate": (),
     "creator_files": (),
     "settings": (
+        "advanced",
         "tab_llm",
         "use_local_ai",
         "base_url",

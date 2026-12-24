@@ -47,6 +47,7 @@ from axiom.kernel.loader import (
     set_user_mod_order,
 )
 from axiom.kernel.manifest import ModManifest
+from .widgets.advanced_section import AdvancedSection
 from core.localization import tr
 
 
@@ -206,7 +207,9 @@ class ModsDialog(QDialog):
         order_bar.addWidget(self._btn_reset_order)
 
         order_bar.addStretch()
-        left_layout.addLayout(order_bar)
+        order = AdvancedSection()
+        order.form.addRow(order_bar)
+        left_layout.addWidget(order)
 
         splitter.addWidget(left_widget)
         splitter.setStretchFactor(0, 4)
@@ -271,10 +274,17 @@ class ModsDialog(QDialog):
         header_row.addWidget(self._title_lbl, 1)
 
         self._toggle_btn = QPushButton()
-        self._toggle_btn.setFixedWidth(140)
+        self._toggle_btn.setMinimumWidth(170)
         self._toggle_btn.clicked.connect(self._toggle_current_mod)
         header_row.addWidget(self._toggle_btn)
         content_layout.addLayout(header_row)
+
+        # What a mod author or a troubleshooter needs, folded for everyone else.
+        details = AdvancedSection(title_key="technical_details")
+        tech = QWidget()
+        tech_layout = QVBoxLayout(tech)
+        tech_layout.setContentsMargins(0, 0, 0, 0)
+        details.form.addRow(tech)
 
         # Badges row (ID, Version, Status, API, Category)
         self._badges_row = QHBoxLayout()
@@ -289,14 +299,17 @@ class ModsDialog(QDialog):
         self._badges_row.addWidget(self._badge_version)
 
         self._badge_status = QLabel()
-        self._badges_row.addWidget(self._badge_status)
+        status_row = QHBoxLayout()
+        status_row.addWidget(self._badge_status)
+        status_row.addStretch()
+        content_layout.addLayout(status_row)
 
         self._badge_category = QLabel()
         self._badge_category.setStyleSheet("background: #3b3b5c; padding: 3px 8px; border-radius: 4px; font-weight: bold;")
         self._badges_row.addWidget(self._badge_category)
 
         self._badges_row.addStretch()
-        content_layout.addLayout(self._badges_row)
+        tech_layout.addLayout(self._badges_row)
 
         self._notice_lbl = QLabel()
         self._notice_lbl.setWordWrap(True)
@@ -309,7 +322,7 @@ class ModsDialog(QDialog):
         desc_box.setFrameShape(QFrame.StyledPanel)
         desc_box.setStyleSheet("background: rgba(255, 255, 255, 0.03); border-radius: 6px; padding: 10px;")
         desc_layout = QVBoxLayout(desc_box)
-        desc_title = QLabel("📝 Description")
+        desc_title = QLabel(f"📝 {tr('description')}")
         desc_title.setStyleSheet("font-weight: bold; color: #a6adc8;")
         desc_layout.addWidget(desc_title)
         self._desc_lbl = QLabel()
@@ -331,7 +344,7 @@ class ModsDialog(QDialog):
         self._changes_lbl.setWordWrap(True)
         self._changes_lbl.setTextFormat(Qt.RichText)
         changes_layout.addWidget(self._changes_lbl)
-        content_layout.addWidget(changes_box)
+        tech_layout.addWidget(changes_box)
 
         # Location and author metadata box
         meta_box = QFrame()
@@ -342,7 +355,8 @@ class ModsDialog(QDialog):
         self._meta_lbl.setWordWrap(True)
         self._meta_lbl.setStyleSheet("color: #7f849c; font-size: 11px;")
         meta_layout.addWidget(self._meta_lbl)
-        content_layout.addWidget(meta_box)
+        tech_layout.addWidget(meta_box)
+        content_layout.addWidget(details)
 
         content_layout.addStretch()
         self._detail_layout.addWidget(self._content_widget)
@@ -477,7 +491,7 @@ class ModsDialog(QDialog):
 
             status_symbol = "✔" if effectively_on else "✖"
             prio_prefix = f"#{idx} " if has_custom_order else ""
-            item_text = f"{prio_prefix}{status_symbol} {mod_title} (v{manifest.version})\n   [{cat_icon} {cat_label}] {manifest.id}"
+            item_text = f"{prio_prefix}{status_symbol} {mod_title}\n      {cat_icon} {cat_label}"
             item = QListWidgetItem(item_text)
             item.setData(Qt.UserRole, (manifest, path))
 
@@ -757,7 +771,7 @@ class ModsDialog(QDialog):
             QMessageBox.warning(
                 self,
                 tr("mods_manager_title"),
-                "A turn is currently in progress. Please wait for it to finish before toggling mods.",
+                tr("mods_turn_running"),
             )
             return
 

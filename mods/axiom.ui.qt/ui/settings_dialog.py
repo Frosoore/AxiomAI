@@ -39,6 +39,7 @@ from axiom.config import (
 )
 from core.localization import tr, SUPPORTED_LANGUAGES
 from .mod_widgets import ModTabs
+from .widgets.advanced_section import AdvancedSection
 from .widgets.persona_editor import PersonaEditorWidget
 from workers.db_worker import DbWorker
 
@@ -122,7 +123,10 @@ class SettingsDialog(QDialog):
                  can_browse_memory: bool = False) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("settings_title"))
-        self.setMinimumWidth(460)
+        self.setMinimumSize(720, 520)
+        screen = self.screen()
+        height = screen.availableGeometry().height() - 60 if screen else 620
+        self.resize(900, min(680, max(520, height)))
         self._config = config
         self._db_path = db_path
         self._can_browse_memory = can_browse_memory
@@ -209,7 +213,7 @@ class SettingsDialog(QDialog):
         audio_form = QFormLayout(self._audio_widget)
         self._audio_cb = doc(QCheckBox(tr("enable_audio")), "settings.audio")
         audio_form.addRow("", self._audio_cb)
-        self._mod_tabs.add_own(self._audio_widget, tr("enable_audio"), order=90)
+        self._mod_tabs.add_own(self._audio_widget, tr("tab_sound"), order=90)
         doc_tab(self._tabs, self._tabs.indexOf(self._audio_widget), "settings.audio")
 
         # ---- 8. Display & UI tab (Core) ----
@@ -264,17 +268,20 @@ class SettingsDialog(QDialog):
         self._negative_prompt_label = QLabel(tr("negative_prompt_label"))
 
         general_form.addRow(self._lang_label, self._lang_combo)
-        general_form.addRow(self._chronicler_label, self._chronicler_spin)
         general_form.addRow(self._font_size_label, self._font_size_spin)
-        general_form.addRow(self._rag_chunks_label, self._rag_chunk_spin)
-        general_form.addRow("", self._timekeeper_cb)
         general_form.addRow("", self._doc_tooltips_cb)
-        general_form.addRow("", self._trim_sentences_cb)
         general_form.addRow(self._wallpaper_label, self._wallpaper_layout)
         general_form.addRow(self._basic_prompt_label, self._basic_prompt)
         general_form.addRow(self._negative_prompt_label, self._negative_prompt)
+        self._advanced = AdvancedSection()
+        self._advanced.form.addRow(self._chronicler_label, self._chronicler_spin)
+        self._advanced.form.addRow(self._rag_chunks_label, self._rag_chunk_spin)
+        self._advanced.form.addRow("", self._timekeeper_cb)
+        self._advanced.form.addRow("", self._trim_sentences_cb)
+        general_form.addRow(self._advanced)
 
         ui_layout.addWidget(self._general_group)
+        ui_layout.addStretch()
         self._mod_tabs.add_own(self._ui_widget, tr("tab_general"), order=90)
         doc_tab(self._tabs, self._tabs.indexOf(self._ui_widget), "settings.language")
 
@@ -369,7 +376,7 @@ class SettingsDialog(QDialog):
         if hasattr(self, "_audio_widget"):
             idx = self._tabs.indexOf(self._audio_widget)
             if idx >= 0:
-                self._tabs.setTabText(idx, tr("enable_audio"))
+                self._tabs.setTabText(idx, tr("tab_sound"))
             self._audio_cb.setText(tr("enable_audio"))
 
         # Core: Display & UI
@@ -379,6 +386,7 @@ class SettingsDialog(QDialog):
                 self._tabs.setTabText(idx, tr("tab_general"))
             self._general_group.setTitle(tr("tab_general"))
             self._lang_label.setText(tr("language"))
+            self._advanced.retranslate()
             self._chronicler_label.setText(tr("chronicler_minutes_label"))
             self._font_size_label.setText(tr("ui_font_size"))
             self._rag_chunks_label.setText(tr("rag_chunks"))

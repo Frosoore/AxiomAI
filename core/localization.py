@@ -58,6 +58,10 @@ _TRANSLATIONS_CACHE: dict[str, dict[str, str]] | None = None
 _CURRENT_LANG: str | None = None
 _KERNEL_REGISTRY = None
 
+# A mod's locale file also describes the mod itself (read from its manifest):
+# merged here, it replaced the app's own "Description" column and field labels.
+_MOD_METADATA_KEYS = ("description",)
+
 
 def set_kernel_registry(registry) -> None:
     """Set the kernel registry used for dynamic mod translations."""
@@ -95,7 +99,8 @@ def _load_translations() -> dict[str, dict[str, str]]:
             for contrib in reg.get_slot_contributions("axiom.kernel:locales"):
                 if isinstance(contrib, tuple) and len(contrib) == 2 and isinstance(contrib[0], str) and isinstance(contrib[1], dict):
                     lang, d = contrib
-                    _TRANSLATIONS_CACHE.setdefault(lang, {}).update(d)
+                    _TRANSLATIONS_CACHE.setdefault(lang, {}).update(
+                        {k: v for k, v in d.items() if k not in _MOD_METADATA_KEYS})
                 elif isinstance(contrib, dict):
                     for k, v in contrib.items():
                         if isinstance(v, dict):

@@ -577,11 +577,44 @@ def discard_staged_source(staged_dir: str) -> None:
         shutil.rmtree(Path(staged_dir).parent, ignore_errors=True)
 
 
+def _run_targets(task: "BaseDbTask", db_path: str) -> dict:
+    """The task's targets one after the other, in the order each one needs."""
+    from axiom.populate import POPULATE_TARGETS, ordered_targets
+
+    counts: dict[str, object] = {}
+    for target in ordered_targets(task.targets):
+        if task.cancel_event.is_set():
+            raise GenerationCancelled("Populate annulé.")
+        fn = POPULATE_TARGETS.get(target)
+        if fn is None:
+            continue
+        counts[target] = fn(db_path, task.mode, task.custom_text,
+                            on_status=task.signals.status.emit,
+                            cancel=task.cancel_event)
+    return counts
+
+
+class RunPopulateTask(BaseDbTask):
+    """Several populate targets in one task, written straight into the universe."""
+
+    cancellable = True
+
+    def __init__(self, db_path: str, targets: list[str], mode: str = "auto",
+                 custom_text: str | None = None):
+        super().__init__(db_path)
+        self.targets = targets
+        self.mode = mode
+        self.custom_text = custom_text
+
+    def execute(self) -> dict:
+        return _run_targets(self, self.db_path)
+
+
 class PreviewPopulateTask(BaseDbTask):
     """Populate ciblé en sandbox : génère sur une COPIE et renvoie le diff texte.
 
     db_path = cache de l'univers-dossier. `targets` ⊆ {meta, stats, entities,
-    rules, events, lore}. Le résultat porte `diffs` + `staged_dir` (à appliquer
+    rules, events, lore, map}. Le résultat porte `diffs` + `staged_dir` (à appliquer
     via ApplyStagedSourceTask après validation utilisateur).
     """
 
@@ -595,22 +628,7 @@ class PreviewPopulateTask(BaseDbTask):
         self.custom_text = custom_text
 
     def execute(self) -> dict:
-        from axiom.populate import POPULATE_TARGETS, ordered_targets
-
-        def mutate(tmp_db: str) -> dict:
-            counts: dict[str, object] = {}
-            for target in ordered_targets(self.targets):
-                if self.cancel_event.is_set():
-                    raise GenerationCancelled("Populate preview annulé.")
-                fn = POPULATE_TARGETS.get(target)
-                if fn is None:
-                    continue
-                counts[target] = fn(tmp_db, self.mode, self.custom_text,
-                                    on_status=self.signals.status.emit,
-                                    cancel=self.cancel_event)
-            return counts
-
-        info = _stage_source_change(self.db_path, mutate)
+        info = _stage_source_change(self.db_path, lambda tmp_db: _run_targets(self, tmp_db))
         info["counts"] = info.pop("result")
         return info
 
@@ -905,6 +923,37 @@ class DeleteEntityTask(BaseDbTask):
         self.signals.status.emit(f"Entity {self.entity_id} deleted.")
         return True
 
+def _add_gauges(db_path: str, snapshots: list[dict]) -> None:
+    """(min, max) of the stats that have a maximum, so they can be drawn as gauges."""
+    limits: dict[str, tuple[float, float]] = {}
+    try:
+        with get_connection(db_path) as conn:
+            rows = conn.execute("SELECT name, parameters FROM Stat_Definitions WHERE value_type = 'numeric';")
+            for name, parameters in rows:
+                try:
+                    params = json.loads(parameters)
+                    limits[name] = (float(params.get("min") or 0), float(params["max"]))
+                except (ValueError, TypeError, KeyError, AttributeError):
+                    continue
+    except sqlite3.Error:
+        return
+    for snap in snapshots:
+        snap["gauges"] = {key: limits[key] for key in (snap.get("stats") or {}) if key in limits}
+
+
+def _add_location_names(db_path: str, snapshots: list[dict]) -> None:
+    """The place's name beside its id: the player reads "Docks", not "lower_docks"."""
+    try:
+        with get_connection(db_path) as conn:
+            names = {r[0]: r[1] for r in conn.execute("SELECT location_id, name FROM Locations;")}
+    except sqlite3.Error:
+        return
+    for snap in snapshots:
+        name = names.get((snap.get("stats") or {}).get("Location"))
+        if name:
+            snap["location_name"] = name
+
+
 class LoadStatsAndInventoryTask(BaseDbTask):
     """Fetch both stats and inventory for all active entities."""
     def __init__(self, db_path: str, save_id: str):
@@ -945,6 +994,9 @@ class LoadStatsAndInventoryTask(BaseDbTask):
             if inv:
                 inventory_map[eid] = inv
         
+        _add_location_names(self.db_path, stats_list)
+        
+        _add_gauges(self.db_path, stats_list)
         return stats_list, inventory_map
 
 
@@ -998,6 +1050,10 @@ class LoadFullGameStateTask(BaseDbTask):
             if inv:
                 inventory_map[eid] = inv
         
+        _add_location_names(self.db_path, stats_list)
+        
+        _add_gauges(self.db_path, stats_list)
+
         # 2. Load Timeline
         timeline_list = _timeline(self.db_path, self.save_id)
 

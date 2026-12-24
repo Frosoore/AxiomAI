@@ -75,7 +75,7 @@ class UniverseCard(QFrame):
         layout.addWidget(self._title_label)
 
         # Last updated
-        self._updated_label = QLabel(f"{tr('last_played')}: {self._last_updated}")
+        self._updated_label = QLabel(f"{tr('last_played')}: {self._shown_date()}")
         self._updated_label.setStyleSheet("color: gray; font-size: 11px;")
         layout.addWidget(self._updated_label)
 
@@ -109,6 +109,7 @@ class UniverseCard(QFrame):
         # Primary buttons row: Play + Export
         btn_layout = QHBoxLayout()
         self._play_btn = doc(QPushButton(tr("play")), "hub.card_play")
+        self._play_btn.setStyleSheet("font-weight: bold; background-color: #2E7D32;")
         self._export_btn = doc(QPushButton(tr("export")), "hub.card_export")
         btn_layout.addWidget(self._play_btn)
         btn_layout.addWidget(self._export_btn)
@@ -135,6 +136,11 @@ class UniverseCard(QFrame):
         self._edit_btn.clicked.connect(lambda: self.edit_requested.emit(self._db_path))
         self._delete_btn.clicked.connect(lambda: self.delete_requested.emit(self._db_path))
 
+    def _shown_date(self) -> str:
+        if self._last_updated == "Never":  # the engine's word for an unplayed universe
+            return tr("never")
+        return self._last_updated[:16].replace("T", " ")
+
     def retranslate_ui(self):
         """Dynamic text update for card elements."""
         from axiom.config import load_config
@@ -143,7 +149,7 @@ class UniverseCard(QFrame):
         if lang == "fr": colon = " :"
         
         # Avoid direct string addition which might be causing issues on some Qt versions/platforms
-        label_text = f"{tr('last_played')}{colon} {self._last_updated}"
+        label_text = f"{tr('last_played')}{colon} {self._shown_date()}"
         self._updated_label.setText(label_text)
         self._difficulty_label.setText(tr(self._difficulty.lower()))
         self._play_btn.setText(tr("play"))

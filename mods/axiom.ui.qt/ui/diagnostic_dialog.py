@@ -93,7 +93,7 @@ class DiagnosticDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("diagnostic_title"))
-        self.setMinimumSize(620, 560)
+        self.setMinimumSize(780, 560)
         self._worker: DiagnosticWorker | None = None
         # Raw texts from the last test run, shown in their own windows.
         self._warnings_text = ""
@@ -103,6 +103,7 @@ class DiagnosticDialog(QDialog):
 
         layout = QVBoxLayout(self)
         self._intro = QLabel(tr("diagnostic_intro"))
+        self._intro.setWordWrap(True)
         layout.addWidget(self._intro)
 
         # Language selector — lets a tester read (or copy) the report in another

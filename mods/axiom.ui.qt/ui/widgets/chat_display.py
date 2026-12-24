@@ -533,6 +533,8 @@ class ChatDisplayWidget(QWidget):
         
         nav_parts = []
         if total_variants > 1:
+            if turn_id == 0:
+                nav_parts.append(f"<span style='color: #888888;'>{tr('other_openings')}</span>")
             for i in range(total_variants):
                 if i == active_index:
                     nav_parts.append(f"<span style='color: #666666;'>[{i+1}]</span>")

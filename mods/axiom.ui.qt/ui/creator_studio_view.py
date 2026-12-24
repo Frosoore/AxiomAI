@@ -70,6 +70,7 @@ class CreatorStudioView(QWidget):
         self._db_path: str | None = None
         self._db_worker: DbWorker | None = None
         self._save_worker: DbWorker | None = None
+        self._snapshot = ""  # what was loaded or saved, to notice unsaved edits
         
         # Pending AI operations (Chain: Save -> AI Task)
         self._pending_ai_tasks: list[str] = []
@@ -412,6 +413,7 @@ class CreatorStudioView(QWidget):
         self._story_setup_editor.populate(data.get("story_setup", []))
         self._map_editor.populate(data.get("locations", []), data.get("connections", []))
         self._on_meta_loaded(data.get("meta", {}))
+        self._snapshot = repr(self._collect())
 
     @Slot(int)
     def _on_tab_changed(self, index: int) -> None:
@@ -426,9 +428,22 @@ class CreatorStudioView(QWidget):
             self._files_tab.refresh()
 
     @Slot()
-    def _on_save_clicked(self) -> None:
+    def _on_save_clicked(self):
         if not self._db_path: return
+        data = self._collect()
+        self._snapshot = repr(data)
 
+        self._save_worker = DbWorker(self._db_path)
+        self._save_worker.save_complete.connect(self._on_save_complete)
+        self._save_worker.error_occurred.connect(self._on_worker_error)
+        self._save_worker.save_full_universe(
+            data["entities"], data["rules"], data["meta"], 
+            data["lore_book"], data["stat_definitions"], data["scheduled_events"],
+            data["story_setup"], data["locations"], data["connections"]
+        )
+
+    def _collect(self) -> dict:
+        """What the editors hold, as "Save" would write it."""
         # Without the editor (axiom.time off), events and calendar are left untouched.
         events, cal_meta = (
             self._scheduled_events_editor.collect_data()
@@ -459,7 +474,7 @@ class CreatorStudioView(QWidget):
             _bm = parse_missions_text(self._belief_missions_edit.toPlainText())
             meta["belief_missions"] = _json.dumps(_bm, ensure_ascii=False) if _bm else ""
 
-        data = {
+        return {
             "meta": meta,
             "stat_definitions": self._stat_editor.collect_data(),
             "entities": self._entity_editor.collect_data(),
@@ -471,14 +486,13 @@ class CreatorStudioView(QWidget):
             "connections": conns
         }
 
-        self._save_worker = DbWorker(self._db_path)
-        self._save_worker.save_complete.connect(self._on_save_complete)
-        self._save_worker.error_occurred.connect(self._on_worker_error)
-        self._save_worker.save_full_universe(
-            data["entities"], data["rules"], data["meta"], 
-            data["lore_book"], data["stat_definitions"], data["scheduled_events"],
-            data["story_setup"], data["locations"], data["connections"]
-        )
+    def confirm_leave(self) -> bool:
+        """False when the user wants to stay and save their changes."""
+        if not self._snapshot or repr(self._collect()) == self._snapshot:
+            return True
+        return QMessageBox.question(
+            self, tr("app_title"), tr("unsaved_changes_prompt"),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
     @Slot()
     def _on_save_complete(self) -> None:
@@ -502,19 +516,8 @@ class CreatorStudioView(QWidget):
                 self._db_worker.preview_populate(
                     tasks, self._pending_ai_mode, self._pending_ai_text)
                 return
-            for task in tasks:
-                if task == "meta":
-                    self._db_worker.populate_meta(self._pending_ai_mode, self._pending_ai_text)
-                elif task == "stats":
-                    self._db_worker.populate_stats(self._pending_ai_mode, self._pending_ai_text)
-                elif task == "entities":
-                    self._db_worker.populate_entities(self._pending_ai_mode, self._pending_ai_text)
-                elif task == "rules":
-                    self._db_worker.populate_rules(self._pending_ai_mode, self._pending_ai_text)
-                elif task == "events":
-                    self._db_worker.populate_events(self._pending_ai_mode, self._pending_ai_text)
-                elif task == "lore":
-                    self._db_worker.populate_lore(self._pending_ai_mode, self._pending_ai_text)
+            # One after the other: each generation reads what the previous one wrote.
+            self._db_worker.run_populate(tasks, self._pending_ai_mode, self._pending_ai_text)
 
     @Slot(list, str, object, bool)
     def _on_populate_requested(self, tasks: list[str], mode: str, text: str | None,
@@ -573,7 +576,9 @@ class CreatorStudioView(QWidget):
 
     @Slot()
     def _on_back_clicked(self) -> None:
-        self._main_window.show_hub()
+        if self.confirm_leave():
+            self._snapshot = ""  # the edits are saved or given up
+            self._main_window.show_hub()
 
     @Slot(str)
     def _on_map_populate_requested(self, custom_text: str) -> None:

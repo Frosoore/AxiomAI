@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
 )
 
-from axiom.config import load_config, GLOBAL_DB_FILE
+from axiom.config import load_config
 from core.localization import tr
 from workers.db_worker import DbWorker
 
@@ -410,20 +410,6 @@ class SetupView(QWidget):
 
         layout = QVBoxLayout(self._persona_tab)
 
-        # Persona Selection
-        self._select_persona_label = QLabel(f"<b>{tr('select_persona_label')}</b>")
-        layout.addWidget(self._select_persona_label)
-        self._persona_list = doc(QListWidget(), "setup.persona_list")
-        self._persona_list.setStyleSheet("font-size: 14px;")
-        layout.addWidget(self._persona_list)
-
-        self._add_persona_btn = doc(QPushButton(tr("add_persona_btn")), "setup.add_persona")
-        self._add_persona_btn.setFixedHeight(35)
-        self._add_persona_btn.clicked.connect(self._on_add_persona_clicked)
-        layout.addWidget(self._add_persona_btn)
-
-        layout.addSpacing(10)
-
         # Character Metadata
         form = QFormLayout()
         self._new_player_name = doc(QLineEdit(tr("hero")), "setup.player_name")
@@ -442,6 +428,19 @@ class SetupView(QWidget):
         form.addRow(self._difficulty_label, self._difficulty_combo)
         
         layout.addLayout(form)
+        layout.addSpacing(10)
+
+        # Persona Selection
+        self._select_persona_label = QLabel(f"<b>{tr('select_persona_label')}</b>")
+        layout.addWidget(self._select_persona_label)
+        self._persona_list = doc(QListWidget(), "setup.persona_list")
+        self._persona_list.setStyleSheet("font-size: 14px;")
+        layout.addWidget(self._persona_list)
+
+        self._add_persona_btn = doc(QPushButton(tr("add_persona_btn")), "setup.add_persona")
+        self._add_persona_btn.setFixedHeight(35)
+        self._add_persona_btn.clicked.connect(self._on_add_persona_clicked)
+        layout.addWidget(self._add_persona_btn)
         layout.addStretch()
 
     def _setup_story_setup_tab(self) -> None:
@@ -520,7 +519,8 @@ class SetupView(QWidget):
         self._db_worker.load_full_universe()
 
         # 2. Load Global Personas
-        self._global_worker = DbWorker(str(GLOBAL_DB_FILE))
+        from axiom.config import _resolve_global_db_file
+        self._global_worker = DbWorker(str(_resolve_global_db_file()))
         self._global_worker.personas_loaded.connect(self._on_personas_loaded)
         self._global_worker.load_global_personas()
 
@@ -595,6 +595,7 @@ class SetupView(QWidget):
     def _on_universe_loaded(self, data: dict) -> None:
         self._setup_configs = data.get("story_setup", [])
         self._build_dynamic_setup()
+        self._tabs.setTabVisible(2, bool(self._setup_configs))
         
         # Check Companion support
         meta = data.get("meta", {})
@@ -647,7 +648,7 @@ class SetupView(QWidget):
         self._persona_list.clear()
         
         # Add a default option
-        none_item = QListWidgetItem("-- No Persona --")
+        none_item = QListWidgetItem(tr("no_persona"))
         none_item.setData(Qt.UserRole, "")
         self._persona_list.addItem(none_item)
         
@@ -685,7 +686,7 @@ class SetupView(QWidget):
         if len(items) == 1:
             msg = tr("confirm_delete")
         else:
-            msg = f"Are you sure you want to delete {len(items)} saves?"
+            msg = tr("confirm_delete_many", count=len(items))
             
         reply = QMessageBox.warning(
             self, tr("warning"), msg,
@@ -712,7 +713,7 @@ class SetupView(QWidget):
             
         menu = QMenu()
         
-        play_action = QAction("Play", self)
+        play_action = QAction(tr("play"), self)
         play_action.triggered.connect(self._on_launch_clicked)
         menu.addAction(play_action)
         
@@ -751,7 +752,7 @@ class SetupView(QWidget):
         current_name = save.get("player_name", "")
         
         new_name, ok = QInputDialog.getText(
-            self, "Rename Save", "New Name:", QLineEdit.Normal, current_name
+            self, tr("rename_save"), tr("save_name"), QLineEdit.Normal, current_name
         )
         if ok and new_name.strip() and new_name.strip() != current_name:
             new_name = new_name.strip()
@@ -763,7 +764,7 @@ class SetupView(QWidget):
                 if loaded["save_id"] == save["save_id"]:
                     loaded["player_name"] = new_name
             item.setData(Qt.UserRole, save)
-            item.setText(f"{new_name} ({save['difficulty']}) - {save['last_updated'][:10]}")
+            self._display_saves()
 
     @Slot()
     def _on_back_clicked(self) -> None:
@@ -775,7 +776,7 @@ class SetupView(QWidget):
         items = self._saves_list.selectedItems()
         if items and self._tabs.currentIndex() == 0:
             if len(items) > 1:
-                QMessageBox.warning(self, "Setup", "Please select only one save to launch.")
+                QMessageBox.warning(self, tr("warning"), tr("choose_one_save"))
                 return
             save = items[0].data(Qt.UserRole)
             # §7.6 : la save peut vivre dans son propre fichier (storage='separated').
@@ -793,7 +794,7 @@ class SetupView(QWidget):
         # 2. Check if we are creating a new game
         name = self._new_player_name.text().strip()
         if not name:
-            QMessageBox.warning(self, "Setup", "Please enter a name for your character.")
+            QMessageBox.warning(self, tr("warning"), tr("enter_character_name"))
             return
 
         # Get Selected Persona
@@ -819,7 +820,8 @@ class SetupView(QWidget):
                 
                 max_sel = config.get("max_selections", 1)
                 if len(selected) > max_sel:
-                    QMessageBox.warning(self, "Setup", f"Too many options selected for '{config['question']}' (Max: {max_sel})")
+                    QMessageBox.warning(self, tr("warning"),
+                                        tr("too_many_options", question=config["question"], max=max_sel))
                     return
                 answers[sid] = ", ".join(selected)
 

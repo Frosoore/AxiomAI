@@ -13,10 +13,11 @@ beyond the lightweight metadata read inside UniverseCard.__init__.
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, Slot
+from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -42,7 +43,6 @@ from PySide6.QtWidgets import (
 )
 
 from .widgets.universe_card import UniverseCard
-from axiom.config import GLOBAL_DB_FILE
 from core.localization import tr
 from axiom.db_helpers import provision_blank_universe
 from workers.db_worker import DbWorker
@@ -60,6 +60,8 @@ class HubView(QWidget):
         main_window: Reference to MainWindow for navigation calls.
         parent:      Optional Qt parent widget.
     """
+
+    ai_checked = Signal(bool)
 
     _GRID_COLUMNS: int = 3
     _LIBRARY_DIR: str = str(UNIVERSES_DIR)
@@ -101,12 +103,27 @@ class HubView(QWidget):
         doc(self._import_btn, "hub.import")
         self._create_btn = QPushButton(tr("new_universe"))
         doc(self._create_btn, "hub.create")
-        toolbar.addWidget(self._import_st_btn)
-        toolbar.addWidget(self._import_btn)
+        self._create_btn.setStyleSheet("font-weight: bold; background-color: #2E7D32;")
         toolbar.addWidget(self._create_btn)
+        toolbar.addWidget(self._import_btn)
+        toolbar.addWidget(self._import_st_btn)
         self._help_btn = make_help_button("hub", self)
         toolbar.addWidget(self._help_btn)
         layout.addLayout(toolbar)
+
+        # Without an AI nothing can be played: say it here, not at the first turn.
+        self._ai_banner = QWidget()
+        banner = QHBoxLayout(self._ai_banner)
+        self._ai_banner_label = QLabel(tr("no_ai_banner"))
+        self._ai_banner_label.setWordWrap(True)
+        self._ai_banner_label.setStyleSheet("color: #f9e2af; font-weight: bold;")
+        banner.addWidget(self._ai_banner_label, 1)
+        self._ai_banner_btn = doc(QPushButton(tr("connect_ai")), "hub.connect_ai")
+        self._ai_banner_btn.clicked.connect(lambda: self._main_window._show_settings())
+        banner.addWidget(self._ai_banner_btn)
+        self._ai_banner.hide()
+        layout.addWidget(self._ai_banner)
+        self.ai_checked.connect(lambda ok: self._ai_banner.setVisible(not ok))
 
         # Scroll area for universe cards
         self._scroll_area = QScrollArea()
@@ -148,6 +165,32 @@ class HubView(QWidget):
         self._db_worker.library_loaded.connect(self._on_library_loaded)
         self._db_worker.error_occurred.connect(self._on_worker_error)
         self._db_worker.load_library(self._LIBRARY_DIR)
+        self.check_ai()
+
+    def check_ai(self) -> None:
+        """Show the banner when the chosen AI cannot answer (checked off the UI thread)."""
+        from axiom.config import CLOUD_BACKENDS, build_llm_from_config, load_config
+
+        config = load_config()
+        backend = config.llm_backend
+        if backend in CLOUD_BACKENDS:
+            prefix = "anthropic" if backend == "claude" else backend
+            self.ai_checked.emit(bool(getattr(config, f"{prefix}_api_key", "")))
+            return
+        if backend != "universal":
+            return  # a backend of another mod: its mod knows better
+
+        def probe() -> None:
+            try:
+                ok = build_llm_from_config(config).is_available()
+            except Exception:
+                ok = False
+            try:
+                self.ai_checked.emit(ok)
+            except RuntimeError:
+                pass  # the window was closed meanwhile
+
+        threading.Thread(target=probe, name="axiom-ai-check", daemon=True).start()
 
     def retranslate_ui(self) -> None:
         """Refresh all UI text for the current language."""
@@ -155,6 +198,8 @@ class HubView(QWidget):
         self._import_st_btn.setText(tr("import_st"))
         self._import_btn.setText(tr("import"))
         self._create_btn.setText(tr("new_universe"))
+        self._ai_banner_label.setText(tr("no_ai_banner"))
+        self._ai_banner_btn.setText(tr("connect_ai"))
         
         # Refresh cards to update their internal buttons (Play, Edit, etc)
         self.refresh_library()

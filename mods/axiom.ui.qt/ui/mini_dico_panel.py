@@ -63,14 +63,14 @@ class MiniDicoPanel(QWidget):
         layout.setSpacing(6)
         layout.setContentsMargins(4, 4, 4, 4)
 
-        self._header = doc(QLabel(f"<b>{tr('tab_lore')}</b>"), "tabletop.mini_dico")
+        self._header = doc(QLabel(f"<b>{tr('dico_title')}</b>"), "tabletop.mini_dico")
         layout.addWidget(self._header)
 
         self._answer_display = doc(QTextEdit(), "tabletop.mini_dico")
         self._answer_display.setReadOnly(True)
         self._answer_display.setAcceptRichText(False)
         self._answer_display.setPlaceholderText(
-            tr("ready") # Fallback placeholder
+            tr("dico_hint")
         )
         self._answer_display.setSizePolicy(
             QSizePolicy.Expanding, QSizePolicy.Expanding
@@ -78,7 +78,7 @@ class MiniDicoPanel(QWidget):
         layout.addWidget(self._answer_display)
 
         self._question_input = doc(QLineEdit(), "tabletop.mini_dico")
-        self._question_input.setPlaceholderText(tr("lore_search"))
+        self._question_input.setPlaceholderText(tr("dico_placeholder"))
         layout.addWidget(self._question_input)
 
         self._ask_button = doc(QPushButton(tr("ask")), "tabletop.mini_dico")
@@ -93,8 +93,9 @@ class MiniDicoPanel(QWidget):
 
     def retranslate_ui(self) -> None:
         """Refresh all UI text."""
-        self._header.setText(f"<b>{tr('tab_lore')}</b>")
-        self._question_input.setPlaceholderText(tr("lore_search"))
+        self._header.setText(f"<b>{tr('dico_title')}</b>")
+        self._answer_display.setPlaceholderText(tr("dico_hint"))
+        self._question_input.setPlaceholderText(tr("dico_placeholder"))
         self._ask_button.setText(tr("ask"))
 
     def configure(

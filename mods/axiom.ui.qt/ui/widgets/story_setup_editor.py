@@ -77,7 +77,7 @@ class StorySetupEditorWidget(QWidget):
         # Questions Table
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels([
-            "ID", "Question", "Type", "Options (JSON)", "Max Sel", "Priority"
+            "ID", tr("question"), "Type", tr("answer_choices"), tr("max_choices"), tr("priority")
         ])
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
@@ -100,7 +100,7 @@ class StorySetupEditorWidget(QWidget):
         self._table.setHorizontalHeaderLabels([
             "ID", tr("question"), 
             tr("type"), 
-            "Options (JSON)", "Max Sel", tr("priority")
+            tr("answer_choices"), tr("max_choices"), tr("priority")
         ])
 
     @Slot(list)

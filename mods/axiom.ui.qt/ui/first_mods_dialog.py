@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QCommandLinkButton, QDialog, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCommandLinkButton, QComboBox, QDialog, QLabel, QVBoxLayout, QWidget
 
-from core.localization import tr
+from core.localization import SUPPORTED_LANGUAGES, _current_language, set_language, tr
 
 CHOICES = ("all", "minimal", "choose")
 
@@ -16,19 +16,38 @@ class FirstModsDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.choice = "all"
-        self.setWindowTitle(tr("first_mods_title"))
         self.setMinimumWidth(480)
         layout = QVBoxLayout(self)
-        intro = QLabel(tr("first_mods_intro"))
+        self.language = _current_language()
+        self.language_combo = QComboBox()
+        for code, name in SUPPORTED_LANGUAGES.items():
+            self.language_combo.addItem(name, code)
+        self.language_combo.setCurrentIndex(max(0, self.language_combo.findData(self.language)))
+        self.language_combo.currentIndexChanged.connect(self._on_language)
+        layout.addWidget(self.language_combo)
+        self._intro = intro = QLabel()
         intro.setWordWrap(True)
         layout.addWidget(intro)
         self.buttons: dict[str, QCommandLinkButton] = {}
         for choice in CHOICES:
-            button = QCommandLinkButton(tr(f"first_mods_{choice}"), tr(f"first_mods_{choice}_d"))
+            button = QCommandLinkButton("")
             button.setIcon(QIcon())  # the default arrow is black on a dark theme
             button.clicked.connect(lambda _=False, c=choice: self._choose(c))
             layout.addWidget(button)
             self.buttons[choice] = button
+        self._retranslate()
+
+    def _retranslate(self) -> None:
+        self.setWindowTitle(tr("first_mods_title"))
+        self._intro.setText(tr("first_mods_intro"))
+        for choice, button in self.buttons.items():
+            button.setText(tr(f"first_mods_{choice}"))
+            button.setDescription(tr(f"first_mods_{choice}_d"))
+
+    def _on_language(self) -> None:
+        self.language = self.language_combo.currentData()
+        set_language(self.language)
+        self._retranslate()
 
     def _choose(self, choice: str) -> None:
         self.choice = choice
@@ -43,6 +62,7 @@ def ask_first_mods(parent: QWidget | None = None) -> str:
     dialog = FirstModsDialog(parent)
     dialog.exec()
     config = load_config()
+    config.language = dialog.language
     turned_off = choose_mods(config, "minimal" if dialog.choice == "minimal" else "all")
     save_config(config)
     for mod_id in turned_off:

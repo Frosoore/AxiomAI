@@ -245,6 +245,14 @@ class DbWorker(QObject):
         task.signals.result.connect(self.populate_previewed.emit)
         self._setup_task(task)
 
+    def run_populate(self, targets: list[str], mode: str = "auto",
+                     custom_text: str | None = None) -> None:
+        """Several generations one after the other, then the universe is read again."""
+        from workers.db_tasks import RunPopulateTask
+        task = RunPopulateTask(self._db_path, targets, mode, custom_text)
+        task.signals.result.connect(lambda _: self.load_full_universe())
+        self._setup_task(task)
+
     def apply_staged(self, staged_dir: str, src_dir: str,
                      save_db: str | None = None) -> None:
         """Applique un arbre source validé (source + recompilation in-place)."""

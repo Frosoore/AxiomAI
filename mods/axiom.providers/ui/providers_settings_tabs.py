@@ -36,6 +36,8 @@ from axiom.config import (
 )
 from core.localization import tr
 
+from mods.axiom.ui.qt.ui.widgets.advanced_section import AdvancedSection
+
 try:
     from mods.axiom.help_system.ui.help_system import doc
 except ImportError:
@@ -73,7 +75,7 @@ def _start(worker: Any) -> None:
 
 
 def _status(ok: bool, msg: str) -> str:
-    return f'<span style="color:{"#27ae60" if ok else "#c0392b"};">{html.escape(msg)}</span>'
+    return f'<span style="color:{"#27ae60" if ok else "#c0392b"};">{html.escape(msg).replace(chr(10), "<br>")}</span>'
 
 
 # USD per 1M tokens (input, output) — serverless models verified live with a
@@ -166,6 +168,7 @@ class UniversalLLMSettingsTab(QWidget):
 
         self._univ_test_btn = doc(QPushButton(tr("test_connection")), "settings.test_connection")
         self._univ_status = QLabel("")
+        self._univ_status.setWordWrap(True)
 
         self._univ_url_label = QLabel(tr("base_url"))
         self._univ_key_label = QLabel(tr("api_key"))
@@ -178,14 +181,15 @@ class UniversalLLMSettingsTab(QWidget):
         univ_form.addRow(self._univ_key_label, self._univ_key)
         univ_form.addRow(self._univ_model_label, self._univ_model)
         univ_form.addRow(self._default_verbosity_label, self._default_verbosity_combo)
-        univ_form.addRow(self._univ_extraction_label, self._extraction_model)
-        univ_form.addRow(self._univ_time_label, self._time_model)
+        self._advanced = AdvancedSection()
+        self._advanced.form.addRow(self._univ_extraction_label, self._extraction_model)
+        self._advanced.form.addRow(self._univ_time_label, self._time_model)
 
         test_row = QHBoxLayout()
         test_row.addWidget(self._univ_test_btn)
-        test_row.addWidget(self._univ_status)
-        test_row.addStretch()
+        test_row.addWidget(self._univ_status, 1)
         univ_form.addRow(test_row)
+        univ_form.addRow(self._advanced)
 
         layout.addLayout(univ_form)
         layout.addStretch()
@@ -261,6 +265,7 @@ class UniversalLLMSettingsTab(QWidget):
     def retranslate_ui(self) -> None:
         """Update localized text for labels and controls."""
         self._in_use.retranslate()
+        self._advanced.retranslate()
         self._univ_url_label.setText(tr("base_url"))
         self._univ_key_label.setText(tr("api_key"))
         self._univ_model_label.setText(tr("main_model"))
@@ -343,6 +348,7 @@ class CloudSettingsTab(QWidget):
         self._browse_models_btn = doc(QPushButton(tr("browse_models")), "settings.browse_models")
         self._cloud_test_btn = doc(QPushButton(tr("test_connection")), "settings.test_connection")
         self._cloud_status = QLabel("")
+        self._cloud_status.setWordWrap(True)
 
         self._cloud_key_label = QLabel(tr("api_key"))
         self._cloud_model_label = QLabel(tr("model_name"))
@@ -357,6 +363,10 @@ class CloudSettingsTab(QWidget):
 
         self._cloud_form.addRow(self._cloud_provider_label, self._cloud_provider_combo)
         self._cloud_form.addRow(self._cloud_key_label, self._cloud_key)
+        self._key_hint = QLabel(tr("cloud_key_hint"))
+        self._key_hint.setWordWrap(True)
+        self._key_hint.setStyleSheet("color: #a6adc8; font-size: 11px;")
+        self._cloud_form.addRow("", self._key_hint)
         model_row = QHBoxLayout()
         model_row.addWidget(self._cloud_model, stretch=1)
         model_row.addWidget(self._browse_models_btn)
@@ -366,8 +376,7 @@ class CloudSettingsTab(QWidget):
 
         test_row = QHBoxLayout()
         test_row.addWidget(self._cloud_test_btn)
-        test_row.addWidget(self._cloud_status)
-        test_row.addStretch()
+        test_row.addWidget(self._cloud_status, 1)
         self._cloud_form.addRow(test_row)
 
         layout.addLayout(self._cloud_form)
@@ -496,6 +505,7 @@ class CloudSettingsTab(QWidget):
         """Update localized text for labels and controls."""
         self._in_use.retranslate()
         self._cloud_provider_label.setText(tr("cloud_provider"))
+        self._key_hint.setText(tr("cloud_key_hint"))
         self._cloud_key_label.setText(tr("api_key"))
         self._cloud_model_label.setText(tr("model_name"))
         self._cloud_test_btn.setText(tr("test_connection"))

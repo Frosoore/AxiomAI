@@ -177,6 +177,11 @@ class MemoryBrowserDialog(QDialog):
             tr("memory_browser_col_entities"),
         ])
 
+        # What the narrator is told of the past: readable, rewritten by the game itself.
+        self._story_view = QTextEdit()
+        self._story_view.setReadOnly(True)
+        self._story_view.setPlaceholderText(tr("memory_browser_empty_story"))
+        self._tabs.addTab(self._story_view, tr("memory_browser_tab_story"))
         self._tabs.addTab(self._wrap_tab(self._models_table, "models"), tr("memory_browser_tab_models"))
         self._tabs.addTab(self._wrap_tab(self._beliefs_table, "beliefs"), tr("memory_browser_tab_beliefs"))
         self._tabs.addTab(self._wrap_tab(self._facts_table, "facts"), tr("memory_browser_tab_facts"))
@@ -222,14 +227,26 @@ class MemoryBrowserDialog(QDialog):
         return self.findChild(QLabel, f"empty_{kind}")
 
     def _on_tab_changed(self, index: int) -> None:
-        # Add fact only on Facts tab
-        self._add_btn.setVisible(index == 2)
+        # Nothing to edit in the summary; "add" only among the facts.
+        self._edit_btn.setVisible(index != 0)
+        self._delete_btn.setVisible(index != 0)
+        self._add_btn.setVisible(index == 3)
 
     # ------------------------------------------------------------------ load
     def _reload_all(self) -> None:
+        self._load_story()
         self._load_models()
         self._load_beliefs()
         self._load_facts()
+
+    def _load_story(self) -> None:
+        from mods.axiom.living_memory.story import get_story
+
+        try:
+            text = get_story(self._db_path, self._save_id, self._now_turn)[1]
+        except Exception:
+            text = ""
+        self._story_view.setPlainText(text)
 
     def _load_models(self) -> None:
         from mods.axiom.living_memory.mental_models import get_mental_models
@@ -333,10 +350,10 @@ class MemoryBrowserDialog(QDialog):
 
     # ---------------------------------------------------------------- actions
     def _current_kind(self) -> str:
-        return ("models", "beliefs", "facts")[self._tabs.currentIndex()]
+        return ("story", "models", "beliefs", "facts")[self._tabs.currentIndex()]
 
     def _current_table(self) -> QTableWidget:
-        return (self._models_table, self._beliefs_table, self._facts_table)[
+        return (None, self._models_table, self._beliefs_table, self._facts_table)[
             self._tabs.currentIndex()
         ]
 

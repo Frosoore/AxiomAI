@@ -90,6 +90,8 @@ class LoreBookEditorWidget(QWidget):
         ])
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self._table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self._table.setColumnWidth(0, 100)
+        self._table.setColumnWidth(1, 200)
         self._table.setSelectionBehavior(QAbstractItemView.SelectItems)
         self._table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._table.setAlternatingRowColors(True)

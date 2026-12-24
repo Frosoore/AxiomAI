@@ -24,10 +24,10 @@ class CheckpointDialog(QDialog):
         parent:      Optional Qt parent widget.
     """
 
-    def __init__(self, checkpoints: list[int], parent=None) -> None:
+    def __init__(self, checkpoints: list[int], parent=None, labels: dict[int, str] | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("rewind_title"))
-        self.setMinimumWidth(280)
+        self.setMinimumSize(520, 360)
         self._selected: int | None = None
         # Most-recent first in the list
         self._turn_ids = list(reversed(checkpoints))
@@ -37,7 +37,15 @@ class CheckpointDialog(QDialog):
 
         self._list = QListWidget()
         for turn_id in self._turn_ids:
-            self._list.addItem(tr("turn_fmt", count=turn_id))
+            text = " ".join((labels or {}).get(turn_id, "").split())
+            if len(text) > 70:
+                text = text[:70].rstrip() + "…"
+            title = tr("turn_fmt", count=turn_id)
+            if text:
+                title += f" — {text}"
+            elif turn_id == 0:
+                title += f" — {tr('rewind_start')}"
+            self._list.addItem(title)
         if self._list.count():
             self._list.setCurrentRow(0)
         layout.addWidget(self._list)
