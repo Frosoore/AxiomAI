@@ -246,7 +246,8 @@ def build_narrative_prompt(
         event_lines.append("Incorporate these events into your response immediately.")
         parts.append("\n".join(event_lines))
 
-    parts.append(tool_call_schema if tool_call_schema is not None else NARRATIVE_TOOL_CALL_SCHEMA)
+    answer_format = tool_call_schema if tool_call_schema is not None else NARRATIVE_TOOL_CALL_SCHEMA
+    parts.append(answer_format)
 
     system_content = "\n\n".join(parts)
     messages.append({"role": "system", "content": system_content})
@@ -295,6 +296,13 @@ def build_narrative_prompt(
     cur_len = len_desc.get(verbosity_level.lower(), len_desc[DEFAULT_VERBOSITY_LEVEL])
 
     final_instr = f"CRITICAL REMINDER: Response must be {cur_len}. {remind_actors} Format all narrative actions and descriptions inside *asterisks* and all spoken dialogue inside \"double quotes\".{group_reminder}"
+    if "~~~json" in answer_format:
+        # The format is far above and the past answers are shown without their block: some
+        # models then stop after the story, and nothing of the turn is recorded.
+        final_instr += (
+            " AFTER the story, ALWAYS end your answer with the ~~~json block described in your instructions: "
+            "only what really changed in THIS turn, and empty lists for the rest. Without it the game records nothing."
+        )
     messages.append({"role": "system", "content": final_instr})
 
     return messages

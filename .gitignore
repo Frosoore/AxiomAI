@@ -42,3 +42,6 @@ docs/_build/
 *.mo
 
 .ds_store
+
+# Local secrets (API keys)
+.env

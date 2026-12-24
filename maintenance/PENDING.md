@@ -357,3 +357,10 @@ sur le corpus lore figé ; négligeable sur petits volumes. À ne faire que si u
 - **152** : fait (voir `DONE.md`).
 - **154** : déplacer `main_web.py` et `web/` dans `mods/axiom.ui.web/`, puis `workers/` et les parties Qt de `core/`
   dans `mods/axiom.ui.qt/`. Déplacement mécanique, mais large.
+
+## TICKET-160 — Tour non enregistré quand l'IA oublie le bloc de données (relevé le 2026-12-24)
+
+Avec une vraie IA (`deepseek-v4-flash`), la réponse s'arrête parfois après l'histoire, sans bloc `~~~json` : objets, stats et
+champs des mods de ce tour sont perdus, sans que le joueur le sache. Un rappel en fin de demande aide (2 sur 3 sur un petit
+essai). Remède complet proposé : redemander le bloc seul, par un second appel, quand il manque. Il remplacerait l'appel qui
+estime déjà le temps écoulé dans ce cas. À décider : ce tour-là est plus lent et coûte un peu plus.

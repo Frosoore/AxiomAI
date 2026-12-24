@@ -85,7 +85,8 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.turn:output_fields": (
         "collect",
         "{'name', 'schema', 'instruction', 'handler': fn(value, turn_ctx)} (recommended), "
-        "(field_name, handler(value, turn_ctx)), or {field_name: handler}: routes a parsed LLM output field.",
+        "(field_name, handler(value, turn_ctx)), or {field_name: handler}: routes a parsed LLM output field. "
+        "'schema' is an EXAMPLE of the value the narrator fills in, e.g. [{'npc': '...', 'delta': 0}].",
     ),
     "axiom.turn:stream_filter": ("chain", "callable(token) -> token, applied while streaming."),
     "axiom.turn:final_text_filter": (

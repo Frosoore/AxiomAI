@@ -479,6 +479,8 @@ def init(ctx: ModContext) -> None:
                 "and quantity. New items are allowed — invent a short item_id from the object name. "
                 "Put carried items on the entity (entity_id). Put stashed items in a container "
                 "(container_name like \"purse\" or \"nightstand_drawer\") and/or a location_id. "
+                "One entry per object: an object found and put in a bag at once is a single \"add\" with "
+                "container_name, never two. "
                 "To move an item, give container_name (put it in that container) or dest_holder_kind "
                 "(\"entity\" or \"location\") with dest_holder_id: take it out of a bag, drop it, give it. "
                 "Mark bags, purses, drawers, boxes with is_container true."

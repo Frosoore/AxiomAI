@@ -128,3 +128,38 @@ def test_the_check_of_a_mod_opens_its_web_panels(tmp_path):
     assert len(html) == 1 and "plain text" in html[0]
     broken = check_mod_in_game(_weather_mod(tmp_path / "ko" / "me.weather", "session.nothing")).problems
     assert len(broken) == 1 and "turned off" in broken[0]
+
+
+def test_a_field_described_by_a_json_schema_is_shown_as_an_example():
+    """The narrator copies the shape it is shown: a schema shown as is was never filled in."""
+    from mods.axiom.turn.main import _example_of
+
+    item = {"type": "object", "properties": {"npc": {"type": "string"}, "delta": {"type": "integer"},
+                                             "mood": {"type": "string", "enum": ["calm", "angry"]}}}
+    assert _example_of({"type": "array", "items": item}) == [{"npc": "...", "delta": 0, "mood": "calm | angry"}]
+    for example in (0, "rain", [{"action": "add"}], {"type": "sword", "power": 3}, {"type": "object"}):
+        assert _example_of(example) == example
+
+
+def test_the_last_words_to_the_narrator_ask_for_the_data_block(save):  # noqa: F811
+    """Without it a real AI often stopped after the story, and nothing of the turn was recorded."""
+    from axiom.testing.golden_harness import ScriptedLLMBackend, ScriptedTurnResponse
+
+    seen = []
+
+    class Narrator(ScriptedLLMBackend):
+        def stream_tokens(self, messages, **kwargs):
+            seen.append(messages)
+            return super().stream_tokens(messages, **kwargs)
+
+        def complete(self, messages, **kwargs):
+            seen.append(messages)
+            return super().complete(messages, **kwargs)
+
+    session = _session(save)
+    session._llm = Narrator([ScriptedTurnResponse(["It rains."], {"elapsed_minutes": 1})] * 6)
+    session.take_turn("I wait")
+    assert "~~~json" in seen[0][-1]["content"]
+    seen.clear()
+    session.regenerate_variant(1, [], "I wait")
+    assert "~~~json" not in seen[0][-1]["content"]  # a new text, no new effects

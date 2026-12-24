@@ -73,6 +73,26 @@ def _resolve_llm(step_context: TurnStepContext, mod_ctx: ModContext) -> Any:
     return backend_val
 
 
+_JSON_TYPES = {"string": "...", "integer": 0, "number": 0, "boolean": False, "null": None}
+
+
+def _example_of(schema: Any) -> Any:
+    """What the narrator must fill in: a JSON Schema (``{"type": "array", "items": …}``)
+    becomes an example of answer (``[{…}]``); an example stays as it is."""
+    if not isinstance(schema, dict):
+        return schema
+    kind = schema.get("type")
+    if kind == "array" and isinstance(schema.get("items"), dict):
+        return [_example_of(schema["items"])]
+    if kind == "object" and isinstance(schema.get("properties"), dict):
+        return {name: _example_of(part) for name, part in schema["properties"].items()}
+    if isinstance(kind, str) and kind in _JSON_TYPES:
+        if schema.get("enum"):
+            return " | ".join(map(str, schema["enum"]))
+        return _JSON_TYPES[kind]
+    return schema
+
+
 def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
     """Build the JSON tool call schema instructions dynamically based on registered output fields (M5).
 
@@ -96,7 +116,7 @@ def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
                     # Validate JSON serializability per-mod so a faulty schema disables only this mod.
                     _json.dumps(schema)
                     instr = contrib.get("instruction") or contrib.get("description")
-                    contributed_fields[fname] = schema
+                    contributed_fields[fname] = _example_of(schema)
                     if instr:
                         formatted = f"{fname.upper()}: {instr}"
                         if formatted not in extra_rules:

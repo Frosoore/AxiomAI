@@ -75,3 +75,5 @@
   - formats des panneaux et boutons web écrits dans le catalogue (`axiom/kernel/api.py`), donc connus de l'IA.
 - Fournisseurs d'IA : proxy du réseau respecté ; modèle Fireworks par défaut remplacé (l'ancien n'existe plus) ;
   GLM 5, Kimi K3, MiniMax M et Qwen 3 reconnus comme modèles qui réfléchissent ; compte suspendu (412) → clé suivante.
+- Parties courtes avec une vraie IA : rappel du bloc de données à la fin de la demande au narrateur ; un champ décrit en
+  JSON Schema (ce qu'écrivent les IA) est montré au narrateur comme un exemple ; un objet rangé aussitôt = un seul ajout.

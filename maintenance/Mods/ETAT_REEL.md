@@ -36,8 +36,13 @@ Avant correction : 3 installables, 10 réponses coupées, 1 raté à ses propres
 l'IA elle-même ; 1 raté à ses propres essais et 1 sans réponse, le compte de test ayant été suspendu avant la fin. Rejoués
 ensuite avec un contrôle plus strict : 2 des 12 sont refusés (panneau web en HTML, que la page afficherait tel quel).
 
-**Jamais vérifié :** une partie avec une vraie IA (compte de test épuisé avant), l'application de bureau à
-la main, Windows, un mod écrit par quelqu'un d'extérieur.
+**Joué avec une vraie IA (Venice, `deepseek-v4-flash`, 2026-12-24) :** 14 tours dans Myria avec 6 de ces mods, environ
+0,03 $. Vus en marche : auberge (lieu, personnages, clé), soif, dés affichés dans le texte, loup-garou (transformé à
+minuit, humain à l'aube), santé mentale, réputation. Défaut du jeu trouvé : l'IA oublie parfois le bloc de données, et rien
+du tour n'est enregistré ; rappel ajouté (2 blocs sur 3 essais, contre 0 sur 3 avant), reste TICKET-160.
+
+**Jamais vérifié :** une longue partie avec une vraie IA, le mod de météo en jeu, l'application de bureau à la main, Windows,
+un mod écrit par quelqu'un d'extérieur.
 
 **Fusion dans `main` :** pas faite. La branche contient tout `main` et tout `mods`.
 
