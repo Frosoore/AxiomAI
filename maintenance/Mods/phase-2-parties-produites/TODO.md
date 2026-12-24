@@ -7,3 +7,5 @@
 - [x] Web : prévient quand la copie de secours a échoué avant un retour en arrière
 - [ ] Un texte modifié juste avant de quitter le jeu n'est pas relu au lancement suivant (ses anciens faits sont bien retirés)
 - [ ] Un fait corrigé à la main est perdu si le texte de son tour est modifié ensuite
+- [x] Essai des applications web et terminal avec une fausse IA (tours, régénération, modification, mémoire, retour en arrière, mods éteints et rallumés, mode Compagnon) : a révélé TICKET-150 et 151
+- [ ] Même essai sur l'application Qt et avec une vraie IA

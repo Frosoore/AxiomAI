@@ -76,6 +76,8 @@
 | TICKET-147| **Rechargement d'un mod : les patches d'autres mods sur ses fonctions non `@patchable` sont perdus, mais restent affichés actifs** (`reload_mod_instance`) | ✅ résolu (2026-12-24 : `reinstall_patches` après rechargement ; fonction disparue = panne signalée) |
 | TICKET-148| **Régénération : une réponse 100 % JSON donne une variante vide et active ; une accolade JSON dans la prose coupe la fin du texte enregistré** (`strip_json_block`) | ✅ résolu (2026-12-24 : seuls les blocs JSON sont retirés, la prose avec accolades reste ; variante vide refusée) |
 | TICKET-149| **Deux pipelines de tour actifs jouent tous les deux le même tour** (`execute_step` appelle tous les mods, le dernier gagne) | ✅ résolu (2026-12-24 : `invoke_last_hook_unguarded` : un seul pipeline joue) |
+| TICKET-150| **Myria : le joueur n'a pas de personnage** → tout objet, lieu ou stat donné au joueur est refusé, et l'IA reçoit la consigne de raconter un échec | ouvert — **décision utilisateur** (valeurs de départ), priorité haute |
+| TICKET-151| **`axiom play` affiche toutes les introductions à la suite, avec la ligne `---VARIANT---`** (Myria en a deux), au lieu de la première | ouvert — mineur |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
 Réserves portées dans `DONE.md` : TICKET-058 (activer GitHub Pages — droits admin — puis
@@ -1185,3 +1187,19 @@ mods en octobre. Pages vides ou en erreur à la génération.
   qui ne déclare rien. La régénération n'appelle déjà que le dernier (`invoke_last_hook_unguarded`) ; pour
   `execute_step`, vérifier d'abord qu'aucun mod ne s'y accroche comme observateur.
 - À traiter avec TICKET-111 : `ArbitratorResult` porte un nom et des champs de JDR dans le noyau.
+
+---
+
+## TICKET-150 — Nouvelle partie dans Myria : le joueur n'a pas de personnage
+
+**Constat (essai de l'application web, 2026-12-24) :** aucun univers fourni ne définit d'entité joueur, et
+`create_save` n'en crée pas (`create_player_entity` n'est appelé que par le Studio). Le tour joue pour `player`,
+qui n'existe pas dans `Entities` : `axiom.inventory` répond `Unknown holder: entity:player`, `axiom.world`
+`Unknown entity: player`. Rien n'est enregistré, et le tour suivant reçoit « the previous action failed ».
+La fiche du joueur et son lieu sont absents de l'écran. Antérieur aux mods. Les tests ne le voyaient pas : ils
+ajoutent `player` à la main.
+
+**Piste :** dans `create_save`, si l'univers n'a pas de personnage joueur, créer `player` (origine `runtime`,
+nom et description choisis à la création). **À décider :** ses valeurs de départ (Myria : Health 100, Arcane
+Focus 100, Coin 50, lieu `gilded_compass` ?), à écrire de préférence dans l'univers. Les parties existantes
+sont aussi à compléter.
