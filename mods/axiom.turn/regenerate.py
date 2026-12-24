@@ -15,7 +15,7 @@ from axiom.kernel.context import ModContext
 from axiom.turn_contract import TurnStepContext
 from axiom.logger import logger
 from axiom.prompts import DEFAULT_VERBOSITY_LEVEL, format_entity_stats_block
-from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext, _filter_kwargs
+from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext, is_about_one_character, _filter_kwargs
 from mods.axiom.turn.narrative_prompt import NARRATIVE_TOOL_CALL_SCHEMA, build_narrative_prompt
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
@@ -154,6 +154,7 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         basic_prompt=getattr(config, "basic_prompt", "") or "",
         negative_prompt=getattr(config, "negative_prompt", "") or "",
         tool_call_schema=_VARIANT_INSTRUCTION,
+        one_character=is_about_one_character(ctx),
     )
     # The universe's own system prompt may also ask for JSON. Done BEFORE the mod
     # sections are inserted, so that a section containing `~~~json` is kept.

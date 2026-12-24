@@ -235,6 +235,21 @@ def on_after_step(ctx: Any) -> None:
         )
 
 
+def hour_note(ctx: Any) -> dict[str, Any] | None:
+    """The hour, next to the player's action: said only far above, narrators tell a morning at 17:00."""
+    now = getattr(ctx, "time_ctx", "")
+    if not now or not getattr(ctx, "db_path", ""):
+        return None
+    system = TimeService.time_system(ctx.db_path)
+    clock, day = system.get_time_components(ctx.total_mins), system.config.minutes_per_day
+    morning = day * 7 // 24
+    night = (morning - clock.hour * system.config.minutes_per_hour - clock.minute) % day or day
+    return {"position": "user", "text": (
+        f"(It is now {now}: the light and what people do fit this hour, whatever earlier answers said. "
+        f"If the player sleeps until morning, elapsed_minutes is {night}.)"
+    )}
+
+
 ELAPSED_FIELD = {
     "name": "elapsed_minutes",
     "schema": 5,
@@ -250,6 +265,7 @@ def init(ctx: ModContext) -> None:
     """Mod entry point."""
     ctx.register_service("time", TimeService())
     ctx.contribute_slot("axiom.turn:output_fields", ELAPSED_FIELD)
+    ctx.contribute_slot("axiom.turn:prompt_sections", hour_note)
     ctx.register_hook("axiom.step:gather_context", on_gather_context)
     ctx.register_hook("axiom.step:response_parsed", on_response_parsed)
     ctx.register_hook("axiom.step:after_step", on_after_step)

@@ -56,6 +56,15 @@ DATA_BLOCK_REQUEST = (
 )
 
 
+def is_about_one_character(ctx: Any) -> bool:
+    """A character card (one character, or texts written for "{{char}}"); else the lore is the world's."""
+    others = [eid for eid in ctx.id_to_type or {} if eid != ctx.player_entity_id and str(eid).lower() != "player"]
+    return (
+        ctx.mode == "Companion" or len(others) <= 1
+        or "{{char}}" in f"{ctx.universe_system_prompt}{ctx.global_lore}"
+    )
+
+
 def _filter_kwargs(func: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
     """Filter kwargs to only those accepted by func if func doesn't accept **kwargs."""
     try:
@@ -666,6 +675,7 @@ class ArbitratorEngine:
             tool_call_schema=getattr(ctx, "tool_call_schema", None),
             data_blocks=self._load_data_blocks(ctx.save_id, ctx.turn_id),
             char_name=main_char_name,
+            one_character=is_about_one_character(ctx),
         )
 
     def step_3_execute_inference(

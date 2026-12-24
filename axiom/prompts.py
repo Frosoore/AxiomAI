@@ -20,7 +20,7 @@ from axiom.backends.base import LLMMessage
 # Module-level constants
 # ---------------------------------------------------------------------------
 
-HISTORY_TURN_CAP: int = 10
+HISTORY_TURN_CAP: int = 20
 """Maximum number of prior conversation turns injected into the narrative prompt.
 Older turns are silently dropped to keep context windows manageable.
 A "turn" is one user message + one assistant message, so at most

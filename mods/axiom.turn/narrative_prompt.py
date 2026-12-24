@@ -70,6 +70,7 @@ def build_narrative_prompt(
     user_name: str | None = None,
     setup_answers: list[dict] | dict[str, str] | None = None,
     stat_definitions: dict[str, dict] | list[dict] | None = None,
+    one_character: bool = True,
 ) -> list[LLMMessage]:
     """Assemble the full message list for a narrative gameplay turn.
 
@@ -103,6 +104,8 @@ def build_narrative_prompt(
         basic_prompt:           Custom user instructions to append to the system prompt.
         setup_answers:          Optional list or dict of Story Setup questions & answers.
         stat_definitions:       Optional mapping or list of universe Stat_Definitions.
+        one_character:          The universe is about ``char_name`` (a character card). False for a
+                                world with many entities: its lore is nobody's identity.
 
     Returns:
         list[LLMMessage] ready to pass to any LLMBackend.complete().
@@ -163,10 +166,12 @@ def build_narrative_prompt(
         universe_system_prompt = substitute_macros(universe_system_prompt, char_name=char_name, user_name=actual_user_name)
 
     parts = [universe_system_prompt]
+    clean_lore = substitute_macros((global_lore or "").strip(), char_name=char_name, user_name=actual_user_name)
+    if not one_character:
+        char_name = None
 
-    if global_lore and global_lore.strip():
-        clean_lore = substitute_macros(global_lore.strip(), char_name=char_name, user_name=actual_user_name)
-        lore_header = f"MAIN CHARACTER IDENTITY & LORE ({char_name}):" if char_name else "MAIN CHARACTER & WORLD LORE:"
+    if clean_lore:
+        lore_header = f"MAIN CHARACTER IDENTITY & LORE ({char_name}):" if char_name else ("MAIN CHARACTER & WORLD LORE:" if one_character else "WORLD LORE:")
         parts.append(f"{lore_header}\n{clean_lore}")
 
     # Consolidate core narrative rules
@@ -313,13 +318,17 @@ def build_narrative_prompt(
     }
     cur_len = len_desc.get(verbosity_level.lower(), len_desc[DEFAULT_VERBOSITY_LEVEL])
 
+    # In the player's message: models hardly follow what comes after it, or far above it.
+    messages[-1]["content"] += _answer_note(mode, hero_entity_id, cur_len.capitalize(), "~~~json" in answer_format)
+
     language = _player_language(intents, capped, hero_entity_id)
     language_rule = (
         f"LANGUAGE: the player writes in {language}. Write the WHOLE story in {language}, narration and dialogue, "
         "even if everything above is in another language, and never comment on it. "
     ) if language else ""
     if language:  # said twice: models follow the language of the long text above
-        messages[-1]["content"] += f"\n\n(Narration and dialogue in {language}.)"
+        address = f' The narration calls the player "{_french_address(capped)}", never by name.' if language == "French" and mode != "Multiplayer" else ""
+        messages[-1]["content"] += f"\n\n(Narration and dialogue in {language}.{address})"
     final_instr = f"CRITICAL REMINDER: {language_rule}Response must be {cur_len}. {remind_actors} Format all narrative actions and descriptions inside *asterisks* and all spoken dialogue inside \"double quotes\".{group_reminder}"
     if "~~~json" in answer_format:
         final_instr += (
@@ -400,6 +409,33 @@ def format_story_setup_block(setup_answers: list[dict] | dict[str, str]) -> str:
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
+
+def _answer_note(mode: str, hero: str | None, length: str, wants_data: bool) -> str:
+    """What the narrator forgets most, next to the action it answers."""
+    who = "the players know" if mode == "Multiplayer" else "the player knows"
+    note = (
+        f"(Narrator, for this answer: the action above is done and {who} it: do not tell it again nor quote it. "
+        "Your first sentence is its direct effect: who reacts to it, or what it brings. Then the story moves by ONE "
+        "thing, done or said by someone here or born of a thread already open (an answer, a decision, a danger, a "
+        "chance): carry on or settle open threads rather than add mysteries, and no stranger, note or noise out of "
+        f"nowhere. Other gestures and images than in your last answers. {length}; narration in *asterisks*, speech "
+        'in "double quotes".'
+    )
+    if hero and mode == "Companion":
+        note += f" The INTENT of {hero} is a raw idea: play it in other words, shorter."
+    if wants_data:
+        note += " End with the ~~~json block."
+    return f"\n\n{note})"
+
+
+def _french_address(turns: list[list[LLMMessage]]) -> str:
+    """"tu" or "vous": as most of the last stories did (dialogue aside), else "tu"."""
+    told = " ".join(m["content"].split("~~~")[0] for turn in turns for m in turn if m["role"] == "assistant")
+    told = re.sub(r'"[^"]*"|«[^»]*»', "", told)
+    formal = len(re.findall(r"\b(?:vous|votre|vos)\b", told, re.I))
+    familiar = len(re.findall(r"\b(?:tu|te|toi|ton|ta|tes)\b", told, re.I))
+    return "vous" if formal > familiar else "tu"
+
 
 # Written in English by the buttons of the web interface, not by the player (app.js).
 _BUTTON_MESSAGES = ("Continue. The player does not take a new action.", "I travel to ")
