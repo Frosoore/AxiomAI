@@ -55,11 +55,11 @@ _CLOUD_PROVIDERS: tuple[tuple[str, str], ...] = (
 )
 
 _CLOUD_MODEL_PLACEHOLDERS: dict[str, str] = {
-    "gemini": "e.g. gemini-2.0-flash",
-    "claude": "e.g. claude-opus-4-8",
-    "venice": "e.g. zai-org-glm-4.7",
+    "gemini": "e.g. gemini-flash-latest",
+    "claude": "e.g. claude-opus-5-6",
+    "venice": "e.g. deepseek-v4-flash",
     "fireworks": "e.g. accounts/fireworks/models/deepseek-v4p1-flash",
-    "openai": "e.g. gpt-4.1-mini",
+    "openai": "e.g. gpt-5.4-mini",
     "openrouter": "e.g. openrouter/auto",
 }
 
@@ -162,6 +162,11 @@ class UniversalLLMSettingsTab(QWidget):
         self._time_model = doc(QLineEdit(), "settings.time_model")
         self._time_model.setPlaceholderText("e.g. llama3.2:1b")
 
+        self._context_size = doc(QSpinBox(), "settings.context_size")
+        self._context_size.setRange(0, 1_048_576)
+        self._context_size.setSingleStep(4096)
+        self._context_size.setSpecialValueText(tr("context_size_auto"))
+
         self._default_verbosity_combo = doc(QComboBox(), "settings.default_verbosity")
         for level in ("short", "balanced", "talkative"):
             self._default_verbosity_combo.addItem(tr(level), level)
@@ -175,6 +180,7 @@ class UniversalLLMSettingsTab(QWidget):
         self._univ_model_label = QLabel(tr("main_model"))
         self._univ_extraction_label = QLabel(tr("extraction_model"))
         self._univ_time_label = QLabel(tr("time_model"))
+        self._context_size_label = QLabel(tr("context_size"))
         self._default_verbosity_label = QLabel(tr("default_verbosity"))
 
         univ_form.addRow(self._univ_url_label, self._univ_url)
@@ -184,6 +190,7 @@ class UniversalLLMSettingsTab(QWidget):
         self._advanced = AdvancedSection()
         self._advanced.form.addRow(self._univ_extraction_label, self._extraction_model)
         self._advanced.form.addRow(self._univ_time_label, self._time_model)
+        self._advanced.form.addRow(self._context_size_label, self._context_size)
 
         test_row = QHBoxLayout()
         test_row.addWidget(self._univ_test_btn)
@@ -233,6 +240,9 @@ class UniversalLLMSettingsTab(QWidget):
             t_model = config.get("time_model", "")
         self._time_model.setText(str(t_model or "llama3.2:1b"))
 
+        size = config.get("local_context_size", 0) if isinstance(config, dict) else getattr(config, "local_context_size", 0)
+        self._context_size.setValue(int(size or 0))
+
     def wants_focus(self, config: Any) -> bool:
         return getattr(config, "llm_backend", "") == "universal"
 
@@ -249,6 +259,7 @@ class UniversalLLMSettingsTab(QWidget):
             "default_verbosity": self._default_verbosity_combo.currentData() or "balanced",
             "extraction_model": self._extraction_model.text().strip() or "llama3.1:8b",
             "time_model": self._time_model.text().strip() or "llama3.2:1b",
+            "local_context_size": self._context_size.value(),
         }
         if self._in_use.isChecked():
             data["llm_backend"] = "universal"
@@ -276,6 +287,8 @@ class UniversalLLMSettingsTab(QWidget):
                 self._default_verbosity_combo.setItemText(i, tr(level))
         self._univ_extraction_label.setText(tr("extraction_model"))
         self._univ_time_label.setText(tr("time_model"))
+        self._context_size_label.setText(tr("context_size"))
+        self._context_size.setSpecialValueText(tr("context_size_auto"))
         self._univ_key.setPlaceholderText(tr("optional_key"))
         self._univ_test_btn.setText(tr("test_connection"))
 
@@ -291,6 +304,7 @@ class UniversalLLMSettingsTab(QWidget):
             universal_base_url=data["universal_base_url"],
             universal_api_key=data["universal_api_key"],
             universal_model=data["universal_model"],
+            local_context_size=data["local_context_size"],
         )
         try:
             llm = build_llm_from_config(cfg)
@@ -354,7 +368,7 @@ class CloudSettingsTab(QWidget):
         self._cloud_model_label = QLabel(tr("model_name"))
 
         self._gemini_fallback = doc(QLineEdit(), "settings.gemini_fallback")
-        self._gemini_fallback.setPlaceholderText("e.g. gemini-2.0-flash-lite")
+        self._gemini_fallback.setPlaceholderText("e.g. gemini-flash-lite-latest")
         self._gemini_fallback_label = QLabel(tr("gemini_fallback_label"))
         self._llm_rpm_spin = doc(QSpinBox(), "settings.llm_rpm")
         self._llm_rpm_spin.setRange(0, 600)
@@ -426,23 +440,23 @@ class CloudSettingsTab(QWidget):
         self._cloud_values = {
             "gemini": {
                 "key": getattr(config, "gemini_api_key", ""),
-                "model": getattr(config, "gemini_model", "gemini-2.0-flash"),
+                "model": getattr(config, "gemini_model", "gemini-flash-latest"),
             },
             "claude": {
                 "key": getattr(config, "anthropic_api_key", ""),
-                "model": getattr(config, "anthropic_model", "claude-opus-4-8"),
+                "model": getattr(config, "anthropic_model", "claude-opus-5-6"),
             },
             "venice": {
                 "key": getattr(config, "venice_api_key", ""),
-                "model": getattr(config, "venice_model", "zai-org-glm-4.7"),
+                "model": getattr(config, "venice_model", "deepseek-v4-flash"),
             },
             "fireworks": {
                 "key": getattr(config, "fireworks_api_key", ""),
-                "model": getattr(config, "fireworks_model", "accounts/fireworks/models/gpt-oss-120b"),
+                "model": getattr(config, "fireworks_model", "accounts/fireworks/models/deepseek-v4p1-flash"),
             },
             "openai": {
                 "key": getattr(config, "openai_api_key", ""),
-                "model": getattr(config, "openai_model", "gpt-4.1-mini"),
+                "model": getattr(config, "openai_model", "gpt-5.4-mini"),
             },
             "openrouter": {
                 "key": getattr(config, "openrouter_api_key", ""),
@@ -475,15 +489,15 @@ class CloudSettingsTab(QWidget):
 
         data = {
             "gemini_api_key": cloud["gemini"]["key"],
-            "gemini_model": cloud["gemini"]["model"] or "gemini-2.0-flash",
+            "gemini_model": cloud["gemini"]["model"] or "gemini-flash-latest",
             "anthropic_api_key": cloud["claude"]["key"],
-            "anthropic_model": cloud["claude"]["model"] or "claude-opus-4-8",
+            "anthropic_model": cloud["claude"]["model"] or "claude-opus-5-6",
             "venice_api_key": cloud["venice"]["key"],
-            "venice_model": cloud["venice"]["model"] or "zai-org-glm-4.7",
+            "venice_model": cloud["venice"]["model"] or "deepseek-v4-flash",
             "fireworks_api_key": cloud["fireworks"]["key"],
-            "fireworks_model": cloud["fireworks"]["model"] or "accounts/fireworks/models/gpt-oss-120b",
+            "fireworks_model": cloud["fireworks"]["model"] or "accounts/fireworks/models/deepseek-v4p1-flash",
             "openai_api_key": cloud["openai"]["key"],
-            "openai_model": cloud["openai"]["model"] or "gpt-4.1-mini",
+            "openai_model": cloud["openai"]["model"] or "gpt-5.4-mini",
             "openrouter_api_key": cloud["openrouter"]["key"],
             "openrouter_model": cloud["openrouter"]["model"] or "openrouter/auto",
             "gemini_fallback_model": self._gemini_fallback.text().strip(),

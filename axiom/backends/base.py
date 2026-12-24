@@ -283,6 +283,21 @@ class LLMBackend(ABC):
             True if the backend is reachable and ready, False otherwise.
         """
 
+    def problem(self) -> str:
+        """Why this AI cannot be used now, in plain words for the player; "" when it can.
+
+        Asks it a tiny question: a wrong key or model only shows then. Never raises."""
+        from axiom.backends.failures import text
+        if not self.is_available():
+            return text("ai_no_network")
+        try:
+            self.complete([{"role": "user", "content": "ping"}], max_tokens=16)
+            return ""
+        except LLMConnectionError as exc:
+            return "" if getattr(exc, "reason", "") == "ai_empty" else str(exc)
+        except Exception as exc:
+            return str(exc)
+
     # ------------------------------------------------------------------
     # Shared parsing logic (concrete, inherited by all subclasses)
     # ------------------------------------------------------------------

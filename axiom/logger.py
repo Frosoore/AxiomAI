@@ -124,6 +124,13 @@ def enable_debug_mode(name: str = "Axiom AI") -> None:
             handler.setLevel(logging.DEBUG)
 
 
+def quiet_console(name: str = "Axiom AI") -> None:
+    """Only warnings and errors on the console: the terminal belongs to the story."""
+    for handler in logging.getLogger(name).handlers:
+        if isinstance(handler, logging.StreamHandler) and not isinstance(handler, logging.FileHandler):
+            handler.setLevel(logging.WARNING)
+
+
 def is_debug() -> bool:
     """Return True if debug mode is active."""
     return _is_debug

@@ -364,10 +364,10 @@ def test_settings_dialog_cloud_empty_models_fall_back_to_defaults(qtbot) -> None
     qtbot.addWidget(dialog)
 
     updated = dialog.collect_config()
-    assert updated.anthropic_model == "claude-opus-4-8"
-    assert updated.venice_model == "zai-org-glm-4.7"
+    assert updated.anthropic_model == "claude-opus-5-6"
+    assert updated.venice_model == "deepseek-v4-flash"
     assert updated.fireworks_model == "accounts/fireworks/models/deepseek-v4p1-flash"
-    assert updated.openai_model == "gpt-4.1-mini"
+    assert updated.openai_model == "gpt-5.4-mini"
     assert updated.openrouter_model == "openrouter/auto"
 
 

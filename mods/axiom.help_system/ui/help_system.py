@@ -143,6 +143,7 @@ PAGES: dict[str, tuple[str, ...]] = {
         "default_verbosity",
         "extraction_model",
         "time_model",
+        "context_size",
         "test_connection",
         "tab_cloud",
         "use_cloud_ai",
@@ -243,7 +244,7 @@ CREATOR_TAB_PAGES: tuple[str, ...] = (
 SETTINGS_TAB_PAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("settings_llm", (
         "tab_llm", "use_local_ai", "base_url", "api_key", "main_model", "default_verbosity",
-        "extraction_model", "time_model", "test_connection",
+        "extraction_model", "time_model", "context_size", "test_connection",
     )),
     ("settings_cloud", (
         "tab_cloud", "use_cloud_ai", "cloud_provider", "cloud_key", "cloud_model",

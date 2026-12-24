@@ -197,7 +197,7 @@ def test_qt_worker_shows_llm_unreachable_message(game):
     errors: list[str] = []
     worker.error_occurred.connect(errors.append)
     worker.run()  # synchronously, in this thread
-    assert errors and errors[0].startswith("LLM unreachable")
+    assert errors and "connection refused" in errors[0]
 
 
 def test_cli_play_shows_llm_unreachable_message(game):
@@ -208,7 +208,7 @@ def test_cli_play_shows_llm_unreachable_message(game):
     out, err = io.StringIO(), io.StringIO()
     lines = iter(["Hello?", "/quit"])
     play_loop(sess, player_id="hero", read=lambda _prompt: next(lines), out=out, err=err)
-    assert "[LLM unreachable]" in err.getvalue()
+    assert "connection refused" in err.getvalue() and "/retry" in err.getvalue()
 
 
 # ---------------------------------------------------------------------------

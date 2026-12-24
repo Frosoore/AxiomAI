@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 import importlib.util
+import logging
 import os
 from pathlib import Path
 import shutil
@@ -1373,7 +1374,8 @@ def bootstrap_all_mods(
 
     for mod_id, st in plan.statuses.items():
         if st.state not in (STATE_ENABLED,):
-            logger.warning("Mod '%s' not loaded (%s): %s", mod_id, st.state, st.reason)
+            level = logging.INFO if st.state == STATE_DISABLED else logging.WARNING  # disabled: as wished
+            logger.log(level, "Mod '%s' not loaded (%s): %s", mod_id, st.state, st.reason)
 
     fallback_roles = _fallback_roles(plan.statuses)
 

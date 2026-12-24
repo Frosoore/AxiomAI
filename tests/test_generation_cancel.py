@@ -63,11 +63,10 @@ def test_compte_a_rebours_emis_pendant_le_retry(gemini, monkeypatch):
     ]
     client.complete([{"role": "user", "content": "hi"}])
 
-    countdowns = [m for m in messages if "retry in" in m]
+    countdowns = [m for m in messages if "trying again in" in m]
     assert countdowns, messages
-    assert "attempt 1/3" in countdowns[0]
     # Le compte à rebours décroît (tranches de 5s).
-    assert "12s" in countdowns[0] or "13s" in countdowns[0]
+    assert "12 s" in countdowns[0] or "13 s" in countdowns[0]
     assert len(countdowns) >= 2
 
 

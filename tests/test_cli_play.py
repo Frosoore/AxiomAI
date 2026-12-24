@@ -98,7 +98,7 @@ def test_play_loop_survives_llm_connection_error():
     sess = FakeSession(raise_exc=LLMConnectionError("429 quota"))
     # Après l'échec du 1er tour, la boucle doit continuer (2e saisie traitée).
     play_loop(sess, read=_reader(["action", "/quit"]), out=out, err=err)
-    assert "LLM unreachable" in err.getvalue()
+    assert "429 quota" in err.getvalue() and "/retry" in err.getvalue()
     assert len(sess.calls) == 1  # le tour a bien été tenté
 
 
@@ -153,9 +153,8 @@ def test_build_parser_play_subcommand():
     assert args.difficulty == "Companion"
 
 
-def test_play_requires_universe_argument():
-    with pytest.raises(SystemExit):
-        build_parser().parse_args(["play"])
+def test_play_without_universe_lets_choose_in_the_library():
+    assert build_parser().parse_args(["play"]).universe is None
 
 
 def test_resolve_universe_path_direct(tmp_path):

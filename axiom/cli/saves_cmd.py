@@ -31,11 +31,32 @@ def _resolve_save(universe: str, save_id: str) -> tuple[str | None, str | None]:
     return universe_db, resolve_save_db(universe_db, save_id)
 
 
+# --- save-list -------------------------------------------------------------
+
+def add_save_list_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("universe", help="Universe (name in the library, .db, source folder or .axiom).")
+
+
+def run_save_list(args: argparse.Namespace) -> int:
+    from axiom.savestore import list_saves
+
+    db = _resolve_db(args.universe)
+    if db is None:
+        print(f"Universe not found: {args.universe}", file=sys.stderr)
+        return 2
+    saves = list_saves(db)
+    if not saves:
+        print("No game saved in this universe yet.")
+    for save in saves:
+        print(f"{save['save_id']}  {save['player_name']} ({save['difficulty']}), last played {save['last_updated']}")
+    return 0
+
+
 # --- save-show -------------------------------------------------------------
 
 def add_save_show_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("universe", help="Universe (.db / source folder / .axiom).")
-    parser.add_argument("save_id", help="Save identifier.")
+    parser.add_argument("save_id", help="Save identifier (see save-list).")
     _point_args(parser)
 
 
@@ -78,7 +99,7 @@ def run_save_show(args: argparse.Namespace) -> int:
 
 def add_save_export_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("universe", help="Universe (.db / source folder / .axiom).")
-    parser.add_argument("save_id", help="Save identifier.")
+    parser.add_argument("save_id", help="Save identifier (see save-list).")
     parser.add_argument("output", help="Path of the save_state.toml to write.")
     _point_args(parser)
 

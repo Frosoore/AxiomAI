@@ -28,8 +28,8 @@ msgid "Installing `axiomai-engine` provides the `axiom` command (also reachable 
 msgstr "Installer `axiomai-engine` fournit la commande `axiom` (aussi accessible via `python -m axiom.cli`). Lancez `axiom --help` ou `axiom <commande> --help` pour l'usage faisant foi ; cette page est la visite commentée."
 
 #: ../../../../../../home/user/AxiomAI/docs/guides/cli.md:7
-msgid "The global flag `--debug` enables verbose console output (DEBUG level instead of INFO) and full log verbosity — useful when troubleshooting."
-msgstr "L'option globale `--debug` active une sortie console détaillée (niveau DEBUG au lieu de INFO) et des journaux complets — utile pour chercher une panne."
+msgid "The global flag `--debug` enables verbose console output (DEBUG level instead of warnings only) and full log verbosity — useful when troubleshooting."
+msgstr "L'option globale `--debug` active une sortie console détaillée (niveau DEBUG au lieu des seuls avertissements) et des journaux complets — utile pour chercher une panne."
 
 #: ../../../../../../home/user/AxiomAI/docs/guides/cli.md:10
 msgid "Wherever a command takes a *universe* argument, it accepts a `.db` file, a source folder (compiled on the fly when needed) or a `.axiom` archive."
@@ -205,3 +205,18 @@ msgstr "`axiom save-pack` / `axiom save-unpack`"
 msgid "Share a single save as a `.axiomsave` archive:"
 msgstr "Partager une sauvegarde seule en archive `.axiomsave` :"
 
+
+msgid "Choose the AI that tells the story, its key and its model, and check that it replies. `axiom play` offers it by itself when no AI can be used."
+msgstr "Choisir l'IA qui raconte l'histoire, sa clé et son modèle, et vérifier qu'elle répond. `axiom play` le propose de lui-même quand aucune IA n'est utilisable."
+
+msgid "Go on with this game (see `axiom save-list`)."
+msgstr "Reprendre cette partie (voir `axiom save-list`)."
+
+msgid "Player name for a new game (otherwise asked)."
+msgstr "Nom du joueur pour une nouvelle partie (sinon demandé)."
+
+msgid "The universe is also searched by name in `~/AxiomAI/universes/`; without one, the command shows that library. During the game, `/help` lists the commands: `/retry` plays the last action again, `/rewind` goes back to an earlier turn."
+msgstr "L'univers est aussi cherché par son nom dans `~/AxiomAI/universes/` ; sans univers, la commande montre cette bibliothèque. Pendant la partie, `/help` liste les commandes : `/retry` rejoue la dernière action, `/rewind` revient à un tour précédent."
+
+msgid "List the games of a universe with their identifiers, which the commands below ask for."
+msgstr "Lister les parties d'un univers avec leurs identifiants, que les commandes suivantes demandent."

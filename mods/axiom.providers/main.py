@@ -21,38 +21,21 @@ from axiom.logger import logger
 
 def gemini_driver(cfg: AppConfig, model_override: str | None = None) -> LLMBackend:
     """Driver builder for Google Gemini."""
-    from axiom.backends.gemini import GeminiClient
-    key = (getattr(cfg, "gemini_api_key", "") or "").strip()
-    if not key:
-        raise ValueError(
-            "Gemini backend selected but no API key is configured. "
-            "Add your key in File → Settings → Cloud."
-        )
-    return GeminiClient(
-        api_key=key,
-        model_name=model_override or cfg.gemini_model,
-        requests_per_minute=getattr(cfg, "llm_requests_per_minute", 0),
-        fallback_model=getattr(cfg, "gemini_fallback_model", "") or "",
-        enable_prompt_cache=bool(getattr(cfg, "memory_prompt_cache_enabled", False)),
-    )
+    return make_cloud_driver("gemini")(cfg, model_override)
 
 
 def universal_driver(cfg: AppConfig, model_override: str | None = None) -> LLMBackend:
     """Driver builder for Ollama / Universal OpenAI-compatible local endpoints."""
-    from axiom.backends.universal import UniversalClient
-    return UniversalClient(
-        base_url=cfg.universal_base_url,
-        api_key=cfg.universal_api_key,
-        model_name=model_override or cfg.universal_model,
-        min_p=getattr(cfg, "llm_min_p", getattr(cfg, "universal_min_p", 0.1)),
-        temperature=getattr(cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12)),
-        top_p=getattr(cfg, "llm_top_p", 1.0),
-        dry_multiplier=getattr(cfg, "llm_dry_multiplier", getattr(cfg, "universal_dry_multiplier", 0.8)),
-        dry_base=getattr(cfg, "universal_dry_base", 1.75),
-        dry_allowed_length=getattr(cfg, "universal_dry_allowed_length", 2),
-        dry_sequence_breakers=getattr(cfg, "universal_dry_sequence_breakers", ["\n", ":", '"', "*"]),
-        trim_stop=getattr(cfg, "universal_trim_stop", True),
-    )
+    return make_cloud_driver("universal")(cfg, model_override)
+
+
+def _translate_failure(key: str, default: str, **names: Any) -> str:
+    """Messages about the AI in the language of the player (engine alone: in English)."""
+    try:
+        from core.localization import tr
+    except ImportError:
+        return default.format(**names)
+    return tr(key, default=default, **names)
 
 
 class ProvidersService:
@@ -187,6 +170,10 @@ def make_cloud_driver(provider_name: str) -> Callable[[AppConfig, str | None], L
 def init(ctx: ModContext) -> None:
     """Entry point for axiom.providers mod."""
     svc = get_providers_service(ctx)
+
+    from axiom.backends.failures import set_translator
+    set_translator(_translate_failure)
+    ctx.on_cleanup(lambda: set_translator(None))
 
     # 1. Declare slot for drivers
     ctx.declare_slot("axiom.providers:drivers", SlotRule.COLLECT)

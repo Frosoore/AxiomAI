@@ -12,7 +12,7 @@ Typical usage::
 
     from axiom.backends.gemini import GeminiClient
 
-    llm = GeminiClient(api_key="YOUR_KEY", model_name="gemini-2.0-flash")
+    llm = GeminiClient(api_key="YOUR_KEY", model_name="gemini-flash-latest")
     if llm.is_available():
         response = llm.complete(messages)
         print(response.narrative_text)
@@ -36,10 +36,13 @@ from axiom.backends.base import (
     LLMParseError,
     LLMResponse,
 )
+from axiom.backends import failures
 from axiom.backends.transport import IPv4FirstTransport, system_proxy
 from axiom.logger import logger
 
-_DEFAULT_MODEL: str = "gemini-2.0-flash"
+_DEFAULT_MODEL: str = "gemini-flash-latest"
+# Current models think before they answer, and their thoughts count in the limit.
+_THINKING_RESERVE: int = 4096
 
 # --- Résilience aux quotas (TICKET-031) -------------------------------------
 # Le free tier Gemini est limité par requêtes/minute ET PAR MODÈLE. Trois
@@ -140,7 +143,7 @@ class GeminiClient(LLMBackend):
     Args:
         api_key:    Google Generative AI API key.
         model_name: Gemini model identifier.
-                    Defaults to "gemini-2.0-flash".
+                    Defaults to "gemini-flash-latest".
         requests_per_minute: Soft rate limiter (TICKET-031). 0 = unlimited.
         fallback_model: Model tried when the primary model's quota is still
                     exhausted after the retries (quotas are per-model).
@@ -171,6 +174,7 @@ class GeminiClient(LLMBackend):
         self._client = genai.Client(
             api_key=api_key,
             http_options=genai_types.HttpOptions(
+                api_version="v1beta",  # the only one that knows the "-latest" models
                 # A transport of ours would hide the proxy of the network.
                 client_args={} if system_proxy(GEMINI_URL) else {"transport": IPv4FirstTransport()},
             ),
@@ -231,6 +235,10 @@ class GeminiClient(LLMBackend):
             system_instruction=system_instruction, **kwargs
         )
 
+    def _budget(self, max_tokens: int) -> int:
+        thinks = not re.search(r"gemini-(1|2\.0)", self._model_name)
+        return max_tokens + (_THINKING_RESERVE if thinks else 0)
+
     def _candidate_models(self) -> list[str]:
         models = [self._model_name]
         if self._fallback_model and self._fallback_model != self._model_name:
@@ -246,7 +254,7 @@ class GeminiClient(LLMBackend):
             if remaining <= 0:
                 return
             if label is not None:
-                self._notify(f"{label} — retry in {max(1, round(remaining))}s")
+                self._notify(f"{failures.text('ai_retry_in', seconds=max(1, round(remaining)))} ({label})")
             slice_s = min(remaining, 5.0)
             if self.cancel_event is not None:
                 if self.cancel_event.wait(slice_s):
@@ -277,9 +285,12 @@ class GeminiClient(LLMBackend):
                     raise
                 except Exception as exc:  # noqa: BLE001 — trié juste dessous
                     if not _is_quota_error(exc):
-                        raise LLMConnectionError(
-                            f"Gemini API error ({type(exc).__name__}): {exc}"
-                        ) from exc
+                        newer = failures.REPLACED_MODELS.get(model)
+                        if newer and getattr(exc, "code", None) == 404:
+                            logger.warning("Model '%s' is gone: using '%s'.", model, newer)
+                            self._model_name = newer
+                            return self._call_with_quota_retry(request)
+                        raise self._failure(exc) from exc
                     last_exc = exc
                     # TICKET-050 : quota structurellement à zéro (modèle hors
                     # free tier) → attendre ne servira jamais. On saute les
@@ -299,8 +310,7 @@ class GeminiClient(LLMBackend):
                         # TICKET-033 : compte à rebours visible + annulable.
                         self._interruptible_wait(
                             delay,
-                            label=(f"Quota exhausted ({model}) "
-                                   f"— attempt {attempt + 1}/{_MAX_QUOTA_RETRIES}"),
+                            label=model,
                         )
             if model != self._candidate_models()[-1]:
                 logger.warning(
@@ -311,16 +321,18 @@ class GeminiClient(LLMBackend):
         # TICKET-050 : message actionnable quand la cause est un quota à 0
         # (modèle hors free tier) plutôt que le générique « épuisé après retries ».
         if last_exc is not None and _is_hard_quota_error(last_exc):
-            raise LLMConnectionError(
-                "Gemini quota is 0 for this model — it is not included in your "
-                "API key's free tier. Enable billing on the key or pick a model "
-                "that is in the free tier (e.g. gemini-2.0-flash). "
-                f"Original error: {last_exc}"
-            ) from last_exc
-        raise LLMConnectionError(
-            f"Gemini API error (quota exhausted after retries"
-            f"{' and fallback model' if self._fallback_model else ''}): {last_exc}"
-        ) from last_exc
+            raise failures.failure("ai_no_free_quota", last_exc, model=self._model_name) from last_exc
+        raise failures.failure("ai_rate_limit", last_exc) from last_exc
+
+    def _failure(self, exc: Exception, started: bool = False) -> LLMConnectionError:
+        """What went wrong, for the player."""
+        status = getattr(exc, "code", None)
+        if isinstance(status, int):
+            body = str(getattr(exc, "message", "") or exc).replace(self._api_key or "\0", "***")
+            return failures.from_status(status, body, url=GEMINI_URL, model=self._model_name, local=False)
+        kind = type(exc).__name__
+        key = "ai_too_slow" if "Timeout" in kind and "Connect" not in kind else "ai_cut" if started else "ai_no_network"
+        return failures.failure(key, f"{kind}: {exc}")
 
     # ------------------------------------------------------------------
     # LLMBackend interface
@@ -402,7 +414,7 @@ class GeminiClient(LLMBackend):
         config_kwargs = dict(
             temperature=temperature,
             top_p=top_p,
-            max_output_tokens=max_tokens or default_max_tokens(response_format),
+            max_output_tokens=self._budget(max_tokens or default_max_tokens(response_format)),
             stop_sequences=_clamp_stop_sequences(stop_sequences),
         )
 
@@ -423,7 +435,7 @@ class GeminiClient(LLMBackend):
             ) from exc
 
         if raw_content is None:
-            raise LLMParseError("Gemini response returned None text.")
+            raw_content = ""  # everything went into thoughts, or the answer was withheld
 
         finish_reason = self._extract_finish_reason(response)
         self.last_finish_reason = finish_reason
@@ -519,7 +531,7 @@ class GeminiClient(LLMBackend):
         config_kwargs: dict[str, Any] = {
             "temperature": temperature,
             "top_p": top_p,
-            "max_output_tokens": max_tokens or default_max_tokens(response_format),
+            "max_output_tokens": self._budget(max_tokens or default_max_tokens(response_format)),
             "stop_sequences": _clamp_stop_sequences(stop_sequences),
         }
 
@@ -570,9 +582,7 @@ class GeminiClient(LLMBackend):
         except LLMConnectionError:
             raise
         except Exception as exc:
-            raise LLMConnectionError(
-                f"Gemini stream error ({type(exc).__name__}): {exc}"
-            ) from exc
+            raise self._failure(exc, started=True) from exc
 
     # ------------------------------------------------------------------
     # Internal helpers

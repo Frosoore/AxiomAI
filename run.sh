@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # ============================================================
 # Axiom AI — Linux / macOS launch script
-# Usage: bash run.sh
-#        chmod +x run.sh && ./run.sh
+# Usage: bash run.sh          the application in a window
+#        bash run.sh --web    in the browser
+#        bash run.sh --cli    in this terminal
 # Works on both Ubuntu/Linux and macOS (both POSIX/bash).
 # ============================================================
 set -e
+
+MODE="desktop"
+case "$1" in
+    --web) MODE="web"; shift ;;
+    --cli) MODE="cli"; shift ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -50,7 +57,7 @@ fi
 # Check for common Qt/PySide6 system dependencies on Linux only.
 # libxcb-cursor0 and libqt6svg6 are frequent missing libraries for PySide6 on Ubuntu.
 # (macOS PySide6 wheels are self-contained, so this block is skipped there.)
-if [ "$OS" = "Linux" ] && command -v ldconfig &>/dev/null; then
+if [ "$MODE" = "desktop" ] && [ "$OS" = "Linux" ] && command -v ldconfig &>/dev/null; then
     if ! ldconfig -p | grep -q "libxcb-cursor.so.0"; then
         echo "Warning: libxcb-cursor0 might be missing (required for PySide6 GUI)."
         echo "You can install it with:"
@@ -108,8 +115,14 @@ REQ_HASH=$(hash_file requirements.txt)
 MARKER="$VENV_DIR/.deps_hash"
 
 if [ ! -f "$MARKER" ] || [ "$(cat "$MARKER")" != "$REQ_HASH" ]; then
-    echo "Installing/updating dependencies..."
+    echo "Installing/updating dependencies (the first time: several minutes, 1 to 2 GB)..."
     python3 -m pip install --upgrade pip
+    # On Linux, pip fetches by default a PyTorch for NVIDIA cards: 3 GB more, for a small
+    # search model that needs none and would take memory from the AI on the card.
+    if [ "$OS" = "Linux" ] && [ "$(uname -m)" = "x86_64" ] && ! python3 -c "import torch" &>/dev/null; then
+        python3 -m pip install --retries 1 --index-url https://download.pytorch.org/whl/cpu torch \
+            || echo "The light version of PyTorch could not be downloaded: using the full one."
+    fi
     python3 -m pip install -r requirements.txt
     echo "$REQ_HASH" > "$MARKER"
 else
@@ -119,13 +132,12 @@ fi
 # ── Startup Validation ───────────────────────────────────────
 # Run a quick headless check of the environment before launching the GUI
 echo "Running environment validation..."
-python3 debug/startup_check.py
+python3 debug/startup_check.py "--$MODE"
 
 # ── Launch ───────────────────────────────────────────────────
 echo "Starting Axiom AI..."
-if [ "$1" = "--web" ]; then
-    shift
-    exec python3 main_web.py "$@"
-else
-    exec python3 main.py "$@"
-fi
+case "$MODE" in
+    web) exec python3 main_web.py "$@" ;;
+    cli) exec python3 -m axiom.cli play "$@" ;;
+    *)   exec python3 main.py "$@" ;;
+esac

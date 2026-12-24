@@ -349,9 +349,10 @@ def _check_backend(offline: bool) -> Section:
         return sec
     try:
         ok = bool(llm.is_available())
+        problem = "" if ok else getattr(llm, "problem", lambda: "")()
         sec.add(_tr("diag_check_reachability"), OK if ok else FAIL,
                 _tr("diag_backend_responded", backend=cfg.llm_backend) if ok
-                else _tr("diag_backend_no_response", backend=cfg.llm_backend))
+                else problem.replace("\n\n", " ") or _tr("diag_backend_no_response", backend=cfg.llm_backend))
     except Exception as exc:  # noqa: BLE001
         sec.add(_tr("diag_check_reachability"), FAIL, f"{cfg.llm_backend}: {exc}")
     return sec

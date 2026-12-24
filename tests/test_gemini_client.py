@@ -220,14 +220,13 @@ class TestComplete:
         with pytest.raises(LLMConnectionError):
             client.complete([])
 
-    def test_raises_parse_error_when_text_is_none(self, mock_client_cls) -> None:
-        """complete raises LLMParseError when the response carries no text."""
+    def test_no_text_is_an_empty_answer(self, mock_client_cls) -> None:
+        """An answer without text is empty: the turn says so, helper calls go on without it."""
         client, mock_inner = _make_gemini_client(mock_client_cls)
         mock_resp = _make_response("ok")
         mock_resp.text = None
         mock_inner.models.generate_content.return_value = mock_resp
-        with pytest.raises(LLMParseError, match="None text"):
-            client.complete([])
+        assert client.complete([]).narrative_text == ""
 
     def test_no_system_message_sends_defaults_in_config(self, mock_client_cls) -> None:
         """Even without a system message, a config carrying default temperature/
@@ -411,7 +410,7 @@ class TestQuotaResilience:
         monkeypatch.setattr("axiom.backends.gemini.time.sleep",
                             lambda s: pytest.fail("hard quota must not wait"))
         inner.models.generate_content.side_effect = Exception(_HARD_QUOTA_MSG)
-        with pytest.raises(LLMConnectionError, match="free tier"):
+        with pytest.raises(LLMConnectionError, match="free offer"):
             client.complete([{"role": "user", "content": "hi"}])
         assert inner.models.generate_content.call_count == 1  # pas de retry
 

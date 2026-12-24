@@ -66,8 +66,8 @@ msgid "**`time_model`** — the *Timekeeper*, a small extra call that deduces ho
 msgstr "**`time_model`** — le *Timekeeper*, un petit appel supplémentaire qui déduit combien de minutes in-game chaque tour a duré. Désactivez-le avec `\"timekeeper_enabled\": false` pour économiser un appel par tour (le temps est alors estimé d'après le rythme de la scène)."
 
 #: ../../../../../../home/user/AxiomAI/docs/guides/backends.md:55
-msgid "Both auxiliary names are local-model identifiers; on the Gemini backend they are ignored and `gemini_model` is used instead."
-msgstr "Ces deux noms auxiliaires sont des identifiants de modèles locaux ; sur le backend Gemini ils sont ignorés et `gemini_model` est utilisé à la place."
+msgid "Both auxiliary names are local-model identifiers; with an online service they are ignored and its main model is used instead. A helper model that is not installed is replaced by the main model: one downloaded model is enough."
+msgstr "Ces deux noms auxiliaires sont des identifiants de modèles locaux ; avec un service en ligne ils sont ignorés et son modèle principal est utilisé à la place. Un modèle auxiliaire qui n'est pas installé est remplacé par le modèle principal : un seul modèle téléchargé suffit."
 
 #: ../../../../../../home/user/AxiomAI/docs/guides/backends.md:58
 msgid "Gemini specifics"
@@ -118,3 +118,9 @@ msgstr "`AXIOM_CONFIG_DIR` — où vit `settings.json` (défaut `~/.config/Axiom
 msgid "`AXIOM_DATA_DIR` — the data root for universes, saves, vector memory and generated assets (default `~/AxiomAI/`)."
 msgstr "`AXIOM_DATA_DIR` — la racine de données pour les univers, sauvegardes, mémoire vectorielle et images générées (défaut `~/AxiomAI/`)."
 
+
+msgid "How much a local model reads"
+msgstr "Ce qu'un modèle local peut lire"
+
+msgid "A turn is 8,000 to 20,000 tokens long, more than many local servers read by default. With **Ollama**, the engine asks for a window of 16,384 tokens (or more, if the server is set for more); `local_context_size` chooses another size: larger for long games, smaller if the graphics card runs out of memory. **LM Studio**, **llama.cpp**, **KoboldCpp** and **vLLM** decide their window when the model is loaded: give them at least 16,384. When a turn does not fit, the engine leaves out the oldest exchanges, never the rules or your action."
+msgstr "Un tour fait 8 000 à 20 000 tokens, plus que ce que lisent beaucoup de serveurs locaux par défaut. Avec **Ollama**, le moteur demande une fenêtre de 16 384 tokens (ou plus, si le serveur est réglé pour plus) ; `local_context_size` choisit une autre taille : plus grande pour les longues parties, plus petite si la carte graphique manque de mémoire. **LM Studio**, **llama.cpp**, **KoboldCpp** et **vLLM** fixent leur fenêtre au chargement du modèle : donnez-leur au moins 16 384. Quand un tour ne tient pas, le moteur laisse de côté les échanges les plus anciens, jamais les règles ni votre action."

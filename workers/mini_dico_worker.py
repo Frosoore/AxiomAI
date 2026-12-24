@@ -72,8 +72,6 @@ class MiniDicoWorker(QThread):
             self.token_received.emit(answer)
             self.response_complete.emit(answer)
         except LLMConnectionError as exc:
-            self.error_occurred.emit(
-                f"LLM unreachable for lore query — check your connection.\n\n{exc}"
-            )
+            self.error_occurred.emit(str(exc))
         except Exception as exc:
             self.error_occurred.emit(f"Mini-Dico error: {exc}")

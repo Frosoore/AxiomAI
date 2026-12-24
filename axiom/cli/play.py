@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Callable, TextIO
 
@@ -23,12 +24,16 @@ from axiom.logger import logger
 _HELP_TEXT = """\
 Commands:
   /help                this message
-  /stats               show current materialized stats
-  /checkpoints         list turns that have a checkpoint
-  /rewind <turn_id>    go back to a previous turn's state
-  /quit                quit
+  /stats               show the characters and their state
+  /retry               play the last action again (after an error, or for another story)
+  /checkpoints         list the turns you can go back to
+  /rewind <turn>       go back to that turn
+  /quit                quit (the game is saved after each turn)
 Any other input is played as a player action.
 """
+
+
+_KEPT = "The game has not moved and your action is kept: type /retry to play it again.\n"
 
 
 # ---------------------------------------------------------------------------
@@ -39,11 +44,13 @@ def add_play_arguments(parser: argparse.ArgumentParser) -> None:
     """Déclare les arguments de la sous-commande `play`."""
     parser.add_argument(
         "universe",
-        help="Path to the universe file (.axiom/.db). Also searched in ~/AxiomAI/universes.",
+        nargs="?",
+        help="Name of a universe of your library (~/AxiomAI/universes), or path to a source folder, "
+             ".axiom or .db file. Left out: choose in a list.",
     )
-    parser.add_argument("--save", metavar="SAVE_ID", help="Resume an existing save.")
+    parser.add_argument("--save", metavar="SAVE_ID", help="Go on with this game (identifiers: axiom save-list).")
     parser.add_argument("--new", action="store_true", help="Force a new game.")
-    parser.add_argument("--name", default="Hero", help="Player name (new game).")
+    parser.add_argument("--name", help="Name of your character (new game). Default: asked, or Hero.")
     parser.add_argument(
         "--difficulty",
         default="Normal",
@@ -75,6 +82,10 @@ def _resolve_universe_path(raw: str) -> Path | None:
     candidate = universes_dir / raw
     if candidate.exists():
         return candidate
+    if universes_dir.is_dir():
+        for entry in universes_dir.iterdir():
+            if entry.name.lower() == raw.lower():
+                return entry
     # Permettre d'omettre l'extension.
     for ext in (".axiom", ".db"):
         c = universes_dir / f"{raw}{ext}"
@@ -118,6 +129,41 @@ def _resolve_playable_db(raw: str) -> str | None:
     return str(path)  # .db direct
 
 
+def _library_names() -> list[str]:
+    """Names of the universes of the library, as `axiom play` accepts them."""
+    from axiom import paths
+
+    root = paths.get_universes_dir()
+    if not root.is_dir():
+        return []
+    return sorted(
+        p.name for p in root.iterdir()
+        if (p.is_dir() and (p / "universe.toml").exists()) or p.suffix in (".db", ".axiom")
+    )
+
+
+def _choose_universe() -> str | None:
+    """The universe to play when the command names none; None if none was chosen."""
+    names = _library_names()
+    if len(names) == 1:
+        return names[0]
+    if not names:
+        print("Your library has no universe yet. Give the path of one: axiom play <universe>", file=sys.stderr)
+        return None
+    print("Your universes:")
+    for n, name in enumerate(names, 1):
+        print(f"  {n}. {name}")
+    if not sys.stdin.isatty():
+        print("Choose one: axiom play <universe>", file=sys.stderr)
+        return None
+    try:
+        answer = input("Which one? [1]: ").strip() or "1"
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
+    return names[int(answer) - 1] if answer.isdigit() and 1 <= int(answer) <= len(names) else answer
+
+
 def _read_first_message(db_path: str) -> str:
     """Lit le message d'ouverture authored (clé `first_message` de Universe_Meta)."""
     from axiom.schema import get_connection
@@ -150,6 +196,15 @@ def _resolve_player_id(db_path: str) -> str:
 # Commandes slash
 # ---------------------------------------------------------------------------
 
+def _entity_names(session) -> dict[str, str]:
+    from axiom.db_helpers import load_active_entities
+
+    try:
+        return {e["entity_id"]: e["name"] for e in load_active_entities(session._db_path) if e.get("name")}
+    except Exception:
+        return {}
+
+
 def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
     """Traite une commande slash. Retourne 'quit' pour sortir, sinon 'continue'."""
     parts = line[1:].split()
@@ -167,8 +222,10 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
         stats = session.current_stats()
         if not stats:
             out.write("(no materialized stats)\n")
-        for entity_id, kv in stats.items():
-            out.write(f"{entity_id}:\n")
+        names = _entity_names(session)
+        player = _resolve_player_id(getattr(session, "_db_path", ""))
+        for entity_id, kv in sorted(stats.items(), key=lambda item: item[0] != player):
+            out.write(f"{names.get(entity_id, entity_id)}:\n")
             for key, value in kv.items():
                 out.write(f"  {key} = {value}\n")
         out.flush()
@@ -176,13 +233,13 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
 
     if cmd in ("checkpoints", "saves"):
         cps = session.list_checkpoints()
-        out.write(f"Checkpoints (turns): {cps}\n" if cps else "No checkpoint.\n")
+        out.write(f"Turns you can go back to: {cps}\n" if cps else "No turn to go back to yet.\n")
         out.flush()
         return "continue"
 
     if cmd == "rewind":
         if len(parts) < 2 or not parts[1].lstrip("-").isdigit():
-            err.write("Usage: /rewind <turn_id>\n")
+            err.write("Usage: /rewind <turn> (the turns are listed by /checkpoints)\n")
             err.flush()
             return "continue"
         try:
@@ -193,8 +250,7 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
             return "continue"
         if summary.pop("backup_failed", 0):
             err.write("Warning: no backup copy could be made before this rewind.\n")
-        out.write(f"Rewound. {summary}\n")
-        out.write(f"Current turn: {session.turn_id}\n")
+        out.write(f"The game is back at turn {session.turn_id}.\n")
         out.flush()
         return "continue"
 
@@ -237,6 +293,7 @@ def play_loop(
     out.write("\n(Type /help for commands, /quit to exit.)\n")
     out.flush()
 
+    last_action, told = "", False  # told: that action has its turn in the story
     while True:
         try:
             line = read("\n> ").strip()
@@ -247,7 +304,14 @@ def play_loop(
         if not line:
             continue
 
-        if line.startswith("/"):
+        again = line.lower() == "/retry"
+        if again and not last_action:
+            err.write("There is no action to play again.\n")
+            err.flush()
+            continue
+        if line.startswith("/") and not again:
+            if line.lower().startswith("/rewind"):
+                last_action = ""
             if _handle_command(line, session, out, err) == "quit":
                 break
             continue
@@ -257,13 +321,17 @@ def play_loop(
             out.flush()
 
         def on_status(status: str) -> None:
-            err.write(f"… {status}\n")
-            err.flush()
+            if status != "Ready.":
+                err.write(f"… {status}\n")
+                err.flush()
 
+        play = partial(session.replace_player_message, session.turn_id) if again and told else session.take_turn
+        if not again:
+            last_action, told = line, False
         try:
             out.write("\n")
-            session.take_turn(
-                line,
+            play(
+                last_action,
                 player_id=player_id,
                 on_token=on_token,
                 on_status=on_status,
@@ -271,15 +339,17 @@ def play_loop(
                 top_p=top_p,
                 verbosity_level=verbosity,
             )
+            told = True
             out.write("\n")
             out.flush()
+        except KeyboardInterrupt:
+            err.write("\n(Stopped: this turn does not count. /retry plays it again, /quit leaves the game.)\n")
+            err.flush()
         except LLMConnectionError as exc:
-            err.write(
-                f"\n[LLM unreachable] Check your Ollama server or your API key.\n{exc}\n"
-            )
+            err.write(f"\n{exc}\n\n{_KEPT}")
             err.flush()
         except Exception as exc:  # ne jamais casser la boucle sur une erreur de tour
-            err.write(f"\n[Error during turn] {exc}\n")
+            err.write(f"\n[Error during turn] {exc}\n{_KEPT}")
             err.flush()
 
 
@@ -287,12 +357,12 @@ def play_loop(
 # Câblage CLI
 # ---------------------------------------------------------------------------
 
-def _ask_mods_on_first_launch() -> None:
-    """First launch in a terminal: everything, or the minimum (DOC §4.4)."""
+def _ask_mods_on_first_launch() -> bool:
+    """First launch in a terminal: everything, or the minimum (DOC §4.4). True if asked."""
     from axiom import paths
 
     if paths.get_settings_file().exists() or not (sys.stdin.isatty() and sys.stdout.isatty()):
-        return
+        return False
     from axiom.config import load_config, save_config
     from axiom.kernel.loader import choose_mods
 
@@ -303,11 +373,47 @@ def _ask_mods_on_first_launch() -> None:
         answer = input("Your choice [1]: ").strip()
     except (EOFError, KeyboardInterrupt):
         print()
-        return
+        return False
     cfg = load_config()
     choose_mods(cfg, "minimal" if answer == "2" else "all")
     save_config(cfg)
     print("Change it at any time: axiom mods list / enable / disable / preset\n")
+    return True
+
+
+def _ready_ai(ask: bool):
+    """The AI of the settings. When it cannot be used, say why and offer to choose one;
+    None: there is no AI to play with."""
+    from axiom.cli.setup_cmd import choose_ai
+    from axiom.config import load_config
+    from axiom.session import resolve_llm_backend
+
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    while True:
+        llm, problem = None, ""
+        try:
+            llm = resolve_llm_backend(load_config())
+            if not llm.is_available():
+                problem = llm.problem() if hasattr(llm, "problem") else "The AI does not answer."
+        except ValueError as exc:  # no key yet
+            problem = str(exc)
+        if not problem and not ask:
+            return llm
+        if problem and not ask:
+            print(f"\n{problem}\n", file=sys.stderr)
+        if not interactive:
+            if llm is None:
+                print("Choose an AI with: axiom setup", file=sys.stderr)
+            return llm
+        try:
+            if not ask and not (input("Choose the AI now? [Y/n]: ").strip().lower() or "y").startswith("y"):
+                return llm
+            ask = False
+            if not choose_ai():
+                return llm
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return llm
 
 
 def run_play(args: argparse.Namespace) -> int:
@@ -315,13 +421,17 @@ def run_play(args: argparse.Namespace) -> int:
     from axiom.config import load_config
     from axiom.kernel.loader import get_kernel_registry, interface_unavailable_message
 
-    _ask_mods_on_first_launch()
+    first_launch = _ask_mods_on_first_launch()
     cfg = load_config()
     # The process modpack, loaded before anything else (saves record it, D-4).
-    get_kernel_registry(cfg)
+    registry = get_kernel_registry(cfg)
     err_msg = interface_unavailable_message("axiom.cli")
     if err_msg is not None:
         print(err_msg, file=sys.stderr)
+        return 1
+
+    llm = _ready_ai(ask=first_launch)
+    if llm is None:
         return 1
 
     from axiom.universe import Universe
@@ -330,17 +440,25 @@ def run_play(args: argparse.Namespace) -> int:
     from axiom.compile import CompileError
     from axiom.package import PackageError
 
+    service = registry.get_service("cli_play")
+    if service is not None:
+        service.prepare_library()
+    wanted = args.universe or _choose_universe()
+    if wanted is None:
+        return 2
     try:
-        universe_db = _resolve_playable_db(args.universe)
+        universe_db = _resolve_playable_db(wanted)
     except (CompileError, PackageError) as exc:
         print(f"Could not prepare the universe: {exc}", file=sys.stderr)
         return 2
     if universe_db is None:
-        print(f"Universe not found: {args.universe}", file=sys.stderr)
+        print(f"Universe not found: {wanted}", file=sys.stderr)
+        if names := _library_names():
+            print(f"In your library: {', '.join(names)}", file=sys.stderr)
         return 2
 
     universe = Universe.load(universe_db)
-    print(f"Universe: {universe.name}  ({universe_db})")
+    print(f"Universe: {universe.name}")
 
     # --- Choix de la sauvegarde (§7.6 : séparées + legacy embarquées) ---
     saves = list_saves(universe_db)
@@ -364,27 +482,28 @@ def run_play(args: argparse.Namespace) -> int:
             if not is_mod_usable("axiom.companion"):
                 print("Companion mode needs the mod 'axiom.companion', which is not active.", file=sys.stderr)
                 return 2
-        info = create_save(universe_db, args.name, args.difficulty)
+        name = args.name
+        if not name and sys.stdin.isatty() and sys.stdout.isatty():
+            try:
+                name = input("Name of your character [Hero]: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return 0
+        info = create_save(universe_db, name or "Hero", args.difficulty)
         save_id = info["save_id"]
         db_path = info["db_path"]
-        print(f"New game created (save_id={save_id}, mode={args.difficulty}).")
+        print(f"New game ({args.difficulty}).")
     else:
         # Reprend la sauvegarde la plus récente (list_saves trie desc).
         save_id = saves[0]["save_id"]
         mode = saves[0]["difficulty"] or mode
         db_path = prepare_save_for_play(universe_db, save_id)
-        print(f"Resuming the most recent save: {saves[0]['player_name']} ({save_id}).")
+        print(f"Going on with your last game: {saves[0]['player_name']}. For another one: --new")
 
-    # --- LLM ---
-    cfg = load_config()
-    from axiom.session import resolve_llm_backend
-    llm = resolve_llm_backend(cfg)
-    if hasattr(llm, "is_available") and not llm.is_available():
-        print(
-            "Warning: the LLM backend is not responding (API key / local server?).",
-            file=sys.stderr,
-        )
-
+    try:
+        import readline  # noqa: F401  (arrow keys: edit the line, find the last ones)
+    except ImportError:
+        pass
     session = Session(db_path, save_id, llm=llm, mode=mode)
     if session.recommended_mods_warning:
         print(
@@ -399,6 +518,11 @@ def run_play(args: argparse.Namespace) -> int:
             "You can keep playing, at your own risk.\n",
             file=sys.stderr,
         )
+
+    if session.turn_id > 0:  # where the story stopped
+        told = [m["content"] for m in session._load_history() if m["role"] == "assistant"]
+        if told:
+            print(f"\n{told[-1]}")
 
     play_loop(
         session,

@@ -43,7 +43,6 @@ from .widgets.chat_display import ChatDisplayWidget
 from axiom.db_helpers import get_max_turn_id, load_rules_for_session, load_saves, get_current_time
 from workers.db_worker import DbWorker
 from workers.hardcore_worker import HardcoreWorker
-from workers.llm_errors import friendly_llm_error
 from workers.vector_worker import VectorInitWorker
 from axiom.config import load_config, memory_mode_is_living, save_config
 from axiom.logger import logger
@@ -131,6 +130,7 @@ class TabletopView(HardcoreMixin, QWidget):
         self._regen_worker = None
         self._rewind_in_progress: bool = False
         self._edit_rollback_pending_input: str | None = None
+        self._sent_text = ""  # given back to the player when the turn fails
         self._session_ready: bool = False
         self._replacing_message: bool = False
         self._canon_busy: bool = False
@@ -945,6 +945,7 @@ class TabletopView(HardcoreMixin, QWidget):
             self._handle_multiplayer_input(text)
             return
 
+        self._sent_text = text
         self._chat.set_send_enabled(False)
 
         self._replacing_message = replace_turn is not None
@@ -1622,13 +1623,9 @@ class TabletopView(HardcoreMixin, QWidget):
 
         self._main_window.on_status_update(tr("error") + ": " + message)
 
-        cause = friendly_llm_error(message)
-        if cause:
-            QMessageBox.critical(
-                self,
-                tr("error"),
-                f"{cause}\n\n{tr('error_detail')} {message[:500]}",
-            )
+        if self._mode != "Multiplayer":
+            self._chat.restore_input(self._sent_text)
+        QMessageBox.critical(self, tr("error"), message)
 
     @Slot(bool)
     def _on_integrity_validated(self, ok: bool) -> None:

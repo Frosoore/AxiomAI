@@ -56,8 +56,8 @@ msgid "Configure an LLM backend"
 msgstr "Configurer un backend LLM"
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:30
-msgid "The engine reads its configuration from `~/.config/AxiomAI/settings.json` (created on first use). The two essential keys:"
-msgstr "Le moteur lit sa configuration dans `~/.config/AxiomAI/settings.json` (créé au premier usage). Les deux clés essentielles :"
+msgid "It writes `~/.config/AxiomAI/settings.json`, which you can also edit by hand:"
+msgstr "Elle écrit `~/.config/AxiomAI/settings.json`, que vous pouvez aussi modifier à la main :"
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:41
 msgid "or, for a local OpenAI-compatible server such as Ollama:"
@@ -92,8 +92,8 @@ msgid "Play in the terminal"
 msgstr "Jouer dans le terminal"
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:86
-msgid "The `play` command looks for the universe file where you point it, and also in `~/AxiomAI/universes/`. Use `--save SAVE_ID` to resume, `--new` to force a new game, and `--difficulty Normal|Hardcore|Companion` to pick a mode."
-msgstr "La commande `play` cherche le fichier univers là où vous le pointez, et aussi dans `~/AxiomAI/universes/`. Utilisez `--save SAVE_ID` pour reprendre, `--new` pour forcer une nouvelle partie, et `--difficulty Normal|Hardcore|Companion` pour choisir un mode."
+msgid "The `play` command looks for the universe where you point it, and also in `~/AxiomAI/universes/`; without a universe, it shows that library. It goes on with your last game: use `--save SAVE_ID` for another one (`axiom save-list` gives the identifiers), `--new` for a new game, and `--difficulty Normal|Hardcore|Companion` to pick a mode."
+msgstr "La commande `play` cherche l'univers là où vous le pointez, et aussi dans `~/AxiomAI/universes/` ; sans univers, elle montre cette bibliothèque. Elle reprend votre dernière partie : utilisez `--save SAVE_ID` pour une autre (`axiom save-list` donne les identifiants), `--new` pour une nouvelle partie, et `--difficulty Normal|Hardcore|Companion` pour choisir un mode."
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:90
 msgid "Play from Python"
@@ -141,3 +141,6 @@ msgstr "[Sauvegardes, rewind et partage](guides/saves.md) — l'event sourcing e
 msgid "[API reference](api/index.md)."
 msgstr "[Référence d'API](api/index.md)."
 
+
+msgid "The simplest way is to answer the questions of this command, which also checks that the AI replies:"
+msgstr "Le plus simple est de répondre aux questions de cette commande, qui vérifie aussi que l'IA répond :"

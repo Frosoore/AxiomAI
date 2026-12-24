@@ -5,12 +5,17 @@ Installing `axiomai-engine` provides the `axiom` command (also reachable as
 authoritative usage; this page is the annotated tour.
 
 The global flag `--debug` enables verbose console output (DEBUG level instead of
-INFO) and full log verbosity — useful when troubleshooting.
+warnings only) and full log verbosity — useful when troubleshooting.
 
 Wherever a command takes a *universe* argument, it accepts a `.db` file, a
 source folder (compiled on the fly when needed) or a `.axiom` archive.
 
 ## Playing
+
+### `axiom setup`
+
+Choose the AI that tells the story, its key and its model, and check that it
+replies. `axiom play` offers it by itself when no AI can be used.
 
 ### `axiom play`
 
@@ -22,14 +27,16 @@ $ axiom play MyWorld.db --name Alice --difficulty Normal
 
 | Option | Effect |
 |---|---|
-| `--save SAVE_ID` | Resume an existing save. |
+| `--save SAVE_ID` | Go on with this game (see `axiom save-list`). |
 | `--new` | Force a new game. |
-| `--name NAME` | Player name for a new game (default `Hero`). |
+| `--name NAME` | Player name for a new game (otherwise asked). |
 | `--difficulty {Normal,Hardcore,Companion}` | Game mode for a new game. |
 | `--temperature F` / `--top-p F` | LLM sampling settings. |
 | `--verbosity {short,balanced,talkative}` | Narration length. |
 
-The universe path is also searched in `~/AxiomAI/universes/`.
+The universe is also searched by name in `~/AxiomAI/universes/`; without one, the
+command shows that library. During the game, `/help` lists the commands: `/retry`
+plays the last action again, `/rewind` goes back to an earlier turn.
 
 ## Authoring (Universe-as-Code)
 
@@ -85,6 +92,10 @@ Without `--text`, the generation is inferred from the existing lore. See
 
 All `save-*` commands operate on a universe and a save identifier. See
 [Saves, rewind and sharing](saves.md) for the concepts.
+
+### `axiom save-list`
+
+List the games of a universe with their identifiers, which the commands below ask for.
 
 ### `axiom save-show`
 

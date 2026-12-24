@@ -25,11 +25,10 @@ def test_mod_descriptions_do_not_rename_the_apps_description_label():
 
 
 def test_ai_errors_are_told_in_plain_words():
-    from workers.llm_errors import friendly_llm_error
+    from axiom.backends.failures import from_status
 
     set_language("en")
-    assert friendly_llm_error("HTTP 401 Unauthorized") == tr("err_bad_key")
-    assert friendly_llm_error("Connection refused") == tr("err_unreachable")
+    assert tr("ai_bad_key") in str(from_status(401, "Unauthorized", url="u", model="m", local=False))
 
 
 def test_creator_asks_before_dropping_unsaved_edits(qtbot, monkeypatch):

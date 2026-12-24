@@ -27,14 +27,20 @@ $ python -c "import axiom; axiom.help()"
 
 ## Configure an LLM backend
 
-The engine reads its configuration from `~/.config/AxiomAI/settings.json`
-(created on first use). The two essential keys:
+The simplest way is to answer the questions of this command, which also checks
+that the AI replies:
+
+```console
+$ axiom setup
+```
+
+It writes `~/.config/AxiomAI/settings.json`, which you can also edit by hand:
 
 ```json
 {
   "llm_backend": "gemini",
   "gemini_api_key": "YOUR_API_KEY",
-  "gemini_model": "gemini-2.5-flash-lite"
+  "gemini_model": "gemini-flash-latest"
 }
 ```
 
@@ -83,9 +89,10 @@ to get one:
 $ axiom play MyWorld.db --name Alice
 ```
 
-The `play` command looks for the universe file where you point it, and also in
-`~/AxiomAI/universes/`. Use `--save SAVE_ID` to resume, `--new` to force a new
-game, and `--difficulty Normal|Hardcore|Companion` to pick a mode.
+The `play` command looks for the universe where you point it, and also in
+`~/AxiomAI/universes/`; without a universe, it shows that library. It goes on with
+your last game: use `--save SAVE_ID` for another one (`axiom save-list` gives the
+identifiers), `--new` for a new game, and `--difficulty Normal|Hardcore|Companion` to pick a mode.
 
 ## Play from Python
 

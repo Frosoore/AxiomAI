@@ -3,9 +3,9 @@ llm_engine/ollama_client.py
 
 LLM backend client for locally running Ollama instances.
 
-Ollama exposes an OpenAI-compatible REST API.  This client targets the
-/api/chat endpoint for multi-turn conversation and /api/tags for the
-health check.  Both streaming and non-streaming modes are supported.
+This client targets the native /api/chat endpoint: the OpenAI-compatible one (/v1) gives no
+way to choose how much text the model reads (num_ctx), and cuts what is too long without a
+word. UniversalClient hands its requests over to this client when it finds an Ollama server.
 
 Typical usage::
 
@@ -18,61 +18,138 @@ Typical usage::
 """
 
 import json
-from typing import Iterator
+from typing import Any, Iterator
 
 import httpx
 
+from axiom.backends import failures, local
 from axiom.backends.base import (
     default_max_tokens,
     LLMBackend,
-    LLMConnectionError,
     LLMMessage,
     LLMParseError,
     LLMResponse,
 )
+from axiom.logger import logger
 
 _DEFAULT_BASE_URL: str = "http://localhost:11434"
 _REQUEST_TIMEOUT: float = 600.0  # seconds
+
+_NARRATIVE_STOPS: tuple[str, ...] = (
+    "</s>", "<|im_end|>", "<|eot_id|>", "\nUser:", "\nPlayer:", "\n[User]", "\nAssistant:", "\n===",
+)
+# Room added for a model that thinks before it answers: its thoughts count in the limit.
+_THINKING_RESERVE: int = 4096
+_SEEN_THINKING: set[str] = set()
+_LOW_MEMORY_WINDOW: int = 8192
+_LOW_MEMORY: set[str] = set()
 
 
 class OllamaClient(LLMBackend):
     """LLM backend targeting a locally running Ollama server.
 
     Args:
+        model_name: Name of the Ollama model to use (e.g. "llama3.2").
         base_url:   Base URL of the Ollama HTTP API.
                     Defaults to "http://localhost:11434".
-        model_name: Name of the Ollama model to use (e.g. "llama3.2").
+        window:     Tokens the model reads at once.
+        own_window: True when the server already uses that window by itself: it is not
+                    asked again, which would load the model a second time.
+        headers:    Sent with each request (key of a server behind a proxy).
     """
 
     def __init__(
         self,
         model_name: str,
         base_url: str = _DEFAULT_BASE_URL,
+        window: int = local.DEFAULT_WINDOW,
+        own_window: bool = False,
+        headers: dict[str, str] | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model_name = model_name
+        self._window = window
+        self._own_window = own_window
+        self._http: dict[str, Any] = {"headers": headers, "timeout": _REQUEST_TIMEOUT, "trust_env": False}
 
     # ------------------------------------------------------------------
     # LLMBackend interface
     # ------------------------------------------------------------------
 
     def is_available(self) -> bool:
-        """Check whether the Ollama server is running and reachable.
-
-        GETs /api/tags.  Returns True on HTTP 200, False on any exception.
-        Never raises.
-
-        Returns:
-            True if the server responds with HTTP 200, False otherwise.
-        """
+        """True if the Ollama server answers. Never raises."""
         try:
-            response = httpx.get(
-                f"{self._base_url}/api/tags",
-                timeout=5.0,
-            )
-            return response.status_code == 200
+            return httpx.get(f"{self._base_url}/api/tags", **{**self._http, "timeout": 5.0}).status_code == 200
         except Exception:
             return False
+
+    def _payload(
+        self,
+        messages: list[LLMMessage],
+        stream: bool,
+        temperature: float,
+        top_p: float,
+        min_p: float | None,
+        response_format: str | None,
+        stop_sequences: list[str] | None,
+        max_tokens: int | None,
+    ) -> dict[str, Any]:
+        budget = max_tokens or default_max_tokens(response_format)
+        if self._model_name in _SEEN_THINKING:
+            budget += _THINKING_RESERVE
+        window, own = self._window, self._own_window
+        if self._model_name in _LOW_MEMORY:
+            window, own = min(window, _LOW_MEMORY_WINDOW), False
+        messages, fits = local.fit(messages, window, budget)
+        if not fits:
+            raise failures.failure("ai_too_long", f"{local.count_tokens(messages)} > {window} tokens")
+        # Stop words are for the story: they would cut a JSON answer.
+        stops = list(dict.fromkeys([*(() if response_format == "json" else _NARRATIVE_STOPS), *(stop_sequences or [])]))
+        options: dict[str, Any] = {
+            "stop": stops,
+            "temperature": temperature,
+            "top_p": top_p,
+            "num_predict": budget,
+        }
+        if not own:
+            options["num_ctx"] = window
+        if min_p:
+            options["min_p"] = min_p
+        payload: dict[str, Any] = {
+            "model": self._model_name,
+            "messages": messages,
+            "stream": stream,
+            # Thinking takes minutes on a home computer. Models that cannot stop do it anyway.
+            "think": False,
+            "options": options,
+        }
+        if response_format == "json":
+            payload["format"] = "json"
+        return payload
+
+    def _error(self, status: int, body: str) -> Exception:
+        try:
+            body = str(json.loads(body).get("error") or body)
+        except (ValueError, AttributeError):
+            pass
+        return failures.from_status(status, body, url=self._base_url, model=self._model_name, local=True, ollama=True)
+
+    def _lacks_memory(self, status: int, body: str) -> bool:
+        """True when it is worth asking again with a smaller window (needs less memory)."""
+        if status < 500 or "memory" not in body.lower() or self._model_name in _LOW_MEMORY \
+                or self._window <= _LOW_MEMORY_WINDOW:
+            return False
+        logger.warning("Ollama lacks memory for %d tokens: trying with %d.", self._window, _LOW_MEMORY_WINDOW)
+        _LOW_MEMORY.add(self._model_name)
+        return True
+
+    def _thought_only(self, message: dict[str, Any], text: str) -> bool:
+        """True when the whole limit went into thoughts, and more room was not given yet."""
+        if not message.get("thinking"):
+            return False
+        known = self._model_name in _SEEN_THINKING
+        _SEEN_THINKING.add(self._model_name)
+        return not known and not text.strip()
 
     def complete(
         self,
@@ -83,95 +160,46 @@ class OllamaClient(LLMBackend):
         response_format: str | None = None,
         stop_sequences: list[str] | None = None,
         max_tokens: int | None = None,
+        min_p: float | None = None,
+        **kwargs: Any,
     ) -> LLMResponse:
-        """Send messages to Ollama's /api/chat and return a parsed LLMResponse.
-
-        Args:
-            messages:    Conversation turns (system, user, assistant).
-            stream:      Ignored here; use stream_tokens() for token streaming.
-            temperature: Sampling temperature (0.0 to 1.0).
-            top_p:       Nucleus sampling parameter (0.0 to 1.0).
-            response_format: If "json", forces Ollama to return a JSON object.
-            stop_sequences:  Custom strings to trigger generation stop.
-            max_tokens:      Optional limit on the number of tokens to generate.
-
-        Returns:
-            LLMResponse with narrative_text, optional tool_call, finish_reason.
+        """Send messages to /api/chat and return the parsed answer (`stream` is ignored).
 
         Raises:
-            LLMConnectionError: On connection refused, timeout, or HTTP 5xx.
-            LLMParseError: On malformed response JSON or invalid tool-call block.
+            LLMConnectionError: server off, too slow, or answering with an error.
+            LLMParseError: On malformed response JSON.
         """
-        # Phase 11: Mandatory stop sequences to prevent impersonation
-        mandatory_stop = ["</s>", "<|im_end|>", "<|eot_id|>", "\nUser:", "\nPlayer:", "\n[User]", "\nAssistant:", "\n==="]
-        if stop_sequences:
-            mandatory_stop.extend(stop_sequences)
-        
-        # Remove duplicates while preserving order
-        final_stop = list(dict.fromkeys(mandatory_stop))
-
-        payload = {
-            "model": self._model_name,
-            "messages": list(messages),
-            "stream": False,
-            "options": {
-                "num_ctx": 8192,
-                "stop": final_stop,
-                "temperature": temperature,
-                "top_p": top_p,
-                "num_predict": max_tokens or default_max_tokens(response_format),
-            }
-        }
-        
-        if response_format == "json":
-            payload["format"] = "json"
-
-        try:
-            response = httpx.post(
-                f"{self._base_url}/api/chat",
-                json=payload,
-                timeout=_REQUEST_TIMEOUT,
+        while True:
+            self._check_cancelled()
+            payload = self._payload(
+                messages, False, temperature, top_p, min_p, response_format, stop_sequences, max_tokens
             )
-        except httpx.ConnectError as exc:
-            raise LLMConnectionError(
-                f"Cannot connect to Ollama at {self._base_url}: {exc}"
-            ) from exc
-        except httpx.TimeoutException as exc:
-            raise LLMConnectionError(
-                f"Ollama request timed out after {_REQUEST_TIMEOUT}s: {exc}"
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise LLMConnectionError(
-                f"Ollama HTTP error: {exc}"
-            ) from exc
+            try:
+                response = httpx.post(f"{self._base_url}/api/chat", json=payload, **self._http)
+            except httpx.HTTPError as exc:
+                raise failures.from_exception(exc, url=self._base_url, local=True) from exc
+            self._check_cancelled()
+            if response.status_code >= 400:
+                if self._lacks_memory(response.status_code, str(response.text)):
+                    continue
+                raise self._error(response.status_code, str(response.text))
+            try:
+                body = response.json()
+            except Exception as exc:
+                raise LLMParseError(f"Ollama response is not valid JSON: {exc}") from exc
+            try:
+                message = body["message"]
+                raw_content = str(message["content"] or "")
+            except (KeyError, TypeError) as exc:
+                raise LLMParseError(f"Unexpected Ollama response structure: {exc}\nBody: {body}") from exc
+            if self._thought_only(message, raw_content):
+                continue
+            break
 
-        if response.status_code >= 500:
-            raise LLMConnectionError(
-                f"Ollama server error: HTTP {response.status_code}"
-            )
-
-        try:
-            body = response.json()
-        except Exception as exc:
-            raise LLMParseError(
-                f"Ollama response is not valid JSON: {exc}"
-            ) from exc
-
-        try:
-            raw_content: str = body["message"]["content"]
-            finish_reason: str = "stop" if body.get("done", True) else "length"
-        except (KeyError, TypeError) as exc:
-            raise LLMParseError(
-                f"Unexpected Ollama response structure: {exc}\nBody: {body}"
-            ) from exc
-
-        self.last_finish_reason = finish_reason
+        cut = body.get("done_reason") == "length" or not body.get("done", True)
+        self.last_finish_reason = "length" if cut else "stop"
         narrative, tool_call = self.parse_tool_call(raw_content)
-        return LLMResponse(
-            narrative_text=narrative,
-            tool_call=tool_call,
-            finish_reason=finish_reason,
-        )
+        return LLMResponse(narrative_text=narrative, tool_call=tool_call, finish_reason=self.last_finish_reason)
 
     def stream_tokens(
         self,
@@ -181,91 +209,50 @@ class OllamaClient(LLMBackend):
         response_format: str | None = None,
         stop_sequences: list[str] | None = None,
         max_tokens: int | None = None,
+        min_p: float | None = None,
+        **kwargs: Any,
     ) -> Iterator[str]:
-        """Yield tokens from Ollama's streaming NDJSON response.
-
-        POSTs to /api/chat with stream=true and yields each content token
-        as it arrives.
-
-        Args:
-            messages:    Conversation turns (system, user, assistant).
-            temperature: Sampling temperature (0.0 to 1.0).
-            top_p:       Nucleus sampling parameter (0.0 to 1.0).
-            response_format: If "json", forces Ollama to return a JSON object.
-            stop_sequences:  Custom strings to trigger generation stop.
-            max_tokens:      Optional limit on the number of tokens to generate.
-
-        Yields:
-            Individual token strings in arrival order.
+        """Yield the tokens of /api/chat (one JSON object per line) as they arrive.
 
         Raises:
-            LLMConnectionError: On connection failure or HTTP 5xx.
+            LLMConnectionError: server off, too slow, or answering with an error.
         """
-        # Phase 11: Mandatory stop sequences to prevent impersonation
-        mandatory_stop = ["</s>", "<|im_end|>", "<|eot_id|>", "\nUser:", "\nPlayer:", "\n[User]", "\nAssistant:", "\n==="]
-        if stop_sequences:
-            mandatory_stop.extend(stop_sequences)
-        
-        # Remove duplicates while preserving order
-        final_stop = list(dict.fromkeys(mandatory_stop))
-
-        payload = {
-            "model": self._model_name,
-            "messages": list(messages),
-            "stream": True,
-            "options": {
-                "num_ctx": 8192,
-                "stop": final_stop,
-                "temperature": temperature,
-                "top_p": top_p,
-                "num_predict": max_tokens or default_max_tokens(response_format),
-            }
-        }
-        
-        if response_format == "json":
-            payload["format"] = "json"
-
-        try:
-            self.last_finish_reason = "stop"
-            with httpx.stream(
-                "POST",
-                f"{self._base_url}/api/chat",
-                json=payload,
-                timeout=_REQUEST_TIMEOUT,
-            ) as response:
-                if response.status_code >= 500:
-                    raise LLMConnectionError(
-                        f"Ollama server error during stream: HTTP {response.status_code}"
-                    )
-                for line in response.iter_lines():
-                    self._check_cancelled()
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        chunk = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    token = chunk.get("message", {}).get("content", "")
-                    if token:
-                        yield token
-                    if chunk.get("done", False):
-                        done_reason = chunk.get("done_reason")
-                        if done_reason == "length":
-                            self.last_finish_reason = "length"
-                        break
-
-        except httpx.ConnectError as exc:
-            raise LLMConnectionError(
-                f"Cannot connect to Ollama at {self._base_url}: {exc}"
-            ) from exc
-        except httpx.TimeoutException as exc:
-            raise LLMConnectionError(
-                f"Ollama stream timed out: {exc}"
-            ) from exc
-        except LLMConnectionError:
-            raise
-        except httpx.HTTPError as exc:
-            raise LLMConnectionError(
-                f"Ollama HTTP error during stream: {exc}"
-            ) from exc
+        while True:
+            payload = self._payload(
+                messages, True, temperature, top_p, min_p, response_format, stop_sequences, max_tokens
+            )
+            started = again = False
+            try:
+                with httpx.stream("POST", f"{self._base_url}/api/chat", json=payload, **self._http) as response:
+                    if response.status_code >= 400:
+                        response.read()
+                        if self._lacks_memory(response.status_code, str(response.text)):
+                            continue
+                        raise self._error(response.status_code, str(response.text))
+                    self.last_finish_reason = "length"  # unless its end is seen
+                    thinking = False
+                    for line in response.iter_lines():
+                        self._check_cancelled()
+                        try:
+                            chunk = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        if chunk.get("error"):
+                            raise self._error(500, str(chunk["error"]))
+                        message = chunk.get("message") or {}
+                        if message.get("thinking") and not thinking:
+                            thinking = True
+                            self._notify(failures.text("ai_thinking"))
+                        token = message.get("content") or ""
+                        again = self._thought_only(message, token) or again
+                        if token:
+                            started = started or bool(token.strip())
+                            yield token
+                        if chunk.get("done", False):
+                            if chunk.get("done_reason") != "length":
+                                self.last_finish_reason = "stop"
+                            break
+            except httpx.HTTPError as exc:
+                raise failures.from_exception(exc, url=self._base_url, local=True, started=started) from exc
+            if not again or started:
+                return

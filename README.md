@@ -49,7 +49,7 @@ Axiom AI provides three first-class, fully decoupled interfaces powered by the s
 
 Traditionally, AI-driven narrative games suffer from "hallucinations" where the language model ignores character sheets, invents contradictory lore, or forgets inventory items. Axiom AI resolves this using a **deterministic Arbitrator architecture**: every narrative turn is validated against a deterministic state machine before being committed to the timeline.
 
-- **Local-First:** Engineered for privacy and local inference. Your universes, saves, embeddings, and stories never leave your machine.
+- **Local-First:** Engineered for privacy and local inference. With a local AI, your universes, saves and stories never leave your machine. An online AI, if you choose one, receives the text of the game.
 - **Event Sourcing & Perfect Rewind:** Every action is recorded as an immutable event in SQLite. Rewind any playthrough to any previous turn with bit-for-bit state reconstruction.
 - **World Simulation:** An autonomous **Chronicler** simulates off-screen factions, locations, and NPCs using diegetic in-game minutes, ensuring the world lives independently of the player.
 - **Extensible Modding Architecture:** Core engine (`axiom/`) with a plugin kernel (`axiom/kernel/`). Mechanics, turn orchestration, memory, AI drivers, and UIs are packaged as modular **mods** (`.axmod`), including the game turn itself.
@@ -78,10 +78,10 @@ Traditionally, AI-driven narrative games suffer from "hallucinations" where the 
 | Platform | Requirement | Command / Action |
 |---|---|---|
 | **Linux** | **Python 3.11+** | `sudo apt install python3 python3-pip python3-venv` |
-| | **GUI Libraries** | `sudo apt install libxcb-cursor0` |
+| | **Desktop window only** | `sudo apt install libxcb-cursor0` |
 | **Windows** | **Python 3.11+** | [Download from python.org](https://www.python.org/downloads/) |
 | **macOS** | **Python 3.11+** | `brew install python` |
-| **Local AI (Recommended)** | **Ollama** | [Install from ollama.com](https://ollama.com) then `ollama pull llama3.2` |
+| **Local AI (free, private)** | **Ollama** | [Install from ollama.com](https://ollama.com), then `ollama pull llama3.2` (nothing else to download; it needs about 4 GB of free memory) |
 
 ---
 
@@ -103,31 +103,33 @@ bash run.sh
 # Windows
 run.bat
 ```
-*(The first run automatically initializes a virtual environment, installs dependencies, and prepares local embedding models).*
+*(The first run creates a virtual environment and installs the dependencies: several minutes, 1 to 2 GB. The small model of the long memory, about 90 MB, is downloaded the first time you play.)*
 
 #### Option B: Modern Web Interface (SPA)
 ```bash
-bash run.sh --web
-# Open http://localhost:8000 in your browser
+bash run.sh --web      # Windows: run.bat --web
+# Your browser opens http://127.0.0.1:8000/ (another port: bash run.sh --web 8010)
 ```
 
 #### Option C: Interactive Terminal CLI
 ```bash
-# After one "bash run.sh", which prepares the environment:
-.venv/bin/python -m axiom.cli play universes/Myria/
+bash run.sh --cli                      # Windows: run.bat --cli
+bash run.sh --cli universes/Myria/     # a universe that is not in your library
 ```
 
 ### 3. Configure Your AI Backend
-- In the desktop application: **File → Settings → Cloud / Local AI**.
-- In the Web interface: Navigate to the **Settings** tab.
-- Set up **Ollama** (default `http://localhost:11434`, model `llama3.2`) or enter your **Google Gemini API Key**.
+- Desktop and Web: **File → Settings**, then the tab of the local AI or of the online AI. **Test Connection** says whether it works, and what to fix if not.
+- Terminal: the first launch asks; later, `.venv/bin/python -m axiom.cli setup` (Windows: `.venv\Scripts\python`).
+- With **Ollama** installed and `llama3.2` downloaded, there is nothing to set. LM Studio, llama.cpp and KoboldCpp work too: give their address (often `http://localhost:1234/v1`, `http://localhost:8080/v1`, `http://localhost:5001/v1`). Load the model there with a context of at least 16384 tokens, or the AI forgets the start of the story.
+- Online: Google Gemini, Anthropic Claude, OpenAI, OpenRouter, Venice or Fireworks, with your own API key.
 
 ### 4. Built-in Self-Diagnostic & Health Check
 If you experience any issues, run the built-in diagnostic tool:
 ```bash
-python -m tools.diagnostic           # Fast system and backend check
-python -m tools.diagnostic --gui     # Interactive graphical diagnostic
-python -m tools.diagnostic --tests   # Run part of the test suite (all of it: bash test.sh)
+# In the environment prepared by run.sh (Windows: .venv\Scripts\python)
+.venv/bin/python -m tools.diagnostic           # Fast system and backend check
+.venv/bin/python -m tools.diagnostic --gui     # Interactive graphical diagnostic
+.venv/bin/python -m tools.diagnostic --tests   # Run part of the test suite (all of it: bash test.sh)
 ```
 
 ---
@@ -165,17 +167,19 @@ The engine provides a complete CLI tool suite (`axiom` or `python -m axiom.cli`)
 
 ```bash
 # === PLAYING ===
-axiom play <universe>                  # Interactive terminal text-adventure (.db, .axiom, or source dir)
+axiom setup                            # Choose the AI that tells the story, and its key
+axiom play [<universe>]                # Interactive terminal text-adventure (library name, .db, .axiom, or source dir)
 axiom --safe-mode play <universe>      # Recovery mode (essential official UI, providers & minimal chat only)
 
 # === UNIVERSE-AS-CODE ===
 axiom compile <source_dir>/ [-o out.db]# Compile plain text (TOML/MD) into .db cache
 axiom decompile <universe.db> <dir>    # Decompile .db universe into versionable text
 axiom dev <source_dir>/                # Live hot-reload watcher during universe authoring
-axiom pack <source_dir>/ -o world.axiom# Pack source tree into portable .axiom archive
+axiom pack <source_dir>/ world.axiom   # Pack source tree into portable .axiom archive
 axiom import world.axiom [<dir>]       # Import a .axiom archive into a playable source tree
 
 # === SAVES MANAGEMENT ===
+axiom save-list <universe>             # List the games of a universe and their identifiers
 axiom save-show <universe.db> <id>     # Inspect a save's state at a given turn
 axiom save-export <universe.db> <id> <out.toml> # Export save state to editable save_state.toml
 axiom save-import <universe.db> <toml> # Create a save from save_state.toml
@@ -211,7 +215,7 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with stag
 
 ## Extensible Modding Architecture (`.axmod`)
 
-> **EN:** Axiom AI is built around an extensible plugin kernel (`axiom/kernel/`). Gameplay features, world rules, turn orchestration, memory, inference providers, and user interfaces are packaged as modular **mods** (`.axmod`) that can be enabled or disabled independently. The game turn itself (arbitration, narration prompt) is a mod. A mod can be made of text files only, with no code (`axiom mod new … --type content`). One current limit: the web interface code still lives outside its mod.
+> **EN:** Axiom AI is built around an extensible plugin kernel (`axiom/kernel/`). Gameplay features, world rules, turn orchestration, memory, inference providers, and user interfaces are packaged as modular **mods** (`.axmod`) that can be enabled or disabled independently. The game turn itself (arbitration, narration prompt) is a mod. A mod can be made of text files only, with no code (`axiom mod new … --type content`).
 >
 > **FR :** Axiom AI repose sur un noyau de plugins extensible (`axiom/kernel/`). Les mécaniques de jeu, règles du monde, orchestration de tour, mémoire, fournisseurs d'IA et interfaces sont packagés sous forme de **mods** modulaires (`.axmod`) activables/désactivables individuellement. Le tour de jeu lui-même (arbitrage, prompt de narration) est un mod. Un mod peut être fait uniquement de fichiers texte, sans code (`axiom mod new … --type content`). Une limite actuelle : le code de l'interface web reste hors de son mod.
 

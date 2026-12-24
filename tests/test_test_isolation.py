@@ -114,11 +114,10 @@ def test_guard_watches_repo_mod_folders(folder: str) -> None:
     assert key in state
 
 
-def test_frozen_function_defaults_redirected() -> None:
-    """Les valeurs par défaut figées à l'import (ex. install_bundled_universes(
-    library_dir=UNIVERSES_DIR, marker_file=CONFIG_DIR/…)) sont redirigées aussi."""
-    import inspect
+def test_bundled_universes_go_to_the_redirected_dirs() -> None:
+    """install_bundled_universes() without arguments (real launch) stays out of the real folders."""
+    bundled_universes.install_bundled_universes()
+    from axiom import paths
 
-    sig = inspect.signature(bundled_universes.install_bundled_universes)
-    for name in ("library_dir", "marker_file"):
-        assert _outside_real_dirs(Path(sig.parameters[name].default)), name
+    assert _outside_real_dirs(paths.get_universes_dir())
+    assert (paths.get_universes_dir() / "Myria" / "universe.toml").is_file()

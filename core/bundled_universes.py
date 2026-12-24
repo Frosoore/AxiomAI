@@ -20,13 +20,12 @@ import shutil
 import tomllib
 from pathlib import Path
 
+from axiom import paths
 from axiom.compile import CACHE_DIRNAME
 from axiom.logger import logger
-from axiom.paths import CONFIG_DIR, UNIVERSES_DIR
 
 # Repo root /universes — the app runs from the repo (run.sh / run.bat).
 BUNDLED_ROOT: Path = Path(__file__).resolve().parent.parent / "universes"
-_MARKER_FILE: Path = CONFIG_DIR / "installed_bundles.txt"
 _SOURCE_MARKER = "universe.toml"
 
 # The compile cache is rebuilt by discovery on the user's machine; .git would
@@ -63,8 +62,8 @@ def _add_missing_player(src: Path, dest: Path) -> None:
 
 def install_bundled_universes(
     bundle_root: str | Path = BUNDLED_ROOT,
-    library_dir: str | Path = UNIVERSES_DIR,
-    marker_file: str | Path = _MARKER_FILE,
+    library_dir: str | Path | None = None,
+    marker_file: str | Path | None = None,
 ) -> list[str]:
     """Copy each bundled universe into the library, once ever per bundle.
 
@@ -75,8 +74,8 @@ def install_bundled_universes(
         The names of the universes actually installed by this call.
     """
     bundle_root = Path(bundle_root)
-    library_dir = Path(library_dir)
-    marker_file = Path(marker_file)
+    library_dir = Path(library_dir or paths.get_universes_dir())
+    marker_file = Path(marker_file or paths.get_config_dir() / "installed_bundles.txt")
     installed: list[str] = []
 
     try:

@@ -57,7 +57,7 @@ class AppConfig:
         gemini_api_key:      Google Gemini API key (may be empty).
         gemini_model:        Gemini model identifier.
         anthropic_api_key:   Anthropic API key for the "claude" backend.
-        anthropic_model:     Claude model identifier (e.g. claude-opus-4-8).
+        anthropic_model:     Claude model identifier (e.g. claude-opus-5-6).
         venice_api_key:      Venice AI API key for the "venice" backend.
         venice_model:        Venice AI model identifier.
         fireworks_api_key:   Fireworks AI API key for the "fireworks" backend.
@@ -124,12 +124,15 @@ class AppConfig:
     universal_dry_allowed_length: int = 2
     universal_dry_sequence_breakers: list[str] = field(default_factory=lambda: ["\n", ":", '"', "*"])
     universal_trim_stop: bool = True
+    # Ollama only: tokens the model reads at once. 0 = automatic (see axiom/backends/local.py).
+    local_context_size: int = 0
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash"
+    # The aliases of Google follow its newest model: a dated one is removed after a year or two.
+    gemini_model: str = "gemini-flash-latest"
     anthropic_api_key: str = ""
-    anthropic_model: str = "claude-opus-4-8"
+    anthropic_model: str = "claude-opus-5-6"
     venice_api_key: str = ""
-    venice_model: str = "zai-org-glm-4.7"
+    venice_model: str = "deepseek-v4-flash"
     fireworks_api_key: str = ""
     # NB: Fireworks retires serverless models aggressively — an unknown model
     # = 404 on /chat/completions while /models still answers 200. deepseek-v3p1
@@ -137,7 +140,7 @@ class AppConfig:
     # deepseek-v4p1-flash verified live 2026-12-24.
     fireworks_model: str = "accounts/fireworks/models/deepseek-v4p1-flash"
     openai_api_key: str = ""
-    openai_model: str = "gpt-4.1-mini"
+    openai_model: str = "gpt-5.4-mini"
     openrouter_api_key: str = ""
     openrouter_model: str = "openrouter/auto"
     extraction_model: str = "llama3.1:8b"
@@ -476,6 +479,20 @@ def memory_mental_models_active(config: AppConfig) -> bool:
     )
 
 
+SERVICE_NAMES: dict[str, str] = {
+    "gemini": "Google Gemini", "claude": "Anthropic Claude", "venice": "Venice AI",
+    "fireworks": "Fireworks AI", "openai": "OpenAI", "openrouter": "OpenRouter",
+}
+
+
+class MissingKeyError(ValueError):
+    """The online service in use has no key yet."""
+
+    def __init__(self, backend: str) -> None:
+        from axiom.backends.failures import text
+        super().__init__(text("ai_no_key", service=SERVICE_NAMES.get(backend, backend)))
+
+
 def build_llm_from_config(config: AppConfig, model_override: str | None = None) -> LLMBackend:
     """Instantiate and return the correct LLMBackend for the given config.
 
@@ -510,16 +527,16 @@ def build_llm_from_config(config: AppConfig, model_override: str | None = None) 
             dry_allowed_length=getattr(config, "universal_dry_allowed_length", 2),
             dry_sequence_breakers=getattr(config, "universal_dry_sequence_breakers", ["\n", ":", '"', "*"]),
             trim_stop=getattr(config, "universal_trim_stop", True),
+            # The models of the small tasks are rarely all installed.
+            spare_model=config.universal_model if model_override else "",
+            context_size=getattr(config, "local_context_size", 0) or 0,
         )
 
     if backend in OPENAI_COMPAT_PROVIDERS:
         base_url, key_field, model_field, max_stops = OPENAI_COMPAT_PROVIDERS[backend]
         api_key = getattr(config, key_field).strip()
         if not api_key:
-            raise ValueError(
-                f"'{backend}' backend selected but no API key is configured. "
-                "Add your key in File → Settings → Cloud."
-            )
+            raise MissingKeyError(backend)
         extra_headers = None
         if backend == "claude":
             # Anthropic's OpenAI-compat layer accepts the native x-api-key on
@@ -540,15 +557,13 @@ def build_llm_from_config(config: AppConfig, model_override: str | None = None) 
             temperature=getattr(config, "llm_temperature", getattr(config, "universal_temperature", 1.12)),
             top_p=getattr(config, "llm_top_p", 1.0),
             allow_local_samplers=False,
+            service=backend,
         )
 
     if backend == "gemini":
         gem_key = (config.gemini_api_key or "").strip()
         if not gem_key:
-            raise ValueError(
-                "Gemini backend selected but no API key is configured. "
-                "Add your key in File → Settings → Cloud."
-            )
+            raise MissingKeyError("gemini")
         return GeminiClient(
             api_key=gem_key,
             model_name=model_override if model_override else config.gemini_model,

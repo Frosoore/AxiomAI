@@ -230,6 +230,11 @@ class ChatDisplayWidget(QWidget):
         self._send_button.setEnabled(enabled)
         self._input_box.setEnabled(enabled)
 
+    def restore_input(self, text: str) -> None:
+        """Give a message back to the player, unless they already type another one."""
+        if not self._input_box.toPlainText().strip():
+            self._input_box.setPlainText(text)
+
     def update_font_size(self, size: int):
         """Update the font size dynamically without restarting."""
         font = self._narrative_display.font()

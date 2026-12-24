@@ -840,6 +840,10 @@
               <input type="text" id="setting-time-model">
             </div>
             <div class="form-group">
+              <label data-tr="context_size">Memory for the text (Ollama, tokens):</label>
+              <input type="number" id="setting-context-size" min="0" step="4096" data-tr-placeholder="context_size_auto" placeholder="Automatic (16384)">
+            </div>
+            <div class="form-group">
               <label><input type="checkbox" id="setting-timekeeper-enabled"> Enable Timekeeper</label>
             </div>
             <div class="form-group">
@@ -866,7 +870,7 @@
             </div>
             <div class="form-group">
               <label>Model Name:</label>
-              <input type="text" id="setting-cloud-model" placeholder="e.g. gemini-2.0-flash">
+              <input type="text" id="setting-cloud-model" placeholder="e.g. gemini-flash-latest">
             </div>
             <div class="form-group">
               <label>Fallback Model (Gemini):</label>

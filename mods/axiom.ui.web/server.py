@@ -1677,18 +1677,18 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
         elif path == "/api/settings/test-connection":
             try:
-                cfg = load_config()
-                # Run connection check asynchronously or synchronously
-                from axiom.backends.base import LLMBackend
+                # What is typed in the form, saved or not.
+                import dataclasses
+                fields = {f.name for f in dataclasses.fields(AppConfig)}
+                cfg = dataclasses.replace(
+                    load_config(), **{k: v for k, v in payload.items() if k in fields and isinstance(v, str)}
+                )
+                from axiom.backends.failures import text
                 from axiom.session import resolve_llm_backend
                 llm = resolve_llm_backend(cfg)
-                available = llm.is_available()
-                if available:
-                    self.send_json({"message": f"Connection OK: {cfg.llm_backend}"})
-                else:
-                    self.send_json({"message": "LLM backend is not responding."})
+                self.send_json({"message": llm.problem() or text("ai_ready")})
             except Exception as exc:
-                self.send_json({"message": f"Connection Error: {exc}"})
+                self.send_json({"message": str(exc)})
 
         elif path == "/api/universes/create":
             name = payload.get("name", "New Universe").strip()

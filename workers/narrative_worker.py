@@ -112,9 +112,7 @@ class NarrativeWorker(QThread):
             self.turn_complete.emit(result)
 
         except LLMConnectionError as exc:
-            self.error_occurred.emit(
-                f"LLM unreachable — check your Ollama server or API key.\n\n{exc}"
-            )
+            self.error_occurred.emit(str(exc))  # says what happened and what to do
             self.status_update.emit("LLM connection error.")
         except Exception as exc:
             self.error_occurred.emit(f"Unexpected error during turn: {exc}")

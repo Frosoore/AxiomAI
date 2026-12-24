@@ -241,6 +241,7 @@ async function loadConfig() {
     document.getElementById('setting-requests-limit').value = STATE.config.llm_requests_per_minute || 0;
     document.getElementById('setting-extraction-model').value = STATE.config.extraction_model || '';
     document.getElementById('setting-time-model').value = STATE.config.time_model || '';
+    document.getElementById('setting-context-size').value = STATE.config.local_context_size || '';
     document.getElementById('setting-timekeeper-enabled').checked = STATE.config.timekeeper_enabled;
 
     const backend = STATE.config.llm_backend || 'universal';
@@ -334,6 +335,7 @@ async function saveConfig() {
 
   STATE.config.extraction_model = document.getElementById('setting-extraction-model').value;
   STATE.config.time_model = document.getElementById('setting-time-model').value;
+  STATE.config.local_context_size = parseInt(document.getElementById('setting-context-size').value, 10) || 0;
   STATE.config.timekeeper_enabled = document.getElementById('setting-timekeeper-enabled').checked;
 
   STATE.config.image_generation_enabled = document.getElementById('setting-image-enabled').checked;
@@ -3657,7 +3659,18 @@ function setupUIEventListeners() {
     const statusEl = document.getElementById('settings-test-status');
     statusEl.textContent = 'Testing...';
     try {
-      const res = await fetch('/api/settings/test-connection', { method: 'POST' });
+      stashCloudFieldsFromForm();
+      const res = await fetch('/api/settings/test-connection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...STATE.config,
+          llm_backend: document.getElementById('setting-llm-backend').value,
+          universal_base_url: document.getElementById('setting-universal-url').value,
+          universal_api_key: document.getElementById('setting-universal-key').value,
+          universal_model: document.getElementById('setting-universal-model').value,
+        })
+      });
       const data = await res.json();
       statusEl.textContent = data.message;
     } catch(err) {
@@ -5271,6 +5284,7 @@ const HELP_PAGES = {
     "main_model",
     "extraction_model",
     "time_model",
+    "context_size",
     "test_connection",
     "tab_cloud",
     "cloud_provider",

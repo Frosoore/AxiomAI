@@ -37,7 +37,13 @@ def run_server(port: int = 8000) -> int:
         logger.error(err_msg)
         print(f"\n[Axiom AI] ERROR: {err_msg}\n", file=sys.stderr)
         return 1
-    return registry.get_service("web_ui").run(port)
+    try:
+        return registry.get_service("web_ui").run(port)
+    except OSError as exc:
+        print(f"\n[Axiom AI] The port {port} cannot be used: {exc.strerror or exc}.\n"
+              f"Axiom AI may already be running: open http://127.0.0.1:{port}/ in your browser.\n"
+              f"Otherwise choose another port, for example: python3 main_web.py {port + 10}\n", file=sys.stderr)
+        return 1
 
 
 def main() -> int:

@@ -96,7 +96,7 @@ def test_run_emits_error_signal_on_llm_connection_error():
 
     assert caps["complete"] == []
     assert len(caps["error"]) == 1
-    assert "LLM unreachable" in caps["error"][0]
+    assert caps["error"] == ["down"]
     assert "LLM connection error." in caps["status"]
 
 

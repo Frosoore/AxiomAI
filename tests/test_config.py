@@ -53,7 +53,7 @@ class TestAppConfig:
         assert cfg.universal_base_url == "http://localhost:11434/v1"
         assert cfg.universal_model == "llama3.2"
         assert cfg.gemini_api_key == ""
-        assert cfg.gemini_model == "gemini-2.0-flash"
+        assert cfg.gemini_model == "gemini-flash-latest"
         assert cfg.custom_wallpaper == ""
 
 
@@ -272,7 +272,7 @@ class TestOpenAICompatCloudProviders:
         for provider, kwargs in keys.items():
             llm = build_llm_from_config(AppConfig(llm_backend=provider, **kwargs))
             payload = llm._get_payload([{"role": "user", "content": "hi"}], stream=False)
-            assert len(payload["stop"]) <= 4, provider
+            assert len(payload.get("stop", [])) <= 4, provider  # OpenAI's reasoning models: none
 
         claude = build_llm_from_config(
             AppConfig(llm_backend="claude", anthropic_api_key="k")
@@ -292,14 +292,9 @@ class TestOpenAICompatCloudProviders:
         import httpx
         from axiom.backends.universal import UniversalClient
 
-        request = httpx.Request(
-            "POST", "https://api.fireworks.ai/inference/v1/chat/completions"
-        )
-        response = httpx.Response(
-            400, request=request, text='{"error": "stop: at most 4 items"}'
-        )
-        exc = httpx.HTTPStatusError("Bad Request", request=request, response=response)
-        msg = UniversalClient._format_status_error(exc)
+        response = httpx.Response(400, text='{"error": "stop: at most 4 items"}')
+        llm = UniversalClient("https://api.fireworks.ai/inference/v1", "k", "m")
+        msg = str(llm._status_failure(response))
         assert "400" in msg
         assert "stop: at most 4 items" in msg
 
@@ -309,15 +304,11 @@ class TestOpenAICompatCloudProviders:
         import httpx
         from axiom.backends.universal import UniversalClient
 
-        request = httpx.Request(
-            "POST", "https://api.fireworks.ai/inference/v1/chat/completions"
-        )
-        response = httpx.Response(404, request=request, text="")
-        exc = httpx.HTTPStatusError("Not Found", request=request, response=response)
-        msg = UniversalClient._format_status_error(exc)
+        llm = UniversalClient("https://api.fireworks.ai/inference/v1", "k", "m")
+        msg = str(llm._status_failure(httpx.Response(404, text="")))
         assert "404" in msg
         assert "model" in msg.lower()
-        assert "Settings" in msg
+        assert "settings" in msg
 
     def test_model_override_wins(self) -> None:
         cfg = AppConfig(llm_backend="venice", venice_api_key="vk")

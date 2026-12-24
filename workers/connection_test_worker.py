@@ -14,14 +14,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import QThread, Signal
 
+from axiom.backends import failures
 from axiom.backends.base import LLMBackend
-from core.localization import tr
-from workers.llm_errors import friendly_llm_error
-
-
-def _explain(detail: str) -> str:
-    cause = friendly_llm_error(detail)
-    return f"✗ {cause}\n{tr('error_detail')} {detail[:300]}" if cause else f"✗ {detail[:300]}"
 
 
 class ConnectionTestWorker(QThread):
@@ -52,15 +46,16 @@ class ConnectionTestWorker(QThread):
         try:
             available = self._llm.is_available()
             if not available:
-                self.result_ready.emit(False, "✗ " + tr("err_unreachable"))
+                problem = getattr(self._llm, "problem", lambda: "")()
+                self.result_ready.emit(False, f"✗ {problem or failures.text('ai_no_network')}")
                 return
             problem = self._probe() if self._probe_model else self._check_model()
             if problem:
                 self.result_ready.emit(False, problem)
             else:
-                self.result_ready.emit(True, "✓ " + tr("conn_ok"))
+                self.result_ready.emit(True, f"✓ {failures.text('ai_ready')}")
         except Exception as exc:
-            self.result_ready.emit(False, _explain(str(exc)))
+            self.result_ready.emit(False, f"✗ {exc}")
 
     def _probe(self) -> str | None:
         """Ground-truth model check: a 1-token completion.
@@ -73,7 +68,7 @@ class ConnectionTestWorker(QThread):
             self._llm.complete([{"role": "user", "content": "ping"}], max_tokens=1)
             return None
         except Exception as exc:
-            return _explain(str(exc))
+            return f"✗ {exc}"
 
     def _check_model(self) -> str | None:
         """Verify the configured model exists on the server, when listable.
@@ -97,4 +92,4 @@ class ConnectionTestWorker(QThread):
             # Ollama lists "name:tag" (e.g. llama3.2:latest) for model "llama3.2".
             if mid == model or mid.split(":")[0] == model:
                 return None
-        return f"✗ {tr('err_no_model')} ({model})"
+        return f"✗ {failures.failure('ai_unknown_model', ', '.join(ids[:8]), model=model)}"
