@@ -40,7 +40,7 @@ session). Empty keywords on an entry weaken the keyword fallback.
 The mode is a per-save preference, read from
 {py:attr}`axiom.config.AppConfig.memory_mode`:
 
-| | **lite** (default) | **living** (opt-in) |
+| | **lite** | **living** |
 |---|---|---|
 | Hybrid search | yes | yes |
 | LLM fact extraction | no | yes (background) |
@@ -50,10 +50,10 @@ The mode is a per-save preference, read from
 | Determinism | total | tested with a mocked LLM |
 | Cost | none | bounded (every *N* turns) |
 
-`lite` is the safe default: it never touches an LLM or the network, so the game
-loop runs anywhere and the test-suite stays deterministic. Use
-{py:func}`axiom.config.memory_mode_is_living` to branch on the mode (any value
-other than the explicit `"living"` opt-in resolves to `lite`).
+The default is `auto`: `living` with an online AI, `lite` with a local one (which
+serves one request at a time). `lite` never touches an LLM or the network. Use
+{py:func}`axiom.config.memory_mode_is_living` to branch on the mode (an unknown
+value resolves to `lite`).
 
 ## Search layer (both modes)
 

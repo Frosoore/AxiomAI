@@ -752,6 +752,7 @@ doc_creator_meta_verbosity_d = "<b>하는 일:</b> 서술자가 한 턴에 쓰�
 # --- Memory tab (Phase 2: living memory / fact extraction) ---
 tab_memory = "기억"
 memory_mode_label = "기억 모드:"
+memory_mode_auto = "자동(권장): 온라인 AI에서는 리빙"
 memory_mode_lite = "라이트 (오프라인, 결정론적)"
 memory_mode_living = "리빙 (AI 사실)"
 memory_fact_interval_label = "사실 추출 간격 (턴):"

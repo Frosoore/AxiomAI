@@ -264,7 +264,7 @@ async function loadConfig() {
 
     const memMode = document.getElementById('setting-memory-mode');
     if (memMode) {
-      memMode.value = STATE.config.memory_mode || 'lite';
+      memMode.value = STATE.config.memory_mode || 'auto';
       document.getElementById('setting-memory-interval').value =
         STATE.config.memory_fact_interval != null ? STATE.config.memory_fact_interval : 5;
       document.getElementById('setting-memory-model').value = STATE.config.memory_fact_model || '';
@@ -287,7 +287,7 @@ async function loadConfig() {
 }
 
 function refreshMemorySettingsEnabled() {
-  const living = (document.getElementById('setting-memory-mode') || {}).value === 'living';
+  const living = (document.getElementById('setting-memory-mode') || {}).value !== 'lite';
   const beliefs = document.getElementById('setting-memory-beliefs');
   const models = document.getElementById('setting-memory-mental-models');
   const interval = document.getElementById('setting-memory-interval');
@@ -350,7 +350,7 @@ async function saveConfig() {
   if (imgTimeout) STATE.config.image_timeout = parseInt(imgTimeout.value, 10) || 180;
 
   if (document.getElementById('setting-memory-mode')) {
-    STATE.config.memory_mode = document.getElementById('setting-memory-mode').value || 'lite';
+    STATE.config.memory_mode = document.getElementById('setting-memory-mode').value || 'auto';
     STATE.config.memory_fact_interval =
       parseInt(document.getElementById('setting-memory-interval').value, 10) || 0;
     STATE.config.memory_fact_model =

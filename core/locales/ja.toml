@@ -751,6 +751,7 @@ doc_creator_meta_verbosity_d = "<b>働き：</b>語り手が 1 ターンに書�
 # --- Memory tab (Phase 2: living memory / fact extraction) ---
 tab_memory = "記憶"
 memory_mode_label = "記憶モード："
+memory_mode_auto = "自動（推奨）：オンラインAIならリビング"
 memory_mode_lite = "ライト（オフライン・決定論的）"
 memory_mode_living = "リビング（AIファクト）"
 memory_fact_interval_label = "事実を抽出する間隔（ターン）："

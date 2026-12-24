@@ -13,7 +13,7 @@ import pytest
 from mods.axiom.living_memory import recall
 
 from mods.axiom.living_memory import facts
-from axiom.config import AppConfig, memory_mode_is_living
+from axiom.config import AppConfig, memory_mode_is_living, resolve_extraction_model
 from mods.axiom.living_memory.facts import Fact
 from axiom.schema import create_universe_db
 
@@ -171,8 +171,14 @@ class TestArbitratorFactInjection:
 
 
 class TestMemoryModeToggle:
-    def test_default_is_lite(self) -> None:
-        assert memory_mode_is_living(AppConfig()) is False
+    def test_the_default_follows_the_ai_in_use(self) -> None:
+        assert memory_mode_is_living(AppConfig()) is False  # a local server
+        assert memory_mode_is_living(AppConfig(universal_base_url="http://192.168.1.9:1234/v1")) is False
+        assert memory_mode_is_living(AppConfig(llm_backend="gemini")) is True
+        online = AppConfig(universal_base_url="https://openrouter.ai/api/v1", universal_model="m")
+        assert memory_mode_is_living(online) is True
+        assert resolve_extraction_model(online) == "m"  # not "llama3.1:8b", unknown there
+        assert memory_mode_is_living(AppConfig(llm_backend="gemini", memory_mode="lite")) is False
 
     def test_living_opt_in(self) -> None:
         assert memory_mode_is_living(AppConfig(memory_mode="living")) is True

@@ -213,9 +213,9 @@ def test_settings_dialog_memory_tab_roundtrip(qtbot) -> None:
 
 
 def test_settings_dialog_memory_lite_disables_controls(qtbot) -> None:
-    """Lite mode (default) greys out the living-only controls; the extract-now
+    """Lite mode greys out the living-only controls; the extract-now
     button stays disabled without an active session."""
-    dialog = SettingsDialog(AppConfig())  # default = lite, db_path None
+    dialog = SettingsDialog(AppConfig(memory_mode="lite"))  # db_path None
     qtbot.addWidget(dialog)
 
     assert dialog.mod_tab("living_memory")._memory_mode_combo.currentData() == "lite"

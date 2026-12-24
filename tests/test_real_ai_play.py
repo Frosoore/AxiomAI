@@ -573,3 +573,13 @@ def test_the_narrator_knows_the_news_and_what_is_planned(save):  # noqa: F811
     _play(save, narrator).take_turn("I read the newspaper")
     told = " ".join(m["content"] for m in narrator.prompts[0])
     assert "The bridge fell." in told and "The Eclipse (in 69 days)" in told and "HAPPENING NOW" not in told
+
+
+def test_the_dead_do_not_heal_but_mana_comes_back():
+    from mods.core.stat_dynamics.stat_dynamics import apply_entity_tick, parse_dynamics
+
+    dyn = parse_dynamics({"min": 0, "max": 100, "dynamics": {"temporary": True, "kind": "heal", "heal_minutes": 600}})
+    stats = {"Santé": "0", "Mana": "0", "Hit Points": "5"}
+    table = {key.lower(): dyn for key in stats}
+    apply_entity_tick(stats, table, elapsed_minutes=60, now_minutes=60, stat_events=[], entity_id="x")
+    assert stats["Santé"] == "0" and float(stats["Mana"]) > 0 and float(stats["Hit Points"]) > 5

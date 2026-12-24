@@ -150,10 +150,11 @@ class AppConfig:
     enable_audio: bool = True
     doc_tooltips_enabled: bool = True
     rag_chunk_count: int = 5
-    # Memory mode. "lite" (default, safe): hybrid search only, fully offline and
-    # deterministic, no LLM touched by memory. "living": additionally distils each
-    # turn into structured facts via the LLM (background job). Per-save choice.
-    memory_mode: str = "lite"
+    # Memory mode. "lite": hybrid search only, fully offline, no LLM touched by memory.
+    # "living": the LLM also keeps facts and the story so far (background job).
+    # "auto" (default): living with an online AI, lite with a local one, which has
+    # one request at a time and would slow the game down.
+    memory_mode: str = "auto"
     # Living mode: extract facts every N turns (batched to bound LLM cost). 0
     # disables periodic extraction (manual "extract now" button only). The button
     # runs extraction on demand and resets the turn counter.
@@ -386,12 +387,15 @@ def save_config(config: AppConfig) -> None:
 
 
 def _cloud_main_model(config: AppConfig) -> str | None:
-    """Main model of the active cloud backend, or None on universal/local."""
+    """Main model of the active online backend, or None on a local server."""
     backend = config.llm_backend.lower().strip()
     if backend == "gemini":
         return config.gemini_model
     if backend in OPENAI_COMPAT_PROVIDERS:
         return getattr(config, OPENAI_COMPAT_PROVIDERS[backend][2])
+    from axiom.backends.transport import is_local_server
+    if backend == "universal" and not is_local_server(config.universal_base_url or "localhost"):
+        return config.universal_model
     return None
 
 
@@ -441,11 +445,11 @@ def resolve_time_model(config: AppConfig) -> str:
 def memory_mode_is_living(config: AppConfig) -> bool:
     """True when living memory (LLM fact extraction) is enabled for this config.
 
-    Defensive: any value other than the explicit "living" opt-in (typos, legacy
-    blanks, unknown strings) resolves to the safe offline "lite" mode, so the LLM
-    is never engaged by accident.
+    "auto" follows the AI in use: living with an online one. Any unknown value
+    resolves to the offline "lite" mode.
     """
-    return str(getattr(config, "memory_mode", "lite")).strip().lower() == "living"
+    mode = str(getattr(config, "memory_mode", "lite")).strip().lower()
+    return mode == "living" or (mode == "auto" and _cloud_main_model(config) is not None)
 
 
 def memory_beliefs_active(config: AppConfig) -> bool:

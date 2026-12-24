@@ -33,23 +33,30 @@ import httpx
 _CONNECT_TIMEOUT_S: float = 5.0
 
 
+def is_local_server(url: str) -> bool:
+    """True for a server of this computer or of the local network."""
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    host = urlsplit(url if "//" in url else f"//{url}").hostname or ""
+    if "." not in host and ":" not in host or host.endswith((".localhost", ".local", ".lan")):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:  # a name
+        return False
+
+
 def system_proxy(url: str) -> bool:
     """True if this address is reached through a proxy (company or school network). Never for a
     server of this computer or of the local network: the text of the game would leave it."""
-    import ipaddress
     from importlib.util import find_spec
     from urllib.parse import urlsplit
     from urllib.request import getproxies, proxy_bypass
 
     parts = urlsplit(url)
-    host = parts.hostname or ""
-    if "." not in host and ":" not in host or host.endswith((".localhost", ".local", ".lan")):
+    if is_local_server(url):
         return False
-    try:
-        if ipaddress.ip_address(host).is_private:
-            return False
-    except ValueError:  # a name
-        pass
     proxies = getproxies()
     if find_spec("socksio") is None and any(str(p).lower().startswith("socks") for p in proxies.values()):
         return False  # httpx cannot use it: connect directly, as before

@@ -395,7 +395,7 @@ class ArbitratorEngine:
         ctx.combined_intents_text = " ".join(ctx.intents.values()) if ctx.intents else ctx.user_input
         ctx.all_stats = self._fetch_effective_stats(ctx.save_id)
 
-        from axiom.config import load_config
+        from axiom.config import load_config, memory_mode_is_living
         cfg = load_config()
         history_turn_count = len(ctx.history) // 2 if ctx.history else 0
         max_turn_id = max(0, ctx.turn_id - history_turn_count - 1)
@@ -426,7 +426,7 @@ class ArbitratorEngine:
         # Skip redundant vector_memory query in living mode when axiom.living_memory is active
         # (living memory replaces raw narrative RAG chunks in the prompt).
         skip_rag_for_living = (
-            str(getattr(cfg, "memory_mode", "lite")).lower() == "living"
+            memory_mode_is_living(cfg)
             and self.kernel_registry is not None
             and self.kernel_registry.is_mod_active("axiom.living_memory")
         )

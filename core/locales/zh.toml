@@ -751,6 +751,7 @@ doc_creator_meta_verbosity_d = "<b>作用：</b>叙述者每回合写多少文�
 # --- Memory tab (Phase 2: living memory / fact extraction) ---
 tab_memory = "记忆"
 memory_mode_label = "记忆模式："
+memory_mode_auto = "自动（推荐）：使用在线 AI 时为活跃"
 memory_mode_lite = "轻量（离线，确定性）"
 memory_mode_living = "活跃（AI 事实）"
 memory_fact_interval_label = "每隔（回合）提取事实："

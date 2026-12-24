@@ -268,6 +268,24 @@ def clamp_value(value: float, dyn: dict[str, Any]) -> float:
     return max(dyn["min"], min(dyn["max"], value))
 
 
+#: Names of what a character dies without, as universes write them (accents removed).
+_LIFE = frozenset(
+    "health hp hit_points life vitality sante vie vitalite pv points_de_vie salud vida vitalidad gesundheit leben "
+    "lebenspunkte salute vita vitalita punti_vita saude здоровье жизнь 体力 生命 生命值 健康 체력 생명력".split()
+)
+
+
+def is_life(stat_key: str) -> bool:
+    """True for the stat of life itself: at zero it does not come back with time alone."""
+    import unicodedata
+
+    plain = unicodedata.normalize("NFKD", stat_key.lower())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    names = {unicodedata.normalize("NFKD", n) for n in _LIFE}
+    names = {"".join(c for c in n if not unicodedata.combining(c)) for n in names}
+    return "_".join(plain.replace("_", " ").split()) in names
+
+
 def heal_toward(value: float, dyn: dict[str, Any], elapsed_minutes: int) -> float:
     if elapsed_minutes <= 0:
         return value
@@ -574,6 +592,8 @@ def apply_entity_tick(
         if events_match(dyn["crash_on"], fired):
             nxt = float(dyn["resting"])
             reason = "crash"
+        elif current <= float(dyn["min"]) < float(dyn["resting"]) and is_life(key):
+            pass  # dead or dying: only the story can bring someone back
         elif dyn["kind"] in ("heal", "duration") and elapsed_minutes > 0:
             nxt = heal_toward(current, dyn, elapsed_minutes)
             if abs(nxt - current) > 1e-9:

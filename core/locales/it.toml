@@ -751,6 +751,7 @@ doc_creator_meta_verbosity_d = "<b>Cosa fa:</b> quanta prosa scrive il narratore
 # --- Memory tab (Phase 2: living memory / fact extraction) ---
 tab_memory = "Memoria"
 memory_mode_label = "Modalità memoria:"
+memory_mode_auto = "Automatica (consigliata): viva con un'IA online"
 memory_mode_lite = "Leggera (offline, deterministica)"
 memory_mode_living = "Viva (fatti IA)"
 memory_fact_interval_label = "Estrai i fatti ogni (turni):"

@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from axiom.config import memory_mode_is_living
 from core.localization import tr
 
 try:
@@ -61,6 +60,7 @@ class MemorySettingsTab(QWidget):
         memory_form = QFormLayout()
 
         self._memory_mode_combo = doc(QComboBox(), "settings.memory_mode")
+        self._memory_mode_combo.addItem(tr("memory_mode_auto"), "auto")
         self._memory_mode_combo.addItem(tr("memory_mode_lite"), "lite")
         self._memory_mode_combo.addItem(tr("memory_mode_living"), "living")
 
@@ -119,7 +119,7 @@ class MemorySettingsTab(QWidget):
         self._refresh_memory_controls()
 
     def _refresh_memory_controls(self) -> None:
-        living = self._memory_mode_combo.currentData() == "living"
+        living = self._memory_mode_combo.currentData() != "lite"
         self._memory_interval_spin.setEnabled(living)
         self._memory_model_edit.setEnabled(living)
         self._memory_reranker_cb.setEnabled(living)
@@ -143,18 +143,9 @@ class MemorySettingsTab(QWidget):
 
     def load_from_config(self, config: Any) -> None:
         """Populate controls from AppConfig or dictionary."""
-        is_living = False
-        if isinstance(config, dict):
-            is_living = config.get("memory_mode") == "living"
-        else:
-            try:
-                is_living = memory_mode_is_living(config)
-            except Exception:
-                is_living = getattr(config, "memory_mode", "lite") == "living"
-
-        mem_idx = self._memory_mode_combo.findData("living" if is_living else "lite")
-        if mem_idx >= 0:
-            self._memory_mode_combo.setCurrentIndex(mem_idx)
+        mode = config.get("memory_mode") if isinstance(config, dict) else getattr(config, "memory_mode", "auto")
+        mem_idx = self._memory_mode_combo.findData(str(mode or "lite").strip().lower())
+        self._memory_mode_combo.setCurrentIndex(mem_idx if mem_idx >= 0 else self._memory_mode_combo.findData("lite"))
 
         interval = getattr(config, "memory_fact_interval", None)
         if interval is None and isinstance(config, dict):
@@ -217,8 +208,8 @@ class MemorySettingsTab(QWidget):
     def retranslate_ui(self) -> None:
         """Update localized text for all labels and controls."""
         self._memory_mode_label.setText(tr("memory_mode_label"))
-        self._memory_mode_combo.setItemText(0, tr("memory_mode_lite"))
-        self._memory_mode_combo.setItemText(1, tr("memory_mode_living"))
+        for i, key in enumerate(("memory_mode_auto", "memory_mode_lite", "memory_mode_living")):
+            self._memory_mode_combo.setItemText(i, tr(key))
         self._memory_interval_label.setText(tr("memory_fact_interval_label"))
         self._memory_interval_spin.setSpecialValueText(tr("memory_interval_off"))
         self._memory_model_label.setText(tr("memory_fact_model_label"))

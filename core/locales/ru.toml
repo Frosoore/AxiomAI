@@ -751,6 +751,7 @@ doc_creator_meta_verbosity_d = "<b>Что делает:</b> сколько пр�
 # --- Memory tab (Phase 2: living memory / fact extraction) ---
 tab_memory = "Память"
 memory_mode_label = "Режим памяти:"
+memory_mode_auto = "Автоматически (рекомендуется): живой с онлайн-ИИ"
 memory_mode_lite = "Лёгкий (офлайн, детерминированный)"
 memory_mode_living = "Живой (факты ИИ)"
 memory_fact_interval_label = "Извлекать факты каждые (ходы):"
