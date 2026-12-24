@@ -53,7 +53,7 @@ def test_an_existing_game_and_library_copy_are_completed(tmp_path):
     EventSourcer(db).append_event(save_id, 1, "stat_change", "maela", {"stat_key": "Health", "delta": -10})
     EventSourcer(db).rebuild_state_cache(save_id)
 
-    assert install_bundled_universes(BUNDLED_ROOT, library, marker) == []
+    assert "Myria" not in install_bundled_universes(BUNDLED_ROOT, library, marker)
     assert (src / "entities" / "player.toml").is_file()
     assert prepare_save_for_play(universe_db, save_id) == db
 

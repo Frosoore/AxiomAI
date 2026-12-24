@@ -154,6 +154,42 @@ description = "Cliffs and harbours of the Republic of the High-Ports; the tame e
 x = 10.0
 y = 50.0
 
+[[locations]]
+location_id = "saltcombe"
+name = "Saltcombe"
+scale = "city"
+parent_id = "western_coasts"
+description = "A fishing village under the chalk cliffs, half a day south of Highport. Forty houses, one inn, and since last winter a palisade across the old mine road that no villager will talk about."
+x = 9.4
+y = 55.0
+
+[[locations]]
+location_id = "saltcombe_vault"
+name = "The Saltcombe Vault"
+scale = "poi"
+parent_id = "saltcombe"
+description = "A bunker door found by a landslide: twelve feet of dull metal set in chalk, scorched on the inside. The outer gallery has been emptied. The second door has never been opened, and something behind it still hums."
+x = 9.5
+y = 55.2
+
+[[locations]]
+location_id = "council_hall"
+name = "The Council Hall"
+scale = "poi"
+parent_id = "upper_terraces"
+description = "Domed seat of the Council of Captains: petitions at the front door, business at the side one. A clerk's desk stands empty this week."
+x = 8.7
+y = 51.1
+
+[[locations]]
+location_id = "rook_works"
+name = "Rook's Works"
+scale = "poi"
+parent_id = "foundry_row"
+description = "Hanne Rook's gun shop and machine hall. Honest pistols in the window; at the back, a locked bay where the lathes run at night on parts no pistol needs."
+x = 7.1
+y = 52.3
+
 [[connections]]
 source_id = "cinderhold"
 target_id = "highport"
@@ -223,3 +259,233 @@ distance_km = 1
 source_id = "upper_terraces"
 target_id = "scholars_quarter"
 distance_km = 1
+
+[[connections]]
+source_id = "the_docks"
+target_id = "gilded_compass"
+distance_km = 0
+
+[[connections]]
+source_id = "gilded_compass"
+target_id = "the_docks"
+distance_km = 0
+
+[[connections]]
+source_id = "the_docks"
+target_id = "guild_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "guild_hall"
+target_id = "the_docks"
+distance_km = 0
+
+[[connections]]
+source_id = "scholars_quarter"
+target_id = "cog_street"
+distance_km = 0
+
+[[connections]]
+source_id = "cog_street"
+target_id = "scholars_quarter"
+distance_km = 0
+
+[[connections]]
+source_id = "scholars_quarter"
+target_id = "reading_house"
+distance_km = 0
+
+[[connections]]
+source_id = "reading_house"
+target_id = "scholars_quarter"
+distance_km = 0
+
+[[connections]]
+source_id = "lowtown"
+target_id = "voss_clinic"
+distance_km = 0
+
+[[connections]]
+source_id = "voss_clinic"
+target_id = "lowtown"
+distance_km = 0
+
+[[connections]]
+source_id = "foundry_row"
+target_id = "lowtown"
+distance_km = 1
+
+[[connections]]
+source_id = "lowtown"
+target_id = "foundry_row"
+distance_km = 1
+
+[[connections]]
+source_id = "foundry_row"
+target_id = "rook_works"
+distance_km = 0
+
+[[connections]]
+source_id = "rook_works"
+target_id = "foundry_row"
+distance_km = 0
+
+[[connections]]
+source_id = "upper_terraces"
+target_id = "council_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "council_hall"
+target_id = "upper_terraces"
+distance_km = 0
+
+[[connections]]
+source_id = "upper_terraces"
+target_id = "foundry_row"
+distance_km = 2
+
+[[connections]]
+source_id = "foundry_row"
+target_id = "upper_terraces"
+distance_km = 2
+
+[[connections]]
+source_id = "the_docks"
+target_id = "scholars_quarter"
+distance_km = 2
+
+[[connections]]
+source_id = "scholars_quarter"
+target_id = "the_docks"
+distance_km = 2
+
+[[connections]]
+source_id = "highport"
+target_id = "the_docks"
+distance_km = 0
+
+[[connections]]
+source_id = "the_docks"
+target_id = "highport"
+distance_km = 0
+
+[[connections]]
+source_id = "highport"
+target_id = "scholars_quarter"
+distance_km = 0
+
+[[connections]]
+source_id = "scholars_quarter"
+target_id = "highport"
+distance_km = 0
+
+[[connections]]
+source_id = "highport"
+target_id = "western_coasts"
+distance_km = 5
+
+[[connections]]
+source_id = "western_coasts"
+target_id = "highport"
+distance_km = 5
+
+[[connections]]
+source_id = "the_docks"
+target_id = "saltcombe"
+distance_km = 24
+
+[[connections]]
+source_id = "saltcombe"
+target_id = "the_docks"
+distance_km = 24
+
+[[connections]]
+source_id = "saltcombe"
+target_id = "saltcombe_vault"
+distance_km = 1
+
+[[connections]]
+source_id = "saltcombe_vault"
+target_id = "saltcombe"
+distance_km = 1
+
+[[connections]]
+source_id = "saltcombe"
+target_id = "western_coasts"
+distance_km = 5
+
+[[connections]]
+source_id = "western_coasts"
+target_id = "saltcombe"
+distance_km = 5
+
+[[connections]]
+source_id = "continental_heart"
+target_id = "cinderhold"
+distance_km = 20
+
+[[connections]]
+source_id = "cinderhold"
+target_id = "continental_heart"
+distance_km = 20
+
+[[connections]]
+source_id = "continental_heart"
+target_id = "western_coasts"
+distance_km = 1200
+
+[[connections]]
+source_id = "western_coasts"
+target_id = "continental_heart"
+distance_km = 1200
+
+[[connections]]
+source_id = "continental_heart"
+target_id = "aicamed_plains"
+distance_km = 900
+
+[[connections]]
+source_id = "aicamed_plains"
+target_id = "continental_heart"
+distance_km = 900
+
+[[connections]]
+source_id = "continental_heart"
+target_id = "northern_peaks"
+distance_km = 1500
+
+[[connections]]
+source_id = "northern_peaks"
+target_id = "continental_heart"
+distance_km = 1500
+
+[[connections]]
+source_id = "continental_heart"
+target_id = "southern_marshes"
+distance_km = 1600
+
+[[connections]]
+source_id = "southern_marshes"
+target_id = "continental_heart"
+distance_km = 1600
+
+[[connections]]
+source_id = "aicamed_plains"
+target_id = "eastern_steppe"
+distance_km = 1300
+
+[[connections]]
+source_id = "eastern_steppe"
+target_id = "aicamed_plains"
+distance_km = 1300
+
+[[connections]]
+source_id = "southern_marshes"
+target_id = "western_coasts"
+distance_km = 1900
+
+[[connections]]
+source_id = "western_coasts"
+target_id = "southern_marshes"
+distance_km = 1900

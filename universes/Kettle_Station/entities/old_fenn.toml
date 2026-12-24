@@ -1,0 +1,10 @@
+entity_id = "old_fenn"
+entity_type = "npc"
+name = "Fenn"
+description = "The furnace-man, sixty-six, thirty years in the rings, two fingers short, deaf in one ear by choice. Calls the furnace \"she\" and everyone else \"you there\".\n\nWANTS: to keep the furnace alive; it is the only thing he has ever been trusted with.\n\nHIDES: he has always known that the ice answers. He used to tap back on the pipes on night shift, for company. Three years ago he reported it, was laughed at, and saw the other crew sent away. He stopped tapping and went on boiling, and does not sleep well. He knows the first six replies."
+is_active = true
+
+[stats]
+Mood = "gruff, haunted"
+Health = "80"
+Location = "furnace_hall"

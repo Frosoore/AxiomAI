@@ -86,6 +86,8 @@ to get one:
 ## Play in the terminal
 
 ```console
+$ axiom play                        # lists the universes of your library
+$ axiom play Myria --name Alice     # one of the four shipped with Axiom
 $ axiom play MyWorld.db --name Alice
 ```
 

@@ -1,0 +1,10 @@
+entity_id = "bishop"
+entity_type = "npc"
+name = "Bishop"
+description = "The hotel dog, a very old Saint Bernard with one torn ear and the manners of a retired clergyman. Loves everybody, sleeps across doorways, was trodden on in the office corridor during the dark and bit somebody, which he has never done before. Since then he keeps away from everybody, in his basket at the mouth of the office corridor, chin on his paws. He is a dog, not a witness: he never stares at, follows, growls at or lies down before one person rather than another, and reacts to noises, food and the storm. What he has to give is in the basket: a tuft of brown corduroy, wet, that he chewed off somebody's cuff."
+is_active = true
+
+[stats]
+Mood = "offended"
+Health = "100"
+Location = "great_hall"

@@ -1,0 +1,9 @@
+entity_id = "bram_ottery"
+entity_type = "npc"
+name = "Bram Ottery"
+description = "Postwoman, thirty-four, very tall, bicycle older than herself and with stronger opinions. Reads no letter, guesses all of them. Blushes when lying, which makes her the worst secret-keeper in the county.\n\nWANTS: somebody to notice that she writes poems; her bicycle, Duchess, to stop braking whenever they pass the bakery, where Bram has been trying to say something to Odalys's sister for two years.\n\nHIDES (blushes, changes the subject, and holds out for days): she delivers Hester's letters at night. She will say so on the day somebody catches her at it, and not where she takes them from."
+is_active = true
+
+[stats]
+Mood = "cheerful, bursting"
+Location = "post_office"

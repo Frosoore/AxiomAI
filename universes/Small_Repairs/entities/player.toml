@@ -1,0 +1,11 @@
+entity_id = "player"
+entity_type = "player"
+description = "Great-niece or great-nephew of Hester Tolliver, whom they met twice, and new keeper of the shop. Name and past are chosen when the game starts."
+is_active = true
+
+[stats]
+Energy = "90"
+Shillings = "35"
+Craft = "10"
+Goodwill = "10"
+Location = "the_shop"

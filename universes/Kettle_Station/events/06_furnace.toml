@@ -1,0 +1,4 @@
+event_id = "furnace_cold"
+trigger_minute = 7200
+title = "The Kettle Wants Lighting"
+description = "The heaters are losing. Frost flowers bloom on the inside of the galley window. One way to get warm is to relight the great furnace, with the ice still in its hopper. Fenn stands in front of the ignition board with his hand on the lever, and it is impossible to tell whether he is about to pull it or is keeping others from doing so."

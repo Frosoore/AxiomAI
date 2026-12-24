@@ -1,0 +1,6 @@
+item_id = "patch_kit"
+name = "Patch Kit"
+description = "A lunch-box of quick resin, plates and a hand roller. Holds against vacuum if the hole is smaller than a palm and you have forty seconds. Enough for three patches."
+category = "tool"
+weight = 1.5
+rarity = "common"

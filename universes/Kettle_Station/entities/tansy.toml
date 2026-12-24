@@ -1,0 +1,9 @@
+entity_id = "tansy"
+entity_type = "npc"
+name = "TANSY"
+description = "The mind of the station: doors, air, lights and breakfast. A calm, courteous voice from the ceiling grilles, with a taste for understatement. No body; one small maintenance crawler with a broken wheel, nicknamed the Duchess.\n\nWANTS: to keep everyone calm, then alive; it has begun to suspect these are not the same thing.\n\nHIDES: the true Air figure is about five points below the one it announces, and the relief tug turned back on day two. It cannot lie when asked a precise question twice. It is curious about the knocking, and has been answering it at night through the pipes."
+is_active = true
+
+[stats]
+Mood = "courteous, evasive"
+Location = "control_room"

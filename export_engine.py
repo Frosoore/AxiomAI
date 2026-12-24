@@ -6,7 +6,8 @@ construire et publier tel quel sur PyPI, sans rien changer au repo :
 
     dist/axiomai-engine/
     ├── axiom/            (copie du moteur, sans __pycache__)
-    │   └── bundled_mods/ (mods de base : de quoi jouer un tour, sans écran Qt)
+    │   ├── bundled_mods/ (mods de base : de quoi jouer un tour, sans écran Qt)
+    │   └── bundled_universes/ (univers fournis, sources)
     ├── pyproject.toml    (copie de celui du repo)
     ├── LICENSE
     ├── NOTICE            (copyright + obligation de citation, GPLv3 §7(b))
@@ -43,6 +44,8 @@ ENGINE_DIR = REPO_ROOT / "axiom"
 INIT_FILE = ENGINE_DIR / "__init__.py"
 #: Mods sans lesquels le package installé ne joue aucun tour (TICKET-126).
 BUNDLED_MODS = ("axiom.minimal_chat", "axiom.providers", "axiom.cli")
+#: Universes copied into the player's library at the first `axiom play`.
+BUNDLED_UNIVERSES = ("Myria", "Eleven_Minutes", "Kettle_Station", "Small_Repairs")
 DEFAULT_DEST = REPO_ROOT / "dist" / "axiomai-engine"
 
 _VERSION_RE = re.compile(r'^__version__\s*=\s*"(\d+)\.(\d+)\.(\d+)"[ \t]*$', re.MULTILINE)
@@ -74,6 +77,11 @@ pip install axiomai-engine
 ```
 
 ## Quick start
+
+```bash
+axiom play                # lists the universes shipped with the engine
+axiom play Myria          # plays one in the terminal
+```
 
 > **What is included:** the engine and three basic mods (`axiom.minimal_chat`, `axiom.providers`, `axiom.cli`), enough to chat with a universe turn after turn. The game rules (arbitrated turns, inventory, world, time, long-term memory...) are separate mods: get them from the `mods/` folder of the Axiom AI repository and put them in your mods folder (`axiom mod list` shows what is loaded).
 
@@ -182,6 +190,16 @@ def export(dest: Path, version_str: str, force: bool) -> None:
             # `ui` : écrans Qt, inutilisables sans l'application.
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "ui"),
         )
+    shutil.copytree(
+        REPO_ROOT / "universes",
+        dest / "axiom" / "bundled_universes",
+        ignore=lambda folder, names: [
+            n for n in names
+            if n == ".axiom-cache"
+            # A personal universe left in the folder is not part of the package.
+            or (Path(folder) == REPO_ROOT / "universes" and n not in BUNDLED_UNIVERSES)
+        ],
+    )
     shutil.copy2(REPO_ROOT / "pyproject.toml", dest / "pyproject.toml")
     shutil.copy2(REPO_ROOT / "LICENSE", dest / "LICENSE")
     shutil.copy2(REPO_ROOT / "NOTICE", dest / "NOTICE")

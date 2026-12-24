@@ -1,0 +1,6 @@
+item_id = "master_key"
+name = "Odile's Master Key"
+description = "A worn brass key on six links of broken chain. It opens every door of the hotel, the safe excepted. It was in your pocket, and you did not put it there."
+category = "key"
+weight = 0.1
+rarity = "unique"

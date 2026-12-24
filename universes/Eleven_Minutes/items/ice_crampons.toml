@@ -1,0 +1,6 @@
+item_id = "ice_crampons"
+name = "Crampons and Rope"
+description = "Old but sound, from the hook by the platform door. Without them the path to the refuge hut is a wager."
+category = "tool"
+weight = 1.8
+rarity = "common"

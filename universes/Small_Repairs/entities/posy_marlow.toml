@@ -1,0 +1,9 @@
+entity_id = "posy_marlow"
+entity_type = "npc"
+name = "Posy Marlow"
+description = "Nine, yellow raincoat, serious about everything. Asks the questions adults step around, and remembers the answers.\n\nWANTS: the musical box mended before her mother notices; it was her grandmother's, and it stopped the day Posy said she wished they had never moved here. She also wants a job, and will accept payment in biscuits.\n\nKNOWS: her grandmother always cried at the last note of the tune and would not say why. She once saw an old lady in rubber boots on Umbrella Bridge at dusk, talking to the river, and thought nothing of it: she will mention it only on another day, in passing, as an example of something else. She does not know who it was, nor where the lady went."
+is_active = true
+
+[stats]
+Mood = "earnest"
+Location = "the_shop"

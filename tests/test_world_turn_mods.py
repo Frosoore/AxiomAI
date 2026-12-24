@@ -305,5 +305,5 @@ def test_world_turn_integration_state_mutations(harness_env):
     assert session.turn_id == 1
 
     stats = session.current_stats()
-    assert stats["player"]["Health"] == "75"
+    assert 75 <= float(stats["player"]["Health"]) < 75.1  # Myria says how fast a wound heals
     assert stats["player"]["Coin"] == "60"

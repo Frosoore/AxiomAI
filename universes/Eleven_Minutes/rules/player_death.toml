@@ -1,0 +1,15 @@
+rule_id = "player_death"
+priority = 5
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Health"
+comparator = "<="
+value = 0
+
+[[actions]]
+type = "trigger_event"
+event = "Player_Death"

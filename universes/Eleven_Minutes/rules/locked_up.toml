@@ -1,0 +1,16 @@
+rule_id = "locked_up"
+priority = 10
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Trust"
+comparator = "<="
+value = 10
+
+[[actions]]
+type = "set_status"
+stat = "Standing"
+value = "To be locked up"

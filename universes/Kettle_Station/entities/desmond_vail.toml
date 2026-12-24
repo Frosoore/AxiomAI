@@ -1,0 +1,10 @@
+entity_id = "desmond_vail"
+entity_type = "npc"
+name = "Desmond Vail"
+description = "Auditor of Corrigan Deepwater, aboard for three weeks \"to count spoons\". Forty-two, pressed collar, a travel case he never opens in public. Polite, frightened of vacuum, better informed than he should be.\n\nWANTS: a sample of whatever came through the hull, the station's logs, and a place in a pod.\n\nHIDES: sealed orders that put samples before people, and a private transmitter in his case, able to reach the company and nobody else. He is not a villain: he has never before met the people in the column he was adding up, and it is beginning to spoil his sleep."
+is_active = true
+
+[stats]
+Mood = "polite, afraid"
+Health = "100"
+Location = "galley"

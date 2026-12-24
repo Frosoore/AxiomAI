@@ -1,0 +1,16 @@
+rule_id = "asleep_on_your_feet"
+priority = 5
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Energy"
+comparator = "<="
+value = 5
+
+[[actions]]
+type = "set_status"
+stat = "State"
+value = "Asleep on your feet"

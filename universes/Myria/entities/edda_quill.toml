@@ -1,0 +1,10 @@
+entity_id = "edda_quill"
+entity_type = "npc"
+name = "Edda Quill"
+description = "Registrar of the Bunker-Hunters' Guild, seventy, one glass eye, the best memory in Highport. No crew goes down without her stamp; no crew that lied to her gets a second one.\n\nWANTS: the other three quarters of a torn tunnel chart, which she has been buying piece by piece for thirty years, and an apprentice who can read.\n\nSECRET: the guild has quietly struck eleven vaults from its public registry since spring, on orders and money from outside. Edda wrote the eleven names down anyway, in order. Laid on a map, they make a line that walks, vault after vault, toward the hills south-west of Highport."
+is_active = true
+
+[stats]
+Demeanor = "dry, unhurried"
+Health = "100"
+Location = "guild_hall"

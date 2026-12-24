@@ -1,0 +1,29 @@
+description = "Survie et science-fiction. Six personnes font bouillir de la glace au bord des anneaux d'une planète, et quelque chose vient de traverser la coque. Comptez l'air, réparez ce qui peut l'être, découvrez ce qui vous a frappés, et pourquoi cela frappe maintenant à la cloison. Tension, émerveillement, choix difficiles."
+first_message = '''
+Vous vous réveillez parce que le bruit s'est arrêté.
+
+Onze mois à bord de Kettle Station, et il y a toujours eu un bruit : les pompes, les ventilateurs, la chaudière qui roule sa glace sans fin comme un caillou dans une chaussure. Maintenant, plus rien. Puis vos oreilles vous font mal, et vous comprenez.
+
+« Bonjour », dit TANSY par la grille au-dessus de votre couchette, de la voix qu'elle prend pour annoncer le petit déjeuner. « Il est six heures douze. Je vous prie de ne pas vous alarmer. Quelque chose a traversé l'Anneau Trois. L'air quitte la serre à un rythme que je qualifierais de soutenu. La porte étanche aurait dû se fermer. Elle ne l'a pas fait. Vous êtes la personne la plus proche, de quarante mètres. »
+
+Les lampes rouges s'allument dans le couloir. Une pantoufle passe lentement devant votre visage, en direction de la fuite.
+
+« Je devrais ajouter », dit TANSY, « que Juno est dans la serre. Du bon côté du trou, pour l'instant. Elle se tient à une armature de tomates, et elle vous appelle par votre nom. »
+
+Près de votre couchette : une trousse à rustines de la taille d'une boîte à goûter, un masque qui donne dix minutes d'air, un pied-de-biche. À gauche, le couloir, le vent, et la porte qui refuse de se fermer. À droite, la salle de contrôle, d'où l'on pourrait la forcer, s'il reste du courant.
+
+Quelque part, loin derrière la cloison, très régulièrement, quelque chose frappe trois coups.
+
+Que faites-vous ?
+'''
+
+[questions.trade]
+question = "Quel est votre travail à bord de Kettle Station ?"
+options = ["Second mécanicien : je répare ce que Tomasz insulte", "Technicien des scaphandres : dehors, c'est mon bureau", "Radio et navigation : j'écoute, c'est mon métier", "Biologiste au contrat douteux : officiellement, j'arrose des haricots", "Manutentionnaire : je sais où est chaque chose, et ce qui manque", "Pilote sans vaisseau : cloué au sol, et je n'en parle pas"]
+
+[questions.reason]
+question = "Pourquoi avoir signé pour un an dans les anneaux ?"
+options = ["Pour l'argent : quelqu'un compte dessus", "Pour être aussi loin que possible de quelque chose que j'ai fait", "Pour la vue, honnêtement", "Parce que quelqu'un que j'aimais a travaillé ici", "C'était ça ou la prison"]
+
+[questions.keepsake]
+question = "Quel petit objet personnel gardez-vous près de votre couchette ?"

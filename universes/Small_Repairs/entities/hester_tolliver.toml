@@ -1,0 +1,9 @@
+entity_id = "hester_tolliver"
+entity_type = "npc"
+name = "Hester Tolliver"
+description = "Great-aunt, seventy-three, violet ink on her fingers, rubber boots, hair like an exploded cushion. Clever, funny, stubborn, and a coward about exactly one thing.\n\nShe left three weeks ago, on purpose. The town says she is \"away\". She is not on stage until the player finds her where the story has put her: before that, no voice, no silhouette, no message other than the ones the game announces."
+is_active = true
+
+[stats]
+Mood = "stubborn, ashamed"
+Location = "pump_house"

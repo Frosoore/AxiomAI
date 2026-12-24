@@ -13,6 +13,7 @@ Découpage testable :
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from functools import partial
 from pathlib import Path
@@ -150,9 +151,14 @@ def _choose_universe() -> str | None:
     if not names:
         print("Your library has no universe yet. Give the path of one: axiom play <universe>", file=sys.stderr)
         return None
+    from axiom import paths
+    from axiom.library import discover_universes
+
+    about = {Path(u["source_dir"] or u["db_path"]).name: u["description"]
+             for u in discover_universes(paths.get_universes_dir())}
     print("Your universes:")
     for n, name in enumerate(names, 1):
-        print(f"  {n}. {name}")
+        print(f"  {n}. {name}" + (f"\n     {about[name]}" if about.get(name) else ""))
     if not sys.stdin.isatty():
         print("Choose one: axiom play <universe>", file=sys.stderr)
         return None
@@ -164,12 +170,19 @@ def _choose_universe() -> str | None:
     return names[int(answer) - 1] if answer.isdigit() and 1 <= int(answer) <= len(names) else answer
 
 
-def _read_first_message(db_path: str) -> str:
-    """Lit le message d'ouverture authored (clé `first_message` de Universe_Meta)."""
+def _read_first_message(db_path: str, save_id: str = "") -> str:
+    """The opening recorded in the game (name and language of the player), else the authored one."""
     from axiom.schema import get_connection
 
     try:
         with get_connection(db_path) as conn:
+            told = conn.execute(
+                "SELECT payload FROM Event_Log WHERE save_id = ? AND turn_id = 0 AND event_type = 'narrative_text';",
+                (save_id,),
+            ).fetchone()
+            if told:
+                payload = json.loads(told[0])
+                return payload["variants"][payload.get("active", 0)]
             row = conn.execute(
                 "SELECT value FROM Universe_Meta WHERE key = 'first_message';"
             ).fetchone()
@@ -527,7 +540,7 @@ def run_play(args: argparse.Namespace) -> int:
     play_loop(
         session,
         player_id=_resolve_player_id(db_path),
-        first_message=_read_first_message(db_path),
+        first_message=_read_first_message(db_path, save_id),
         temperature=args.temperature,
         top_p=args.top_p,
         verbosity=args.verbosity,

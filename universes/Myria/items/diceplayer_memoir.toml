@@ -1,0 +1,6 @@
+item_id = "diceplayer_memoir"
+name = "The Diceplayer's Memoir"
+description = "A thin, badly printed book in a cheap binding, older than it has any right to be. A beggar tells how he won a game of dice against a smiling stranger who said he was chance itself. In the margins, in another hand and fresher ink, someone has corrected two dates."
+category = "document"
+weight = 0.3
+rarity = "rare"

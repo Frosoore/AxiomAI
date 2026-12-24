@@ -1,0 +1,6 @@
+item_id = "sealed_orders"
+name = "Vail's Sealed Orders"
+description = "A grey company envelope. Two paragraphs, no greeting. The word 'samples' appears four times and the word 'crew' once, in the subordinate clause."
+category = "document"
+weight = 0.05
+rarity = "unique"

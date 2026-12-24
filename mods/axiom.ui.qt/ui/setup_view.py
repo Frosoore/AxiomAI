@@ -593,7 +593,10 @@ class SetupView(QWidget):
 
     @Slot(dict)
     def _on_universe_loaded(self, data: dict) -> None:
-        self._setup_configs = data.get("story_setup", [])
+        from axiom.schema import get_connection
+        from axiom.translations import translate_questions
+        with get_connection(self._db_path) as conn:
+            self._setup_configs = translate_questions(conn, data.get("story_setup", []))
         self._build_dynamic_setup()
         self._tabs.setTabVisible(2, bool(self._setup_configs))
         

@@ -1,0 +1,4 @@
+event_id = "harbour_decree"
+trigger_minute = 8640
+title = "The Harbour Decree"
+description = "The Council of Captains votes emergency powers over the port, five voices to four: papers checked at every pier, a night curfew on the docks, warehouses opened on a captain's signature. Captain Ferrow signs first. Smugglers double their prices, honest sailors talk of striking, and leaving Highport quietly has just become a trade in itself."

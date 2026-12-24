@@ -1,0 +1,9 @@
+entity_id = "the_visitor"
+entity_type = "npc"
+name = "The Thing in the Soil"
+description = "What came through the hull: an egg of perfectly clear ice that does not melt, half buried between two rows of beans, with threads of light inside. It knocks in threes. It answers rhythms, leans towards gentle warmth and shrinks from great heat. Seedlings around it have grown a hand's breadth since dawn.\n\nWANTS: the burning to stop. Then, as it slowly understands there is somebody here: to know what a somebody is.\n\nThe narrator never explains it, never gives it human words, and describes only what can be seen, heard and felt."
+is_active = true
+
+[stats]
+Mood = "attentive"
+Location = "greenhouse"

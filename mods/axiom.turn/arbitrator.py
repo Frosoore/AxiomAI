@@ -1054,6 +1054,11 @@ class ArbitratorEngine:
         return "constant" in raw_kws or r.get("constant") is True
 
     @staticmethod
+    def _is_gated_lore(r: dict) -> bool:
+        """Entries the narrator only receives once one of their keywords was spoken."""
+        return (r.get("category") or "").strip().lower() in ("sillytavern", "secret")
+
+    @staticmethod
     def _entry_keywords_match(r: dict, scan_lower: str) -> bool:
         raw_kws = [k.strip() for k in (r.get("keywords") or "").split(",") if k.strip()]
         if not raw_kws and r.get("name"):
@@ -1062,7 +1067,8 @@ class ArbitratorEngine:
             kw_clean = kw.lower()
             if not kw_clean:
                 continue
-            if re.match(r"^[\w\s\-]+$", kw_clean):
+            # Outside plain latin letters a word has no clear edge (Chinese, Japanese) or is inflected.
+            if kw_clean.isascii() and re.match(r"^[\w\s\-]+$", kw_clean):
                 if re.search(r"\b" + re.escape(kw_clean) + r"\b", scan_lower):
                     return True
             else:
@@ -1075,7 +1081,7 @@ class ArbitratorEngine:
 
         Rules:
         - Constant entries (category 'Constant'/'General' or with 'constant' keyword) are always active.
-        - SillyTavern character-book entries are strictly gated: only injected if Constant OR if their keywords
+        - SillyTavern character-book entries and "Secret" entries are strictly gated: only injected if Constant OR if their keywords
           appear in recent chat messages (preventing unmentioned secondary NPCs like Julie/Fred from polluting the prompt).
         - Other lore entries use semantic vector search (if enabled) + link expansion, falling back to keyword overlap.
         """
@@ -1094,11 +1100,11 @@ class ArbitratorEngine:
         scan_lower = scan_text.lower()
 
         # 2. SillyTavern character-book entries: gated strictly by keywords matching the conversation
-        st_entries = [r for r in all_rows if (r.get("category") or "").lower() == "sillytavern" and not self._is_constant_lore(r)]
+        st_entries = [r for r in all_rows if self._is_gated_lore(r) and not self._is_constant_lore(r)]
         matched_st = [self._shape_lore(r, "keyword") for r in st_entries if self._entry_keywords_match(r, scan_lower)]
 
         # 3. For other (non-SillyTavern) entries, use semantic retrieval if vector memory present, else keyword fallback
-        non_st_rows = [r for r in all_rows if (r.get("category") or "").lower() != "sillytavern" and not self._is_constant_lore(r)]
+        non_st_rows = [r for r in all_rows if not self._is_gated_lore(r) and not self._is_constant_lore(r)]
         other_results: list[dict] = []
         if non_st_rows and (user_message or "").strip():
             text = (user_message or "").strip()
@@ -1126,7 +1132,7 @@ class ArbitratorEngine:
             # Filter out any non-constant SillyTavern entries from other_results that didn't match keywords
             other_results = [
                 e for e in other_results
-                if (e.get("category") or "").lower() != "sillytavern" or self._entry_keywords_match(e, scan_lower)
+                if not self._is_gated_lore(e) or self._entry_keywords_match(e, scan_lower)
             ]
 
         # Combine: Constant entries + matched SillyTavern entries + other results (deduped)

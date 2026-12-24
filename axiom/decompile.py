@@ -294,7 +294,11 @@ def _build_universe_toml(meta: dict[str, str], src_dir: Path) -> None:
             mods_tbl[mod_id] = spec
         doc["mods"] = mods_tbl
 
+    from axiom.translations import META_PREFIX
     extra = {k: v for k, v in meta.items() if k not in _STRUCTURED_META_KEYS}
+    for key in [k for k in extra if k.startswith(META_PREFIX)]:
+        text = extra.pop(key)
+        _write_toml(src_dir / "translations" / f"{_safe_filename(key[len(META_PREFIX):])}.toml", json.loads(text))
     if extra:
         extra_tbl = tomlkit.table()
         for key, value in sorted(extra.items()):

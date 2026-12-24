@@ -1,0 +1,16 @@
+rule_id = "pillar_of_the_town"
+priority = 10
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Goodwill"
+comparator = ">="
+value = 60
+
+[[actions]]
+type = "set_status"
+stat = "In town"
+value = "One of us"

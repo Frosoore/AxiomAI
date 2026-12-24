@@ -1,0 +1,4 @@
+event_id = "things_go_quiet"
+trigger_minute = 7200
+title = "The Quiet Spoons"
+description = "People begin to mention it, one after another, in lowered voices: the kettle at the inn has not complained since Friday. Mrs Marlow's stairs no longer creak a warning. All over Little Wending the small familiar grumbling of things is fading, and the river under Umbrella Bridge is lower than anyone has ever seen it. Up at the reservoir, there is smoke at the chimney of the old pump house, which has been shut for years."

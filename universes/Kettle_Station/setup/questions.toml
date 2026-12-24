@@ -1,0 +1,23 @@
+[[questions]]
+setup_id = "trade"
+question = "What is your job aboard Kettle Station?"
+type = "single_choice"
+options = ["Second engineer: I fix what Tomasz swears at", "Suit technician: outside is my office", "Radio and navigation: I listen for a living", "Biologist on a bad contract: officially, I water beans", "Cargo hand: I know where everything is, and what is missing", "Pilot without a ship: grounded, and not talking about it"]
+max_selections = 1
+priority = 0
+
+[[questions]]
+setup_id = "reason"
+question = "Why did you sign up for a year in the rings?"
+type = "single_choice"
+options = ["For the money: someone is counting on it", "To be as far away as possible from something I did", "For the view, honestly", "Because someone I loved worked here once", "It was this or prison"]
+max_selections = 1
+priority = 1
+
+[[questions]]
+setup_id = "keepsake"
+question = "What small personal object do you keep by your bunk?"
+type = "text"
+options = []
+max_selections = 1
+priority = 2

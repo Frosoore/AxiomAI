@@ -1002,7 +1002,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                                         uni_name = row[0]
                                     row = conn.execute("SELECT value FROM Universe_Meta WHERE key='universe_description';").fetchone()
                                     if row:
-                                        uni_desc = row[0]
+                                        from axiom.translations import translated_text
+                                        uni_desc = translated_text(conn, "description", row[0])
                             except Exception:
                                 pass
                         
@@ -1046,6 +1047,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                             "max_selections": r["max_selections"],
                             "priority": r["priority"]
                         })
+                    from axiom.translations import translate_questions
+                    questions = translate_questions(conn, questions)
                 self.send_json({"questions": questions})
             except Exception as exc:
                 self.send_error_json(500, str(exc))

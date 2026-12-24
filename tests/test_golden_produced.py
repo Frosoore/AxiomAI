@@ -70,6 +70,7 @@ def _shape(nodes):
 def test_a_game_made_of_turns_only_comes_back_the_same(isolated_harness_env):  # noqa: F811
     env = isolated_harness_env
     with get_connection(str(env["uni_db"])) as conn:
+        conn.execute("DELETE FROM Scheduled_Events WHERE event_id NOT IN ('quiet_men', 'artillery_delivery');")
         conn.execute("UPDATE Scheduled_Events SET trigger_minute = 40 WHERE event_id = 'quiet_men';")
         conn.execute("UPDATE Scheduled_Events SET trigger_minute = 130 WHERE event_id = 'artillery_delivery';")
         conn.commit()

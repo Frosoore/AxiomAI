@@ -65,7 +65,7 @@ def discover_universes(library_dir: str | Path) -> list[dict]:
         entries.append(_entry(db_file, source_dir=None))
 
     for sub in sorted(p for p in library_dir.iterdir() if p.is_dir()):
-        if not (sub / _SOURCE_MARKER).exists():
+        if not (sub / _SOURCE_MARKER).exists() or sub.name.startswith("."):
             continue
         try:
             # ensure_compiled (pas compile_universe) : un refresh in-place
@@ -244,7 +244,7 @@ _PROTECTED_TOP_LEVEL = (CACHE_DIRNAME, ".git")
 
 # Folders of texts the decompiler writes: a file missing from its output was deleted by the
 # editor. Anything else in the universe folder (README, images, notes) is the author's.
-_SOURCE_FOLDERS = ("entities", "events", "items", "locations", "lore", "rules", "setup", "stats", "types")
+_SOURCE_FOLDERS = ("entities", "events", "items", "locations", "lore", "rules", "setup", "stats", "translations", "types")
 _SOURCE_SUFFIXES = (".toml", ".md")
 
 

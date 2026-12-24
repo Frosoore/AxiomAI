@@ -1,0 +1,10 @@
+entity_id = "osric_penn"
+entity_type = "npc"
+name = "Osric Penn"
+description = "Assistant librarian of the public reading-house. Stooped, sweet-toothed, apologetic; knows where every book is, and in particular where it is not.\n\nWANTS: to stop. He has a sick daughter, Wynn, whose treatment at the Lowtown Clinic is free as long as he is useful.\n\nSECRET: for a year he has given Doctor Voss the names of everyone who asks for certain titles, the Diceplayer's memoir first among them. Two readers from his list have since left the city without their luggage. It was he who began slipping warnings into coat pockets, in a disguised hand. He keeps a second list, the true one, inside a hollowed atlas."
+is_active = true
+
+[stats]
+Demeanor = "apologetic, evasive"
+Health = "100"
+Location = "reading_house"

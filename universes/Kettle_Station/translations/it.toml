@@ -1,0 +1,29 @@
+description = "Sopravvivenza fantascientifica. Sei persone fanno bollire ghiaccio al bordo degli anelli di un pianeta, e qualcosa è appena passato attraverso lo scafo. Conta l'aria, ripara ciò che può essere riparato, scopri cosa ti ha colpito e perché ora sta bussando. Tensione, meraviglia, scelte difficili."
+first_message = '''
+Ti svegli perché il suono si è fermato.
+
+Undici mesi a bordo della Kettle Station, e c'è sempre stato un suono: pompe, ventilatori, la fornace che faceva rotolare il ghiaccio come un sasso in una scarpa. Ora non c'è niente. Poi le orecchie ti fanno male, e capisci.
+
+«Buongiorno,» dice TANSY dalla griglia sopra la tua cuccetta, con la voce che usa per il menù della colazione. «Sono le sei e dodici. Per favore, non allarmarti. Qualcosa è passato attraverso l'Anello Tre. L'aria sta uscendo dalla serra a un ritmo che definirei sostenuto. La porta stagna avrebbe dovuto chiudersi. Non l'ha fatto. Sei la persona più vicina, a quaranta metri.»
+
+Le lampade rosse si accendono nel corridoio. Una pantofola ti passa davanti al viso, lentamente, in direzione della perdita.
+
+«Dovrei aggiungere,» dice TANSY, «che Juno è nella serra. Da questo lato del buco, per il momento. Si sta aggrappando a un telaio di pomodori, e ti sta chiamando per nome.»
+
+Accanto alla tua cuccetta: un kit di riparazione grande come un portapranzo, una maschera respiratoria buona per dieci minuti, un piede di porco. A sinistra, il corridoio, il vento e la porta che non si chiude. A destra, la sala di controllo, da dove si potrebbe forzare la chiusura della porta, se c'è energia.
+
+Da qualche parte lontano dietro la parete, molto regolare, qualcosa bussa tre volte.
+
+Cosa fai?
+'''
+
+[questions.trade]
+question = "Qual è il tuo lavoro a bordo della Kettle Station?"
+options = ["Secondo ingegnere: riparo ciò che Tomasz maledice", "Tecnico delle tute: fuori è il mio ufficio", "Radio e navigazione: ascolto per vivere", "Biologo con un contratto pessimo: ufficialmente, innaffio fagioli", "Addetto al carico: so dove si trova tutto e cosa manca", "Pilota senza nave: a terra, e non ne parlo"]
+
+[questions.reason]
+question = "Perché hai accettato di passare un anno negli anelli?"
+options = ["Per i soldi: qualcuno conta su di me", "Per essere il più lontano possibile da qualcosa che ho fatto", "Per il panorama, onestamente", "Perché qualcuno che amavo ha lavorato qui una volta", "Era questo o la prigione"]
+
+[questions.keepsake]
+question = "Quale piccolo oggetto personale tieni vicino alla tua cuccetta?"

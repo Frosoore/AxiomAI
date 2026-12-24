@@ -428,6 +428,19 @@ def _parse_setup(src_dir: Path) -> list[tuple]:
     return rows
 
 
+def _parse_translations(src_dir: Path, meta: dict[str, str], setup: list[tuple]) -> dict[str, str]:
+    """translations/<language>.toml → Universe_Meta entries (texts read before the first turn)."""
+    from axiom.translations import META_PREFIX, pack_translation
+
+    originals = {"first_message": meta.get(_META_FIRST_MESSAGE, ""),
+                 "description": meta.get(_META_DESCRIPTION, "")}
+    questions = {row[0]: (row[1], json.loads(row[3]) if row[3] else []) for row in setup}
+    return {
+        f"{META_PREFIX}{path.stem.lower()}": pack_translation(_load_toml(path), originals, questions)
+        for path in _toml_files(src_dir / "translations")
+    }
+
+
 def _parse_items(src_dir: Path) -> list[tuple]:
     """items/*.toml → lignes Item_Definitions."""
     rows: list[tuple] = []
@@ -547,6 +560,8 @@ def _parse_tree(src_dir: Path) -> dict[str, Any]:
 
     meta, referenced = part("universe.toml", _parse_universe)
     locations, connections = part("locations/", _parse_locations)
+    setup = part("setup/", _parse_setup)
+    meta.update(part("translations/", _parse_translations, meta, setup))
     stat_defs, stat_links = part("stats/definitions.toml", _parse_stat_definitions)
     return {
         "meta": meta,
@@ -559,7 +574,7 @@ def _parse_tree(src_dir: Path) -> dict[str, Any]:
         "connections": connections,
         "lore": part("lore/", _parse_lore, referenced),
         "events": part("events/", _parse_events),
-        "setup": part("setup/", _parse_setup),
+        "setup": setup,
         "items": part("items/", _parse_items),
     }
 

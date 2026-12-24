@@ -41,6 +41,8 @@ my-world/
 │   └── rusty_sword.toml     # item definitions
 ├── setup/
 │   └── questions.toml       # story-setup questionnaire
+├── translations/
+│   └── fr.toml              # opening text and questions in another language (optional)
 └── .axiom-cache/            # compiled cache (generated; don't commit)
     └── universe.db
 ```
@@ -247,6 +249,11 @@ Keyword lists matter: the arbitrator matches a turn against `keywords` + name
 weaken that fallback. Lore that belongs only to one playthrough lives in the
 save (`Session_Lore`), not under `lore/` — see [Saves](saves.md).
 
+An entry whose `category` is `"Secret"` is only given to the narrator once one of
+its keywords (never its content) appears in the last few messages. Use it for what
+must not be told too early: a narrator that knows the end of the story tends to
+tell it. Give the keywords in every language your players may write in.
+
 ## Scheduled events — `events/*.toml`
 
 Events fire when the in-game clock reaches `trigger_minute`:
@@ -290,6 +297,27 @@ options = ["The Foundry", "The Undercity", "Outside the walls"]
 max_selections = 1
 priority = 0
 ```
+
+## Translations — `translations/<language>.toml`
+
+The narrator answers in the player's language by itself. What you wrote yourself,
+and which is shown before the first turn, can be translated here (`fr`, `es`, `de`,
+`it`, `pt`, `ru`, `ja`, `ko`, `zh`):
+
+```toml
+description = "La ville où les dieux sont des horloges."
+first_message = """
+Tu te réveilles au son des cloches.
+"""
+
+[questions.origin]
+question = "D'où viens-tu ?"
+options = ["La Fonderie", "Les Bas-Fonds", "Hors des murs"]   # same order as the original
+```
+
+A game takes the language of the application when it is created. If you change an
+original text in the Creator Studio, its translations are no longer shown until they
+are updated here and the `[made_for]` table of the file is removed.
 
 ## Compilation and the cache
 

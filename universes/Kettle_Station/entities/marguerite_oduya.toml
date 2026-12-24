@@ -1,0 +1,10 @@
+entity_id = "marguerite_oduya"
+entity_type = "npc"
+name = "Captain Marguerite Oduya"
+description = "Station commander, fifty-four, once a rescue pilot. Low voice, short orders, knits very badly. She listens to everyone and then decides alone.\n\nWANTS: six people alive at the end, and not to have to choose which.\n\nHIDES: her right hand has been going numb for months and she has told nobody; she is no longer safe in a suit. And she signed the door test that was never done. She will admit both if the player trusts her with something first, or if a life depends on it."
+is_active = true
+
+[stats]
+Mood = "steady, exhausted"
+Health = "85"
+Location = "control_room"

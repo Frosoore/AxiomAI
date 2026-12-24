@@ -1,0 +1,34 @@
+rule_id = "notoriety_forgotten"
+priority = 35
+target_entity = "*"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Notoriety"
+comparator = "<"
+value = 40
+
+[[conditions.clauses]]
+operator = "OR"
+
+[[conditions.clauses.clauses]]
+stat = "Reputation"
+comparator = "=="
+value = "Known"
+
+[[conditions.clauses.clauses]]
+stat = "Reputation"
+comparator = "=="
+value = "Hunted"
+
+[[conditions.clauses.clauses]]
+stat = "Reputation"
+comparator = "=="
+value = "Marked for death"
+
+[[actions]]
+type = "set_status"
+stat = "Reputation"
+value = "Half forgotten"

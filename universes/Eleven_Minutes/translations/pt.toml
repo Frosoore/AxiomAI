@@ -1,0 +1,33 @@
+description = "Mistério de círculo fechado. Um hotel na montanha, uma tempestade, um teleférico que parou. As luzes se apagam por onze minutos; quando voltam, a dona está morta e a chave dela está no seu casaco. Você tem até a polícia chegar. Um verdadeiro culpado, pistas reais, vários finais."
+first_message = '''
+"Os bolsos de todo mundo", diz Theo Marchetti. "Os casacos também. Agora."
+
+Ninguém discute. São vinte para as dez da noite. Lá fora, a tempestade se apoia nas venezianas do Hotel Corvane; o teleférico parou há uma hora e não vai funcionar até o vento diminuir. Há quinze minutos, as luzes se apagaram. Ficaram apagadas por onze minutos. Quando voltaram, Odile Marchetti, setenta e quatro anos, dona desta casa e do pior gênio da montanha, estava sentada em sua poltrona junto à lareira exatamente como antes, exceto que estava morta.
+
+O coração, diz o médico, um pouco rápido demais.
+
+Mas a corrente que Odile usava no pescoço está partida, e a chave-mestra que pendia dela desapareceu.
+
+Então, um por um, os casacos descem do guarda-roupa e são esvaziados sobre a longa mesa: luvas, bilhetes, um livro de bolso, uma lata de pastilhas. Pim, o jovem porteiro noturno, pega o seu. É o último; você subiu na última cabine e está aqui há menos de uma hora. Ele vira o bolso esquerdo para fora.
+
+Algo pequeno e pesado bate na madeira, gira e fica imóvel. Uma chave de latão, em seis elos de corrente partida.
+
+Você nunca viu aquilo na vida.
+
+Seis rostos se viram para você. Junto à lareira, o velho cão do hotel levanta a cabeça e rosna, muito baixo, para toda a fileira de vocês, como se um dos cheiros ali estivesse errado.
+
+"Bem", diz Theo baixinho. "Acho que todos gostaríamos de ouvir isso."
+
+O que você faz?
+'''
+
+[questions.reason]
+question = "Por que você pegou a última cabine hoje à noite?"
+options = ["Odile Marchetti me escreveu e pediu que eu viesse, sem dizer por quê", "Estou fugindo de algo, e este era o fim da linha", "Inspeciono hotéis profissionalmente, e ninguém aqui sabe disso ainda", "Vim pela vista, pelo silêncio e pela sopa famosa", "Alguém que amei falou deste lugar, e eu queria vê-lo uma vez"]
+
+[questions.trade]
+question = "O que você faz da vida?"
+options = ["Enfermagem: noto como as pessoas respiram", "Serralharia: portas falam comigo", "Docência: sei quando alguém não leu o material", "Policial aposentado: tinha prometido a mim mesmo nunca mais", "Atuação: sei como é uma performance", "Romancista: já fiz isso antes, no papel"]
+
+[questions.secret]
+question = "O que você preferiria que os outros não descobrissem sobre você?"

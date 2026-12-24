@@ -117,6 +117,10 @@ bash run.sh --cli                      # Windows: run.bat --cli
 bash run.sh --cli universes/Myria/     # a universe that is not in your library
 ```
 
+Four universes are ready to play: **Myria** (steam, gunpowder and forbidden magic), **Eleven Minutes in the Dark**
+(a closed-circle mystery), **Kettle Station** (survival in the rings of a planet) and **Small Repairs** (a gentle,
+funny tale). Their opening texts are translated into the languages of the interface.
+
 ### 3. Configure Your AI Backend
 - Desktop and Web: **File → Settings**, then the tab of the local AI or of the online AI. **Test Connection** says whether it works, and what to fix if not.
 - Terminal: the first launch asks; later, `.venv/bin/python -m axiom.cli setup` (Windows: `.venv\Scripts\python`).

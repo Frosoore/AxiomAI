@@ -1,0 +1,99 @@
+[[definitions]]
+stat_id = "Health"
+name = "Health"
+description = "Physical condition. The cold and the void are the real dangers here. At 0, you are dying; when somebody dresses the wound or warms you in time, give back 5 to 15."
+value_type = "numeric"
+temporary = true
+applies_to = ["player", "npc"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[definitions.dynamics]
+kind = "heal"
+resting = 100
+heal_minutes = 10080
+basis = "Bruises and frostbite take days to heal."
+
+[[definitions]]
+stat_id = "Composure"
+name = "Composure"
+description = "Your nerves. High, you notice what others miss; under 25, your hands shake, you blurt things out and people see it."
+value_type = "numeric"
+temporary = true
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[definitions.dynamics]
+kind = "heal"
+resting = 80
+heal_minutes = 600
+basis = "Sleep, tea and a quiet corner give it back."
+
+[[definitions]]
+stat_id = "Trust"
+name = "Trust"
+description = "How far the others believe you. At 10 or less, they want you behind a locked door; from 70, they answer you as they would the police."
+value_type = "numeric"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[[definitions]]
+stat_id = "Proof"
+name = "Proof"
+description = "How strong your case is: objects, testimonies, contradictions you can show. Suspicions alone do not count. From 60, an accusation holds."
+value_type = "numeric"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[[definitions]]
+stat_id = "Warmth"
+name = "Warmth"
+description = "Body heat. It falls fast outside and comes back by a fire. At 0, the cold starts to hurt you."
+value_type = "numeric"
+temporary = true
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[definitions.dynamics]
+kind = "heal"
+resting = 100
+heal_minutes = 60
+basis = "An hour indoors is enough to get warm again."
+
+[[definitions]]
+stat_id = "Standing"
+name = "Standing"
+description = "What the household takes you for."
+value_type = "categorical"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+options = ["To be locked up", "Under suspicion", "Trusted"]
+
+[[definitions]]
+stat_id = "Mood"
+name = "Mood"
+description = "The visible state of mind of a character, in two or three words."
+value_type = "categorical"
+temporary = false
+applies_to = ["npc"]
+
+[definitions.parameters]
+options = []

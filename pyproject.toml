@@ -60,8 +60,8 @@ axiom = "axiom.cli.main:main"
 packages = { find = { include = ["axiom*"] } }
 
 [tool.setuptools.package-data]
-# Mods de base, copiés dans le package par export_engine.py (absents du repo).
-axiom = ["bundled_mods/**/*"]
+# Mods de base et univers fournis, copiés dans le package par export_engine.py (absents du repo).
+axiom = ["bundled_mods/**/*", "bundled_universes/**/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "axiom.__version__" }

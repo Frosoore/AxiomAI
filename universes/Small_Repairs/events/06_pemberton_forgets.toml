@@ -1,0 +1,4 @@
+event_id = "pemberton_forgets"
+trigger_minute = 13000
+title = "Pemberton Loses a Word"
+description = "Pemberton stops in the middle of a sentence. He was going to say something cutting about the weather, and the word for rain has gone. He says it is of no importance. He asks to be left by the window for a while, where he can see it."

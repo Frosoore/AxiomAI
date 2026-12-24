@@ -25,10 +25,8 @@ class CliPlayService:
 
     def prepare_library(self) -> None:
         """Put the universes shipped with the application in the library, as the windows do."""
-        try:
-            from core.bundled_universes import install_bundled_universes
-        except ImportError:  # the engine alone
-            return
+        from axiom.bundles import install_bundled_universes
+
         install_bundled_universes()
 
     def play_loop(self, session: Any, reader: Any = None, writer: Any = None, error_writer: Any = None) -> int:

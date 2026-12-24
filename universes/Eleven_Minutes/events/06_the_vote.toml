@@ -1,0 +1,4 @@
+event_id = "the_vote"
+trigger_minute = 1090
+title = "A Show of Hands"
+description = "As the second evening falls, nerves give way. Theo gathers everyone who will come and demands a show of hands: should the owner of the coat be locked in the ski room until the police arrive? Those who believe the player will say so aloud. Those who do not will not meet their eyes."

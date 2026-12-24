@@ -25,6 +25,8 @@ Play a universe interactively in the terminal:
 $ axiom play MyWorld.db --name Alice --difficulty Normal
 ```
 
+Four universes are shipped with Axiom (`axiom play Myria`, `Eleven_Minutes`, `Kettle_Station`, `Small_Repairs`).
+
 | Option | Effect |
 |---|---|
 | `--save SAVE_ID` | Go on with this game (see `axiom save-list`). |

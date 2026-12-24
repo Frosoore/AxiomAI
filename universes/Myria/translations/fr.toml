@@ -1,0 +1,41 @@
+description = "Vapeur, poudre et magie interdite dans la ville portuaire de Highport. Les dieux sont morts, personne ne s'en souvient, et une capitaine au manteau couvert de craie cherche deux bras de plus. Aventure, intrigue, exploration."
+first_message = '''
+La vapeur siffle aux soupapes de laiton des grues du port tandis qu'un cargo de plus entre dans Highport, ses roues à aubes blanchissant l'eau grise. Au-dessus des toits, un dirigeable courrier de la Coalition dérive vers les Hautes Terrasses, indifférent aux pavillons de la douane qui claquent en dessous.
+
+Vous êtes au Gilded Compass, une taverne des quais coincée entre un marchand d'accastillage et un prêteur sur gages, où le gin est bon marché et où l'on ne demande pas deux fois un nom. Il y a peu de monde ce matin : deux dockers qui se disputent un bon de paie, un secrétaire du Conseil agrippé à une tasse de thé froide depuis une heure, et, près de la fenêtre, une chasseuse de bunkers aux cheveux gris, le manteau encore poudré de craie de tunnel, un contrat scellé posé devant elle.
+
+Derrière le comptoir, Maela essuie un verre en surveillant la rue. Sur le port on ne parle que de ce dont on parle partout : les grands canons de l'Empire sont presque prêts, le Conseil des Capitaines est nerveux, et le savoir vaut plus cher que l'or.
+
+D'un coup de botte, la chasseuse de bunkers accroche une chaise vide et la pousse vers vous.
+
+« Vous. Vous regardez cette porte comme quelqu'un que rien de mieux n'attend. Demain j'embarque pour un trou dans la terre, il me manque une paire de bras, et le dernier qui m'a dit oui n'a pas dormi dans son lit cette nuit. » Elle tapote le cachet de cire. « Asseyez-vous et demandez-moi pourquoi. Ou alors non, et dites-moi qui vous suit. »
+
+À la table voisine, le secrétaire a cessé de respirer pour mieux entendre.
+
+Que faites-vous ?
+
+---VARIANT---
+
+La pluie tambourine aux fenêtres du Gilded Compass, et le port a disparu derrière elle. Vous êtes entré ici pour vous sécher, et pour réfléchir.
+
+Vous avez passé les premières heures du jour à la salle de lecture publique, à chercher un livre bien précis : les mémoires d'un mendiant qui jurait avoir joué aux dés avec un dieu. Le catalogue le mentionne. L'étagère est vide. « Vendu, peut-être », a dit l'assistant bibliothécaire sans croiser votre regard. « Il y a un traducteur, rue des Rouages, qui achète les lots dépareillés. Veyran. Calder Veyran. »
+
+C'est seulement en venant ici que vous avez trouvé le bout de papier glissé dans la poche de votre manteau, d'une écriture pressée : *Vous êtes la troisième personne à demander ce livre ce mois-ci. On est venu poser des questions aux deux premières. N'arrivez pas rue des Rouages par l'entrée principale.*
+
+Derrière le comptoir, Maela pose devant vous un verre de quelque chose de chaud que vous n'avez pas commandé. « Offert par la maison », dit-elle tout bas. « Le monsieur sous l'auvent d'en face compte mes fenêtres depuis que vous êtes entré. Un ami à vous ? »
+
+Dehors, un petit crieur de journaux hurle des nouvelles de l'usurpateur du Trône de Cendres et des grands canons dans les forges. Sous l'auvent, un homme en beau manteau gris tourne une page d'un journal que la pluie a déjà détruit.
+
+Que faites-vous ?
+'''
+
+[questions.origin]
+question = "D'où venez-vous ?"
+options = ["La République des Hauts-Ports : vous êtes né sous les lampes de cristal", "L'Empire des Cendres : vous avez grandi entre les cloches des temples et les sirènes d'usine", "La Fédération d'Aicamed : tous ceux que vous connaissiez savaient user de magie", "Les Khanats de la Steppe : vous avez été élevé en selle", "Les Royaumes des Marais : le sud est étrange, et c'est chez vous", "Les Pics du Nord : le froid vous a fait, comme tous ceux que vous aimiez"]
+
+[questions.trade]
+question = "De quoi vivez-vous ?"
+options = ["Chasseur de bunkers : on vous paie pour descendre dans le vieux noir", "Érudit ou traducteur : le papier, c'est le pouvoir, et vous savez le lire", "Marin ou docker : le port vous nourrit, quand il est d'humeur", "Mage sans enseigne : votre noyau arcanique est exercé, votre licence un peu moins", "Courrier de commerce : vous portez des choses, et vous ne les ouvrez pas", "Médecin : vous rafistolez ceux qui paient, et quelques-uns qui ne peuvent pas"]
+
+[questions.hook]
+question = "Qu'est-ce qui vous amène à Highport, et qu'y cherchez-vous ?"

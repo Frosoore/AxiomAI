@@ -1,0 +1,4 @@
+event_id = "second_knock"
+trigger_minute = 110
+title = "The Knocking Moves"
+description = "Three knocks, a pause, three knocks. Everyone hears them this time, in the pipes, in the hull, in the handles of the doors. They are not coming from outside any more. A minute later they come again: four."

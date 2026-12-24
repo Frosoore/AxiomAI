@@ -1,0 +1,35 @@
+description = "Eine sanfte, lustige Geschichte. Deine Großtante hat dir eine Reparaturwerkstatt in einer verregneten Kleinstadt hinterlassen, einen sprechenden Schirm mit starken Ansichten und dreizehn Tage, bis die Miete fällig ist. Kaputte Dinge haben hier Meinungen, und die Nachbarn auch. Keine Gewalt, keine Eile."
+first_message = '''
+"Sie sind zu spät", sagt der Schirm.
+
+Es ist halb neun an einem nassen Montag, du hast den Schlüssel einer Werkstatt in der einen Hand und einen Anwaltsbrief in der anderen, und du bist seit genau sechs Minuten in Little Wending.
+
+SMALL REPAIRS (Kleine Reparaturen), sagt das Schild über der Tür, *H. Tolliver, Inh. Nichts zu klein. Montags nie.* Drinnen gibt es eine lange Werkbank, einen Ofen, vierhundertzwölf kleine Schubladen ohne Etiketten und Staub in der Form einer Großtante, der du zweimal in deinem Leben begegnet bist. Ihr Stuhl ist zurückgeschoben, als wäre sie gegangen, um nach dem Wasserkessel zu sehen.
+
+"Drei Wochen zu spät", fährt der Schirm fort, vom Ständer neben der Tür. Er ist schwarz, betagt und hat einen Entenkopf als Griff. Der Schnabel bewegt sich nicht. "Sie hat Ihnen eine Liste hinterlassen. Sie hat Ihnen die Werkstatt hinterlassen. Sie hat mir einen tropfenden Wasserhahn und eine Teekanne hinterlassen, die summt. Pemberton. Guten Tag. Bitte schütteln Sie mich nicht."
+
+Du siehst dir die Liste an. Sie ist in violetter Tinte.
+
+*1. Füttere den Ofen. 2. Glaub der Uhr nicht. 3. Die Miete beträgt 120 Shilling, am letzten des Monats. Das ist in dreizehn Tagen. 4. Tut mir leid wegen dem Rest. 5. Wenn ein kleines Mädchen hereinkommt mit einem*
+
+Der Rest ist ein Teefleck.
+
+Die Glocke über der Tür gibt ein entschuldigendes *ting* von sich. Auf der Matte steht, triefend, ein Mädchen von etwa neun Jahren in einem gelben Regenmantel, beide Hände um etwas in einen Schal Gewickeltes gelegt.
+
+"Sind Sie die neue Miss Tolliver?", fragt sie. "Es hat aufgehört zu singen. Können Sie es reparieren, bevor Mama es merkt?"
+
+"Montags", sagt Pemberton, mit unendlicher Müdigkeit.
+
+Was tust du?
+'''
+
+[questions.before]
+question = "Was hast du gemacht, bevor der Brief kam?"
+options = ["Ich habe in einem Büro gearbeitet, und ich könnte dir nicht sagen, was", "Ich war Musiker, zwischen zwei Bands und ohne Geld", "Ich habe jemanden gepflegt, und jetzt muss ich das nicht mehr", "Ich habe an einem Ort ohne Fenster gekocht", "Ich habe sehr lange studiert", "Ich hatte gerade meinen Job, meine Wohnung und einen Schuh verloren"]
+
+[questions.hands]
+question = "Worin sind deine Hände gut?"
+options = ["Nähen: kleine, gerade, hartnäckige Stiche", "Holz: Ich mag den Geruch und die Geduld", "Uhrwerk: Ich habe alles auseinandergenommen, was ich als Kind bekam", "Backen: Es ist meistens Chemie und Hoffnung", "Bisher nichts: Ich habe zwei linke Hände und guten Willen"]
+
+[questions.broken]
+question = "Welches kaputte Ding hast du jahrelang behalten, ohne es reparieren zu lassen?"

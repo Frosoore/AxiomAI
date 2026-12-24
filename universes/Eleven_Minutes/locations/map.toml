@@ -1,0 +1,256 @@
+[[locations]]
+location_id = "corvane_shelf"
+name = "The Corvane Shelf"
+scale = "zone"
+description = "A shelf of rock at 2,870 metres, between a glacier and six hundred metres of empty air. Tonight: snow flying sideways, and nothing else."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "hotel"
+name = "Hotel Corvane"
+scale = "district"
+parent_id = "corvane_shelf"
+description = "Stone and larch, twenty rooms, three floors, one owner less than this morning."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "great_hall"
+name = "The Great Hall"
+scale = "poi"
+parent_id = "hotel"
+description = "A high fireplace, a long table, leather armchairs. Odile Marchetti sits in the largest of them under a tablecloth somebody had the decency to fetch."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "cloakroom"
+name = "The Cloakroom"
+scale = "poi"
+parent_id = "hotel"
+description = "A narrow room of hooks and wet boots between the great hall and the office corridor. In the dark, any hand could reach any pocket."
+x = 51
+y = 50
+
+[[locations]]
+location_id = "office"
+name = "Odile's Office"
+scale = "poi"
+parent_id = "hotel"
+description = "A roll-top desk, an iron stove still warm, a tea tray, an open safe. Behind the filing cabinet, a service hatch leads down to the machine room."
+x = 52
+y = 50
+
+[[locations]]
+location_id = "library"
+name = "The Library"
+scale = "poi"
+parent_id = "hotel"
+description = "Mountaineering books, a chessboard with a game under way, a wooden globe as tall as a child, the best armchair in the house worn to the shape of one guest."
+x = 49
+y = 51
+
+[[locations]]
+location_id = "kitchen"
+name = "The Kitchen"
+scale = "poi"
+parent_id = "hotel"
+description = "Copper pans, a big range, a service bell board. Theo cooks here when he is angry, which is often."
+x = 49
+y = 49
+
+[[locations]]
+location_id = "upper_landing"
+name = "The Bedroom Floor"
+scale = "poi"
+parent_id = "hotel"
+description = "A long corridor with a runner that swallows footsteps: the guests' rooms, and at the end Odile's bedroom, door ajar."
+x = 50
+y = 51
+
+[[locations]]
+location_id = "attic_archive"
+name = "The Attic Archive"
+scale = "poi"
+parent_id = "hotel"
+description = "Forty years of ledgers and guest books in wine crates, under a roof that cracks in the wind like a ship."
+x = 51
+y = 51
+
+[[locations]]
+location_id = "machine_room"
+name = "The Machine Room"
+scale = "poi"
+parent_id = "hotel"
+description = "The great wheel of the cable car, motionless; the main breaker; an emergency radio; Ruben's workbench and padlocked tool chest. Cold enough to see your breath."
+x = 53
+y = 49
+
+[[locations]]
+location_id = "platform"
+name = "The Boarding Platform"
+scale = "poi"
+parent_id = "corvane_shelf"
+description = "An open concrete dock over the void where the last cabin sways on its hook. The wind takes your words away. The emergency motor can move it by hand signals and nerve."
+x = 54
+y = 49
+
+[[locations]]
+location_id = "refuge_hut"
+name = "The Old Refuge Hut"
+scale = "poi"
+parent_id = "corvane_shelf"
+description = "A stone climbers' hut a kilometre along a roped path, unlocked by law. A stove, two bunks, a chest. In this storm, twenty dangerous minutes away."
+x = 57
+y = 53
+
+[[connections]]
+source_id = "great_hall"
+target_id = "cloakroom"
+distance_km = 0
+
+[[connections]]
+source_id = "cloakroom"
+target_id = "great_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "cloakroom"
+target_id = "office"
+distance_km = 0
+
+[[connections]]
+source_id = "office"
+target_id = "cloakroom"
+distance_km = 0
+
+[[connections]]
+source_id = "great_hall"
+target_id = "library"
+distance_km = 0
+
+[[connections]]
+source_id = "library"
+target_id = "great_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "great_hall"
+target_id = "kitchen"
+distance_km = 0
+
+[[connections]]
+source_id = "kitchen"
+target_id = "great_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "great_hall"
+target_id = "upper_landing"
+distance_km = 0
+
+[[connections]]
+source_id = "upper_landing"
+target_id = "great_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "upper_landing"
+target_id = "attic_archive"
+distance_km = 0
+
+[[connections]]
+source_id = "attic_archive"
+target_id = "upper_landing"
+distance_km = 0
+
+[[connections]]
+source_id = "office"
+target_id = "machine_room"
+distance_km = 0
+
+[[connections]]
+source_id = "machine_room"
+target_id = "office"
+distance_km = 0
+
+[[connections]]
+source_id = "kitchen"
+target_id = "machine_room"
+distance_km = 0
+
+[[connections]]
+source_id = "machine_room"
+target_id = "kitchen"
+distance_km = 0
+
+[[connections]]
+source_id = "machine_room"
+target_id = "platform"
+distance_km = 0
+
+[[connections]]
+source_id = "platform"
+target_id = "machine_room"
+distance_km = 0
+
+[[connections]]
+source_id = "great_hall"
+target_id = "platform"
+distance_km = 0
+
+[[connections]]
+source_id = "platform"
+target_id = "great_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "platform"
+target_id = "refuge_hut"
+distance_km = 1
+
+[[connections]]
+source_id = "refuge_hut"
+target_id = "platform"
+distance_km = 1
+
+[[connections]]
+source_id = "hotel"
+target_id = "platform"
+distance_km = 0
+
+[[connections]]
+source_id = "platform"
+target_id = "hotel"
+distance_km = 0
+
+[[connections]]
+source_id = "hotel"
+target_id = "great_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "great_hall"
+target_id = "hotel"
+distance_km = 0
+
+[[connections]]
+source_id = "corvane_shelf"
+target_id = "platform"
+distance_km = 0
+
+[[connections]]
+source_id = "platform"
+target_id = "corvane_shelf"
+distance_km = 0
+
+[[connections]]
+source_id = "corvane_shelf"
+target_id = "refuge_hut"
+distance_km = 1
+
+[[connections]]
+source_id = "refuge_hut"
+target_id = "corvane_shelf"
+distance_km = 1

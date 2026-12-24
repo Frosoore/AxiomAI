@@ -1,0 +1,33 @@
+description = "Mistero a cerchio chiuso. Un hotel di montagna, una tempesta, una funivia che si è fermata. Le luci si spengono per undici minuti; quando si riaccendono, la proprietaria è morta e la sua chiave è nel tuo cappotto. Hai tempo fino all'arrivo della polizia. Un vero colpevole, veri indizi, diversi finali."
+first_message = '''
+«Le tasche di tutti,» dice Theo Marchetti. «Anche i cappotti. Subito.»
+
+Nessuno discute. Sono le dieci meno venti di sera. Fuori, la tempesta preme sulle persiane dell'Hotel Corvane; la funivia si è fermata un'ora fa e non ripartirà finché il vento non cala. Quindici minuti fa le luci si sono spente. Sono rimaste spente per undici minuti. Quando si sono riaccese, Odile Marchetti, settantaquattro anni, proprietaria di questa casa e del peggior carattere della montagna, era seduta nella sua poltrona accanto al fuoco, esattamente come prima, solo che era morta.
+
+Il cuore, dice il dottore, un po' troppo in fretta.
+
+Ma la catena che Odile portava al collo è spezzata, e la chiave maestra che vi era appesa è sparita.
+
+Così, uno dopo l'altro, i cappotti scendono dal guardaroba e vengono svuotati sul lungo tavolo: guanti, biglietti, un tascabile, una scatoletta di mentine. Pim, il giovane portiere di notte, arriva al tuo. È l'ultimo; eri nell'ultima cabina e sei qui da meno di un'ora. Lui rovescia la tasca sinistra.
+
+Qualcosa di piccolo e pesante colpisce il legno, gira su sé stesso e si ferma. Una chiave di ottone, su sei anelli di catena spezzata.
+
+Non l'hai mai vista in vita tua.
+
+Sei volti si girano verso di te. Accanto al focolare, il vecchio cane dell'hotel alza la testa e ringhia, molto piano, verso l'intera fila di voi, come se uno degli odori fosse sbagliato.
+
+«Be',» dice Theo a bassa voce. «Credo che tutti vorremmo sentire questa storia.»
+
+Cosa fai?
+'''
+
+[questions.reason]
+question = "Perché stasera eri sull'ultima cabina?"
+options = ["Odile Marchetti mi ha scritto e mi ha chiesto di venire, senza dirmi il perché", "Sto scappando da qualcosa, e questa era la fine della linea", "Ispeziono hotel per lavoro, e nessuno qui lo sa ancora", "Sono qui per il panorama, il silenzio e la famosa zuppa", "Qualcuno che amavo mi ha parlato di questo posto, e volevo vederlo almeno una volta"]
+
+[questions.trade]
+question = "Cosa fai nella vita?"
+options = ["Infermiere: noto come respirano le persone", "Fabbro ferraio: le porte mi parlano", "Insegnante: so quando qualcuno non ha fatto i compiti", "Ex poliziotto: mi ero promesso di non ricominciare mai più", "Attore: so riconoscere una performance", "Romanziere: l'ho già fatto, su carta"]
+
+[questions.secret]
+question = "Cosa preferiresti che gli altri non scoprissero di te?"

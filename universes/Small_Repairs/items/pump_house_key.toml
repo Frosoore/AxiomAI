@@ -1,0 +1,6 @@
+item_id = "pump_house_key"
+name = "Green Iron Key"
+description = "Long, green with age, smelling of river. It fits nothing in the shop, which is itself a kind of information."
+category = "key"
+weight = 0.2
+rarity = "unique"

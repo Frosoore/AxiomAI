@@ -15,7 +15,10 @@ build/
 # (Universe-as-Code source) is versioned — only its compiled cache is not.
 universes/*
 !universes/Myria/
-universes/Myria/.axiom-cache/
+!universes/Eleven_Minutes/
+!universes/Kettle_Station/
+!universes/Small_Repairs/
+universes/*/.axiom-cache/
 vector/
 auto_backups/
 /saves/

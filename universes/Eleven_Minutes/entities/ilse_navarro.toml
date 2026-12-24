@@ -1,0 +1,10 @@
+entity_id = "ilse_navarro"
+entity_type = "npc"
+name = "Doctor Ilse Navarro"
+description = "Fifty-nine, a retired country doctor with short grey hair and very steady hands that are not steady tonight. Dry, honest, bad at lying.\n\nWANTS: to know why Odile Marchetti wrote to her after twelve years.\n\nHIDES: her husband Marc died in cabin 2. And a vial of heart drops is missing from her bag, which she left open in the library before dinner. She recognised the signs on Odile's face, said \"her heart\" because it was true and because she was afraid, and has regretted it since. She will tell someone who asks gently or who already knows about the vial."
+is_active = true
+
+[stats]
+Mood = "shaken, guarded"
+Health = "100"
+Location = "great_hall"

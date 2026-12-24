@@ -1,0 +1,6 @@
+item_id = "council_minutes"
+name = "Folded Council Minutes"
+description = "Four sheets in a clerk's cramped hand: a closed session of the Council of Captains, with names, votes and one offer that was never meant to be written down. Four people would pay for it, and two of them would pay to have it unread."
+category = "document"
+weight = 0.1
+rarity = "unique"

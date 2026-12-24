@@ -1,0 +1,21 @@
+rule_id = "air_restored"
+priority = 10
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Air"
+comparator = ">="
+value = 25
+
+[[conditions.clauses]]
+stat = "Atmosphere"
+comparator = "=="
+value = "Thin"
+
+[[actions]]
+type = "set_status"
+stat = "Atmosphere"
+value = "Breathable"

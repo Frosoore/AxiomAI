@@ -1,0 +1,6 @@
+item_id = "repair_kit"
+name = "Hester's Roll of Tools"
+description = "Needles, tweezers, a tiny hammer, fish glue, forty kinds of thread. Each tool sits in a pocket cut to its shape and is cross if put in another."
+category = "tool"
+weight = 1.1
+rarity = "uncommon"

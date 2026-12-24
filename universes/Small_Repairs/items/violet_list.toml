@@ -1,0 +1,6 @@
+item_id = "violet_list"
+name = "Hester's List"
+description = "Five lines in violet ink, the fifth of them drowned in tea. Held up to the light, the stain is not quite random."
+category = "document"
+weight = 0.01
+rarity = "unique"

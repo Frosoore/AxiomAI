@@ -1,0 +1,10 @@
+entity_id = "lucan_ferrow"
+entity_type = "npc"
+name = "Captain Lucan Ferrow"
+description = "Youngest of the nine who sit on the Council of Captains; three steamship lines, one silver-topped cane, a gift for remembering the names of servants. Charming, tireless, sincerely convinced that the Republic will burn if it does not get guns of its own.\n\nWANTS: the Council's vote for emergency powers over the harbour, and his missing secretary found quietly.\n\nSECRET: he is buying a second set of the Coalition's guns behind the Council's back. He has not asked what the Coalition is searching for in his city, because he suspects he would have to refuse. He would rather buy an enemy than bury one, and he pays well."
+is_active = true
+
+[stats]
+Demeanor = "charming, driven"
+Health = "100"
+Location = "council_hall"

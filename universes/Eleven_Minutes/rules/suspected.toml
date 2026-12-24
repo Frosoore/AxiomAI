@@ -1,0 +1,26 @@
+rule_id = "suspected"
+priority = 10
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Trust"
+comparator = ">"
+value = 10
+
+[[conditions.clauses]]
+stat = "Trust"
+comparator = "<"
+value = 70
+
+[[conditions.clauses]]
+stat = "Standing"
+comparator = "!="
+value = "Under suspicion"
+
+[[actions]]
+type = "set_status"
+stat = "Standing"
+value = "Under suspicion"

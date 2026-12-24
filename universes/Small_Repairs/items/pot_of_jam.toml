@@ -1,0 +1,6 @@
+item_id = "pot_of_jam"
+name = "Pot of Plum Jam"
+description = "Legal tender in Little Wending. Worth about four shillings, or one honest answer."
+category = "consumable"
+weight = 0.5
+rarity = "common"

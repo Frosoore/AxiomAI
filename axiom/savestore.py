@@ -226,6 +226,8 @@ def create_save(
             ).fetchone()
             first_message = str(row["value"] if row and row["value"] else "").strip()
             if first_message:
+                from axiom.translations import translated_text
+                first_message = translated_text(conn, "first_message", first_message).strip()
                 variants = [
                     v.strip() for v in
                     re.split(r"\s*---VARIANT---\s*", first_message, flags=re.IGNORECASE)

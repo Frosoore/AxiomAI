@@ -1,0 +1,236 @@
+[[locations]]
+location_id = "ring_space"
+name = "The Rings of Brannoch"
+scale = "zone"
+description = "Slow bright ice in every direction, and below it a planet the colour of weak tea. No sound at all."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "station"
+name = "Kettle Station"
+scale = "district"
+parent_id = "ring_space"
+description = "Four rings on a spine, thirty-one years old, and losing air."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "ring_one_quarters"
+name = "Crew Quarters, Ring One"
+scale = "poi"
+parent_id = "station"
+description = "Six bunks with curtains, six lives pinned to the walls. Yours is the one nearest the spine."
+x = 49
+y = 50
+
+[[locations]]
+location_id = "galley"
+name = "The Galley"
+scale = "poi"
+parent_id = "station"
+description = "One table bolted to the floor, seven mugs, a coffee machine held together by affection. All quarrels end here, or start here."
+x = 49
+y = 51
+
+[[locations]]
+location_id = "spine"
+name = "The Spine"
+scale = "poi"
+parent_id = "station"
+description = "The long central corridor, handrails on all sides, four bulkhead doors. Things drift here when the pressure is wrong."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "control_room"
+name = "The Control Room, Ring Two"
+scale = "poi"
+parent_id = "station"
+description = "Two chairs, forty screens, nine of them working. Doors, power, radio and the brass bell nobody has ever had to ring."
+x = 50
+y = 51
+
+[[locations]]
+location_id = "sick_bay"
+name = "The Sick Bay, Ring Two"
+scale = "poi"
+parent_id = "station"
+description = "Two cots, a locked cabinet, and behind a curtain three cold-sleep pods that the crew prefers not to count."
+x = 50
+y = 52
+
+[[locations]]
+location_id = "greenhouse"
+name = "The Greenhouse, Ring Three"
+scale = "poi"
+parent_id = "station"
+description = "Tomatoes, beans, a lemon tree with a name. Half the station's air is made here. There is a hole in the outer wall the size of an egg."
+x = 51
+y = 50
+
+[[locations]]
+location_id = "furnace_hall"
+name = "The Furnace Hall, Ring Four"
+scale = "poi"
+parent_id = "station"
+description = "The Kettle itself, three storeys of black iron and pipes, going cold for the first time in years. It ticks as it cools. Sometimes it ticks in rhythm."
+x = 52
+y = 50
+
+[[locations]]
+location_id = "workshop"
+name = "The Workshop, Ring Four"
+scale = "poi"
+parent_id = "station"
+description = "Every tool in its painted outline, a 3D press, a bin of parts that will be useful one day."
+x = 52
+y = 51
+
+[[locations]]
+location_id = "airlock"
+name = "The Main Airlock"
+scale = "poi"
+parent_id = "station"
+description = "Four suits on hooks, one of them patched twice. A tether reel. A small window with a very large view."
+x = 50
+y = 49
+
+[[locations]]
+location_id = "barge_patience"
+name = "The Ore Barge Patience"
+scale = "poi"
+parent_id = "ring_space"
+description = "A dark hull turning slowly, frost on every window. Full tanks, tinned peaches, one good engine, and a captain who stayed at his post."
+x = 58
+y = 46
+
+[[connections]]
+source_id = "spine"
+target_id = "ring_one_quarters"
+distance_km = 0
+
+[[connections]]
+source_id = "ring_one_quarters"
+target_id = "spine"
+distance_km = 0
+
+[[connections]]
+source_id = "spine"
+target_id = "galley"
+distance_km = 0
+
+[[connections]]
+source_id = "galley"
+target_id = "spine"
+distance_km = 0
+
+[[connections]]
+source_id = "ring_one_quarters"
+target_id = "galley"
+distance_km = 0
+
+[[connections]]
+source_id = "galley"
+target_id = "ring_one_quarters"
+distance_km = 0
+
+[[connections]]
+source_id = "spine"
+target_id = "control_room"
+distance_km = 0
+
+[[connections]]
+source_id = "control_room"
+target_id = "spine"
+distance_km = 0
+
+[[connections]]
+source_id = "control_room"
+target_id = "sick_bay"
+distance_km = 0
+
+[[connections]]
+source_id = "sick_bay"
+target_id = "control_room"
+distance_km = 0
+
+[[connections]]
+source_id = "spine"
+target_id = "greenhouse"
+distance_km = 0
+
+[[connections]]
+source_id = "greenhouse"
+target_id = "spine"
+distance_km = 0
+
+[[connections]]
+source_id = "spine"
+target_id = "furnace_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "furnace_hall"
+target_id = "spine"
+distance_km = 0
+
+[[connections]]
+source_id = "furnace_hall"
+target_id = "workshop"
+distance_km = 0
+
+[[connections]]
+source_id = "workshop"
+target_id = "furnace_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "spine"
+target_id = "airlock"
+distance_km = 0
+
+[[connections]]
+source_id = "airlock"
+target_id = "spine"
+distance_km = 0
+
+[[connections]]
+source_id = "workshop"
+target_id = "airlock"
+distance_km = 0
+
+[[connections]]
+source_id = "airlock"
+target_id = "workshop"
+distance_km = 0
+
+[[connections]]
+source_id = "airlock"
+target_id = "barge_patience"
+distance_km = 9
+
+[[connections]]
+source_id = "barge_patience"
+target_id = "airlock"
+distance_km = 9
+
+[[connections]]
+source_id = "airlock"
+target_id = "ring_space"
+distance_km = 1
+
+[[connections]]
+source_id = "ring_space"
+target_id = "airlock"
+distance_km = 1
+
+[[connections]]
+source_id = "station"
+target_id = "spine"
+distance_km = 0
+
+[[connections]]
+source_id = "spine"
+target_id = "station"
+distance_km = 0

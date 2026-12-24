@@ -1,0 +1,6 @@
+item_id = "burnt_corner"
+name = "Burnt Corner of a Letter"
+description = "A triangle of good paper, brown at the edges, in Odile's upright hand: '...I gave the order myself, and he wrote what I paid him to wr...'"
+category = "clue"
+weight = 0.01
+rarity = "unique"

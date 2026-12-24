@@ -1,0 +1,35 @@
+description = "Un cuento amable y divertido. Tu tía abuela te ha dejado un taller de reparaciones en un pueblecito lluvioso, un paraguas parlante con opiniones firmes, y trece días antes de que venza el alquiler. Las cosas rotas tienen opiniones aquí, y también los vecinos. Sin violencia, sin prisa."
+first_message = '''
+"Llegas tarde", dice el paraguas.
+
+Son las ocho y media de un lunes lluvioso, tienes la llave de una tienda en una mano y una carta de un notario en la otra, y llevas exactamente seis minutos en Little Wending.
+
+SMALL REPAIRS (Pequeñas Reparaciones), dice el letrero sobre la puerta, *H. Tolliver, prop.* Nada es demasiado pequeño. Lunes no. Dentro hay un largo banco de trabajo, una estufa, cuatrocientas doce cajitas sin etiqueta, y polvo con la forma de una tía abuela a la que viste dos veces en tu vida. Su silla está retirada como si hubiera ido a ver lo del hervidor.
+
+"Tres semanas tarde", prosigue el paraguas, desde el paragüero junto a la puerta. Es negro, viejo, y tiene cabeza de pato como mango. El pico no se mueve. "Te dejó una lista. Te dejó la tienda. Me dejó a mí con un grifo que gotea y una tetera que tararea. Pemberton. Mucho gusto. Por favor, no me sacudas."
+
+Miras la lista. Está escrita en tinta violeta.
+
+*1. Alimenta la estufa. 2. No creas en el reloj. 3. El alquiler son 120 chelines, el último día del mes. Eso es dentro de trece días. 4. Siento lo del resto. 5. Si entra una niña pequeña con un...*
+
+El resto es una mancha de té.
+
+El timbre de la puerta da un *ting* de disculpa. En el felpudo, chorreando, está una niña de unos nueve años con un impermeable amarillo, con las dos manos ahuecadas alrededor de algo envuelto en una bufanda.
+
+"¿Eres la nueva señorita Tolliver?", pregunta. "Ha dejado de cantar. ¿Puedes arreglarlo antes de que mamá se entere?"
+
+"Los lunes", dice Pemberton, con infinita fatiga.
+
+¿Qué haces?
+'''
+
+[questions.before]
+question = "¿Qué hacías antes de que llegara la carta?"
+options = ["Trabajaba en una oficina, y no sabría decir en qué", "Era músico, entre dos bandas y sin dinero", "Cuidaba de alguien, y ahora ya no hace falta", "Cocinaba en un sitio sin ventanas", "Estudié durante mucho tiempo", "Acababa de perder mi trabajo, mi piso y un zapato"]
+
+[questions.hands]
+question = "¿Qué se te da bien con las manos?"
+options = ["Coser: puntadas pequeñas, rectas y tozudas", "Madera: me gusta el olor y la paciencia", "Mecánica de relojes: de pequeño desmontaba todo lo que me regalaban", "Repostería: es sobre todo química y esperanza", "Nada, hasta ahora: manos torpes y buena voluntad"]
+
+[questions.broken]
+question = "¿Qué cosa rota has conservado durante años sin haberla reparado?"

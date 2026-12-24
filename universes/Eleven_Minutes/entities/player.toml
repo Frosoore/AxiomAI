@@ -1,0 +1,13 @@
+entity_id = "player"
+entity_type = "player"
+description = "The guest who came up with the last cabin. Their name, trade and reasons are chosen when the game starts. Innocent."
+is_active = true
+
+[stats]
+Health = "100"
+Composure = "70"
+Trust = "30"
+Proof = "0"
+Warmth = "100"
+Standing = "Under suspicion"
+Location = "great_hall"

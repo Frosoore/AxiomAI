@@ -1,0 +1,16 @@
+rule_id = "no_air"
+priority = 1
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Air"
+comparator = "<="
+value = 0
+
+[[actions]]
+type = "stat_change"
+stat = "Health"
+delta = -25

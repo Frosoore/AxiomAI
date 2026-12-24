@@ -1,0 +1,23 @@
+[[questions]]
+setup_id = "before"
+question = "What did you do before the letter came?"
+type = "single_choice"
+options = ["I worked in an office, and I could not tell you at what", "I was a musician, between two bands and no money", "I looked after someone, and now I do not have to any more", "I cooked in a place with no windows", "I studied for a very long time", "I had just lost my job, my flat and one shoe"]
+max_selections = 1
+priority = 0
+
+[[questions]]
+setup_id = "hands"
+question = "What are your hands good at?"
+type = "single_choice"
+options = ["Sewing: small, straight, stubborn stitches", "Wood: I like the smell, and the patience", "Clockwork: I took apart everything I was given as a child", "Pastry: it is mostly chemistry and hope", "Nothing, so far: I am all thumbs and good will"]
+max_selections = 1
+priority = 1
+
+[[questions]]
+setup_id = "broken"
+question = "What broken thing have you kept for years without having it mended?"
+type = "text"
+options = []
+max_selections = 1
+priority = 2

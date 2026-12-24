@@ -1,0 +1,9 @@
+entity_id = "mr_pemberton"
+entity_type = "npc"
+name = "Pemberton"
+description = "An umbrella: black silk, eleven good ribs and one with a grudge, a duck's head for a handle. He has kept four generations of Tollivers dry and disapproved of most of it. Dignified, dry in every sense, secretly sentimental. He insists on being carried, not swung.\n\nWANTS: a proper repair of his seventh rib; Hester back; and, though he would deny it under oath, to see the sea.\n\nHIDES: he knows Hester left of her own free will, at night, in the rain, without him. She said it was because where she was going he would tell her the truth. He is deeply hurt, and will admit it on about the third kind question. He forgets a word now and then, and covers it with sarcasm."
+is_active = true
+
+[stats]
+Mood = "disapproving, fond"
+Location = "the_shop"

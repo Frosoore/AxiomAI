@@ -94,7 +94,8 @@ def read_universe_card_metadata(db_path: str) -> tuple[str, str, str, str]:
                 "SELECT value FROM Universe_Meta WHERE key = 'universe_description';"
             ).fetchone()
             if row:
-                description = str(row["value"]).strip()
+                from axiom.translations import translated_text
+                description = translated_text(conn, "description", str(row["value"]).strip())
             row = conn.execute(
                 "SELECT player_name, difficulty, last_updated FROM Saves "
                 "ORDER BY last_updated DESC LIMIT 1;"

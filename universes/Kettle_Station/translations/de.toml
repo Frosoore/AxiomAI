@@ -1,0 +1,29 @@
+description = "Überleben im All. Sechs Menschen kochen Eis am Rand der Ringe eines Planeten, und etwas ist gerade durch die Hülle geschlagen. Zähle die Luft, repariere, was repariert werden kann, finde heraus, was dich getroffen hat und warum es jetzt klopft. Spannung, Staunen, schwierige Entscheidungen."
+first_message = '''
+Du wachst auf, weil das Geräusch aufgehört hat.
+
+Elf Monate an Bord der Kettle Station, und es gab immer ein Geräusch: Pumpen, Ventilatoren, der Ofen, der das Eis immer wieder umwälzt wie ein Steinchen im Schuh. Jetzt ist nichts mehr. Dann tun deine Ohren weh, und du verstehst.
+
+"Guten Morgen", sagt TANSY durch das Gitter über deiner Koje, mit der Stimme, die es für das Frühstücksmenü verwendet. "Es ist sechs Uhr zwölf. Bitte seien Sie nicht beunruhigt. Etwas ist durch Ring Drei geschlagen. Luft verlässt das Gewächshaus mit einer Geschwindigkeit, die ich als lebhaft bezeichnen würde. Die Schottentür hätte schließen sollen. Sie hat es nicht getan. Sie sind die nächste Person dazu, vierzig Meter entfernt."
+
+Die roten Lampen gehen im Korridor an. Ein Pantoffel treibt langsam an deinem Gesicht vorbei, in Richtung des Lecks.
+
+"Ich sollte hinzufügen", sagt TANSY, "dass Juno im Gewächshaus ist. Auf dieser Seite des Lochs, vorerst. Sie hält sich an einem Tomatengestell fest und ruft Ihren Namen."
+
+Neben deiner Koje: ein Flickzeug so groß wie eine Brotdose, eine Atemmaske für zehn Minuten, eine Brechstange. Links der Korridor, der Wind und die Tür, die nicht schließen will. Rechts der Kontrollraum, von wo aus die Tür möglicherweise mit Gewalt geschlossen werden könnte, wenn Strom da ist.
+
+Irgendwo weit hinter der Wand, sehr regelmäßig, klopft etwas dreimal.
+
+Was tust du?
+'''
+
+[questions.trade]
+question = "Was ist deine Aufgabe an Bord der Kettle Station?"
+options = ["Zweiter Ingenieur: Ich repariere, worüber Tomasz schimpft", "Anzugtechniker: Draußen ist mein Büro", "Funk und Navigation: Zuhören ist mein Beruf", "Biologe mit einem schlechten Vertrag: Offiziell gieße ich Bohnen", "Frachtarbeiter: Ich weiß, wo alles ist und was fehlt", "Pilot ohne Schiff: am Boden, und ich rede nicht darüber"]
+
+[questions.reason]
+question = "Warum hast du dich für ein Jahr in den Ringen verpflichtet?"
+options = ["Wegen des Geldes: Jemand zählt darauf", "Um so weit wie möglich weg von etwas zu sein, das ich getan habe", "Wegen der Aussicht, ehrlich", "Weil jemand, den ich liebte, hier einmal gearbeitet hat", "Es war das oder das Gefängnis"]
+
+[questions.keepsake]
+question = "Welchen kleinen persönlichen Gegenstand bewahrst du neben deiner Koje auf?"
