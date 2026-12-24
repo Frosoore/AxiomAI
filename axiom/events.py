@@ -133,7 +133,8 @@ class EventSourcer:
         new_payload: dict[str, Any],
     ) -> bool:
         """Update the payload of an event identified by save_id, turn_id, and event_type.
-        """
+
+        A narration changed this way is announced to the mods (`axiom.edits`)."""
         payload_json = json.dumps(new_payload)
         with get_connection(self._db_path) as conn:
             cursor = conn.execute(
@@ -146,6 +147,9 @@ class EventSourcer:
             )
             updated = cursor.rowcount > 0
             conn.commit()
+        if updated and event_type == "narrative_text":
+            from axiom.edits import notify_narrative_edited
+            notify_narrative_edited(self._db_path, save_id, turn_id, new_payload)
         return updated
 
     def append_events_batch(

@@ -1194,18 +1194,6 @@ class TabletopView(HardcoreMixin, QWidget):
             
             # Start database update
             self._db_worker.update_event_payload(self._save_id, turn_id, event_type, new_payload)
-            
-            # Start vector update in the background (only if narrative_text)
-            if event_type == "narrative_text" and self._vector_memory is not None:
-                from workers.vector_worker import VectorUpdateWorker
-                self._vector_update_worker = VectorUpdateWorker(
-                    self._vector_memory,
-                    self._save_id,
-                    turn_id,
-                    new_text,
-                    chunk_type="narrative"
-                )
-                self._vector_update_worker.start()
 
     @Slot(bool)
     def _on_event_payload_updated(self, success: bool) -> None:

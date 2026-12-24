@@ -239,5 +239,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `phase-2-companion` | ✅ | Le héros compagnon est un mod (`axiom.companion`, 2026-12-24), hook `axiom.kernel:collect_intents` (TICKET-145) |
 | `phase-2-tables-des-mods` | ✅ | Chaque mod crée ses propres tables (2026-12-24), clé `create` de `[storage]` (TICKET-136) |
 | `phase-2-noyau-neutre` | ✅ | `axiom/kernel/` ne connaît plus ni LLM ni jeu de rôle (2026-12-24) ; créateur de mods dans `axiom.mod_creator` (TICKET-111) |
+| `phase-2-hooks-hors-tour` | ✅ | Les mods sont prévenus des éditions hors tour (2026-12-24), `axiom/edits.py` (TICKET-133) |
 
 

@@ -461,6 +461,11 @@ def apply_correction(
         raise SaveError(f"Correction failed (invalid reference?): {exc}") from exc
 
     sourcer.rebuild_state_cache(save_id, force_full=True)
+    from axiom.edits import notify_state_edited
+    from axiom.storage_registry import get_state_sections
+    parts = ["entities"] if events else []
+    parts += [p for p in ("session_lore", *(s.section for s in get_state_sections())) if p in patch]
+    notify_state_edited(db_path, save_id, turn_id, parts)
     return turn_id
 
 

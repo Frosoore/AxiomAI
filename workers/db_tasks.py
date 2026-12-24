@@ -251,22 +251,16 @@ class UpdateVariantTask(BaseDbTask):
             
             if not row:
                 raise ValueError("Event not found for variant update.")
-            
-            payload_data = json.loads(row[0])
-            if not isinstance(payload_data, dict) or "variants" not in payload_data:
-                text = payload_data.get("text", "") if isinstance(payload_data, dict) else str(payload_data)
-                payload_data = {"active": 0, "variants": [text]}
-            
-            payload_data["active"] = self.index
-            new_text = payload_data["variants"][self.index]
-            
-            conn.execute(
-                "UPDATE Event_Log SET payload = ? "
-                "WHERE save_id = ? AND turn_id = ? AND event_type = 'narrative_text';",
-                (json.dumps(payload_data), self.save_id, self.turn_id)
-            )
-            
-            conn.commit()
+
+        payload_data = json.loads(row[0])
+        if not isinstance(payload_data, dict) or "variants" not in payload_data:
+            text = payload_data.get("text", "") if isinstance(payload_data, dict) else str(payload_data)
+            payload_data = {"active": 0, "variants": [text]}
+        payload_data["active"] = self.index
+        new_text = payload_data["variants"][self.index]
+        EventSourcer(self.db_path).update_event_payload(
+            self.save_id, self.turn_id, "narrative_text", payload_data
+        )
         return new_text
 
 

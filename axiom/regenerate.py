@@ -19,6 +19,8 @@ import sqlite3
 from typing import Any, Callable
 
 from axiom.backends.base import LLMBackend
+from axiom.edits import active_text
+from axiom.events import EventSourcer
 from axiom.prompts import DEFAULT_VERBOSITY_LEVEL
 from axiom.logger import logger
 from axiom.schema import get_connection
@@ -42,17 +44,7 @@ def history_to_messages(history: list[dict]) -> list[dict]:
             else:
                 messages.append({"role": "user", "content": text})
         elif etype == "narrative_text":
-            if isinstance(payload, dict) and "variants" in payload:
-                variants = payload.get("variants") or [""]
-                active = int(payload.get("active", 0) or 0)
-                if active < 0 or active >= len(variants):
-                    active = 0
-                text = variants[active]
-            elif isinstance(payload, dict):
-                text = payload.get("text", "")
-            else:
-                text = str(payload)
-            messages.append({"role": "assistant", "content": text})
+            messages.append({"role": "assistant", "content": active_text(payload)})
     return messages
 
 
@@ -185,18 +177,11 @@ def append_variant(db_path: str, save_id: str, turn_id: int, text: str) -> bool:
         if not row:
             return False
 
-        payload = json.loads(row[0])
-        if not isinstance(payload, dict) or "variants" not in payload:
-            old = payload.get("text", "") if isinstance(payload, dict) else str(payload)
-            payload = {"active": 0, "variants": [old]}
+    payload = json.loads(row[0])
+    if not isinstance(payload, dict) or "variants" not in payload:
+        old = payload.get("text", "") if isinstance(payload, dict) else str(payload)
+        payload = {"active": 0, "variants": [old]}
 
-        payload["variants"].append(text)
-        payload["active"] = len(payload["variants"]) - 1
-
-        conn.execute(
-            "UPDATE Event_Log SET payload = ? WHERE save_id = ? AND turn_id = ? "
-            "AND event_type = 'narrative_text';",
-            (json.dumps(payload), save_id, turn_id),
-        )
-        conn.commit()
-    return True
+    payload["variants"].append(text)
+    payload["active"] = len(payload["variants"]) - 1
+    return EventSourcer(db_path).update_event_payload(save_id, turn_id, "narrative_text", payload)

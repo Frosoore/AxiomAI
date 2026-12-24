@@ -750,8 +750,7 @@ class Session:
 
         from axiom.regenerate import regenerate_variant
 
-        captured_epoch = self.epoch
-        text = regenerate_variant(
+        return regenerate_variant(
             self._llm,
             self._db_path,
             self._save_id,
@@ -770,14 +769,6 @@ class Session:
             config=cfg,
             mode=self._mode,
         )
-        if self._vector_memory is not None and hasattr(self._vector_memory, "update_turn_narrative"):
-            with self._epoch_manager.guarded_write(captured_epoch) as valid:
-                if valid:
-                    try:
-                        self._vector_memory.update_turn_narrative(self._save_id, turn_id, text)
-                    except Exception as exc:
-                        logger.debug("Could not update vector_memory after regenerate_variant: %s", exc)
-        return text
 
     def _read_state_cache(self) -> dict[str, dict[str, str]]:
         """Read materialised stats straight from State_Cache (no rebuild).

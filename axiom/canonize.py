@@ -179,6 +179,9 @@ def _insert_session_canon(
             existing_lore.add(name.lower())
             inserted["lore"] += 1
         conn.commit()
+    from axiom.edits import notify_state_edited
+    parts = {"entities": inserted["entities"], "session_lore": inserted["lore"]}
+    notify_state_edited(save_db, target_save_id, int(origin_turn), [p for p, n in parts.items() if n])
     return inserted
 
 

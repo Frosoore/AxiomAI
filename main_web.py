@@ -2548,14 +2548,6 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
                         events.update_event_payload(ACTIVE_SESSION._save_id, turn_id, "narrative_text", edited_payload)
 
-                        if ACTIVE_SESSION._vector_memory is not None:
-                            try:
-                                ACTIVE_SESSION._vector_memory.update_turn_narrative(
-                                    ACTIVE_SESSION._save_id, turn_id, new_text, "narrative"
-                                )
-                            except Exception:
-                                logger.warning("Vector memory update failed on message edit.", exc_info=True)
-
                         snapshot = build_session_snapshot()
 
                 self.send_json(snapshot)

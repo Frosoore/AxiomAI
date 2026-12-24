@@ -281,6 +281,17 @@ def on_after_step(ctx: Any) -> None:
         _embed()
 
 
+def on_narrative_edited(edit: Any) -> None:
+    """Hook: axiom.session:on_narrative_edited. The memory keeps the text the player sees."""
+    svc = get_rag_service()
+    if not svc._has_existing_store(edit.save_id):
+        return
+    try:
+        svc.get_vector_memory(edit.save_id).update_turn_narrative(edit.save_id, edit.turn_id, edit.text)
+    except Exception as exc:
+        logger.warning("[axiom.rag] Memory not updated after an edit: %s", exc)
+
+
 def init(ctx: ModContext) -> None:
     """Entry point for axiom.rag mod."""
     svc = get_rag_service()
@@ -291,6 +302,7 @@ def init(ctx: ModContext) -> None:
 
     # Register turn hook
     ctx.register_hook("axiom.step:after_step", on_after_step)
+    ctx.register_hook("axiom.session:on_narrative_edited", on_narrative_edited)
 
     # External store: rolled back by the engine after the SQL rewind is
     # committed; unregistered when the mod is disabled.

@@ -211,5 +211,5 @@ Les corrections issues des passes d'audit ligne par ligne ont été exécutées 
 2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : ne pas publier tant que le mode headless sans dossier `mods/` ne dispose pas d'un repli minimal ou de mods de base embarqués.
 3. **Licence & Store distant (`S2`, `S3`)** : question juridique ouverte (`docs/licensing_mods.md`), pas de serveur de store déployé, pas de commande `uninstall`.
 4. **Fonctionnalités / UX différées** : section déclarative `[schema]` dans `mod.toml` (`0e`, `TICKET-113`), harnais golden dans `axiom mod test` (`C3`), génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).
-5. **Écarts à la vision relevés le 2026-12-18** : politique `events` (TICKET-132) ; hooks hors tour `on_state_edited`/`on_narrative_edited` (§6.1, TICKET-133) ; activation à chaud (D-5, TICKET-134).
+5. **Écarts à la vision relevés le 2026-12-18** : politique `events` (TICKET-132) ; activation à chaud (D-5, TICKET-134).
 

@@ -14,7 +14,8 @@ provides = ["vector_memory"]
 
 [contributes]
 hooks = [
-    "axiom.step:after_step"
+    "axiom.step:after_step",
+    "axiom.session:on_narrative_edited"
 ]
 slots = [
     "axiom.turn:prompt_sections"

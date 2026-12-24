@@ -75,7 +75,6 @@ class HardcoreMixin:
             getattr(self, "_narrative_worker", None),
             getattr(self, "_db_worker", None),
             getattr(self, "_vector_init_worker", None),
-            getattr(self, "_vector_update_worker", None),
             getattr(self, "_vector_worker", None),
         ]:
             if worker is not None and hasattr(worker, "isRunning") and worker.isRunning():
