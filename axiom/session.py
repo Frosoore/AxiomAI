@@ -195,6 +195,11 @@ class Session:
         self._db_path = str(universe_path)
         self._save_id = save_id
         try:
+            from axiom.savestore import recover_interrupted_edit
+            recover_interrupted_edit(self._db_path)
+        except Exception:
+            logger.exception("Interrupted edit of %s not undone; session continues", self._db_path)
+        try:
             from axiom.schema import migrate_schema
             migrate_schema(self._db_path)
         except Exception:
@@ -319,7 +324,9 @@ class Session:
             logger.debug("stat dynamics classify-on-start skipped", exc_info=True)
         self._events = EventSourcer(self._db_path)
         self._checkpoints = CheckpointManager(self._db_path)
+        self._heal_state_cache()
         self._turn_id = get_max_turn_id(self._db_path, save_id)
+        self._journal_turn = self._turn_id  # last turn of the file this session has seen
         self._intent_pool: dict[str, str] = {}
         self._entity_names: dict[str, str] | None = None
         self._last_lore_hits: list[dict] = []
@@ -328,6 +335,13 @@ class Session:
         self.last_auto_canonize: dict | None = None
         from axiom.epoch import get_session_epoch_manager
         self._epoch_manager = get_session_epoch_manager(save_id)
+
+    def _heal_state_cache(self) -> None:
+        """A rewind or a correction cut short (process killed) left the stats to rebuild."""
+        try:
+            self._events.read_all_stats(self._save_id)
+        except Exception:
+            logger.exception("Stats of save %s not rebuilt; session continues", self._save_id)
 
     def _resolve_time_llm(self, default_llm: LLMBackend) -> LLMBackend:
         """Construit le backend du Timekeeper depuis la config (réglage « Time
@@ -402,6 +416,12 @@ class Session:
 
         # A rewind while the AI writes makes this turn obsolete: checked before the commit.
         started_epoch = self.epoch
+
+        # The same game open twice (two windows): play after what the other one played.
+        journal_turn = get_max_turn_id(self._db_path, self._save_id)
+        if journal_turn != self._journal_turn:
+            self._turn_id = self._journal_turn = journal_turn
+            self._entity_names = None
 
         # Capture current pool and step turn_id
         old_turn_id = self._turn_id
@@ -481,6 +501,16 @@ class Session:
                             "The game went back while this turn was being written: the turn is dropped."
                         )
                     with get_connection(self._db_path) as conn:
+                        conn.execute("BEGIN IMMEDIATE;")  # no one writes between check and commit
+                        written = conn.execute(
+                            "SELECT COALESCE(MAX(turn_id), 0) FROM Event_Log WHERE save_id = ?;",
+                            (self._save_id,),
+                        ).fetchone()[0]
+                        if written != journal_turn:
+                            from axiom.backends.base import GenerationCancelled
+                            raise GenerationCancelled(
+                                "This game was played in another window meanwhile: send your message again."
+                            )
                         result.batch.commit_all(conn, self._save_id, self._turn_id)
         except BaseException:
             if not getattr(getattr(result, "batch", None), "committed", False):
@@ -491,6 +521,8 @@ class Session:
                 self._intent_pool.update(intents)
             raise
 
+
+        self._journal_turn = get_max_turn_id(self._db_path, self._save_id)
 
         # Periodic snapshot
         if self._turn_id > 0 and self._turn_id % _SNAPSHOT_INTERVAL_TURNS == 0:
@@ -680,12 +712,9 @@ class Session:
 
         If the new turn fails or is cancelled, the game is put back as it was.
         """
-        import tempfile
-        from axiom.savestore import _sqlite_snapshot_copy
+        from axiom.savestore import _sqlite_snapshot_copy, set_aside_for_edit
 
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            before = Path(tmp) / "before.db"
-            _sqlite_snapshot_copy(Path(self._db_path), before)
+        with set_aside_for_edit(self._db_path, turn_id) as before:
             self.rewind(turn_id - 1)
             try:
                 return self.take_turn(player_input, **turn_options)
@@ -694,7 +723,7 @@ class Session:
                 _sqlite_snapshot_copy(before, Path(self._db_path))
                 self._intent_pool.clear()
                 self._entity_names = None
-                self._turn_id = get_max_turn_id(self._db_path, self._save_id)
+                self._turn_id = self._journal_turn = get_max_turn_id(self._db_path, self._save_id)
                 self._remember_turns_after(turn_id - 1)
                 raise
 

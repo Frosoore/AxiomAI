@@ -18,12 +18,14 @@ import shutil
 import sqlite3
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 from axiom.compile import (
     CACHE_DB_NAME,
     CACHE_DIRNAME,
     CACHE_HASH_NAME,
+    CompileError,
     compile_universe,
     hash_directory,
 )
@@ -183,7 +185,7 @@ def detect_format(axiom_path: str | Path) -> str:
     try:
         with zipfile.ZipFile(str(axiom_path), "r") as zf:
             names = set(zf.namelist())
-    except (zipfile.BadZipFile, OSError) as exc:
+    except Exception as exc:
         raise PackageError(f"Unreadable .axiom archive: {exc}") from exc
     if _V2_MARKER in names:
         return "v2"
@@ -222,7 +224,8 @@ def unpack_universe(axiom_path: str | Path, dest_root: str | Path) -> Path:
         return _import_v1(axiom_path, dest_root, name)
     except BaseException as exc:
         shutil.rmtree(dest_root / name, ignore_errors=True)  # the name was free: only our copy
-        if isinstance(exc, (zipfile.BadZipFile, UnicodeDecodeError, KeyError, TypeError, AttributeError)):
+        # A damaged zip fails in many ways (zlib, unknown compression, wrong types...).
+        if isinstance(exc, Exception) and not isinstance(exc, (PackageError, CompileError, OSError)):
             raise PackageError(f"Unreadable .axiom archive: {exc}") from exc
         raise
 
@@ -258,10 +261,12 @@ def _archive_universe_name(axiom_path: Path, fmt: str) -> str | None:
                 meta = json.loads(zf.read("universe_meta.json").decode("utf-8"))
                 raw = meta.get("universe_name", "")
     except (KeyError, OSError, zipfile.BadZipFile, json.JSONDecodeError,
-            tomllib.TOMLDecodeError, UnicodeDecodeError):
+            tomllib.TOMLDecodeError, UnicodeDecodeError, zlib.error,
+            NotImplementedError, RuntimeError, AttributeError, TypeError, ValueError):
         return None
     safe = "".join(c if c.isalnum() or c in "_ -" else "_" for c in str(raw)).strip()
     safe = safe.replace(" ", "_")
+    safe = safe.encode("utf-8")[:120].decode("utf-8", errors="ignore")  # longest folder name
     return safe or None
 
 

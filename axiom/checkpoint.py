@@ -78,7 +78,8 @@ class CheckpointManager:
              Facts, Session_Lore, fired scheduled events…) cut after the target,
              beliefs / mental models / modifiers / nested inventory restored to
              their turn-N state, ``Saves.last_updated`` touched. Then commit.
-          4. Rebuild ``State_Cache`` from the surviving events.
+          4. Rebuild ``State_Cache`` from the surviving events (emptied by step 3, so a
+             process killed in between leaves it to be rebuilt at the next opening).
           5. Only after the commit: the external stores registered by mods (the
              semantic memory of ``axiom.rag``, the illustrations of
              ``axiom.illustrations``) — :func:`axiom.storage_registry.execute_external_rewind`.
@@ -111,6 +112,7 @@ class CheckpointManager:
 
         with get_connection(self._db_path) as conn:
             summary = execute_rewind(conn, save_id, target_turn_id, external=False)
+            conn.execute("DELETE FROM State_Cache WHERE save_id = ?;", (save_id,))
             conn.execute(
                 "UPDATE Saves SET last_updated = ? WHERE save_id = ?;",
                 (datetime.now(timezone.utc).isoformat(), save_id),

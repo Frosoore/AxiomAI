@@ -327,6 +327,8 @@ def _write_lore_entry(path: Path, entry: dict) -> None:
 def _safe_filename(raw: str) -> str:
     """Nom de fichier sûr dérivé d'un id (sans toucher au contenu stocké)."""
     cleaned = "".join(c if c.isalnum() or c in "-_" else "_" for c in raw)
+    # File systems limit a name to 255 bytes: an accented or CJK letter takes several.
+    cleaned = cleaned.encode("utf-8")[:120].decode("utf-8", errors="ignore")
     return cleaned or "unnamed"
 
 
@@ -346,10 +348,11 @@ class _UniqueNames:
         name = _safe_filename(raw_id)
         candidate = name
         counter = 2
-        while candidate in self._used:
+        # Windows and macOS see "Bob" and "bob" as one file.
+        while candidate.lower() in self._used:
             candidate = f"{name}_{counter}"
             counter += 1
-        self._used.add(candidate)
+        self._used.add(candidate.lower())
         return candidate
 
 

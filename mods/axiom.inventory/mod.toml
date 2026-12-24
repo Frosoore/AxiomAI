@@ -27,6 +27,7 @@ slots = [
 [storage]
 # Instances hold their container ids: rewound/forked by inventory code (snapshot-based).
 item_instances = { policy = "custom", table = "Item_Instances", create = "tables:ensure_item_instances_table", rewind = "storage:rewind_inventory", fork = "storage:fork_item_instances", snapshot = "storage:snapshot_inventory", section = "inventory", state = "storage:state_inventory", load = "storage:load_inventory", diff = "storage:diff_inventory" }
-inventory_snapshots = { policy = "step_keyed_table", table = "Inventory_Snapshots", create = "tables:ensure_inventory_snapshots_table", step_column = "turn_id", columns = ["save_id", "turn_id", "state_json"], fork_with = "Item_Instances" }
+# "custom": rollback_inventory cuts it itself, after having seen whether the save has any.
+inventory_snapshots = { policy = "custom", table = "Inventory_Snapshots", create = "tables:ensure_inventory_snapshots_table", step_column = "turn_id", columns = ["save_id", "turn_id", "state_json"], fork_with = "Item_Instances" }
 # Legacy flat bag of old saves (not turn-keyed): copied at fork time.
 legacy_bag = { policy = "custom", table = "Items_Inventory", create = "tables:ensure_legacy_bag_table", fork = "storage:fork_legacy_inventory" }

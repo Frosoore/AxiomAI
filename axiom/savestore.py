@@ -29,7 +29,7 @@ import json
 import re
 import sqlite3
 import uuid
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +61,11 @@ CREATE TABLE IF NOT EXISTS Save_Meta (
 
 
 _SAVE_FILE_PREFIX = "save_"
+# Since "2", the stats and their snapshots are computed from the universe's starting values.
+_STATS_FORMAT = "2"
+# Copies being made (or left by a killed process): never games. "pack_tmp_" is the
+# name exports used before.
+_TEMP_PREFIXES = ("save_tmp_", "pack_tmp_")
 
 class SaveStoreError(Exception):
     """Error from the separate-save store."""
@@ -281,6 +286,7 @@ def new_save_container(universe_db: str | Path) -> Path:
     src_root = universe_root_for(universe_db)
     meta = {
         "format": "1",
+        "stats_format": _STATS_FORMAT,
         "universe_key": universe_key(universe_db),
         "universe_db": str(universe_db),
         "universe_source": str(src_root) if src_root else "",
@@ -382,7 +388,7 @@ def list_saves(universe_db: str | Path) -> list[dict]:
     sep_dir = saves_dir_for(universe_db)
     if sep_dir.is_dir():
         for db_file in sorted(sep_dir.glob("*.db")):
-            if db_file.name.startswith("save_tmp_"):
+            if db_file.name.startswith(_TEMP_PREFIXES):
                 continue  # a copy being made, or left by a crash
             try:
                 rows = _load_rows(str(db_file))
@@ -439,7 +445,7 @@ def find_save_db(save_id: str) -> str | None:
     except OSError:
         return None
     for db_file in sorted(candidates):
-        if not db_file.is_file():
+        if not db_file.is_file() or db_file.name.startswith(_TEMP_PREFIXES):
             continue
         try:
             with closing(sqlite3.connect(str(db_file))) as conn:
@@ -472,6 +478,63 @@ def rename_save(universe_db: str | Path, save_id: str, new_name: str) -> bool:
         return cur.rowcount > 0
 
 
+# ---------------------------------------------------------------------------
+# Old message being changed: the later turns are set aside until the new one is written
+# ---------------------------------------------------------------------------
+
+@contextmanager
+def set_aside_for_edit(db_path: str | Path, turn_id: int):
+    """Keep a copy of the game while turn ``turn_id`` is played again. The copy is locked
+    as long as this process works on it: if it is killed, the next opening puts it back
+    (:func:`recover_interrupted_edit`)."""
+    before = Path(f"{db_path}.edit{int(turn_id)}")
+    partial = Path(f"{before}.tmp")
+    _remove_db_files(partial)
+    _sqlite_snapshot_copy(db_path, partial)
+    replace_with_retry(partial, before)
+    lock = sqlite3.connect(str(before))
+    try:
+        lock.execute("BEGIN IMMEDIATE;")
+        yield before
+    finally:
+        lock.close()
+        _remove_db_files(before)
+        _remove_db_files(partial)
+
+
+def recover_interrupted_edit(db_path: str | Path) -> bool:
+    """Put back the game as it was when the application was closed while an old message
+    was being played again. True when something was restored."""
+    db_path = Path(db_path)
+    restored = False
+    if not db_path.is_file() or not is_separated_save_db(db_path):
+        return restored
+    for before in db_path.parent.glob(f"{db_path.name}.edit*"):
+        match = re.fullmatch(re.escape(db_path.name) + r"\.edit(\d+)", before.name)
+        if not match:
+            continue
+        lock = sqlite3.connect(str(before), timeout=0)
+        try:
+            lock.execute("BEGIN IMMEDIATE;")
+        except sqlite3.OperationalError:
+            lock.close()
+            continue  # another window is playing that turn right now
+        except sqlite3.DatabaseError:
+            lock.close()
+            logger.warning("Unreadable copy left by an interrupted edit: %s", before)
+            continue
+        with closing(sqlite3.connect(str(db_path))) as conn:
+            written = conn.execute("SELECT COALESCE(MAX(turn_id), 0) FROM Event_Log;").fetchone()[0]
+        lock.rollback()
+        if written < int(match[1]):
+            _sqlite_snapshot_copy(before, db_path)
+            restored = True
+            logger.warning("An interrupted change of turn %s was undone in %s.", match[1], db_path.name)
+        lock.close()
+        _remove_db_files(before)
+    return restored
+
+
 def prepare_save_for_play(universe_db: str | Path, save_id: str) -> str | None:
     """Resolve a save's database and resync its definition if the source changed.
 
@@ -489,6 +552,10 @@ def prepare_save_for_play(universe_db: str | Path, save_id: str) -> str | None:
     if db_path is None:
         return None
     from axiom.schema import migrate_schema
+    try:
+        recover_interrupted_edit(db_path)
+    except Exception:
+        logger.exception("Interrupted edit of %s not undone; opening save as-is", db_path)
     try:
         migrate_schema(db_path)
     except Exception:
@@ -523,7 +590,28 @@ def refresh_save_definition(save_db: str | Path) -> bool:
     _ensure_player(save_db)
     from axiom.mod_data import apply_to_save
     apply_to_save(save_db)
+    with closing(sqlite3.connect(str(save_db))) as conn:
+        current = conn.execute("SELECT value FROM Save_Meta WHERE key = 'stats_format';").fetchone()
+    # A save of an older version has snapshots that would disagree with its own journal.
+    if refreshed or current is None or current[0] != _STATS_FORMAT:
+        rebuild_after_definition_change(save_db)
+        with closing(sqlite3.connect(str(save_db))) as conn, conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO Save_Meta (key, value) VALUES ('stats_format', ?);",
+                (_STATS_FORMAT,),
+            )
     return refreshed
+
+
+def rebuild_after_definition_change(save_db: str | Path) -> None:
+    """The stats shown come from the definition plus the journal: after the definition
+    changed, drop the snapshots (they hold the former base values) and replay."""
+    with closing(sqlite3.connect(str(save_db))) as conn, conn:
+        conn.execute("DELETE FROM Snapshots;")
+        save_ids = [row[0] for row in conn.execute("SELECT save_id FROM Saves;")]
+    from axiom.events import EventSourcer
+    for save_id in save_ids:
+        EventSourcer(str(save_db)).rebuild_state_cache(save_id)
 
 
 def _ensure_player(save_db: Path) -> None:
@@ -810,7 +898,7 @@ def pack_save(universe_db: str | Path, save_id: str, output_path: str | Path) ->
     snap_tmp: Path | None = None
     try:
         # Copie cohérente WAL-safe via sqlite3.backup (aucune perte si un lecteur tient le WAL).
-        snap_tmp = Path(db_path).parent / f"pack_tmp_{uuid.uuid4().hex}.db"
+        snap_tmp = Path(db_path).parent / f"save_tmp_{uuid.uuid4().hex}.db"
         _sqlite_snapshot_copy(db_path, snap_tmp)
 
         def _toml_str(value: str) -> str:
@@ -875,7 +963,9 @@ def unpack_save(
             manifest = tomllib.loads(zf.read(_MANIFEST_NAME).decode("utf-8"))
             db_bytes = zf.read(_ARCHIVE_DB_NAME)
             # Modpack the save was played with (K10): restored in Save_Meta.
-            modpack_json = zf.read("modpack.json").decode("utf-8") if "modpack.json" in names else None
+            modpack_json = (
+                zf.read("modpack.json").decode("utf-8", errors="replace") if "modpack.json" in names else None
+            )
             # Illustrations embarquées (TICKET-048) ; absentes des archives
             # antérieures, et seuls les noms `turn_<n>.png` plats sont acceptés.
             asset_bytes: dict[str, bytes] = {
@@ -886,7 +976,9 @@ def unpack_save(
                 and Path(n).name.startswith("turn_")
                 and n.endswith(".png")
             }
-    except (zipfile.BadZipFile, OSError, tomllib.TOMLDecodeError) as exc:
+    except SaveStoreError:
+        raise
+    except Exception as exc:  # a damaged zip fails in many ways (zlib, encoding, compression...)
         raise SaveStoreError(f"Unreadable .axiomsave archive: {exc}") from exc
 
     src_key = str(manifest.get("universe_key", ""))
@@ -918,6 +1010,13 @@ def unpack_save(
             db_save_rows = [
                 str(r[0]) for r in conn_check.execute("SELECT save_id FROM Saves;").fetchall()
             ]
+            # A damaged or partial file would be listed as a game and fail when played.
+            if conn_check.execute("PRAGMA quick_check;").fetchone()[0] != "ok":
+                raise SaveStoreError("Invalid save database in archive: it is damaged.")
+            tables = {r[0] for r in conn_check.execute("SELECT name FROM sqlite_master WHERE type = 'table';")}
+            missing = {"Universe_Meta", "Entities", "Entity_Stats", "Event_Log"} - tables
+            if missing:
+                raise SaveStoreError(f"Invalid save database in archive: missing {', '.join(sorted(missing))}.")
         except sqlite3.Error as exc:
             raise SaveStoreError(f"Invalid save database in archive: {exc}") from exc
         finally:
@@ -1221,6 +1320,8 @@ def delete_save(universe_db: str | Path, save_id: str) -> bool:
         remaining = conn.execute("SELECT COUNT(*) FROM Saves;").fetchone()[0]
     if remaining == 0 and is_separated_save_db(db_path):
         _remove_db_files(Path(db_path))
+        for copy in Path(db_path).parent.glob(f"{Path(db_path).name}.edit*"):
+            copy.unlink(missing_ok=True)
     delete_save_assets(save_id)
     _evict_rag_save(save_id)
     try:

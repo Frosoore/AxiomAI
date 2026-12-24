@@ -454,6 +454,7 @@ def apply_correction(
                     "DELETE FROM Snapshots WHERE save_id = ? AND turn_id >= ?;",
                     (save_id, turn_id),
                 )
+                conn.execute("DELETE FROM State_Cache WHERE save_id = ?;", (save_id,))
             conn.commit()
     except (sqlite3.Error, KeyError, Exception) as exc:
         if isinstance(exc, SaveError):
