@@ -49,13 +49,6 @@ from axiom.paths import get_universes_dir, get_settings_file, get_config_dir
 from core.localization import get_translations_dict, tr
 from core.st_parser import parse_st_card
 
-try:
-    from database.backup_manager import create_auto_backup
-    from axiom.checkpoint import set_rewind_backup_handler
-    set_rewind_backup_handler(create_auto_backup)
-except ImportError:
-    pass
-
 # Active session reference
 ACTIVE_SESSION = None
 ACTIVE_SESSION_LOCK = threading.RLock()
@@ -3568,7 +3561,7 @@ def perform_hardcore_deletion(db_path: str, save_id: str) -> bool:
     from contextlib import closing
 
     try:
-        from database.backup_manager import create_auto_backup
+        from axiom.backup import create_auto_backup
         create_auto_backup(db_path, "hardcore_death")
     except Exception:
         logger.warning("Hardcore auto-backup failed (non-fatal).", exc_info=True)

@@ -10,7 +10,7 @@ from axiom.kernel.manifest import parse_manifest_file
 from axiom.kernel.registry import KernelRegistry
 
 
-def test_community_survival_initialization() -> None:
+def test_community_survival_initialization(tmp_path) -> None:
     """Verify that community.survival initializes properly in an isolated ModContext."""
     mod_root = Path(__file__).resolve().parent.parent
     manifest = parse_manifest_file(mod_root / "mod.toml")
@@ -35,16 +35,17 @@ def test_community_survival_initialization() -> None:
     # 1. Verify slot contribution
     sections = registry.get_slot_contributions("axiom.turn:prompt_sections")
     assert len(sections) == 1
-    builder = sections[0]
-    section_data = builder(None)
-    assert section_data["position"] == "system"
-    assert "SURVIVAL GUIDELINES" in section_data["text"]
 
     # 2. Verify after_step hook effectivity on sustained exertion
+    from axiom.schema import create_universe_db
     from axiom.turn_batch import TurnWriteBatch
+
+    db_path = str(tmp_path / "save.db")
+    create_universe_db(db_path)
 
     class DummyTurnCtx:
         def __init__(self, elapsed: int):
+            self.db_path = db_path
             self.save_id = "save_1"
             self.turn_id = 5
             self.new_time = 300
@@ -54,6 +55,9 @@ def test_community_survival_initialization() -> None:
 
     # Short activity: no fatigue entry
     short_ctx = DummyTurnCtx(30)
+    section_data = sections[0](short_ctx)
+    assert section_data["position"] == "system"
+    assert "SURVIVAL GUIDELINES" in section_data["text"]
     registry.execute_hook("axiom.step:after_step", short_ctx)
     assert short_ctx.write_batch.events == []
 

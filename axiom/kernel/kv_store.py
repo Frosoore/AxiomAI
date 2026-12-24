@@ -130,6 +130,12 @@ def _turn_fields(turn_ctx: Any) -> tuple[str, str, int, Any]:
     return db_path, save_id, int(step), batch
 
 
+def _past_step(turn_ctx: Any) -> int | None:
+    """Step to read when a played turn's text is written again: the state it started from,
+    not the present. None during an ordinary turn."""
+    return turn_ctx.state_turn_id if getattr(turn_ctx, "is_regeneration", False) else None
+
+
 class ModStore:
     """Versioned key-value store of one mod (``ctx.store``)."""
 
@@ -145,7 +151,7 @@ class ModStore:
         staged = batch.get_staged_kv(self.mod_id, key)
         if staged is not None:
             return default if staged is _DELETED else _decode(staged, default)
-        return self.get_at(db_path, save_id, key, default)
+        return self.get_at(db_path, save_id, key, default, at_step=_past_step(turn_ctx))
 
     def set(self, turn_ctx: Any, key: str, value: Any) -> None:
         """Stage ``key = value`` from this turn's step (committed with the turn)."""

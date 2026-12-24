@@ -165,7 +165,8 @@ STORAGE_POLICIES = ("events", "versioned_kv", "step_keyed_table", "custom")
 def _parse_storage_section(section: Any) -> dict[str, dict[str, Any]]:
     """Validate `[storage]` and return {name: normalized declaration}.
 
-    - ``events``: the data is typed events in the kernel journal (``Event_Log``);
+    - ``events``: the data is typed events in the kernel journal (``Event_Log``), read
+      through reducers (``ctx.journal``);
     - ``versioned_kv``: the data is in the kernel ``Mod_KV`` table (``ctx.store``);
     - ``step_keyed_table``: a SQL table of the mod, rewound/forked by its step column.
       Keys: ``table`` (default: the entry name), ``step_column`` (default ``turn_id``),

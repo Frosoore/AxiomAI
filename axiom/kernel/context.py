@@ -55,6 +55,8 @@ class ModContext:
         self.cleaned_up = False
         from axiom.kernel.kv_store import ModStore
         self.store = ModStore(self.mod_id)
+        from axiom.kernel.journal import ModJournal
+        self.journal = ModJournal(self.mod_id)
         attach = getattr(kernel_registry, "attach_context", None)
         if callable(attach):
             attach(self)

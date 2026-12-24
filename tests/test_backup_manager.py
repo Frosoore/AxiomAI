@@ -11,7 +11,7 @@ import shutil
 import sqlite3
 from pathlib import Path
 
-from database.backup_manager import create_auto_backup
+from axiom.backup import create_auto_backup
 
 
 def _open_wal_db(path: Path) -> sqlite3.Connection:
@@ -77,3 +77,18 @@ def test_absorbe_les_sidecars_historiques(tmp_path: Path):
 
 def test_source_introuvable(tmp_path: Path):
     assert create_auto_backup(str(tmp_path / "nope.db"), "test") is None
+
+
+def test_command_line_rewind_makes_a_backup(tmp_path, capsys):
+    """TICKET-120: only Qt and the web used to back a save up before a rewind."""
+    from axiom.checkpoint import CheckpointManager
+    from axiom.db_helpers import create_new_save
+    from axiom.schema import create_universe_db
+
+    db = str(tmp_path / "u.db")
+    create_universe_db(db)
+    save_id = create_new_save(db, "Aria", "Normal")
+    CheckpointManager(db).rewind(save_id, 0)
+    assert list((tmp_path / "auto_backups").glob("*rewind_to_turn_0*"))
+    CheckpointManager(db).rewind(save_id, 0, backup=False)
+    assert len(list((tmp_path / "auto_backups").glob("*.db"))) == 1

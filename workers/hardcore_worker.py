@@ -95,7 +95,7 @@ class HardcoreWorker(QThread):
         self.status_update.emit("Sealing fate…")
 
         # Fail-safe: Create an auto-backup before permanent deletion
-        from database.backup_manager import create_auto_backup
+        from axiom.backup import create_auto_backup
         create_auto_backup(self._db_path, "hardcore_death")
 
         # Step 1 — Flush and truncate WAL files

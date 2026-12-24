@@ -193,8 +193,9 @@ def test_stat_dynamics_decoupling_in_session(test_env):
         assert not session._kernel_registry.has_hook("axiom.turn:arbitrate_stats")
 
 
-def test_community_survival_effectivity():
+def test_community_survival_effectivity(test_env):
     """Verify that community.survival is active, non-silent, and affects turn pipeline."""
+    from axiom.db_helpers import create_new_save
     from axiom.turn_batch import TurnWriteBatch
 
     root = Path(__file__).resolve().parent.parent
@@ -214,14 +215,13 @@ def test_community_survival_effectivity():
     # 1. Slot contribution to prompt sections
     sections = registry.get_slot_contributions("axiom.turn:prompt_sections")
     assert len(sections) == 1
-    section_item = sections[0](None)
-    assert section_item["position"] == "system"
-    assert "SURVIVAL GUIDELINES" in section_item["text"]
+    save_id = create_new_save(test_env["db_path"], "Hero", "Normal")
 
     # 2. Hook contribution on sustained exertion
     class DummyCtx:
         def __init__(self, elapsed: int):
-            self.save_id = "test_save"
+            self.db_path = test_env["db_path"]
+            self.save_id = save_id
             self.turn_id = 2
             self.new_time = 240
             self.elapsed_minutes = elapsed
@@ -230,6 +230,9 @@ def test_community_survival_effectivity():
 
     # Short activity
     short_run = DummyCtx(30)
+    section_item = sections[0](short_run)
+    assert section_item["position"] == "system"
+    assert "SURVIVAL GUIDELINES" in section_item["text"] and "So far" not in section_item["text"]
     registry.execute_hook("axiom.step:after_step", short_run)
     assert len(short_run.write_batch.events) == 0
 
@@ -239,6 +242,7 @@ def test_community_survival_effectivity():
     assert len(long_run.write_batch.events) == 1
     assert long_run.write_batch.events[0]["event_type"] == "mod.community.survival.fatigue"
     assert "[Survival]" in long_run.write_batch.events[0]["payload"]["note"]
+    assert "So far: 3 h" in sections[0](long_run)["text"]
 
     # Clean unregistration
     ctx.cleanup()

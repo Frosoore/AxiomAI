@@ -241,5 +241,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `phase-2-noyau-neutre` | ✅ | `axiom/kernel/` ne connaît plus ni LLM ni jeu de rôle (2026-12-24) ; créateur de mods dans `axiom.mod_creator` (TICKET-111) |
 | `phase-2-hooks-hors-tour` | ✅ | Les mods sont prévenus des éditions hors tour (2026-12-24), `axiom/edits.py` (TICKET-133) |
 | `phase-2-activation-a-chaud` | ✅ | Activer un mod sans relancer (2026-12-24), `enable_mod_hot` (TICKET-134) |
+| `phase-2-journal-des-mods` | ✅ | Événements typés et réducteurs des mods (2026-12-24), `ctx.journal` (TICKET-132) |
 
 

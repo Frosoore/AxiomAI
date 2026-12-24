@@ -116,11 +116,11 @@ In `living` mode the engine additionally distils the narrative into atomic
 **facts** — a who/what/when/where/why model adapted from the
 [Hindsight](https://github.com/vectorize-io/hindsight) memory system.
 
-A fact ({py:class}`axiom.facts.Fact`) carries a canonical `statement`, a
+A fact (`mods.axiom.living_memory.facts.Fact`) carries a canonical `statement`, a
 `fact_type` (`world` / `experience` / `assistant`), the structured fields, and a
 list of `entities`. Facts are produced by
-{py:func}`axiom.factextract.extract_facts` (an LLM call, run off the turn loop)
-and stored with {py:func}`axiom.facts.insert_facts`, tagged with their `turn_id`.
+`mods.axiom.living_memory.factextract.extract_facts` (an LLM call, run off the turn loop)
+and stored with `mods.axiom.living_memory.facts.insert_facts`, tagged with their `turn_id`.
 
 ```python
 from axiom import facts, factextract
@@ -156,13 +156,13 @@ holds — when {py:attr}`axiom.config.AppConfig.memory_beliefs_enabled` is set
 mode *and* the opt-in). This is what lets an NPC hold a grudge hundreds of turns
 after you wronged them.
 
-A belief ({py:class}`axiom.observations.Observation`) carries a canonical
+A belief (`mods.axiom.living_memory.observations.Observation`) carries a canonical
 `statement`, the `subject` it is about, a `proof_count`, and — crucially — its
 `sources`: the facts that back it, as `{fact_id, turn_id}` pairs.
 
-After a batch of facts is stored, {py:func}`axiom.consolidate.consolidate` asks
+After a batch of facts is stored, `mods.axiom.living_memory.consolidate.consolidate` asks
 the LLM how the beliefs should change and returns CREATE / UPDATE / DELETE
-actions; {py:func}`axiom.observations.apply_consolidation` applies them
+actions; `mods.axiom.living_memory.observations.apply_consolidation` applies them
 deterministically (a new belief, a reinforced one with merged sources, or a
 contradicted one removed). Like extraction, consolidation is background and
 fire-and-forget. To keep the prompt (and its cost) bounded as beliefs accumulate
@@ -179,7 +179,7 @@ concluded, backed by the specifics.
 
 Beliefs derive from several turns, so they cannot be dropped by a single
 `turn_id`. The `sources` turn ids are the rollback key
-({py:func}`axiom.observations.rollback_observations`, run inside
+(`mods.axiom.living_memory.observations.rollback_observations`, run inside
 {py:meth}`axiom.checkpoint.CheckpointManager.rewind`'s transaction): rewinding to
 turn *N* deletes every belief *created* after *N* and, for the survivors, keeps
 only the sources at turns `<= N`, recomputing `proof_count`. Beliefs thus roll
@@ -192,8 +192,8 @@ That signal can be read for free from the turn distribution of its `sources`, wi
 no extra LLM call — an idea adapted from Hindsight, transposed from wall-clock
 time to Axiom's native `turn_id` axis (so it stays correct across rewinds).
 
-{py:func}`axiom.observations.compute_trend` (and the convenience
-{py:meth}`axiom.observations.Observation.trend`) classifies a belief at the
+`mods.axiom.living_memory.observations.compute_trend` (and the convenience
+`mods.axiom.living_memory.observations.Observation.trend`) classifies a belief at the
 current turn as one of:
 
 - `new` — all its evidence is recent;
@@ -221,16 +221,16 @@ pile of statements. The idea is adapted from Hindsight's `reflect/` layer, minus
 the heavy tool-calling agent: for a single-player game one regenerated paragraph
 per subject is enough.
 
-A model ({py:class}`axiom.mental_models.MentalModel`) is written by
-{py:func}`axiom.reflect.reflect` from the subject's beliefs and stored — one row
-per `(save_id, subject)` — via {py:func}`axiom.mental_models.upsert_mental_model`.
+A model (`mods.axiom.living_memory.mental_models.MentalModel`) is written by
+`mods.axiom.living_memory.reflect.reflect` from the subject's beliefs and stored — one row
+per `(save_id, subject)` — via `mods.axiom.living_memory.mental_models.upsert_mental_model`.
 After consolidation, the background job refreshes the models of the subjects whose
 beliefs just changed (plus any left stale by a rewind), capped per pass to bound
 LLM cost; subjects with fewer than a few beliefs are skipped (a model only earns
 its keep once memory accumulates).
 
 **Rollback.** A model is fully reconstructible from its beliefs, so
-{py:func}`axiom.mental_models.rollback_mental_models` (run inside the rewind
+`mods.axiom.living_memory.mental_models.rollback_mental_models` (run inside the rewind
 transaction) just drops models *created* after the target turn and flags the
 survivors `stale`, so the next refresh regenerates them from the rewound beliefs.
 
@@ -240,7 +240,7 @@ Different characters remember differently: a rancorous NPC dwells on betrayals, 
 merchant on debts. A **belief mission** biases what the consolidator records
 about each subject. Missions live in `Universe_Meta` (so they round-trip with the
 Universe-as-Code source and travel with saves) and are read by
-{py:mod}`axiom.missions`:
+`mods.axiom.living_memory.missions`:
 
 - `belief_mission` — the universe-wide default;
 - `belief_missions` — a JSON `{entity_name: mission}` of per-character overrides,

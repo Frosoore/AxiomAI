@@ -19,13 +19,8 @@ from PySide6.QtCore import QObject, QRunnable, Signal
 from axiom.backends.base import GenerationCancelled
 from axiom.logger import logger
 from axiom.events import EventSourcer
-from axiom.checkpoint import CheckpointManager, set_rewind_backup_handler
+from axiom.checkpoint import CheckpointManager
 from axiom.schema import get_connection
-from database.backup_manager import create_auto_backup
-
-# Every rewind of the app (Qt RewindTask, Session.rewind) goes through
-# CheckpointManager.rewind, which makes this backup first.
-set_rewind_backup_handler(create_auto_backup)
 
 
 

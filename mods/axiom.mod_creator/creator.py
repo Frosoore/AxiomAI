@@ -81,6 +81,10 @@ slots = ["axiom.turn:prompt_sections"] # Slots contributed to (only names from t
 - `ctx.store.get(turn_ctx, key, default)` / `ctx.store.set(turn_ctx, key, value)` /
   `ctx.store.delete(turn_ctx, key)`: save data of this mod (JSON values), written with the
   turn and rewound/forked with the save. Declare it in `[storage]` as `versioned_kv`.
+- `ctx.journal.register_reducer(name, reducer, initial)` in init, with a pure
+  `reducer(state, event) -> state` (`event`: type, payload, step, target); then
+  `ctx.journal.emit(turn_ctx, event_type, payload)` and `ctx.journal.state(turn_ctx, name)`:
+  a history of this mod's own events, rewound/forked too. Declare it as `events`.
 
 ### Official Hooks & Slots (any other `axiom.*` name is refused: it would never be called):
 __CATALOGUE__

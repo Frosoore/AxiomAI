@@ -1,18 +1,16 @@
 """
-database/backup_manager.py
+axiom/backup.py
 
 Utility for automated Axiom AI database backups before destructive operations.
 """
 
-import logging
 import shutil
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-# See database/schema.py: the database layer avoids importing `core` at module
-# load time to prevent a circular import; use the configured named logger.
-logger = logging.getLogger("Axiom AI")
+from axiom.logger import logger
+
 
 def create_auto_backup(db_path: str, reason: str) -> str | None:
     """Create a timestamped backup of the universe database.

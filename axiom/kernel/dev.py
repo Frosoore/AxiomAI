@@ -122,6 +122,8 @@ def reload_mod_instance(
             new_ctx.cleanup()  # a broken edit must not leave half a mod registered
             _purge_mod_sys_modules()
             raise
+        from axiom.kernel.patcher import reinstall_patches
+        reinstall_patches((module_name, pkg_prefix, pkg_underscored))
 
     logger.info("[ModDev] Reloaded mod %s successfully.", manifest.id)
     return manifest, new_ctx, module

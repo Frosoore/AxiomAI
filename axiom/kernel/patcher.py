@@ -335,6 +335,32 @@ def _restore_fallback(target: str) -> None:
             logger.debug("Restored original bytecode for target '%s'", target)
 
 
+def reinstall_patches(module_names: tuple[str, ...]) -> None:
+    """After the modules ``module_names`` (and their submodules) were loaded again: put back
+    the patches that sat on their previous functions.
+
+    A patch whose target is gone is a fault of its mod (reported as at launch), rather
+    than a patch listed as active that never runs (D13)."""
+    lost: list[tuple[PatchRecord, Exception]] = []
+    with _freeze_lock:
+        for target in list(_APPLIED_FALLBACKS):
+            module = _split_target(target)[0]
+            if not any(module == name or module.startswith(name + ".") for name in module_names):
+                continue
+            _restore_fallback(target)
+            records = _ACTIVE_PATCHES.pop(target, [])
+            try:
+                canonical = _install_fallback(target)
+            except PatchTargetError as err:
+                lost += [(record, err) for record in records]
+                continue
+            for record in records:
+                record.target_name = canonical
+            _ACTIVE_PATCHES.setdefault(canonical, []).extend(records)
+    for record, err in lost:
+        _fault(record, err)
+
+
 def register_patch(
     mod_id: str,
     target: str,

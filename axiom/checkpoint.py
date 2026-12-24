@@ -14,20 +14,19 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Callable
 
+from axiom.backup import create_auto_backup
 from axiom.schema import get_connection
 from axiom.events import EventSourcer
 from axiom.logger import logger
 
 
-_REWIND_BACKUP: Callable[[str, str], Any] | None = None
+_REWIND_BACKUP: Callable[[str, str], Any] | None = create_auto_backup
 
 
 def set_rewind_backup_handler(handler: Callable[[str, str], Any] | None) -> None:
-    """Install the auto-backup made before every rewind: ``handler(db_path, reason)``.
+    """Replace the backup made before every rewind: ``handler(db_path, reason)``.
 
-    The application installs ``database.backup_manager.create_auto_backup``
-    (the headless engine package cannot import it); without a handler the
-    rewind runs without backup.
+    Default: `axiom.backup.create_auto_backup`. With None, rewinds run without backup.
     """
     global _REWIND_BACKUP
     _REWIND_BACKUP = handler

@@ -56,7 +56,7 @@ JSON itself) exported from ComfyUI. Polling is bounded by `image_timeout`.
 
 ## From Python
 
-{py:class}`axiom.image_generator.ImageGenerator` exposes the two steps —
+`mods.axiom.illustrations.image_generator.ImageGenerator` exposes the two steps —
 `generate_prompt(...)` (LLM → visual prompt) and
 `generate_image(prompt, assets_dir, filename)` (backend → PNG file, or `None`
 on failure). {py:class}`axiom.session.Session` calls it automatically at the
