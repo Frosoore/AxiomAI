@@ -20,7 +20,7 @@ import pytest
 
 from axiom.backends.base import LLMBackend, LLMMessage, LLMResponse
 from axiom.kernel.api import PUBLIC_HOOKS, PUBLIC_SLOTS
-from axiom.kernel.llm_creator import (
+from mods.axiom.mod_creator.creator import (
     ModTestsFailedError,
     apply_generated_mod,
     build_system_prompt,

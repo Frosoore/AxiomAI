@@ -11,12 +11,12 @@ from typing import Any
 
 from axiom.backends.base import GenerationCancelled, LLMMessage
 from axiom.kernel.context import ModContext
-from axiom.kernel.step_context import KernelStepContext
+from axiom.turn_contract import TurnStepContext
 from axiom.turn_batch import TurnWriteBatch
-from axiom.turn_result import ArbitratorResult
+from axiom.turn_contract import TurnResult
 
 
-def _resolve_llm(step_context: KernelStepContext, mod_ctx: ModContext) -> Any:
+def _resolve_llm(step_context: TurnStepContext, mod_ctx: ModContext) -> Any:
     if step_context.llm is not None:
         return step_context.llm
     from axiom.session import resolve_llm_backend
@@ -24,7 +24,7 @@ def _resolve_llm(step_context: KernelStepContext, mod_ctx: ModContext) -> Any:
     return resolve_llm_backend(cfg, registry=mod_ctx)
 
 
-def on_execute_step(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
+def on_execute_step(step_context: TurnStepContext, mod_ctx: ModContext) -> None:
     from axiom.kernel.patcher import step_patch_freeze
 
     with step_patch_freeze():
@@ -42,7 +42,7 @@ def _filter_kwargs(func: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
         return kwargs
 
 
-def _execute_chat_step(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
+def _execute_chat_step(step_context: TurnStepContext, mod_ctx: ModContext) -> None:
     llm = _resolve_llm(step_context, mod_ctx)
     intents = dict(step_context.intents or {})
     user_text = step_context.input or " ".join(intents.values())
@@ -145,7 +145,7 @@ def _execute_chat_step(step_context: KernelStepContext, mod_ctx: ModContext) -> 
         with get_connection(step_context.db_path) as conn:
             batch.commit_all(conn, step_context.save_id, step_context.step)
 
-    step_context.result = ArbitratorResult(
+    step_context.result = TurnResult(
         narrative_text=reply_text,
         player_entity_id=player_entity_id,
         batch=batch,
@@ -156,7 +156,7 @@ def _execute_chat_step(step_context: KernelStepContext, mod_ctx: ModContext) -> 
         session._last_game_state_tag = "dialogue"
 
 
-def on_regenerate_step(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
+def on_regenerate_step(step_context: TurnStepContext, mod_ctx: ModContext) -> None:
     """Hook: axiom.kernel:regenerate_step. New reply to the same message (free text)."""
     llm = _resolve_llm(step_context, mod_ctx)
     messages: list[LLMMessage] = [

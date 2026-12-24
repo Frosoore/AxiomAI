@@ -39,7 +39,7 @@ from axiom.db_helpers import (
 from axiom.events import EventSourcer, resolve_stat_key
 from axiom.prompts import format_entity_stats_block
 from axiom.schema import get_connection
-from axiom.turn_result import ArbitratorResult
+from axiom.turn_contract import TurnResult
 from mods.axiom.turn.narrative_prompt import build_narrative_prompt
 
 #: Event_Log type of the narrator hint staged by a turn whose changes were rejected.
@@ -279,7 +279,7 @@ class ArbitratorEngine:
         mode: str = "Normal",
         hero_entity_id: str | None = None,
         auto_commit: bool = True,
-    ) -> ArbitratorResult:
+    ) -> TurnResult:
         """Run one turn with this engine through the installed turn pipeline.
 
         There is a single orchestration of the turn: the `axiom.kernel:execute_step`
@@ -288,7 +288,8 @@ class ArbitratorEngine:
         (LLM unreachable...) propagate unchanged. Uses `self.kernel_registry`, or the
         process-wide modpack when the engine has none.
         """
-        from axiom.kernel import KernelStepContext, NoTurnPipelineInstalledError
+        from axiom.kernel import NoTurnPipelineInstalledError
+        from axiom.turn_contract import TurnStepContext
 
         registry = self.kernel_registry
         if registry is None or not hasattr(registry, "invoke_hook_unguarded"):
@@ -310,7 +311,7 @@ class ArbitratorEngine:
         if dry_multiplier is None:
             dry_multiplier = getattr(cfg, "llm_dry_multiplier", getattr(cfg, "universal_dry_multiplier", 0.8))
 
-        step_context = KernelStepContext(
+        step_context = TurnStepContext(
             save_id=save_id,
             step=turn_id,
             input=" ".join(intents.values()) if intents else "",

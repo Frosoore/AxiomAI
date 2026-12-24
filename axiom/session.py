@@ -28,7 +28,7 @@ from axiom.checkpoint import CheckpointManager
 from axiom.events import EventSourcer
 from axiom.logger import logger
 from axiom.prompts import HISTORY_TURN_CAP
-from axiom.turn_result import ArbitratorResult
+from axiom.turn_contract import TurnResult
 from axiom.universe import Universe
 from axiom.db_helpers import (
     get_max_turn_id,
@@ -141,7 +141,7 @@ def _emit(callback: Callable[[str], None] | None, message: str) -> None:
 
 
 def is_player_death_triggered(result: Any) -> bool:
-    """Scan an ArbitratorResult's triggered rules for a Player_Death event."""
+    """Scan an TurnResult's triggered rules for a Player_Death event."""
     triggered = getattr(result, "triggered_rules", None) or []
     for item in triggered:
         if isinstance(item, dict):
@@ -381,7 +381,7 @@ class Session:
         dry_multiplier: float | None = None,
         verbosity_level: str = "balanced",
         hero_entity_id: str | None = None,
-    ) -> ArbitratorResult:
+    ) -> TurnResult:
         """Resolve every intent currently in the pool as a single tick."""
         _emit(on_status, "Generating narrative…")
 
@@ -415,8 +415,8 @@ class Session:
                 )
             history = self._load_history()
 
-            from axiom.kernel import KernelStepContext
-            step_context = KernelStepContext(
+            from axiom.turn_contract import TurnStepContext
+            step_context = TurnStepContext(
                 save_id=self._save_id,
                 step=self._turn_id,
                 input=" ".join(intents.values()),
@@ -490,7 +490,7 @@ class Session:
         verbosity_level: str = "balanced",
         hero_action: str | None = None,
         hero_entity_id: str | None = None,
-    ) -> ArbitratorResult:
+    ) -> TurnResult:
         """Run a full turn (synchronously) and return the result.
 
         Wraps `submit_intent` and `resolve_tick` for backward compatibility.
@@ -527,8 +527,8 @@ class Session:
         hook = "axiom.kernel:collect_intents"
         if not self.kernel_registry or not self.kernel_registry.has_hook(hook):
             return None
-        from axiom.kernel import KernelStepContext
-        step_context = KernelStepContext(
+        from axiom.turn_contract import TurnStepContext
+        step_context = TurnStepContext(
             save_id=self._save_id,
             step=self._turn_id + 1,
             input=" ".join(self._intent_pool.values()),
@@ -541,7 +541,8 @@ class Session:
             session=self,
             history=self._load_history(),
             system_prompt=self._system_prompt,
-            extras={"axiom.kernel:aux_llm": self._hero_llm, "axiom.kernel:on_status": on_status},
+            aux_llm=self._hero_llm,
+            on_status=on_status,
         )
         self.kernel_registry.invoke_hook_unguarded(hook, step_context)
         for actor_id, action in step_context.intents.items():
@@ -561,7 +562,7 @@ class Session:
         min_p: float | None = None,
         dry_multiplier: float | None = None,
         verbosity_level: str = "balanced",
-    ) -> ArbitratorResult:
+    ) -> TurnResult:
         """Resolve a multiplayer turn: every player intent in a single tick.
 
         Unlike `take_turn` (solo/Companion), there is no AI hero decision — all
@@ -806,7 +807,7 @@ class Session:
         self._events.rebuild_state_cache(self._save_id)
         return self._read_state_cache()
 
-    def _post_turn_pipeline(self, result: ArbitratorResult) -> None:
+    def _post_turn_pipeline(self, result: TurnResult) -> None:
         """Centralized post-turn pipeline for all frontends (GUI, Web, CLI).
 
         1. Mise à jour de l'historique et des métadonnées (last_updated, last_lore_hits, game_state_tag).
@@ -840,7 +841,7 @@ class Session:
         # 4. « Canon auto » (single place for Qt, web and CLI).
         self._maybe_auto_canonize(result)
 
-    def _maybe_auto_canonize(self, result: ArbitratorResult) -> bool:
+    def _maybe_auto_canonize(self, result: TurnResult) -> bool:
         """Post-commit: canonize this turn's story into the save, in the background,
         when the « Canon auto » setting is on. Skipped on a Hardcore death, on an
         empty narrative, or while a previous canonization of this save still runs.
@@ -969,7 +970,7 @@ class Session:
     def get_state_snapshot(
         self,
         include_history: bool = True,
-        last_result: ArbitratorResult | None = None,
+        last_result: TurnResult | None = None,
     ) -> dict[str, Any]:
         """Serialize full session state for presentation layers (Web, GUI, CLI)."""
         import json

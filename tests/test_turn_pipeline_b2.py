@@ -461,7 +461,7 @@ def test_creator_hunger_example_works_in_real_turns_and_rewinds(game, tmp_path):
     ctx.store values written with the turn, visible next turn, undone by a rewind."""
     import re
     from axiom.kernel.kv_store import ModStore
-    from axiom.kernel.llm_creator import build_system_prompt
+    from mods.axiom.mod_creator.creator import build_system_prompt
 
     code = re.search(
         r"Example 2 .*?```python\n# main.py\n(.*?)```", build_system_prompt(), re.S

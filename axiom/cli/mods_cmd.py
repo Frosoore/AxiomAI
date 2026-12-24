@@ -11,55 +11,8 @@ import sys
 from typing import Any
 import zipfile
 
-from axiom.kernel.manifest import ManifestError, ModManifest, parse_manifest_file
-from axiom.logger import logger
-
-
-def pack_mod(
-    mod_dir: Path | str,
-    output_path: Path | str | None = None,
-) -> Path:
-    """Compile a mod directory into a .axmod (ZIP) archive.
-
-    Validates mod.toml using parse_manifest_file before packing.
-    If output_path is not specified, defaults to dist/mods/{id}-{version}.axmod.
-    """
-    src_dir = Path(mod_dir).resolve()
-    if not src_dir.is_dir():
-        raise FileNotFoundError(f"Mod directory does not exist: {src_dir}")
-
-    manifest_file = src_dir / "mod.toml"
-    if not manifest_file.is_file():
-        raise FileNotFoundError(f"Missing mod.toml in {src_dir}")
-
-    manifest = parse_manifest_file(manifest_file)
-
-    if output_path is None:
-        dist_dir = Path.cwd() / "dist" / "mods"
-        dist_dir.mkdir(parents=True, exist_ok=True)
-        dest = dist_dir / f"{manifest.id}-{manifest.version}.axmod"
-    else:
-        dest = Path(output_path)
-        if dest.is_dir() or (not dest.suffix and not dest.exists()):
-            dest.mkdir(parents=True, exist_ok=True)
-            dest = dest / f"{manifest.id}-{manifest.version}.axmod"
-        else:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-
-    excluded_names = {"__pycache__", ".pytest_cache", ".git", ".DS_Store"}
-
-    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for file in sorted(src_dir.rglob("*")):
-            if not file.is_file():
-                continue
-            rel_parts = file.relative_to(src_dir).parts
-            if any(part in excluded_names for part in rel_parts):
-                continue
-            arcname = file.relative_to(src_dir).as_posix()
-            zf.write(file, arcname=arcname)
-
-    logger.info("Packed mod '%s' (v%s) into %s", manifest.id, manifest.version, dest)
-    return dest
+from axiom.kernel.archive import pack_mod
+from axiom.kernel.manifest import ManifestError, ModManifest
 
 
 def discover_installed_mods(extra_dirs: list[Path] | None = None) -> list[tuple[ModManifest, Path]]:
@@ -506,11 +459,16 @@ def run_mod_generate(args: argparse.Namespace) -> int:
     Nothing generated is executed before the user's confirmation: the diff and a static
     validation are shown first; the mod's tests run only after "yes", before install.
     """
-    from axiom.kernel.llm_creator import ModTestsFailedError, apply_generated_mod, generate_mod
+    from axiom.kernel.loader import get_kernel_registry
+
+    creator = get_kernel_registry().get_service("mod_creator")
+    if creator is None:
+        print("The mod creator is not available: enable the mod 'axiom.mod_creator'.", file=sys.stderr)
+        return 1
 
     print(f"Generating mod from prompt: \"{args.prompt}\"...")
     try:
-        result = generate_mod(args.prompt)
+        result = creator.generate_mod(args.prompt)
     except Exception as err:
         print(f"Error generating mod: {err}", file=sys.stderr)
         return 1
@@ -547,8 +505,8 @@ def run_mod_generate(args: argparse.Namespace) -> int:
             return 0
 
     try:
-        dest_dir, axmod_path = apply_generated_mod(result.staged_dir, expected_mod_id=result.mod_id)
-    except ModTestsFailedError as err:
+        dest_dir, axmod_path = creator.apply_generated_mod(result.staged_dir, expected_mod_id=result.mod_id)
+    except creator.ModTestsFailedError as err:
         print(f"\nLes tests du mod ont échoué, rien n'a été installé :\n{err}", file=sys.stderr)
         return 1
     except Exception as err:

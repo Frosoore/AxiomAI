@@ -295,7 +295,7 @@ def test_web_apply_returns_422_on_mod_tests_failed(tmp_path):
     import urllib.request
     import axiom.paths
     import main_web
-    from axiom.kernel.llm_creator import get_default_staged_mods_dir
+    from mods.axiom.mod_creator.creator import get_default_staged_mods_dir
 
     axiom.paths.configure(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
     try:

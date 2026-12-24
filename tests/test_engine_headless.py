@@ -25,7 +25,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _ENGINE_IMPORTS = (
     "import axiom",
     "from axiom import Session, Universe",
-    "import axiom.session, axiom.turn_result, axiom.rules",
+    "import axiom.session, axiom.turn_contract, axiom.rules",
     "import axiom.events, axiom.checkpoint, axiom.memory",
     "import axiom.config, axiom.prompts, axiom.db_helpers",
     "import axiom.backends.base, axiom.backends.gemini",
@@ -116,3 +116,23 @@ def test_kernel_loader_names_no_mod_and_no_role():
         if name in path.read_text(encoding="utf-8")
     ]
     assert not offenders, offenders
+
+
+def test_kernel_package_is_neutral():
+    """DOC §4.1 (K12): `axiom/kernel/` knows neither the LLMs, nor role-playing, and meets the
+    application's configuration in one place only."""
+    import dataclasses
+    import re
+
+    from axiom.kernel.step_context import KernelStepContext
+
+    imports = re.compile(r"^\s*(?:from|import)\s+axiom\.(\w+)", re.MULTILINE)
+    neutral = {"kernel", "errors", "logger", "paths", "fsutil", "schema", "storage_registry"}
+    offenders = {}
+    for path in (_REPO_ROOT / "axiom" / "kernel").glob("*.py"):
+        used = set(imports.findall(path.read_text(encoding="utf-8"))) - neutral
+        if used:
+            offenders[path.name] = used
+    assert not offenders
+    fields = {f.name for f in dataclasses.fields(KernelStepContext)}
+    assert not {f for f in fields if re.search("llm|hero|mode|intent|temperature|memory", f)}

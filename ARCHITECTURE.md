@@ -38,7 +38,7 @@ axiom/                ← LE MOTEUR & NOYAU. Headless, zéro Qt, zéro import `m
   ├── storage_registry.py ← Registre déclaratif unique des tables & gestionnaires externes
   │                     (rewind, fork, cleanup, export).
   ├── session.py      ← Orchestration de session, `TurnWriteBatch`, époques de session.
-  ├── turn_result.py  ← Contrat de résultat d'un tour (`ArbitratorResult`), rendu par le pipeline installé.
+  ├── turn_contract.py  ← Contrat d'un tour narratif : `TurnStepContext` (donné au pipeline installé) et `TurnResult` (rendu).
   └── ...             ← Backends LLM, SQLite/Event Sourcing, Universe-as-Code, CLI.
 mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).
   ├── axiom.world/          ← Règles (`RulesEngine`), entités et stats.
@@ -55,6 +55,7 @@ mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).
   ├── axiom.ui.qt/ui/       ← Interface Qt6/PySide6 (vues, dialogues, ModsDialog, style).
   ├── axiom.ui.web/         ← Mod pont pour l'interface Web.
   ├── axiom.cli/            ← Mod pont pour `axiom play`.
+  ├── axiom.mod_creator/    ← Création de mods par IA (service `mod_creator`).
   ├── axiom.help_system/    ← Infobulles, F1 « Expliquer cette page », annuaire d'aide.
   ├── axiom.sillytavern/    ← Import de cartes SillyTavern.
   └── community.survival/   ← Mod d'exemple communautaire (désactivé par défaut).
@@ -87,7 +88,7 @@ sess.take_turn("J'ouvre la porte.", on_token=print)   # streaming
 1. reconstruit l'historique depuis l'`Event_Log` (source canonique) ;
 2. laisse les mods ajouter l'action des personnages qu'ils jouent (hook `axiom.kernel:collect_intents`, ex. le héros d'`axiom.companion`) ;
 3. délègue au pipeline de tour installé (`mods/axiom.turn/`, ou `mods/axiom.minimal_chat/` en repli minimal) qui orchestre `ArbitratorEngine` : collecte de contexte/RAG, sections de prompt des mods, **streaming** LLM, validation/règles/modifiers, commit transactionnel (`TurnWriteBatch`), puis jobs post-commit ;
-4. renvoie un `ArbitratorResult`.
+4. renvoie un `TurnResult`.
 
 Côté GUI Qt, `workers/narrative_worker.py` (`NarrativeWorker`) **enveloppe** cet appel dans un QThread.
 Côté Web, `main_web.py` l'appelle sur un serveur HTTP local avec streaming SSE vers `web/app.js`.

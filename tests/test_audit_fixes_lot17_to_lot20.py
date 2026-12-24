@@ -31,7 +31,7 @@ def test_lot17_generate_mod_reads_parsed_tool_call_from_real_llm_backend():
     narrative_text is empty.
     """
     from axiom.backends.base import LLMBackend, LLMResponse
-    from axiom.kernel.llm_creator import generate_mod
+    from mods.axiom.mod_creator.creator import generate_mod
 
     mod_payload = {
         "mod_id": "community.toolcall_test",

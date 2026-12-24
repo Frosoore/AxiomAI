@@ -100,7 +100,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | K9 | Stockage par politiques (`ctx.store`, `versioned_kv`) | 🟡 | Politique **`events`** (événements typés + réducteur pur, DOC §10.2) acceptée par le manifeste mais **non implémentée** (TICKET-132). `ModStore` (`axiom/kernel/kv_store.py`) complet en tour (`TurnWriteBatch`) et hors tour (`get_at`/`set_at`/`delete_at`), rewind/fork/cleanup intégrés (TICKET-115 résolu) | `versioned_kv` OK ; `events` sans effet | Implémenter les réducteurs ou retirer la politique | ⏳ partiel (TICKET-132) |
 | K10 | Modpack dans la save | ✅ | `Save_Meta` (`modpack`) et `.axiomsave` (`modpack.json`) + vérification SHA-256 ✅ ; `session.modpack_warning` affiché dans `axiom/cli/play.py:346-352` ✅ ; `get_active_modpack` inclut les mods `STATE_NEXT_LAUNCH` encore actifs dans le processus (Lot 2) | Un mod en `STATE_NEXT_LAUNCH` disparaissait de l'empreinte enregistrée alors qu'il tournait encore | Empreinte fidèle aux mods réellement actifs | ✔ corrigé |
 | K11 | API publique des mods | ✅ | `ctx.get_slot`, `ctx.get_slot_entries`, `ctx.invoke_hook`, `ctx.report_fault`, `ctx.spawn_job` utilisés partout ; zéro accès `._registry` dans `mods/` (TICKET-110 résolu) | — | — | ✔ vérifié |
-| K12 | Le noyau connaît LLM/JDR (D1) | 🟡 | `TICKET-111` ouvert : `KernelStepContext` porte encore `llm`, `vector_memory`, `hero_entity_id` ; `llm_creator.py` est dans `axiom/kernel/` | Dette d'architecture D1 | Voir TICKET-111 | — (différé) |
+| K12 | Le noyau connaît LLM/JDR (D1) | ✅ | `axiom/kernel/` n'importe ni backend LLM ni config (une seule porte : `kernel/settings.py`) ; `KernelStepContext` est neutre, les données d'un tour sont dans `axiom/turn_contract.py` | — | TICKET-111 (2026-12-24) ; garde `test_kernel_package_is_neutral` | — |
 | K13 | Découverte des mods | ✅ | Dossier officiel relatif à l'installation + dossier utilisateur (`paths.get_mods_dir()`) ; plus de `dist/mods` | — | — | ✔ vérifié |
 | K14 | Format `.axmod` | ✅ | Archives `.axmod` multi-fichiers extraites en cache et importables via `ModMetaPathFinder` | — | — | ✔ vérifié |
 
@@ -109,7 +109,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | # | Point | Statut | Ce qui est mal / manque (vérifié le 2026-10-16) | Pourquoi c'est un problème | Comment bien faire | Correction |
 |---|---|---|---|---|---|---|
 | M1 | Le noyau dépend des mods | ✅ | Zéro import `mods.` et zéro table de mod dans `axiom/` : chaque mod crée les siennes (`create` dans `[storage]`, `tables.py`) | — | TICKET-136 (2026-12-24) ; garde `tests/test_mod_tables.py`. Restent au noyau les tables de **définition d'univers** (objets, lieux, événements programmés), et `axiom/testing/` | — |
-| M2 | « Le tour est un mod » | ✅ | `arbitrator.py`, prompt de narration, sections de prompt et régénération vivent dans `mods/axiom.turn/` ; le noyau garde le contrat `axiom/turn_result.py` et le stockage des variantes | — | Remplace l'arbitrage du 2026-10-03 (décision utilisateur du 2026-12-24). Héros sorti aussi (`axiom.companion`). Reste au noyau : les noms JDR du résultat (TICKET-111) | ✔ `phase-2-tour-hors-noyau` |
+| M2 | « Le tour est un mod » | ✅ | `arbitrator.py`, prompt de narration, sections de prompt et régénération vivent dans `mods/axiom.turn/` ; le noyau garde le contrat `axiom/turn_contract.py` et le stockage des variantes | — | Remplace l'arbitrage du 2026-10-03 (décision utilisateur du 2026-12-24). Héros sorti aussi (`axiom.companion`). Reste au noyau : les noms JDR du résultat (TICKET-111) | ✔ `phase-2-tour-hors-noyau` |
 | M3 | « Tout décoché » | ✅ | `axiom.minimal_chat` respecte `step_context.auto_commit` et assure un pipeline de secours autonome | Perte de persistance en `auto_commit` | `test_minimal_chat_mod.py` 9/9 passant | ✔ corrigé |
 | M4 | Boucle de correction de l'Arbitre | ✅ | `correction_hint` persisté dans `Event_Log`, rembobiné au rewind, injecté au tour suivant | — | — | ✔ vérifié |
 | M5 | `output_fields` (sortie structurée) | ✅ | `build_dynamic_tool_call_schema` intègre `session_lore` et conditionne `state_changes` à l'état actif d'`axiom.world` | Le LLM omettait `session_lore` et recevait `state_changes` même sans `axiom.world` | Schéma dynamique précis et conditionnel | ✔ corrigé |
@@ -134,7 +134,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | C1 | Confirmation | ✅ | Validation statique AST avant confirmation, `_safe_relative_path`, staging/backup atomique (`axiom/kernel/llm_creator.py`) | — | — | ✔ vérifié |
 | C2 | Hooks enseignés | ✅ | Catalogue unique `PUBLIC_HOOKS` / `PUBLIC_SLOTS` dans `axiom/kernel/api.py:23-83` | — | — | ✔ vérifié |
 | C3 | `axiom mod test` | 🟡 | N'utilise pas le harnais golden (§12) | — | — | — (différé) |
-| C4 | Créateur dans le noyau | 🟡 | `llm_creator.py` vit encore dans `axiom/kernel/` (`TICKET-111`) | — | — | — (différé) |
+| C4 | Créateur dans le noyau | ✅ | Mod `axiom.mod_creator` (service `mod_creator`) | — | TICKET-111 (2026-12-24) | — |
 
 ### Phase 5 — Store
 
@@ -207,7 +207,7 @@ Les corrections issues des passes d'audit ligne par ligne ont été exécutées 
   - **Lot 20** : confinement Web (`_validate_store_repo_url`, extensions import/unpack, `allow_bundled=False` sur mutantes), 409 `TURN_BUSY` + `ACTIVE_SESSION_LOCK`, `GenerationCancelled` → 409, cascade `STATE_NEXT_LAUNCH` sur `axiom.ui.web`, `.tab-btn` (`web/app.js`) ; Qt (`help_system`, `MainWindow`, `ModsDialog`, `TabletopView`) ; `golden_harness.py` (lignes futures orphelines à `at_turn == present`, IDs inventaire uniques, `_REGISTRY_LOCK`) ; `tests/test_audit_fixes_lot17_to_lot20.py` (19/19) et 3 lots CI complets (**1 470/1 470 passants**, 0 échec).
 
 **Ce qui reste réellement ouvert / différé (non masqué) :**
-1. **Architecture noyau neutre (`K12`, `C4`, `TICKET-111`)** : le tour est sorti (2026-12-24) ; `prompts.py` (hors narration), `KernelStepContext` et `llm_creator.py` vivent encore dans `axiom/`.
+1. **Paquet `axiom/` hors `kernel/`** : le tour, le Héros, les tables et le créateur sont sortis (2026-12-24). Restent dans le moteur, par choix à confirmer : `Session`, `prompts.py` (Populate, mise en forme), `backends/`, le format d'univers.
 2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : ne pas publier tant que le mode headless sans dossier `mods/` ne dispose pas d'un repli minimal ou de mods de base embarqués.
 3. **Licence & Store distant (`S2`, `S3`)** : question juridique ouverte (`docs/licensing_mods.md`), pas de serveur de store déployé, pas de commande `uninstall`.
 4. **Fonctionnalités / UX différées** : section déclarative `[schema]` dans `mod.toml` (`0e`, `TICKET-113`), harnais golden dans `axiom mod test` (`C3`), génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).

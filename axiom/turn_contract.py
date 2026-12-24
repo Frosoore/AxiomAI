@@ -1,19 +1,51 @@
-"""axiom/turn_result.py
+"""axiom/turn_contract.py
 
-Result contract of a turn: what a turn pipeline mod (`axiom.turn`,
-`axiom.minimal_chat`, or a third-party one) puts in `KernelStepContext.result` and
-what `Session` and the interfaces read. The turn itself lives in the mods.
+Contract of a narrative turn: what `Session` gives a turn pipeline mod (`axiom.turn`,
+`axiom.minimal_chat`, or a third-party one), `TurnStepContext`, and what the mod puts in
+its `result`, `TurnResult`. The turn itself lives in the mods.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from axiom.kernel.step_context import KernelStepContext
+
 
 @dataclass
-class ArbitratorResult:
-    """The complete output of one ArbitratorEngine turn.
+class TurnStepContext(KernelStepContext):
+    """A narrative turn to play (`result`: a `TurnResult`), a variant of a played turn to
+    write (`result`: the text), or the actions of the characters to collect."""
+
+    llm: Any = None
+    time_llm: Any = None
+    vector_memory: Any = None
+    stream_token_callback: Callable[[str], None] | None = None
+    temperature: float = 1.12
+    top_p: float = 1.0
+    min_p: float = 0.1
+    dry_multiplier: float = 0.8
+    verbosity_level: str = "balanced"
+    mode: str = "Normal"
+    hero_entity_id: str | None = None
+    #: Action of each character this turn, by entity id.
+    intents: dict[str, str] = field(default_factory=dict)
+    #: Conversation history and system prompt prepared by the caller (Session), so the
+    #: pipeline mod does not reach into Session internals.
+    history: list[Any] | None = None
+    system_prompt: str | None = None
+    #: The caller's AppConfig, for `regenerate_step`.
+    config: Any = None
+    #: Light model of the caller (or None) and status messages, for `collect_intents`.
+    aux_llm: Any = None
+    on_status: Callable[[str], None] | None = None
+
+
+@dataclass
+class TurnResult:
+    """The complete output of one narrative turn.
 
     Attributes:
         narrative_text:   The prose to display to the player.  Always present.

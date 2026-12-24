@@ -100,14 +100,14 @@ def regenerate_variant(
         config = load_config()
 
     from axiom.epoch import get_session_epoch_manager
-    from axiom.kernel import KernelStepContext
+    from axiom.turn_contract import TurnStepContext
     epoch_mgr = get_session_epoch_manager(save_id)
     captured_epoch = epoch_mgr.current
 
     samplers = {
         "temperature": temperature, "top_p": top_p, "min_p": min_p, "dry_multiplier": dry_multiplier,
     }
-    step_context = KernelStepContext(
+    step_context = TurnStepContext(
         save_id=save_id,
         step=turn_id,
         input=user_message,
@@ -121,7 +121,7 @@ def regenerate_variant(
         auto_commit=False,
         history=history_to_messages(history),
         system_prompt=system_prompt,
-        extras={"axiom.kernel:config": config},
+        config=config,
         **{name: value for name, value in samplers.items() if value is not None},
     )
     # Unguarded: LLM errors and cancellation reach the caller unchanged. One pipeline only

@@ -13,7 +13,7 @@ from axiom.regenerate import regenerate_variant
 from axiom.schema import create_universe_db, get_connection
 from axiom.session import Session
 from axiom.turn_batch import TurnWriteBatch
-from axiom.turn_result import ArbitratorResult
+from axiom.turn_contract import TurnResult
 
 
 class _LLM:
@@ -60,7 +60,7 @@ def test_third_party_pipeline_plays_and_regenerates_without_axiom_turn(db):
         batch = TurnWriteBatch()
         batch.stage_event("user_input", {"text": step.input}, target_entity="player")
         batch.stage_event("narrative_text", {"active": 0, "variants": ["Mine."]}, target_entity="system")
-        step.result = ArbitratorResult(narrative_text="Mine.", batch=batch)
+        step.result = TurnResult(narrative_text="Mine.", batch=batch)
 
     mod.register_hook("axiom.kernel:execute_step", play)
     mod.register_hook("axiom.kernel:regenerate_step", lambda step: setattr(step, "result", f"Again: {step.input}"))
@@ -152,7 +152,7 @@ def test_two_pipelines_only_one_plays_the_turn(db):
             calls.append(mod_id)
             batch = TurnWriteBatch()
             batch.stage_event("narrative_text", {"active": 0, "variants": [mod_id]}, target_entity="system")
-            step.result = ArbitratorResult(narrative_text=mod_id, batch=batch)
+            step.result = TurnResult(narrative_text=mod_id, batch=batch)
         ModContext(mod_id, reg).register_hook("axiom.kernel:execute_step", play)
     reg.set_mod_order(["a.turn", "b.turn"])
     session = Session(db, "s", llm=_LLM(), kernel_registry=reg)
@@ -170,9 +170,9 @@ def test_wrong_result_type_never_reaches_the_save(db):
     reg = KernelRegistry(activate=False)
     ModContext("someone.turn", reg).register_hook(
         "axiom.kernel:regenerate_step",
-        lambda step: setattr(step, "result", ArbitratorResult(narrative_text="Hi")),
+        lambda step: setattr(step, "result", TurnResult(narrative_text="Hi")),
     )
-    with pytest.raises(TypeError, match="ArbitratorResult"):
+    with pytest.raises(TypeError, match="TurnResult"):
         regenerate_variant(_LLM(), db, "s", 1, [], "World.", "I look.", registry=reg)
     assert _variants(db) == ["Old."]
 

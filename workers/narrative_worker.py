@@ -32,7 +32,7 @@ class NarrativeWorker(QThread):
     Signals:
         token_received(str):         Streamed narrative tokens (on_token).
         hero_decision_received(str): Companion Hero's decided action (on_hero_decision).
-        turn_complete(object):       The ArbitratorResult dataclass instance.
+        turn_complete(object):       The TurnResult dataclass instance.
         error_occurred(str):         Human-readable error string.
         status_update(str):          Short message for QStatusBar (on_status).
     """

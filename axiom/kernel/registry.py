@@ -8,7 +8,7 @@ contribution is ignored, the mod is disabled (its ModContext is cleaned up) and 
 fault is reported (`get_faulted_mods()`, fault listeners); the step goes on.
 Exceptions: hooks declared *critical* (e.g. `axiom.kernel:execute_step`) and calls
 made through `invoke_hook_unguarded()` let the exception propagate without disabling
-anything; a cancellation (`GenerationCancelled`) always propagates.
+anything; a cancellation (`StepCancelled`) always propagates.
 
 Exclusive slots keep every candidate: the winner is the first one in the mod order
 (§8) and the others are visible through `get_slot_conflicts()`.
@@ -20,7 +20,7 @@ from collections.abc import Callable
 from enum import Enum
 from typing import Any
 
-from axiom.backends.base import GenerationCancelled
+from axiom.errors import StepCancelled
 from axiom.logger import logger
 
 
@@ -43,11 +43,11 @@ DEFAULT_CRITICAL_HOOKS: tuple[str, ...] = (
     "axiom.kernel:regenerate_step",
 )
 
-_PROPAGATE: tuple[type[BaseException], ...] = (GenerationCancelled,)
+_PROPAGATE: tuple[type[BaseException], ...] = (StepCancelled,)
 
 try:  # a cancellation raised inside a patch handler is not a mod fault either
     from axiom.kernel.patcher import add_passthrough_exception as _add_passthrough
-    _add_passthrough(GenerationCancelled)
+    _add_passthrough(StepCancelled)
 except Exception:  # pragma: no cover
     pass
 

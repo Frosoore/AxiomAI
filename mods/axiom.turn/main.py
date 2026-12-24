@@ -18,8 +18,8 @@ from typing import Any
 import weakref
 
 from axiom.kernel.context import ModContext
-from axiom.kernel.step_context import KernelStepContext
-from axiom.turn_result import ArbitratorResult
+from axiom.turn_contract import TurnStepContext
+from axiom.turn_contract import TurnResult
 from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
@@ -38,7 +38,7 @@ ENGINE_EXTRA = "axiom.turn:engine"
 _ENGINES: "weakref.WeakKeyDictionary[Any, ArbitratorEngine]" = weakref.WeakKeyDictionary()
 
 
-def _get_engine(step_context: KernelStepContext, mod_ctx: ModContext) -> ArbitratorEngine:
+def _get_engine(step_context: TurnStepContext, mod_ctx: ModContext) -> ArbitratorEngine:
     """Engine passed by the caller, else the one cached for this session."""
     engine = (step_context.extras or {}).get(ENGINE_EXTRA)
     session = step_context.session
@@ -61,7 +61,7 @@ def _get_engine(step_context: KernelStepContext, mod_ctx: ModContext) -> Arbitra
     return engine
 
 
-def _resolve_llm(step_context: KernelStepContext, mod_ctx: ModContext) -> Any:
+def _resolve_llm(step_context: TurnStepContext, mod_ctx: ModContext) -> Any:
     """step_context.llm wins if passed, otherwise the exclusive slot 'axiom.turn:llm_backend'."""
     if step_context.llm is not None:
         return step_context.llm
@@ -169,7 +169,7 @@ def _route_output_fields(ctx: TurnContext, mod_ctx: ModContext) -> None:
                     break  # the mod is disabled: skip its other fields
 
 
-def on_execute_step(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
+def on_execute_step(step_context: TurnStepContext, mod_ctx: ModContext) -> None:
     """Hook: axiom.kernel:execute_step.
 
     Main entry point for turn orchestration called by Session.
@@ -180,7 +180,7 @@ def on_execute_step(step_context: KernelStepContext, mod_ctx: ModContext) -> Non
         _execute_step_locked(step_context, mod_ctx)
 
 
-def _execute_step_locked(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
+def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> None:
     db_path = step_context.db_path
     engine = _get_engine(step_context, mod_ctx)
     llm = _resolve_llm(step_context, mod_ctx)
@@ -279,7 +279,7 @@ def _execute_step_locked(step_context: KernelStepContext, mod_ctx: ModContext) -
     }
 
     # Populate final step result
-    step_context.result = ArbitratorResult(
+    step_context.result = TurnResult(
         narrative_text=ctx.narrative_text,
         applied_changes=ctx.applied_changes,
         rejected_changes=ctx.rejected_changes_detailed,

@@ -90,8 +90,8 @@ class ModManifest:
         """
         if lang is None:
             try:
-                from axiom.config import load_config
-                lang = getattr(load_config(), "language", "en")
+                from axiom.kernel.settings import current_language
+                lang = current_language()
             except Exception:
                 lang = "en"
 
@@ -128,8 +128,8 @@ class ModManifest:
         """
         if lang is None:
             try:
-                from axiom.config import load_config
-                lang = getattr(load_config(), "language", "en")
+                from axiom.kernel.settings import current_language
+                lang = current_language()
             except Exception:
                 lang = "en"
 

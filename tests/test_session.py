@@ -181,15 +181,15 @@ def _set_meta(db, key, value):
 
 def _decide(sess, intents, hero_id="kael"):
     """Ask the axiom.companion mod for the hero's action, as a turn does."""
-    from axiom.kernel import KernelStepContext
+    from axiom.turn_contract import TurnStepContext
     from axiom.kernel.context import ModContext
     from axiom.kernel.registry import KernelRegistry
 
     entities = load_active_entities(sess._db_path)
-    step = KernelStepContext(
+    step = TurnStepContext(
         save_id=sess._save_id, step=1, input="", db_path=sess._db_path, mode="Companion",
         intents=intents, vector_memory=sess._vector_memory,
-        extras={"axiom.kernel:aux_llm": sess._hero_llm},
+        aux_llm=sess._hero_llm,
     )
     ctx = ModContext("axiom.companion", KernelRegistry(activate=False))
     return decide_hero_action(step, ctx, find_hero(entities, hero_id), entities)

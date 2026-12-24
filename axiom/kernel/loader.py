@@ -28,7 +28,7 @@ import threading
 from typing import Any
 import zipfile
 
-from axiom.config import AppConfig
+from axiom.kernel.settings import ModSettings
 from axiom.kernel.api import KERNEL_API
 from axiom.kernel.context import ModContext
 from axiom.kernel.importer import register_mod_root, unregister_mod_root
@@ -70,7 +70,7 @@ def is_official_mod(mod_id: str) -> bool:
     return mod_id.startswith("axiom.") or mod_id.startswith("core.")
 
 
-def get_user_mod_order(config: AppConfig | None) -> list[str]:
+def get_user_mod_order(config: ModSettings | None) -> list[str]:
     """User load order (§8), stored in the mods config: mod_settings["axiom.kernel"]["mod_order"]
     (a top-level mod_settings["mod_order"] list is accepted too)."""
     if config is None or not isinstance(getattr(config, "mod_settings", None), dict):
@@ -84,12 +84,12 @@ def get_user_mod_order(config: AppConfig | None) -> list[str]:
     return []
 
 
-def set_user_mod_order(config: AppConfig, order: list[str]) -> None:
+def set_user_mod_order(config: ModSettings, order: list[str]) -> None:
     """Store the user load order in the mods config (caller saves the config)."""
     config.mod_settings.setdefault("axiom.kernel", {})["mod_order"] = list(order)
 
 
-def set_mod_enabled(config: AppConfig, mod_id: str, enabled: bool) -> None:
+def set_mod_enabled(config: ModSettings, mod_id: str, enabled: bool) -> None:
     """Persist a mod's enabled/disabled choice cleanly (also clearing legacy disabled_mods)."""
     config.mod_settings.setdefault(mod_id, {})["enabled"] = bool(enabled)
     disabled = getattr(config, "disabled_mods", None)
@@ -99,7 +99,7 @@ def set_mod_enabled(config: AppConfig, mod_id: str, enabled: bool) -> None:
         disabled.discard(mod_id)
 
 
-def _is_explicitly_disabled(mod_id: str, config: AppConfig | None) -> bool:
+def _is_explicitly_disabled(mod_id: str, config: ModSettings | None) -> bool:
     """True when the user explicitly turned ``mod_id`` off in ``config``."""
     if config is None:
         return False
@@ -143,7 +143,7 @@ def is_enabled_by_default(manifest: ModManifest) -> bool:
 
 def is_mod_enabled_in_config(
     mod_id: str,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     manifest: ModManifest | None = None,
 ) -> bool:
     """User's persisted enable/disable choice (ignores safe mode so UIs can edit next-launch config)."""
@@ -161,7 +161,7 @@ def is_mod_enabled_in_config(
 
 def is_mod_enabled(
     mod_id: str,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     manifest: ModManifest | None = None,
 ) -> bool:
     """Check if a mod is enabled by the user (and not in safe mode).
@@ -321,7 +321,7 @@ def _fallback_roles(statuses: dict[str, ModStatus]) -> list[str]:
 def _fallback_candidates(
     statuses: dict[str, ModStatus],
     role: str,
-    config: AppConfig | None,
+    config: ModSettings | None,
     user_order: list[str] | None,
 ) -> list[str]:
     """Installed mods declaring `fallback_for = [role]`, in the user's order, without
@@ -337,7 +337,7 @@ def _fallback_candidates(
 
 def plan_modpack(
     installed: list[tuple[ModManifest, Path]] | None = None,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     user_order: list[str] | None = None,
 ) -> ModpackPlan:
     """Compute, from the manifests only, which mods would load, in which order, and why
@@ -434,7 +434,7 @@ def _load_mod_root(
     root: Path,
     manifest: ModManifest,
     registry: KernelRegistry,
-    config: AppConfig | None,
+    config: ModSettings | None,
     origin: str,
 ) -> tuple[ModManifest, ModContext, Any]:
     """Common loading path: declared slots, locales, main.py executed as a package
@@ -664,7 +664,7 @@ def _check_custom_storage_registered(manifest: ModManifest) -> None:
 def load_mod_from_dir(
     dir_path: Path | str,
     registry: KernelRegistry,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     *,
     force_enabled: bool = False,
 ) -> tuple[ModManifest, ModContext | None, Any]:
@@ -688,7 +688,7 @@ def load_mod_from_dir(
     return _load_mod_root(path, manifest, registry, config, f"directory {path}")
 
 
-def _precheck(manifest: ModManifest, config: AppConfig | None, *, force_enabled: bool = False) -> bool:
+def _precheck(manifest: ModManifest, config: ModSettings | None, *, force_enabled: bool = False) -> bool:
     if not force_enabled and not is_mod_enabled(manifest.id, config, manifest):
         logger.info("Mod '%s' is disabled (safe_mode=%s), skipping.", manifest.id, is_safe_mode())
         return False
@@ -769,7 +769,7 @@ def _extract_archive(path: Path, manifest: ModManifest) -> Path:
 def load_mod_from_archive(
     archive_path: Path | str,
     registry: KernelRegistry,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     *,
     force_enabled: bool = False,
 ) -> tuple[ModManifest, ModContext | None, Any]:
@@ -796,7 +796,7 @@ def load_mod_from_archive(
 def load_mod(
     path: Path | str,
     registry: KernelRegistry,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     *,
     force_enabled: bool = False,
 ) -> tuple[ModManifest, ModContext | None, Any]:
@@ -823,7 +823,7 @@ class ModLoadState:
         self.contexts: dict[str, ModContext] = {}
         self.modules: dict[str, Any] = {}
         self.load_order: list[str] = []
-        self.config: AppConfig | None = None
+        self.config: ModSettings | None = None
         self.user_order: list[str] | None = None
 
     # -- queries -------------------------------------------------------
@@ -1045,7 +1045,7 @@ class ModLoadState:
 
         return outcome
 
-    def cancel_next_launch(self, mod_id: str, config: AppConfig | None = None) -> bool:
+    def cancel_next_launch(self, mod_id: str, config: ModSettings | None = None) -> bool:
         """Undo a pending next-launch disable when the user re-enables a still-running mod.
 
         Also restores dependents that were only flagged STATE_NEXT_LAUNCH because of it
@@ -1120,7 +1120,7 @@ def _compute_effective_order(load_order: list[str], user_order: list[str] | None
 
 def bootstrap_all_mods(
     registry: KernelRegistry | None = None,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     extra_dirs: list[Path] | None = None,
     user_order: list[str] | None = None,
 ) -> KernelRegistry:
@@ -1131,7 +1131,7 @@ def bootstrap_all_mods(
     others load. The result is in `registry.load_state` (see `get_mod_status`).
     Prefer `get_kernel_registry()` to share one modpack per process (D-4).
     """
-    from axiom.config import load_config
+    from axiom.kernel.settings import load_config
     from axiom.kernel.patcher import (
         add_patch_fault_listener,
         remove_patch_fault_listener,
@@ -1312,7 +1312,7 @@ _PROCESS_REGISTRY: KernelRegistry | None = None
 _PROCESS_LOCK = threading.Lock()
 
 
-def get_kernel_registry(config: AppConfig | None = None) -> KernelRegistry:
+def get_kernel_registry(config: ModSettings | None = None) -> KernelRegistry:
     """Process-wide registry: bootstrapped on first call only (D-4, one modpack per
     process). Sessions and UIs should use this instead of calling bootstrap_all_mods."""
     global _PROCESS_REGISTRY
@@ -1357,7 +1357,7 @@ def is_mod_active(mod_id: str, registry: KernelRegistry | None = None) -> bool:
 
 def is_mod_usable(
     mod_id: str,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     registry: KernelRegistry | None = None,
 ) -> bool:
     """True if ``mod_id`` should be exposed as usable in UI views.
@@ -1412,7 +1412,7 @@ def disable_mod_hot(
 
 def cancel_disable_next_launch(
     mod_id: str,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     registry: KernelRegistry | None = None,
 ) -> bool:
     """Restore a mod from STATE_NEXT_LAUNCH back to STATE_ACTIVE when re-enabled."""

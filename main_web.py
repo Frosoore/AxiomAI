@@ -340,6 +340,16 @@ def _validate_store_repo_url(repo: str | None) -> tuple[bool, str]:
     return True, ""
 
 
+def _mod_creator_or_error(handler):
+    """The mod creator service, or None (error already sent) without its mod."""
+    from axiom.kernel.loader import get_kernel_registry
+
+    creator = get_kernel_registry().get_service("mod_creator")
+    if creator is None:
+        handler.send_error_json(503, "Enable the mod 'axiom.mod_creator' to create mods.")
+    return creator
+
+
 class AxiomWebHandler(BaseHTTPRequestHandler):
     
     def log_message(self, format, *args):
@@ -3015,9 +3025,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not prompt:
                 self.send_error_json(400, "Missing 'prompt' in request payload")
                 return
+            creator = _mod_creator_or_error(self)
+            if creator is None:
+                return
             try:
-                from axiom.kernel.llm_creator import generate_mod
-                result = generate_mod(prompt)
+                result = creator.generate_mod(prompt)
                 self.send_json({
                     "status": "success",
                     "mod_id": result.mod_id,
@@ -3041,13 +3053,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not staged_dir:
                 self.send_error_json(400, "Missing 'staged_dir' in request payload")
                 return
-            from axiom.kernel.llm_creator import (
-                ModTestsFailedError,
-                apply_generated_mod,
-                get_default_staged_mods_dir,
-            )
+            creator = _mod_creator_or_error(self)
+            if creator is None:
+                return
             resolved_staged = Path(staged_dir).resolve()
-            staged_root = get_default_staged_mods_dir().resolve()
+            staged_root = creator.get_default_staged_mods_dir().resolve()
             if (
                 not resolved_staged.is_dir()
                 or not resolved_staged.is_relative_to(staged_root)
@@ -3061,7 +3071,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             else:
                 expected_mod_id = None
             try:
-                installed_path, axmod_path = apply_generated_mod(
+                installed_path, axmod_path = creator.apply_generated_mod(
                     str(resolved_staged),
                     expected_mod_id=expected_mod_id,
                 )
@@ -3070,7 +3080,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     "installed_path": str(installed_path),
                     "axmod_path": str(axmod_path) if axmod_path else None,
                 })
-            except ModTestsFailedError as exc:
+            except creator.ModTestsFailedError as exc:
                 self.send_error_json(422, f"Mod validation/tests failed: {exc}")
             except Exception as exc:
                 self.send_error_json(500, f"Failed to apply generated mod: {exc}")
@@ -3548,7 +3558,7 @@ def build_session_snapshot(include_history: bool = True) -> dict:
 
 
 def is_player_death_triggered(result) -> bool:
-    """Scan an ArbitratorResult's triggered rules for a Player_Death event."""
+    """Scan an TurnResult's triggered rules for a Player_Death event."""
     from axiom.session import is_player_death_triggered as _death_check
     return _death_check(result)
 

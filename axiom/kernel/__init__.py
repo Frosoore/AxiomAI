@@ -76,12 +76,6 @@ from axiom.kernel.patcher import (
 from axiom.kernel.scaffold import scaffold_mod
 from axiom.kernel.tester import ModTestResult, test_mod
 from axiom.kernel.dev import poll_mod_once, reload_mod_instance, watch_mod
-from axiom.kernel.llm_creator import (
-    ModGenerationResult,
-    apply_generated_mod,
-    generate_mod,
-    get_default_staged_mods_dir,
-)
 from axiom.kernel.dependencies import (
     check_mod_python_dependencies,
     check_python_requirement,
@@ -125,7 +119,6 @@ __all__ = [
     "ModContext",
     "ModContributes",
     "ModDependency",
-    "ModGenerationResult",
     "ModIntegrityError",
     "ModLoadError",
     "ModManifest",
@@ -142,16 +135,13 @@ __all__ = [
     "SlotRule",
     "StoreError",
     "StoreModEntry",
-    "apply_generated_mod",
     "bootstrap_all_mods",
     "calculate_sha256",
     "check_mod_python_dependencies",
     "check_python_requirement",
     "fetch_store_index",
-    "generate_mod",
     "get_active_patches",
     "get_active_registry",
-    "get_default_staged_mods_dir",
     "install_mod_from_store",
     "is_mod_enabled",
     "is_official_mod",

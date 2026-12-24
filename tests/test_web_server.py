@@ -745,7 +745,7 @@ def test_audio_track_picks_and_serves_bundled_file(web_server, tmp_path, monkeyp
 
 
 def test_session_turn_includes_game_state_tag(web_server):
-    """POST /api/session/turn surfaces ArbitratorResult.game_state_tag so the
+    """POST /api/session/turn surfaces TurnResult.game_state_tag so the
     client can drive ambiance crossfading (mirrors
     ui/tabletop_view.py:754-755's update_audio_ambiance(game_state_tag) call).
     """

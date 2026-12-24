@@ -22,7 +22,7 @@ from axiom.cli.main import main as cli_main
 from axiom.cli.mods_cmd import pack_mod
 from axiom.kernel.context import ModContext
 from axiom.kernel.dev import poll_mod_once
-from axiom.kernel.llm_creator import (
+from mods.axiom.mod_creator.creator import (
     ModGenerationResult,
     apply_generated_mod,
     generate_mod,
@@ -375,7 +375,7 @@ name = "Test Gen"
     # Mock apply_generated_mod's default target_mods_dir to installed_dir
     orig_apply = apply_generated_mod
     monkeypatch.setattr(
-        "axiom.kernel.llm_creator.apply_generated_mod",
+        "mods.axiom.mod_creator.creator.apply_generated_mod",
         lambda staged, **k: orig_apply(staged, target_mods_dir=installed_dir, compile_axmod=False, enable_in_config=False),
     )
 
@@ -413,7 +413,7 @@ name = "Web Generated Mod"
 
     orig_apply = apply_generated_mod
     monkeypatch.setattr(
-        "axiom.kernel.llm_creator.apply_generated_mod",
+        "mods.axiom.mod_creator.creator.apply_generated_mod",
         lambda staged, **k: orig_apply(staged, target_mods_dir=installed_dir, compile_axmod=False, enable_in_config=False),
     )
 
@@ -458,3 +458,15 @@ name = "Web Generated Mod"
     assert code3 == 200
     assert isinstance(resp3, list)
 
+
+def test_creation_needs_its_mod(monkeypatch, capsys):
+    """The creator is a mod (TICKET-111): without it the CLI says which one to enable."""
+    import argparse
+
+    from axiom.cli.mods_cmd import run_mod_generate
+    from axiom.kernel import loader
+    from axiom.kernel.registry import KernelRegistry
+
+    monkeypatch.setattr(loader, "get_kernel_registry", lambda config=None: KernelRegistry(activate=False))
+    assert run_mod_generate(argparse.Namespace(prompt="x", yes=True)) == 1
+    assert "axiom.mod_creator" in capsys.readouterr().err

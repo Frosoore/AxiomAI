@@ -256,7 +256,7 @@ def test_web_server_end_to_end_mods_and_fixes():
         assert code == 200 and tog2["enabled"] is False
 
         # 5. POST /api/mods/apply blocks non-staged paths (403) and invalid staged mod (422)
-        from axiom.kernel.llm_creator import get_default_staged_mods_dir
+        from mods.axiom.mod_creator.creator import get_default_staged_mods_dir
 
         code, _ = _http_json(f"{base}/api/mods/apply", {"staged_dir": str(REPO_ROOT)})
         assert code == 403, f"Expected 403 for non-staged dir, got {code}"

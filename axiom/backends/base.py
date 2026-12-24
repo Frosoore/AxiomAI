@@ -34,6 +34,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Iterator, TypedDict, NotRequired
 
+from axiom.errors import StepCancelled
+
 
 # ---------------------------------------------------------------------------
 # Shared types
@@ -129,7 +131,7 @@ class LLMParseError(Exception):
     """
 
 
-class GenerationCancelled(Exception):
+class GenerationCancelled(StepCancelled):
     """Voluntary cancellation of a generation (TICKET-033).
 
     Raised when `LLMBackend.cancel_event` is set during a wait (429 retry,

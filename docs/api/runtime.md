@@ -5,10 +5,10 @@ The narration pipeline and its helpers. Most applications drive these through
 
 The turn itself is played by the `axiom.turn` mod (`mods/axiom.turn/`), not by the engine package.
 
-## `axiom.turn_result`
+## `axiom.turn_contract`
 
 ```{eval-rst}
-.. automodule:: axiom.turn_result
+.. automodule:: axiom.turn_contract
    :members:
 ```
 

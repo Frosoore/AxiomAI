@@ -1,0 +1,15 @@
+[mod]
+id = "axiom.mod_creator"
+version = "1.0.0"
+axiom_api = 1
+name = "Créateur de mods"
+description = "Écrit un mod avec l'IA à partir d'une demande en langage courant, puis l'installe après confirmation."
+author = "Vanilla"
+
+[dependencies]
+
+[ordering]
+provides = ["mod_creator"]
+
+[contributes]
+services = ["mod_creator"]

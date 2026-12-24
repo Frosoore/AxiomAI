@@ -1,4 +1,4 @@
-"""axiom/kernel/llm_creator.py
+"""mods/axiom.mod_creator/creator.py
 
 Headless LLM-driven mod creation and modification engine.
 Orchestrates prompt assembling, LLM invocation, writing into a preparation folder
@@ -470,7 +470,7 @@ def apply_generated_mod(
 
     axmod_path: Path | None = None
     if compile_axmod:
-        from axiom.cli.mods_cmd import pack_mod
+        from axiom.kernel.archive import pack_mod
         # Next to the preparation folder, never in the repository nor in a discovered folder.
         axmod_path = pack_mod(dest_dir, output_path=src_dir.parent / f"{manifest.id}-{manifest.version}.axmod")
 

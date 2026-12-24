@@ -514,7 +514,7 @@ def test_lot15_mod_root_finder_precedence_and_d4_tester_and_apply_order(tmp_path
 
     import mods  # ensures _DottedModFinder is installed
     from axiom.kernel.importer import install_mod_finder
-    from axiom.kernel.llm_creator import ModTestsFailedError, apply_generated_mod
+    from mods.axiom.mod_creator.creator import ModTestsFailedError, apply_generated_mod
     from axiom.kernel.tester import validate_mod_static
 
     install_mod_finder()
@@ -562,7 +562,7 @@ def test_lot15_turn_schema_isolates_unserializable_mod_and_minimal_chat_empty_re
     from axiom.db_helpers import create_new_save, provision_blank_universe
     from axiom.kernel.context import ModContext
     from axiom.kernel.registry import KernelRegistry
-    from axiom.kernel.step_context import KernelStepContext
+    from axiom.turn_contract import TurnStepContext
     from axiom.schema import create_universe_db
     from mods.axiom.minimal_chat.main import on_execute_step as minimal_step
     from mods.axiom.turn.main import build_dynamic_tool_call_schema
@@ -586,7 +586,7 @@ def test_lot15_turn_schema_isolates_unserializable_mod_and_minimal_chat_empty_re
         def complete(self, messages, **kwargs):
             return LLMResponse(narrative_text="", tool_call=None, finish_reason="stop")
 
-    sc = KernelStepContext(
+    sc = TurnStepContext(
         save_id=sid,
         step=1,
         input="Hello",

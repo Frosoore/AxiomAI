@@ -32,16 +32,16 @@ KERNEL_API: int = 1
 # hook name -> what the callback receives / when it is fired
 PUBLIC_HOOKS: dict[str, str] = {
     "axiom.kernel:execute_step": (
-        "Runs a whole step (KernelStepContext). Only the last mod of the order is called (one "
+        "Runs a whole step (TurnStepContext). Only the last mod of the order is called (one "
         "pipeline plays the turn). Critical: exceptions propagate."
     ),
     "axiom.kernel:regenerate_step": (
-        "Writes a new narrative variant of a played step (KernelStepContext, `result` = the text, "
+        "Writes a new narrative variant of a played step (TurnStepContext, `result` = the text, "
         "a str). Only the last mod of the order is called. Critical: exceptions propagate."
     ),
     "axiom.kernel:collect_intents": (
         "Before a solo turn: add to `intents` the actions of the characters a mod plays "
-        "(KernelStepContext; `hero_entity_id` for a companion). Critical: exceptions propagate."
+        "(TurnStepContext; `hero_entity_id` for a companion). Critical: exceptions propagate."
     ),
     "axiom.step:gather_context": "After context gathering, before the prompt is built (TurnContext).",
     "axiom.step:response_parsed": (

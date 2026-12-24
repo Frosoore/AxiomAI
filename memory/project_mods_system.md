@@ -40,6 +40,6 @@ déplacement** (`phase-2-vrai-deplacement/`, décisions : 5 fonctionnalités + s
 
 **Mise à jour 2026-12-24 :** le tour est sorti du noyau (`phase-2-tour-hors-noyau/`), ce qui **remplace** la
 décision « `arbitrator.py` reste au noyau » : arbitre, prompt de narration et régénération sont dans
-`mods/axiom.turn/` ; le noyau garde `axiom/turn_result.py` et le stockage des variantes. Le mod de
+`mods/axiom.turn/` ; le noyau garde `axiom/turn_contract.py` et le stockage des variantes. Le mod de
 secours se déclare dans son `mod.toml` (`fallback_for`), le noyau ne nomme plus `axiom.minimal_chat`
 (TICKET-128, `phase-2-repli-generique/`).

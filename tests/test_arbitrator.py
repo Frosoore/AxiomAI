@@ -26,7 +26,7 @@ import pytest
 
 from chromadb import EmbeddingFunction, Documents, Embeddings
 
-from mods.axiom.turn.arbitrator import CORRECTION_EVENT, ArbitratorEngine, ArbitratorResult
+from mods.axiom.turn.arbitrator import CORRECTION_EVENT, ArbitratorEngine, TurnResult
 from axiom.rules import RulesEngine
 from axiom.events import EventSourcer
 from axiom.schema import create_universe_db
@@ -248,13 +248,13 @@ def _rag_vector_memory(save_id: str):
 
 
 # ---------------------------------------------------------------------------
-# ArbitratorResult dataclass
+# TurnResult dataclass
 # ---------------------------------------------------------------------------
 
-class TestArbitratorResult:
+class TestTurnResult:
     def test_fields_accessible(self) -> None:
-        """ArbitratorResult exposes narrative_text and applied_changes."""
-        r = ArbitratorResult(
+        """TurnResult exposes narrative_text and applied_changes."""
+        r = TurnResult(
             narrative_text="prose",
             applied_changes=[{"x": 1}],
             rejected_changes=[],
@@ -265,7 +265,7 @@ class TestArbitratorResult:
 
     def test_defaults_are_empty_lists(self) -> None:
         """Omitted change lists default to empty lists, not None."""
-        r = ArbitratorResult(narrative_text="hello")
+        r = TurnResult(narrative_text="hello")
         assert r.applied_changes == []
         assert r.rejected_changes == []
         assert r.triggered_rules == []

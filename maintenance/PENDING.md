@@ -37,7 +37,7 @@
 | TICKET-108| **Robustesse petits LLM (Stheno 8B / KoboldCPP)** : usurpation joueur, fuite macros {{char}}, anti-duplication RAG, sampler min_p | ✅ résolu (agency reminders, règle Epistemic Boundary, macro substitution lore/ST, RAG filtering, tests validés) |
 | TICKET-109| **Samplers DRY, initiative physique PNJ & formatage roman** (Stheno v3.4 / KoboldCPP) : samplers DRY, initiative PNJ, novel format | ✅ résolu (DRY sampler params, temp 1.12, format roman sans astérisques, trim_stop, non-blocage des actions physiques PNJ) |
 | TICKET-110| **`axiom.minimal_chat` : violation d'encapsulation via accès à `mod_ctx._registry`** | ✅ résolu (interface publique ModContext utilisée) |
-| TICKET-111| **Noyau neutre (K12) : résidus JDR et imports LLM dans `axiom/kernel/`** (`KernelStepContext`, `registry.py`, `context.py`, `llm_creator.py`) | ouvert — découplage architectural |
+| TICKET-111| **Noyau neutre (K12) : résidus JDR et imports LLM dans `axiom/kernel/`** (`KernelStepContext`, `registry.py`, `context.py`, `llm_creator.py`) | ✅ résolu (2026-12-24 : `TurnStepContext`, `StepCancelled`, `kernel/settings.py`, mod `axiom.mod_creator`) |
 | TICKET-112| **Harnais Golden : `_canonical_tables` omet les tables déclarées par les mods si appelé isolément** (`golden_harness.py:422`) | ✅ résolu (`_ensure_mod_storage()` appelé au préalable) |
 | TICKET-113| **Manifeste de mod : section déclarative `[schema]` du `mod.toml` ignorée au parsing** (`manifest.py`) | ouvert — complétude spec 0e |
 | TICKET-114| **Harnais Golden : omission des tables de stockage `custom` (`Observations`, `Mental_Models`, `Item_Instances`, `Active_Modifiers`)** (`golden_harness.py:429`) | ✅ résolu (13 tables peuplées et comparées, fork tour 8, mock 3e réponse, fix CHECK modifiers expirés) |

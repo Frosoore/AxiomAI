@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from axiom.kernel.context import ModContext
-from axiom.kernel.step_context import KernelStepContext
+from axiom.turn_contract import TurnStepContext
 from axiom.prompts import DEFAULT_VERBOSITY_LEVEL
 from mods.axiom.turn.arbitrator import TurnContext, _filter_kwargs
 from mods.axiom.turn.narrative_prompt import NARRATIVE_TOOL_CALL_SCHEMA, build_narrative_prompt
@@ -74,10 +74,10 @@ def strip_json_block(text: str) -> str:
     return cleaned
 
 
-def _build_variant_prompt(step_context: KernelStepContext, mod_ctx: ModContext) -> list[dict[str, Any]]:
+def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) -> list[dict[str, Any]]:
     """Narration prompt of the turn, with the prose-only instruction instead of the JSON schema."""
     intents = dict(step_context.intents)
-    config = step_context.extras.get("axiom.kernel:config")
+    config = step_context.config
     ctx = TurnContext(
         save_id=step_context.save_id,
         step_id=step_context.step,
@@ -122,7 +122,7 @@ def _build_variant_prompt(step_context: KernelStepContext, mod_ctx: ModContext) 
     return ctx.prompt_messages
 
 
-def on_regenerate_step(step_context: KernelStepContext, mod_ctx: ModContext) -> None:
+def on_regenerate_step(step_context: TurnStepContext, mod_ctx: ModContext) -> None:
     """Hook: axiom.kernel:regenerate_step. Puts the new prose in `step_context.result`."""
     llm = step_context.llm
     on_token = step_context.stream_token_callback

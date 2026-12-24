@@ -12,7 +12,7 @@ from typing import Any
 from axiom.db_helpers import get_spatial_context, load_active_entities
 from axiom.events import EventSourcer
 from axiom.kernel.context import ModContext
-from axiom.kernel.step_context import KernelStepContext
+from axiom.turn_contract import TurnStepContext
 from axiom.logger import logger
 from axiom.prompts import format_entity_stats_block
 from axiom.schema import get_connection
@@ -44,8 +44,8 @@ def find_hero(entities: list[dict[str, Any]], target_id: str | None = None) -> d
     return next((e for test in tests for e in entities if test(e)), None)
 
 
-def _resolve_hero_llm(step: KernelStepContext, mod_ctx: ModContext) -> Any:
-    llm = step.extras.get("axiom.kernel:aux_llm")
+def _resolve_hero_llm(step: TurnStepContext, mod_ctx: ModContext) -> Any:
+    llm = step.aux_llm
     if llm is not None:
         return llm
     from axiom.config import load_config, resolve_extraction_model
@@ -55,7 +55,7 @@ def _resolve_hero_llm(step: KernelStepContext, mod_ctx: ModContext) -> Any:
     return resolve_llm_backend(cfg, model_override=resolve_extraction_model(cfg), registry=mod_ctx)
 
 
-def _hero_memories(step: KernelStepContext, mod_ctx: ModContext, hero_name: str) -> list[str]:
+def _hero_memories(step: TurnStepContext, mod_ctx: ModContext, hero_name: str) -> list[str]:
     if step.vector_memory:
         found = step.vector_memory.query(step.save_id, hero_name, k=2)
     else:
@@ -71,7 +71,7 @@ def _hero_memories(step: KernelStepContext, mod_ctx: ModContext, hero_name: str)
 
 
 def decide_hero_action(
-    step: KernelStepContext, mod_ctx: ModContext, hero: dict[str, Any], entities: list[dict[str, Any]]
+    step: TurnStepContext, mod_ctx: ModContext, hero: dict[str, Any], entities: list[dict[str, Any]]
 ) -> str:
     """Ask the hero's AI what it does this turn, knowing the other actors' intents."""
     player_name, player_persona = "Player", ""
@@ -126,11 +126,11 @@ def decide_hero_action(
     return _resolve_hero_llm(step, mod_ctx).complete(prompt, max_tokens=300).narrative_text.strip()
 
 
-def on_collect_intents(step: KernelStepContext, mod_ctx: ModContext) -> None:
+def on_collect_intents(step: TurnStepContext, mod_ctx: ModContext) -> None:
     """Hook: axiom.kernel:collect_intents."""
     if step.mode != "Companion":
         return
-    on_status = step.extras.get("axiom.kernel:on_status") or (lambda _message: None)
+    on_status = step.on_status or (lambda _message: None)
     on_status("Consulting Hero IA…")
     entities = load_active_entities(step.db_path)
     hero = find_hero(entities, configured_hero_id(step.db_path))

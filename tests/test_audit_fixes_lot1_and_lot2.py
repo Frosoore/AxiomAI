@@ -476,7 +476,7 @@ def test_lot2_m3_minimal_chat_respects_auto_commit_and_actor_id(tmp_path: Path):
     from axiom.backends.base import LLMResponse
     from axiom.kernel.context import ModContext
     from axiom.kernel.registry import KernelRegistry
-    from axiom.kernel.step_context import KernelStepContext
+    from axiom.turn_contract import TurnStepContext
     from axiom.schema import create_universe_db, get_connection
     from mods.axiom.minimal_chat.main import on_execute_step
 
@@ -492,7 +492,7 @@ def test_lot2_m3_minimal_chat_respects_auto_commit_and_actor_id(tmp_path: Path):
 
     reg = KernelRegistry()
     ctx = ModContext("axiom.minimal_chat", reg)
-    step_ctx = KernelStepContext(
+    step_ctx = TurnStepContext(
         save_id="s1", step=1, input="Hi!", db_path=db, llm=_MockLLM(),
         intents={"alice_1": "Hi!"}, auto_commit=True,
     )

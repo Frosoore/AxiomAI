@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from axiom.config import load_config, save_config
+from axiom.kernel.settings import load_config, save_config
 from axiom.kernel.dependencies import check_mod_python_dependencies
 from axiom.kernel.manifest import (
     ManifestError,
@@ -316,7 +316,7 @@ def install_mod_from_store(
         version: Optional exact version string.
         dest_dir: Destination folder (default: the user mods folder, never the repository).
         repo_url: Optional index URL or file path.
-        enable: Whether to enable the mod in AppConfig.
+        enable: Whether to enable the mod in the configuration.
 
     Returns:
         Path of the installed mod directory.
@@ -458,7 +458,7 @@ def publish_mod_to_store_spec(
     temp_dir = None
     try:
         if path.is_dir():
-            from axiom.cli.mods_cmd import pack_mod
+            from axiom.kernel.archive import pack_mod
 
             temp_dir = tempfile.TemporaryDirectory()
             archive_path = pack_mod(path, output_path=Path(temp_dir.name) / "package.axmod")

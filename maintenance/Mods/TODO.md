@@ -60,7 +60,7 @@
 - [x] Mode sans échec [K8] : texte d'aide `--safe-mode` corrigé dans `axiom/cli/main.py:61`
 - [x] CLI `axiom mods` utilisable sans UI [K13, K14]
 - [x] `pluggy` évalué et écarté
-- [ ] Noyau neutre (ni LLM, ni JDR, ni config applicative) [K12, TICKET-111]
+- [x] Noyau neutre (ni LLM, ni JDR, ni config applicative) [K12, TICKET-111] → `phase-2-noyau-neutre/`
 
 ## Phase 2 — Features en mods officiels
 - [x] Le tour entier est dans `axiom.turn` (arbitre, prompt de narration, régénération), décision du Héros dans `axiom.companion` (décision du 2026-12-24, remplace celle du 2026-10-03) [M2] → `phase-2-tour-hors-noyau/`
@@ -92,7 +92,7 @@
 - [~] `axiom mod test` — existe ; n'utilise pas le harnais golden [C3]
 - [x] `axiom mod dev` (rechargement à chaud en dev)
 - [x] Créateur LLM : aucune exécution avant confirmation, écriture confinée (lot C, vérifié par l'audit) [C1]
-- [ ] Créateur LLM sorti du noyau (mod) [C4]
+- [x] Créateur LLM sorti du noyau (mod) [C4] → `axiom.mod_creator`
 
 ## Phase 5 — Store, dépendances, licence, distribution (gelée)
 - [x] Vérification déclarative `[python].requires`, sans installeur (D-7)

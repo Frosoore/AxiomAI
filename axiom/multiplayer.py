@@ -80,7 +80,7 @@ class ActionQueue:
     def run_loop(
         self,
         on_token: Callable[[str, str], None] = _noop,      # (token, player_id)
-        on_complete: Callable[[object, str], None] = _noop,  # (ArbitratorResult, player_id)
+        on_complete: Callable[[object, str], None] = _noop,  # (TurnResult, player_id)
         on_error: Callable[[str, str], None] = _noop,      # (message, player_id)
         on_status: Callable[[str], None] = _noop,
     ) -> None:

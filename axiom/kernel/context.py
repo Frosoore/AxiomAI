@@ -12,7 +12,7 @@ from collections.abc import Callable
 import threading
 from typing import Any
 
-from axiom.config import AppConfig
+from axiom.kernel.settings import EmptySettings, ModSettings
 from axiom.kernel.registry import KernelRegistry, SlotRule
 from axiom.logger import logger
 
@@ -23,7 +23,7 @@ class ModContext:
     Attributes:
         mod_id: Namespaced identifier of the mod (e.g. 'comm.hunger').
         manifest: The parsed manifest when the context was created from one, else None.
-        config: Scoped dictionary from AppConfig.mod_settings[mod_id].
+        config: Scoped dictionary from the configuration's mod_settings[mod_id].
     """
 
     # Seconds a background job gets to stop on cleanup before being abandoned.
@@ -33,15 +33,14 @@ class ModContext:
         self,
         mod_id: str | Any,
         kernel_registry: KernelRegistry,
-        app_config: AppConfig | None = None,
+        app_config: ModSettings | None = None,
     ) -> None:
         self.mod_id = getattr(mod_id, "id", mod_id)
         self.manifest = mod_id if hasattr(mod_id, "id") else None
         # Kept for backward compatibility; mods should use the public methods below.
         self._registry = kernel_registry
         if app_config is None:
-            from axiom.config import AppConfig as _AppConfig
-            app_config = _AppConfig()
+            app_config = EmptySettings()
         self.config: dict[str, Any] = app_config.mod_settings.setdefault(self.mod_id, {})
         self._registered_hooks: list[tuple[str, Callable[..., Any]]] = []
         self._registered_slots: list[tuple[str, Any]] = []

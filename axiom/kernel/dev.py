@@ -16,7 +16,7 @@ import sys
 import time
 from typing import Any
 
-from axiom.config import AppConfig, load_config
+from axiom.kernel.settings import ModSettings, load_config
 from axiom.kernel.context import ModContext
 from axiom.kernel.manifest import ManifestError, ModManifest, parse_manifest_file
 from axiom.kernel.registry import KernelRegistry, SlotRule
@@ -52,7 +52,7 @@ def reload_mod_instance(
     mod_dir: Path,
     registry: KernelRegistry,
     current_ctx: ModContext | None = None,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
 ) -> tuple[ModManifest, ModContext, Any]:
     """Clean up existing mod context and reload the mod afresh."""
     # 1. Clean up existing context if provided (Rule D11)
@@ -132,7 +132,7 @@ def poll_mod_once(
     last_mtime: float,
     current_ctx: ModContext | None,
     registry: KernelRegistry,
-    config: AppConfig | None = None,
+    config: ModSettings | None = None,
     *,
     last_signature: tuple[tuple[str, float], ...] | None = None,
 ) -> tuple[float, bool, ModContext | None]:

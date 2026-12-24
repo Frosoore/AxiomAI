@@ -37,7 +37,7 @@ class HardcoreMixin:
         """Check triggered rules for Player_Death and handle Hardcore mode.
 
         Args:
-            result: ArbitratorResult from the completed turn.
+            result: TurnResult from the completed turn.
         """
         triggered = getattr(result, "triggered_rules", [])
         from axiom.session import is_player_death_triggered
