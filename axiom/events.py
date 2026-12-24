@@ -515,6 +515,27 @@ class EventSourcer:
             ).fetchall()
         return {row[0]: row[1] for row in rows}
 
+    def read_all_stats(self, save_id: str) -> dict[str, dict[str, str]]:
+        """Materialised stats of every entity, read from State_Cache.
+
+        An empty cache (freshly seeded save) is first rebuilt from the Event_Log."""
+        def _read() -> dict[str, dict[str, str]]:
+            with get_connection(self._db_path) as conn:
+                rows = conn.execute(
+                    "SELECT entity_id, stat_key, stat_value FROM State_Cache WHERE save_id = ?;",
+                    (save_id,),
+                ).fetchall()
+            out: dict[str, dict[str, str]] = {}
+            for entity_id, key, value in rows:
+                out.setdefault(entity_id, {})[key] = value
+            return out
+
+        stats = _read()
+        if not stats:
+            self.rebuild_state_cache(save_id)
+            stats = _read()
+        return stats
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------

@@ -430,10 +430,13 @@ class SetupView(QWidget):
         self._save_name_label = QLabel(tr("save_name"))
         form.addRow(self._save_name_label, self._new_player_name)
 
+        from axiom.config import load_config
+        from axiom.kernel.loader import is_mod_usable
         self._difficulty_combo = doc(QComboBox(), "setup.difficulty")
         self._difficulty_combo.addItem(tr("normal"), "Normal")
         self._difficulty_combo.addItem(tr("hardcore"), "Hardcore")
-        self._difficulty_combo.addItem(tr("companion"), "Companion")
+        if is_mod_usable("axiom.companion", load_config()):
+            self._difficulty_combo.addItem(tr("companion"), "Companion")
         self._difficulty_combo.addItem(tr("multiplayer"), "Multiplayer")
         self._difficulty_label = QLabel(tr("difficulty"))
         form.addRow(self._difficulty_label, self._difficulty_combo)
@@ -595,7 +598,11 @@ class SetupView(QWidget):
         
         # Check Companion support
         meta = data.get("meta", {})
-        companion_enabled = meta.get("companion_mode_enabled") == "1"
+        from axiom.config import load_config
+        from axiom.kernel.loader import is_mod_usable
+        companion_enabled = (
+            meta.get("companion_mode_enabled") == "1" and is_mod_usable("axiom.companion", load_config())
+        )
         
         self._difficulty_combo.clear()
         self._difficulty_combo.addItem(tr("normal"), "Normal")

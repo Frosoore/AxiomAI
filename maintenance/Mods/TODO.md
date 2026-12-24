@@ -63,7 +63,7 @@
 - [ ] Noyau neutre (ni LLM, ni JDR, ni config applicative) [K12, TICKET-111]
 
 ## Phase 2 — Features en mods officiels
-- [x] Le tour entier est dans `axiom.turn` (arbitre, prompt de narration, régénération) ; reste au noyau la décision du Héros, TICKET-145 (décision du 2026-12-24, remplace celle du 2026-10-03) [M2] → `phase-2-tour-hors-noyau/`
+- [x] Le tour entier est dans `axiom.turn` (arbitre, prompt de narration, régénération), décision du Héros dans `axiom.companion` (décision du 2026-12-24, remplace celle du 2026-10-03) [M2] → `phase-2-tour-hors-noyau/`
 - [~] Étanchéité Noyau ↔ Mods [M1, TICKET-106, TICKET-119] — imports OK ; le noyau porte encore la DDL et les `ensure_*` des tables de mods (TICKET-136) : `_ACTIVE_TIME_PROVIDER = None` dans `forget_declared_storage()`, `"time_provider"` dans `declare_mod_storage`
 - [x] `axiom.world` — règles déplacées ; boucle de correction rétablie [M4]
 - [x] `axiom.time`, `axiom.inventory`, `axiom.rag`, `axiom.living_memory`, `axiom.illustrations`, `core.stat_dynamics` — décochables un par un

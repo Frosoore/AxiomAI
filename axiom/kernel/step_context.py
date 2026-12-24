@@ -47,7 +47,8 @@ class KernelStepContext:
     system_prompt: str | None = None
     #: Pipeline-specific objects, keyed "<mod_id>:<name>" (e.g. the engine instance a
     #: caller wants the turn mod to use). `axiom.kernel:config` = the AppConfig, for
-    #: `regenerate_step`.
+    #: `regenerate_step`; `axiom.kernel:aux_llm` (light model or None) and
+    #: `axiom.kernel:on_status` (callable(str) or None), for `collect_intents`.
     extras: dict[str, Any] = field(default_factory=dict)
 
     @property

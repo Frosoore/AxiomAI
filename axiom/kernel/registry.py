@@ -37,7 +37,11 @@ class RegistryError(Exception):
 
 
 # Hooks whose exceptions must reach the caller (not a mod bug: e.g. LLM unreachable).
-DEFAULT_CRITICAL_HOOKS: tuple[str, ...] = ("axiom.kernel:execute_step", "axiom.kernel:regenerate_step")
+DEFAULT_CRITICAL_HOOKS: tuple[str, ...] = (
+    "axiom.kernel:collect_intents",
+    "axiom.kernel:execute_step",
+    "axiom.kernel:regenerate_step",
+)
 
 _PROPAGATE: tuple[type[BaseException], ...] = (GenerationCancelled,)
 

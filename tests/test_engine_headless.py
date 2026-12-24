@@ -96,7 +96,7 @@ def test_kernel_holds_no_turn():
     assert not (engine / "arbitrator.py").exists()
     moved = (
         "class ArbitratorEngine", "class TurnContext", "def build_narrative_prompt",
-        "NARRATIVE_TOOL_CALL_SCHEMA", "axiom.arbitrator", "NARRATOR RULES",
+        "NARRATIVE_TOOL_CALL_SCHEMA", "axiom.arbitrator", "NARRATOR RULES", "hero_decision_prompt",
     )
     offenders = [
         f"{path.relative_to(_REPO_ROOT)}: {name}"

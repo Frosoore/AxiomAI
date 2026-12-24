@@ -39,6 +39,10 @@ PUBLIC_HOOKS: dict[str, str] = {
         "Writes a new narrative variant of a played step (KernelStepContext, `result` = the text, "
         "a str). Only the last mod of the order is called. Critical: exceptions propagate."
     ),
+    "axiom.kernel:collect_intents": (
+        "Before a solo turn: add to `intents` the actions of the characters a mod plays "
+        "(KernelStepContext; `hero_entity_id` for a companion). Critical: exceptions propagate."
+    ),
     "axiom.step:gather_context": "After context gathering, before the prompt is built (TurnContext).",
     "axiom.step:response_parsed": (
         "After the LLM answer is parsed and output fields routed, before arbitration (TurnContext)."

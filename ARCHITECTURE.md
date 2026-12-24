@@ -44,6 +44,7 @@ mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).
   ├── axiom.world/          ← Règles (`RulesEngine`), entités et stats.
   ├── axiom.turn/           ← Le tour : `arbitrator.py`, `narrative_prompt.py`, `regenerate.py` (slots `prompt_sections`, `output_fields`, `llm_backend`).
   ├── axiom.minimal_chat/   ← Pipeline de secours minimal (`--safe-mode` / tout décoché).
+  ├── axiom.companion/      ← Mode Compagnon : le héros IA décide de son action.
   ├── core.stat_dynamics/   ← Modificateurs temporels et évolution passive des stats.
   ├── axiom.time/           ← Temps causal, calendrier, Timeline, Chronicler.
   ├── axiom.inventory/      ← Inventaire et conteneurs imbriqués.
@@ -84,7 +85,7 @@ sess.take_turn("J'ouvre la porte.", on_token=print)   # streaming
 `Session.take_turn(...)` est **la seule « machine à jouer un tour »**, partagée par le GUI Qt, le serveur Web (`main_web.py` + `web/app.js`) et le CLI :
 
 1. reconstruit l'historique depuis l'`Event_Log` (source canonique) ;
-2. (mode Companion) décide l'action du héros ;
+2. laisse les mods ajouter l'action des personnages qu'ils jouent (hook `axiom.kernel:collect_intents`, ex. le héros d'`axiom.companion`) ;
 3. délègue au pipeline de tour installé (`mods/axiom.turn/`, ou `mods/axiom.minimal_chat/` en repli minimal) qui orchestre `ArbitratorEngine` : collecte de contexte/RAG, sections de prompt des mods, **streaming** LLM, validation/règles/modifiers, commit transactionnel (`TurnWriteBatch`), puis jobs post-commit ;
 4. renvoie un `ArbitratorResult`.
 

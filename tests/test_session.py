@@ -12,10 +12,11 @@ from logging.handlers import RotatingFileHandler
 import pytest
 
 from axiom.schema import create_universe_db
-from axiom.db_helpers import create_new_save
+from axiom.db_helpers import create_new_save, load_active_entities
 from axiom.events import EventSourcer
 from axiom.universe import Universe
 from axiom.session import Session
+from mods.axiom.companion.main import configured_hero_id, decide_hero_action, find_hero
 
 
 class _DummyLLM:
@@ -178,6 +179,22 @@ def _set_meta(db, key, value):
         )
 
 
+def _decide(sess, intents, hero_id="kael"):
+    """Ask the axiom.companion mod for the hero's action, as a turn does."""
+    from axiom.kernel import KernelStepContext
+    from axiom.kernel.context import ModContext
+    from axiom.kernel.registry import KernelRegistry
+
+    entities = load_active_entities(sess._db_path)
+    step = KernelStepContext(
+        save_id=sess._save_id, step=1, input="", db_path=sess._db_path, mode="Companion",
+        intents=intents, vector_memory=sess._vector_memory,
+        extras={"axiom.kernel:aux_llm": sess._hero_llm},
+    )
+    ctx = ModContext("axiom.companion", KernelRegistry(activate=False))
+    return decide_hero_action(step, ctx, find_hero(entities, hero_id), entities)
+
+
 def _companion_session(db, save_id, hero_llm=None):
     return Session(
         db, save_id, llm=_DummyLLM(), vector_memory=_DummyVectorMemory(),
@@ -203,8 +220,8 @@ def test_load_active_entities_returns_worker_shape(universe_db):
     }
 
 
-def test_find_hero_entity_prefers_metadata_id(universe_db):
-    """En mode Companion, _find_hero_entity privilégie l'ID configuré dans
+def test_find_hero_prefers_metadata_id(universe_db):
+    """En mode Companion, find_hero privilégie l'ID configuré dans
     Universe_Meta (companion_hero_id) sur les heuristiques de repli."""
     db, save_id = universe_db
     _add_entity(db, "kael", "npc", "Kael")
@@ -212,55 +229,51 @@ def test_find_hero_entity_prefers_metadata_id(universe_db):
     _set_meta(db, "companion_hero_id", "kael")
 
     sess = _companion_session(db, save_id)
-    assert sess._get_hero_id_from_metadata() == "kael"
-    hero = sess._find_hero_entity(sess._get_hero_id_from_metadata())
+    assert configured_hero_id(db) == "kael"
+    hero = find_hero(load_active_entities(db), configured_hero_id(db))
     assert hero["entity_id"] == "kael"
 
 
-def test_find_hero_entity_falls_back_to_id_then_name_then_npc(universe_db):
-    """Sans métadonnée, _find_hero_entity retombe sur l'ID 'hero', puis un nom
+def test_find_hero_falls_back_to_id_then_name_then_npc(universe_db):
+    """Sans métadonnée, find_hero retombe sur l'ID 'hero', puis un nom
     contenant 'hero', puis le premier NPC (mêmes replis que le worker)."""
     db, save_id = universe_db
     sess = _companion_session(db, save_id)
 
     # Repli 3 : premier NPC.
     _add_entity(db, "guard", "npc", "Town Guard")
-    sess._entities = None
-    assert sess._find_hero_entity()["entity_id"] == "guard"
+    assert find_hero(load_active_entities(db))["entity_id"] == "guard"
 
     # Repli 2 : nom contenant 'hero'.
     _add_entity(db, "champ", "npc", "The Hero of Time")
-    sess._entities = None
-    assert sess._find_hero_entity()["entity_id"] == "champ"
+    assert find_hero(load_active_entities(db))["entity_id"] == "champ"
 
     # Repli 1 : ID explicite 'hero'.
     _add_entity(db, "hero", "npc", "Anon")
-    sess._entities = None
-    assert sess._find_hero_entity()["entity_id"] == "hero"
+    assert find_hero(load_active_entities(db))["entity_id"] == "hero"
 
 
-def test_get_hero_decision_uses_injected_llm_and_strips(universe_db):
-    """_get_hero_decision passe par le hero_llm injecté, construit le prompt avec
+def test_decide_hero_action_uses_injected_llm_and_strips(universe_db):
+    """decide_hero_action passe par le hero_llm injecté, construit le prompt avec
     nom/persona du héros, et renvoie la décision nettoyée (strip)."""
     db, save_id = universe_db
     _add_entity(db, "kael", "npc", "Kael", "A bold knight")
     hero_llm = _ScriptedLLM("  Hero draws sword.  ")
     sess = _companion_session(db, save_id, hero_llm=hero_llm)
-    hero_ent = sess._find_hero_entity("kael")
 
-    decision = sess._get_hero_decision(hero_ent, [], {})
+    decision = _decide(sess, {})
     assert decision == "Hero draws sword."
     # Le prompt contient bien le contexte du héros.
     blob = " ".join(m["content"] for m in hero_llm.last_prompt)
     assert "Kael" in blob and "A bold knight" in blob
 
 
-def test_find_hero_entity_none_when_no_entities(universe_db):
-    """Sans entité héros résoluble, _find_hero_entity renvoie None (take_turn
+def test_find_hero_none_when_no_entities(universe_db):
+    """Sans entité héros résoluble, find_hero renvoie None (take_turn
     n'engagera donc pas de décision héros — parité avec le worker)."""
     db, save_id = universe_db
     sess = _companion_session(db, save_id)
-    assert sess._find_hero_entity() is None
+    assert find_hero(load_active_entities(db)) is None
 
 
 def test_config_stays_machine_global_without_override(tmp_path, monkeypatch):
@@ -310,8 +323,8 @@ def test_load_history_with_hero_intent(universe_db):
     assert history[1] == {"role": "assistant", "content": "The goblin is wounded."}
 
 
-def test_get_hero_decision_passes_player_context_and_stats(universe_db):
-    """_get_hero_decision retrieves player name/persona and builds a multi-entity stats block."""
+def test_decide_hero_action_passes_player_context_and_stats(universe_db):
+    """decide_hero_action retrieves player name/persona and builds a multi-entity stats block."""
     db, save_id = universe_db
     
     # Update saves table with player persona
@@ -342,9 +355,8 @@ def test_get_hero_decision_passes_player_context_and_stats(universe_db):
 
     hero_llm = _ScriptedLLM("  Hero draws sword.  ")
     sess = _companion_session(db, save_id, hero_llm=hero_llm)
-    hero_ent = sess._find_hero_entity("kael")
 
-    decision = sess._get_hero_decision(hero_ent, [], {"player": "I attack Grum"})
+    decision = _decide(sess, {"player": "I attack Grum"})
     assert decision == "Hero draws sword."
     
     # Verify the prompt passed to the LLM
@@ -381,7 +393,7 @@ def test_load_history_solo_named_player_keeps_raw_text(universe_db):
     assert "[SIMULTANEOUS ACTIONS FOR THIS TICK]" not in history[0]["content"]
 
 
-def test_get_hero_decision_resolves_named_player_id(universe_db):
+def test_decide_hero_action_resolves_named_player_id(universe_db):
     """TICKET-043 : l'id joueur réel (dérivé du nom, pas 'player') est résolu
     depuis les intents — ses stats et sa localisation alimentent le Héros."""
     db, save_id = universe_db
@@ -405,9 +417,8 @@ def test_get_hero_decision_resolves_named_player_id(universe_db):
 
     hero_llm = _ScriptedLLM("Hero draws sword.")
     sess = _companion_session(db, save_id, hero_llm=hero_llm)
-    hero_ent = sess._find_hero_entity("kael")
 
-    sess._get_hero_decision(hero_ent, [], {"aria": "I attack Grum"})
+    _decide(sess, {"aria": "I attack Grum"})
     blob = " ".join(m["content"] for m in hero_llm.last_prompt)
 
     # Le joueur (id réel) est dans le bloc de stats, et le PNJ co-localisé est

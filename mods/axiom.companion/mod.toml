@@ -1,0 +1,15 @@
+[mod]
+id = "axiom.companion"
+version = "1.0.0"
+axiom_api = 1
+name = "Héros compagnon"
+description = "Mode Compagnon : un héros joué par l'IA décide de sa propre action à chaque tour."
+author = "Vanilla"
+
+[dependencies]
+
+[ordering]
+provides = []
+
+[contributes]
+hooks = ["axiom.kernel:collect_intents"]

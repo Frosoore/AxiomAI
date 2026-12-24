@@ -32,7 +32,6 @@ from axiom.turn_result import ArbitratorResult
 from axiom.universe import Universe
 from axiom.db_helpers import (
     get_max_turn_id,
-    load_active_entities,
 )
 from axiom import paths
 
@@ -211,7 +210,6 @@ class Session:
         self._time_llm = time_llm or None
         self._mode = mode
         self._hero_llm = hero_llm
-        self._entities: list[dict] | None = None
 
         self.universe = Universe.load(self._db_path)
         self._system_prompt = self.universe.system_prompt or _DEFAULT_SYSTEM_PROMPT
@@ -500,17 +498,8 @@ class Session:
         self._intent_pool.clear()
         self.submit_intent(player_id, player_input)
 
-        if self._mode == "Companion" and hero_action is None:
-            _emit(on_status, "Consulting Hero IA…")
-            hero_id = self._get_hero_id_from_metadata()
-            hero_ent = self._find_hero_entity(hero_id)
-            if hero_ent:
-                hero_entity_id = hero_ent["entity_id"]
-                history = self._load_history()
-                hero_action = self._get_hero_decision(hero_ent, history, self._intent_pool)
-                _emit(on_hero_decision, hero_action)
-                _emit(on_status, f"Hero decides: {hero_action[:30]}…")
-                self.submit_intent(hero_entity_id, hero_action)
+        if hero_action is None:
+            hero_entity_id = self._collect_mod_intents(on_status, on_hero_decision) or hero_entity_id
         elif hero_action and hero_entity_id:
             self.submit_intent(hero_entity_id, hero_action)
 
@@ -524,6 +513,42 @@ class Session:
             verbosity_level=verbosity_level,
             hero_entity_id=hero_entity_id,
         )
+
+    def _collect_mod_intents(
+        self,
+        on_status: Callable[[str], None] | None,
+        on_hero_decision: Callable[[str], None] | None,
+    ) -> str | None:
+        """Let the mods add the actions of the characters they play (e.g. the companion
+        hero). Returns the hero's entity id if one of them set it.
+
+        Unguarded: an unreachable LLM must stop the turn with its own error, before
+        anything is written."""
+        hook = "axiom.kernel:collect_intents"
+        if not self.kernel_registry or not self.kernel_registry.has_hook(hook):
+            return None
+        from axiom.kernel import KernelStepContext
+        step_context = KernelStepContext(
+            save_id=self._save_id,
+            step=self._turn_id + 1,
+            input=" ".join(self._intent_pool.values()),
+            db_path=self._db_path,
+            epoch=self.epoch,
+            llm=self._llm,
+            vector_memory=self._vector_memory,
+            mode=self._mode,
+            intents=dict(self._intent_pool),
+            session=self,
+            history=self._load_history(),
+            system_prompt=self._system_prompt,
+            extras={"axiom.kernel:aux_llm": self._hero_llm, "axiom.kernel:on_status": on_status},
+        )
+        self.kernel_registry.invoke_hook_unguarded(hook, step_context)
+        for actor_id, action in step_context.intents.items():
+            if actor_id not in self._intent_pool:
+                _emit(on_hero_decision, action)
+                self.submit_intent(actor_id, action)
+        return step_context.hero_entity_id
 
     def take_turn_multiplayer(
         self,
@@ -605,7 +630,6 @@ class Session:
         self._epoch_manager.bump()
         self._turn_id = get_max_turn_id(self._db_path, save_id)
         self._entity_names = None
-        self._entities = None
         self._last_lore_hits = []
         self._last_game_state_tag = "exploration"
         self._intent_pool.clear()
@@ -767,25 +791,7 @@ class Session:
         (save genesis / per-turn updates), so this only fires before the very
         first materialisation (e.g. a freshly seeded save).
         """
-        from axiom.schema import get_connection
-
-        def _read() -> dict[str, dict[str, str]]:
-            with get_connection(self._db_path) as conn:
-                rows = conn.execute(
-                    "SELECT entity_id, stat_key, stat_value FROM State_Cache "
-                    "WHERE save_id = ?;",
-                    (self._save_id,),
-                ).fetchall()
-            out: dict[str, dict[str, str]] = {}
-            for entity_id, key, value in rows:
-                out.setdefault(entity_id, {})[key] = value
-            return out
-
-        stats = _read()
-        if not stats:
-            self._events.rebuild_state_cache(self._save_id)
-            stats = _read()
-        return stats
+        return self._events.read_all_stats(self._save_id)
 
     def current_stats(self) -> dict[str, dict[str, str]]:
         """Current materialised stats per entity (rebuilds the State_Cache).
@@ -1279,169 +1285,3 @@ class Session:
                 history.append({"role": "assistant", "content": assistant_content})
                 
         return history
-
-
-    # ------------------------------------------------------------------
-    # Décision du héros (mode Companion) — porté depuis NarrativeWorker
-    # ------------------------------------------------------------------
-
-    def _get_entities(self) -> list[dict]:
-        """Charge (et met en cache) les entités actives de l'univers."""
-        if self._entities is None:
-            self._entities = load_active_entities(self._db_path)
-        return self._entities
-
-    def _get_hero_id_from_metadata(self) -> str | None:
-        """Lit l'ID du héros configuré dans `Universe_Meta` (clé companion_hero_id)."""
-        from axiom.schema import get_connection
-
-        try:
-            with get_connection(self._db_path) as conn:
-                row = conn.execute(
-                    "SELECT value FROM Universe_Meta WHERE key = 'companion_hero_id';"
-                ).fetchone()
-                return row[0] if row and row[0] else None
-        except Exception:
-            return None
-
-    def _find_hero_entity(self, target_id: str | None = None) -> dict | None:
-        """Localise l'entité Héros principale (par ID, puis heuristiques de repli)."""
-        entities = self._get_entities()
-        if target_id:
-            for e in entities:
-                if e["entity_id"] == target_id:
-                    return e
-        # Repli 1 : ID explicite 'hero'
-        for e in entities:
-            if e["entity_id"].lower() == "hero":
-                return e
-        # Repli 2 : nom contenant 'hero'
-        for e in entities:
-            if "hero" in e.get("name", "").lower():
-                return e
-        # Repli 3 : premier NPC
-        for e in entities:
-            if e.get("entity_type") == "npc":
-                return e
-        return None
-
-    def _get_hero_decision(
-        self, hero_ent: dict, history: list[LLMMessage], current_intents: dict[str, str]
-    ) -> str:
-        """Appelle le LLM héros pour décider de son action (modèle local par défaut)."""
-        from axiom.config import load_config, resolve_extraction_model
-        from axiom.prompts import build_hero_decision_prompt, format_entity_stats_block
-        from axiom.schema import get_connection
-
-        hero_llm = self._hero_llm
-        if hero_llm is None:
-            cfg = load_config()
-            # Modèle auxiliaire pour le héros (local si Ollama, gemini_model si Gemini).
-            hero_llm = resolve_llm_backend(
-                cfg, model_override=resolve_extraction_model(cfg), registry=self._kernel_registry
-            )
-
-        player_name = "Player"
-        player_persona = ""
-        try:
-            with get_connection(self._db_path) as conn:
-                row = conn.execute(
-                    "SELECT player_name, player_persona FROM Saves WHERE save_id = ?;",
-                    (self._save_id,),
-                ).fetchone()
-                if row:
-                    player_name = row["player_name"]
-                    player_persona = row["player_persona"]
-        except Exception:
-            # Non-fatal: prompt falls back to default player name/persona. Trace
-            # it so a real DB read error is still diagnosable.
-            logger.debug("Player name/persona load failed; using defaults.", exc_info=True)
-
-        # Get active entities and their stats
-        entities = self._get_entities()
-        all_stats = self._read_state_cache()
-
-        # The real player entity id is name-derived (TICKET-043): resolve it
-        # from the current intents (first non-hero actor), never assume "player".
-        hero_id = hero_ent["entity_id"]
-        player_id = next((eid for eid in (current_intents or {}) if eid != hero_id), "player")
-
-        # We always want the hero and the player
-        relevant_entity_ids = {hero_id, player_id}
-
-        # And any other NPCs that share the same location (Limit to 3 to prevent bloat)
-        player_loc = all_stats.get(player_id, {}).get("Location", "")
-        if player_loc:
-            npc_count = 0
-            for e in entities:
-                eid = e["entity_id"]
-                etype = e.get("entity_type")
-                if etype == "npc" and eid != hero_ent["entity_id"]:
-                    entity_loc = all_stats.get(eid, {}).get("Location", "")
-                    if entity_loc.lower() == player_loc.lower():
-                        if npc_count < 3:
-                            relevant_entity_ids.add(eid)
-                            npc_count += 1
-
-        # Map entity IDs to names & types
-        id_to_name = {}
-        id_to_type = {}
-        for e in entities:
-            id_to_name[e["entity_id"]] = e.get("name", e["entity_id"])
-            id_to_type[e["entity_id"]] = e.get("entity_type", "unknown")
-        if player_id not in id_to_name:
-            id_to_name[player_id] = player_name
-            id_to_type[player_id] = "player"
-
-        snapshots = []
-        for eid in relevant_entity_ids:
-            snapshots.append({
-                "entity_id": eid,
-                "name": id_to_name.get(eid, eid),
-                "entity_type": id_to_type.get(eid, "unknown"),
-                "stats": all_stats.get(eid, {})
-            })
-
-        hero_stats = format_entity_stats_block(snapshots)
-        
-        # Enrichissement contextuel pour le héros (RAG + Spatial)
-        spatial_ctx = None
-        if player_loc:
-            from axiom.db_helpers import get_spatial_context
-            spatial_ctx = get_spatial_context(self._db_path, player_loc)
-            
-        rag_chunks = []
-        if self._vector_memory:
-            rag_res = self._vector_memory.query(self._save_id, hero_ent.get("name", "Hero"), k=2)
-            rag_chunks = [r["text"] for r in rag_res if r.get("chunk_type") != "lore"]
-        elif self._kernel_registry:
-            rag_svc = self._kernel_registry.get_service("rag")
-            if rag_svc is not None:
-                try:
-                    rag_res = rag_svc.query(self._save_id, hero_ent.get("name", "Hero"), k=2)
-                    rag_chunks = [r["text"] for r in rag_res if r.get("chunk_type") != "lore"]
-                except Exception:
-                    pass
-
-        # Map intents to names for readability in the hero prompt
-        named_intents = {}
-        for eid, intent in (current_intents or {}).items():
-            name = id_to_name.get(eid, eid)
-            if name.lower() == "player":
-                name = player_name
-            named_intents[name] = intent
-
-        prompt = build_hero_decision_prompt(
-            hero_name=hero_ent.get("name", "Hero"),
-            hero_persona=hero_ent.get("description", ""),
-            hero_stats=hero_stats,
-            history=history,
-            rag_chunks=rag_chunks,
-            spatial_context=spatial_ctx,
-            current_intents=named_intents,
-            player_name=player_name,
-            player_persona=player_persona,
-        )
-        resp = hero_llm.complete(prompt, max_tokens=300)
-        return resp.narrative_text.strip()
-

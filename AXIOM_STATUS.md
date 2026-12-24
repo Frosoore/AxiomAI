@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `engine`/`mods`/`ui` · change: Companion mode is now a mod (`axiom.companion`); any mod can play a character through the hook `axiom.kernel:collect_intents` (`TICKET-145`).
 - **2026-12-24** · `engine`/`mods`/`tests` · fix: regenerating a turn no longer shows the AI what that turn already gave (items, memories); text after a `{...}` is no longer cut; an empty AI answer no longer replaces the text; tests pass in any order (`TICKET-129/138/148/149`).
 - **2026-12-24** · `engine`/`mods`/`tests`/`docs` · change: any mod can now declare itself as a fallback in `mod.toml` (`fallback_for`); the kernel no longer names `axiom.minimal_chat` (`TICKET-128`). Also fixed after a hostile review: only one turn mod writes a regenerated variant, wrong results never reach the save, clearer errors.
 - **2026-12-24** · `engine`/`mods`/`tests`/`docs` · change: the game turn left the kernel — arbitrator, narration prompt and variant regeneration now live in `mods/axiom.turn/`; any turn mod can provide its own regeneration (hook `axiom.kernel:regenerate_step`). Mods patching `axiom.prompts:build_narrative_prompt` must target `mods.axiom.turn.narrative_prompt:build_narrative_prompt`.

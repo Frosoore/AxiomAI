@@ -176,7 +176,9 @@ def test_mods_dialog_search_filter(qtbot, isolated_axiom_data_dir):
         item = dialog._mod_list.item(idx)
         manifest, _ = item.data(Qt.UserRole)
         cat_label, _ = categorize_mod(manifest)
-        text_corpus = f"{manifest.id} {manifest.name} {manifest.description} {cat_label}".lower()
+        text_corpus = (
+            f"{manifest.id} {manifest.localized_name()} {manifest.localized_description()} {cat_label}"
+        ).lower()
         assert "turn" in text_corpus
 
 

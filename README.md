@@ -256,6 +256,7 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with stag
 | **`axiom.world`** | Entities, base stats, RulesEngine, locations / Entités, stats, règles et lieux | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types` | `events` (`Event_Log` / `State_Cache`) |
 | **`axiom.turn`** | Narrative pipeline & tool-calls / Pipeline narratif & tool-calls | Hooks `execute_step`, `regenerate_step` ; Slots `prompt_sections`, `output_fields`, `llm_backend` | `events` (`Event_Log`) |
 | **`axiom.minimal_chat`** | Minimal fallback chat pipeline (safe mode / all-off) / Pipeline de secours minimal | Hooks `execute_step`, `regenerate_step` ; Slot `llm_backend` | `events` (`Event_Log`) |
+| **`axiom.companion`** | AI companion hero / Héros compagnon joué par l'IA | Hook `collect_intents` | Aucune |
 | **`core.stat_dynamics`** | Passive stat evolution, fatigue decay / Décroissance des jauges | Hooks `arbitrate_stats`, `after_step` | `step_keyed_table` (`Modifier_Snapshots`) |
 | **`axiom.time`** | Diegetic clock & Chronicler / Horloge causale & Chronicler | Hook `after_step` ; Service `time` ; Slot `output_fields` | `step_keyed_table` (`Timeline`, `Scheduled_Events`) |
 | **`axiom.inventory`** | Nested container item tree / Arborescence de conteneurs | Service `inventory` ; Slot `output_fields` (`inventory_changes`) | `step_keyed_table` (`Inventory_Snapshots`) |

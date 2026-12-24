@@ -4,7 +4,7 @@
 
 Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et les assistants partagés de prompts/arbitrage.
 
-Ce guide présente l'architecture, les **15 mods officiels + 1 exemple fourni** (`community.survival`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
+Ce guide présente l'architecture, les **16 mods officiels + 1 exemple fourni** (`community.survival`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
 
 ---
 
@@ -63,6 +63,7 @@ Le système de mods repose sur trois principes directeurs :
 | **`axiom.world`** | Entités, statistiques de base, évaluation RulesEngine et graphe de lieux. | Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types`. | `events` (`Event_Log` / `State_Cache`) |
 | **`axiom.turn`** | Pipeline narratif complet, boucle de correction, canonisation et routage des tool-calls. | Hooks `execute_step`, `regenerate_step` ; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`. | `events` (`Event_Log`) |
 | **`axiom.minimal_chat`** | Pipeline de secours chat léger (**désactivé par défaut**, promu automatiquement si `axiom.turn` est coupé ou en erreur). | Hooks `axiom.kernel:execute_step`, `axiom.kernel:regenerate_step`. | Aucune |
+| **`axiom.companion`** | Mode Compagnon : un héros joué par l'IA décide de son action à chaque tour. | Hook `axiom.kernel:collect_intents`. | Aucune |
 | **`core.stat_dynamics`** | Modificateurs temporaires de stats, décroissance temporelle et dynamique repos/fatigue. | Hooks `gather_context`, `arbitrate_stats`, `after_step`. | `step_keyed_table` (`Modifier_Snapshots`) |
 | **`axiom.time`** | Horloge diégétique, Timekeeper, Timeline, événements programmés et Chronicler hors-champ. | Hook `after_step` ; Service `time` ; Slot `output_fields` (`elapsed_minutes`). | `step_keyed_table` (`Timeline`, `Fired_Scheduled_Events`) |
 | **`axiom.inventory`** | Arborescence d'objets et conteneurs imbriqués (profondeur max 5). | Service `inventory` ; Slot `output_fields` (`inventory_changes`). | `step_keyed_table` (`Inventory_Snapshots`) |

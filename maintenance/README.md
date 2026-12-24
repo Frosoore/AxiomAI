@@ -49,7 +49,7 @@ dev avant de modifier `axiom/` ou un fichier partagé.**
 | `site/` | Site vitrine / blog / page Dev updates |
 | `collab/` | Coordination du dev parallèle (rulebook + EN_COURS.md par dev) — **reste à la racine** |
 | `Multiplayer/` | Mode multijoueur simultané (hotseat local) — plusieurs entités joueur agissent dans le même tour, résolu en un seul tick |
-| `Mods/` | Système de mods (`.axmod`) — micro-noyau + 15 mods officiels + 1 exemple (`community.survival`) ; voir `Mods/ETAT_REEL.md` pour le bilan exact |
+| `Mods/` | Système de mods (`.axmod`) — micro-noyau + 16 mods officiels + 1 exemple (`community.survival`) ; voir `Mods/ETAT_REEL.md` pour le bilan exact |
 
 Statut global : **tout est ✅ terminé sauf** `features/fix-json-leak-and-image-prompt` (🔄 en cours),
 `Multiplayer/` (🔄 implémentation en cours),
@@ -236,5 +236,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `phase-2-tour-hors-noyau` | ✅ | Le tour sort du noyau (2026-12-24) : arbitre, prompt de narration, sections et régénération dans `mods/axiom.turn/`, hook `axiom.kernel:regenerate_step`, contrat `axiom/turn_result.py` |
 | `phase-2-repli-generique` | ✅ | Mods de secours déclarés dans `mod.toml` (`fallback_for`, 2026-12-24) : le chargeur ne nomme plus `axiom.minimal_chat` ni `turn_pipeline` (TICKET-128) |
 | `bugs-regeneration-et-tests` | ✅ | TICKET-129, 138, 148, 149 (2026-12-24) : variante écrite sur l'état d'avant le tour, prose non coupée, un seul pipeline par tour, tests indépendants de leur ordre |
+| `phase-2-companion` | ✅ | Le héros compagnon est un mod (`axiom.companion`, 2026-12-24), hook `axiom.kernel:collect_intents` (TICKET-145) |
 
 
