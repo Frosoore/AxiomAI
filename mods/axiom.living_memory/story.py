@@ -24,7 +24,8 @@ Write four parts, each with its title, in the language of the story:
 turns of walking, eating, looking around and small talk together make one sentence, or none.
 2. People: one line for each character who counts: who they are, alive or dead, what they did for or against the \
 player, what they know, believe or were told (a false name, a secret).
-3. Hidden, left, owed: where things were hidden or left and with whom, codes, passwords, what the player owes or is owed.
+3. Hidden, left, owed: where things were hidden or left and with whom, codes, passwords, what the player owes or is owed. \
+Not how much money the player has, nor what they carry: the game counts it, and your count would be wrong.
 4. Open: promises, deals (who asked what, in exchange for what), appointments, threats and clues not settled yet.
 
 Exact names, places, words and numbers. What counts is not what is recent but what still has consequences: a deal of \

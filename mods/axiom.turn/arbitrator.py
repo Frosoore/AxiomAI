@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 import copy
 import json
+import random
 import re
 import sqlite3
 from typing import Any
@@ -41,6 +42,7 @@ from axiom.events import EventSourcer, resolve_stat_key
 from axiom.prompts import format_entity_stats_block
 from axiom.schema import get_connection
 from axiom.turn_contract import TurnResult
+from mods.axiom.turn import data_check
 from mods.axiom.turn.narrative_prompt import SHOWN_DATA_BLOCKS, build_narrative_prompt
 
 #: Event_Log type of the narrator hint staged by a turn whose changes were rejected.
@@ -63,6 +65,27 @@ def is_about_one_character(ctx: Any) -> bool:
         ctx.mode == "Companion" or len(others) <= 1
         or "{{char}}" in f"{ctx.universe_system_prompt}{ctx.global_lore}"
     )
+
+
+#: How uncertain actions end, and how often. Left to itself, a narrator lets everything succeed.
+_FATES = (
+    (25, "it FAILS, in a way that costs something or changes the situation (never just \"nothing happens\")"),
+    (35, "it succeeds only in PART, or at a price: a wound, a loss, noise, a witness, a debt, a worse position"),
+    (40, "it SUCCEEDS"),
+)
+
+
+def fate_of(ctx: Any) -> str:
+    """How this turn's action ends if its outcome is open: the same for the same action of the
+    same turn. Not for a card about one character, where nothing is at stake."""
+    if ctx.mode != "Companion" and is_about_one_character(ctx):
+        return ""
+    drawn = random.Random(f"{ctx.save_id}:{ctx.turn_id}:{ctx.combined_intents_text}").randrange(100)
+    for chance, fate in _FATES:
+        if drawn < chance:
+            return fate
+        drawn -= chance
+    return ""
 
 
 def _filter_kwargs(func: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -123,6 +146,11 @@ class TurnContext:
     raw_llm_response: str = ""
     parsed_tool_call: dict[str, Any] = field(default_factory=dict)
     data_block: dict[str, Any] = field(default_factory=dict)  # the same as the narrator wrote it
+    # Second reading of the data block (see data_check.py): what it may correct, how to
+    # write it, and the prompt sections that say the state of the game.
+    checked_fields: list[str] = field(default_factory=list)
+    check_schema: str = ""
+    check_sections: list[str] = field(default_factory=list)
 
     # Staging des mutations (cf. TurnWriteBatch de la phase 0d)
     write_batch: TurnWriteBatch = field(default_factory=TurnWriteBatch)
@@ -687,6 +715,7 @@ class ArbitratorEngine:
             data_blocks=self._load_data_blocks(ctx.save_id, ctx.turn_id),
             char_name=main_char_name,
             one_character=is_about_one_character(ctx),
+            fate=fate_of(ctx),
         )
 
     def step_3_execute_inference(
@@ -723,10 +752,14 @@ class ArbitratorEngine:
         )
         ctx.raw_llm_response = llm_response.narrative_text
         ctx.narrative_text = llm_response.narrative_text
-        if isinstance(llm_response.tool_call, dict):
-            ctx.parsed_tool_call = llm_response.tool_call
+        given = llm_response.tool_call if isinstance(llm_response.tool_call, dict) else None
+        from axiom.config import load_config
+        if not ctx.narrative_text.strip():
+            ctx.parsed_tool_call = given or {}
+        elif ctx.check_schema and data_check.wanted(load_config()):
+            ctx.parsed_tool_call = data_check.check_data_block(self._llm, ctx, given)
         else:
-            ctx.parsed_tool_call = self._ask_data_block(ctx) if ctx.narrative_text.strip() else {}
+            ctx.parsed_tool_call = self._ask_data_block(ctx) if given is None else given
         # The mods complete their part (ids, holders...): the narrator must not learn from that.
         ctx.data_block = copy.deepcopy(ctx.parsed_tool_call)
 

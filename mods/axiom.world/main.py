@@ -435,12 +435,29 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
             mutated_entities = new_mutations
 
 
+def numbers_note(ctx: Any) -> dict[str, Any] | None:
+    """The numbers of the player, next to their action: narrators count another purse otherwise."""
+    stats = (getattr(ctx, "all_stats", None) or {}).get(ctx.player_entity_id) or {}
+    shown = []
+    for key, value in stats.items():
+        try:
+            float(value)
+        except (TypeError, ValueError):
+            continue
+        if not str(key).startswith("__"):
+            shown.append(f"{key} {fmt_num(value)}")
+    if not shown:
+        return None
+    return {"position": "user", "text": f"({ctx.id_to_name.get(ctx.player_entity_id, 'The player')} now has exactly: {', '.join(shown)}; the story gives no other count.)"}
+
+
 def init(ctx: ModContext) -> None:
     """Entry point for axiom.world mod."""
     # Declare and contribute official entity types
     for entity_type in NATIVE_ENTITY_TYPES:
         ctx.contribute_slot("axiom.world:entity_types", entity_type)
 
+    ctx.contribute_slot("axiom.turn:prompt_sections", numbers_note)
     ctx.register_hook("axiom.step:gather_context", on_gather_context)
     ctx.register_hook(
         "axiom.step:arbitrate_mutations",

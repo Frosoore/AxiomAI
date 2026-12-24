@@ -72,7 +72,7 @@ def test_past_answers_are_shown_with_their_block(save):  # noqa: F811
     session.take_turn("I wait")
     session.take_turn("I wait again")
     told = [m["content"] for m in narrator.prompts[1] if m["role"] == "assistant"]
-    assert told[-1].startswith("One.") and json.loads(told[-1].split("~~~json")[1].strip("~\n")) == {"elapsed_minutes": 7}
+    assert told[-1].startswith("*One.*") and json.loads(told[-1].split("~~~json")[1].strip("~\n")) == {"elapsed_minutes": 7}
     assert not narrator.asked
     session.rewind(1)
     with closing(sqlite3.connect(save[0])) as conn:

@@ -93,11 +93,20 @@ def _example_of(schema: Any) -> Any:
     return schema
 
 
-def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
+def checked_fields(mod_ctx: ModContext) -> list[str]:
+    """Fields of the data block that its second reading may correct: the stats, and those
+    a mod contributes with ``"check": True``."""
+    fields = [c["name"] for _mod, c in mod_ctx.get_slot_entries("axiom.turn:output_fields")
+              if isinstance(c, dict) and c.get("check") and "name" in c]
+    return (["state_changes"] if mod_ctx.is_mod_active("axiom.world") else []) + fields
+
+
+def build_dynamic_tool_call_schema(mod_ctx: ModContext, only: list[str] | None = None) -> str:
     """Build the JSON tool call schema instructions dynamically based on registered output fields (M5).
 
     If an output field is not registered (e.g. inventory_changes when axiom.inventory is disabled),
     it is not requested in the prompt, saving tokens and keeping turns hermetic.
+    ``only``: just these fields and their instructions (second reading of the block).
     """
     import re
     entries = mod_ctx.get_slot_entries("axiom.turn:output_fields")
@@ -112,6 +121,8 @@ def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
             elif isinstance(contrib, dict):
                 if "name" in contrib:
                     fname = str(contrib["name"])
+                    if only is not None and fname not in only:
+                        continue
                     schema = contrib.get("schema", 0)
                     # Validate JSON serializability per-mod so a faulty schema disables only this mod.
                     _json.dumps(schema)
@@ -149,6 +160,12 @@ def build_dynamic_tool_call_schema(mod_ctx: ModContext) -> str:
     for k, v in contributed_fields.items():
         if k not in json_obj:
             json_obj[k] = v
+
+    if only is not None:
+        return (
+            "FIELDS:\n" + "\n".join(f"- {r}" for r in extra_rules) + "\n\n"
+            + _json.dumps({k: json_obj[k] for k in only if k in json_obj}, indent=1)
+        )
 
     json_obj["narrative_events"] = ["event_id"]
     json_obj["scene_pace"] = "deliberate"
@@ -258,7 +275,10 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
 
     # Step 2: Prompt Building & Slot Injection
     ctx.tool_call_schema = build_dynamic_tool_call_schema(mod_ctx)
+    ctx.checked_fields = checked_fields(mod_ctx)
+    ctx.check_schema = build_dynamic_tool_call_schema(mod_ctx, ctx.checked_fields) if "state_changes" in ctx.checked_fields else ""
     sections = _collect_prompt_sections(ctx, mod_ctx)
+    ctx.check_sections = [s["text"] for s in sections if s.get("check")]
     _add_memory_sections(ctx, sections)
     engine.step_2_build_prompt(ctx)
     _apply_prompt_sections(ctx, sections)

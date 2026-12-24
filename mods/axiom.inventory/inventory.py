@@ -91,6 +91,9 @@ def _holder_exists(
     if kind == "location":
         return conn.execute(
             "SELECT 1 FROM Locations WHERE location_id = ?;", (holder_id,)
+        ).fetchone() is not None or save_id is not None and conn.execute(  # a place born in play
+            "SELECT 1 FROM State_Cache WHERE save_id = ? AND stat_key = 'Location' AND stat_value = ? LIMIT 1;",
+            (save_id, holder_id),
         ).fetchone() is not None
     if kind == "instance":
         if save_id is not None:

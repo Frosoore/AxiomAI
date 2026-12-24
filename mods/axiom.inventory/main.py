@@ -27,6 +27,7 @@ from mods.axiom.inventory.inventory import (
     remove_item,
     snapshot_present_inventory,
 )
+from axiom.db_helpers import load_entity_meta, resolve_entity_id, resolve_location_id
 from axiom.kernel.context import ModContext
 from axiom.kernel.registry import SlotRule
 from axiom.logger import logger
@@ -99,6 +100,52 @@ def _resolve_inventory_holder(change: dict[str, Any], default_entity_id: str) ->
     return "entity", default_entity_id
 
 
+def _use_known_ids(db_path: str, change: dict[str, Any], player: str) -> None:
+    """The names a narrator writes ("ysa", "the tavern") become the ids of the game, as for the stats."""
+    meta = load_entity_meta(db_path)
+
+    def entity(raw: Any) -> str:
+        return player if str(raw).strip().lower() == "player" else resolve_entity_id(str(raw), {}, meta)
+
+    for key, kind in (("entity_id", "entity"), ("location_id", "location"),
+                      ("holder_id", change.get("holder_kind")), ("dest_holder_id", change.get("dest_holder_kind"))):
+        if change.get(key) and kind == "entity":
+            change[key] = entity(change[key])
+        elif change.get(key) and kind == "location":
+            change[key] = resolve_location_id(db_path, str(change[key]))
+
+
+def _names_an_owned_object(
+    conn: sqlite3.Connection, save_id: str, item_id: str, holder_kind: str, holder_id: str
+) -> str | None:
+    """item_id of the only object of the holder that this unknown name can mean: narrators
+    write "hempen_rope" for the "rope_20_brasses" they gave ten turns before."""
+    if conn.execute(
+        "SELECT 1 FROM Item_Instances WHERE save_id = ? AND item_id = ? LIMIT 1;", (save_id, item_id)
+    ).fetchone():
+        return None
+
+    def words(name: str) -> tuple[set[str], str]:
+        parts = [w for w in name.split("_") if not w.isdigit()]
+        small = next((i for i, w in enumerate(parts) if i and w in _LINK_WORDS), len(parts))
+        return {w for w in parts if w not in _LINK_WORDS}, parts[small - 1] if parts else ""  # its main word
+
+    said, head = words(item_id)
+    owned = {r[0] for r in conn.execute("SELECT DISTINCT item_id FROM Item_Instances WHERE save_id = ?;", (save_id,))
+             if find_in_holder(conn, save_id, r[0], holder_kind, holder_id)}
+    same = [o for o in owned if said and (head in words(o)[0] or words(o)[1] in said)]
+    return same[0] if len(same) == 1 else None
+
+
+_LINK_WORDS = frozenset("of de du des d del della di da do dos von van en in à a la le les the with avec con mit".split())
+
+# "In the inventory", "in the pocket": on the character, not in an object.
+_ON_PERSON = frozenset(
+    "inventory inventaire inventario inventar inventário pocket pockets poche poches bolsillo bolsillos tasca tasche "
+    "bolso bolsos hosentasche hand hands main mains mano manos mani mão mãos hände player joueur jugador".split()
+)
+
+
 def _find_nested(
     conn: sqlite3.Connection, save_id: str, item_id: str, holder_kind: str, holder_id: str
 ) -> Any:
@@ -108,6 +155,16 @@ def _find_nested(
         "SELECT instance_id, quantity FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
         (save_id, found),
     ).fetchone()
+
+
+def _is_kept_in(
+    conn: sqlite3.Connection, save_id: str, item_id: str, container_id: str, holder_kind: str, holder_id: str
+) -> bool:
+    found = find_in_holder(conn, save_id, item_id, holder_kind, holder_id)
+    return bool(found) and conn.execute(
+        "SELECT 1 FROM Item_Instances i JOIN Item_Instances c ON i.holder_kind = 'instance' AND "
+        "c.instance_id = i.holder_id WHERE i.instance_id = ? AND c.item_id = ?;", (found, container_id),
+    ).fetchone() is not None
 
 
 def _the_same_object(
@@ -193,8 +250,9 @@ def validate_inventory_change(
 
     change["item_id"] = _slug_item_id(str(item_id))
     item_id = change["item_id"]
-    if action == "remove" and change.get("dest_holder_id"):
-        action = change["action"] = "move"  # taken from somewhere to be put elsewhere
+    for key in ("container_id", "container_name", "container"):
+        if str(change.get(key) or "").strip().lower() in _ON_PERSON:
+            change[key] = ""
     try:
         quantity = int(change.get("quantity", 1))
     except (ValueError, TypeError):
@@ -202,8 +260,14 @@ def validate_inventory_change(
     if quantity <= 0:
         return False, "Inventory quantity must be a positive whole number."
 
+    _use_known_ids(db_path, change, default_entity_id)
     holder_kind, holder_id = _resolve_inventory_holder(change, default_entity_id)
     owner = str(change.get("entity_id") or "")
+    if action == "remove" and change.get("dest_holder_id"):
+        with get_connection(db_path) as conn:
+            had = change["dest_holder_id"] == owner and find_in_holder(conn, save_id, item_id, "entity", owner)
+        if not had:  # taken from somewhere to be put elsewhere
+            action = change["action"] = "move"
     if holder_kind == "location" and owner and not (change.get("holder_kind") and change.get("holder_id")):
         # Narrators often give both, the place being where the scene happens: the object is
         # carried, unless only that place has it (or the container named).
@@ -217,6 +281,11 @@ def validate_inventory_change(
             on_owner = wanted and find_in_holder(conn, save_id, wanted, "entity", owner)
             if (on_owner or not in_place) and _holder_exists(conn, "entity", owner, save_id=save_id):
                 holder_kind, holder_id = "entity", owner
+    if action in ("move", "remove") and not change.get("instance_id"):
+        with get_connection(db_path) as conn:
+            known = _names_an_owned_object(conn, save_id, item_id, holder_kind, holder_id)
+        if known:
+            item_id = change["item_id"] = known
     change["holder_kind"] = holder_kind
     change["holder_id"] = holder_id
     change["entity_id"] = holder_id if holder_kind == "entity" else change.get("entity_id") or holder_id
@@ -227,6 +296,9 @@ def validate_inventory_change(
         or change.get("container")
         or ""
     ).strip()
+
+    if container_target and action != "remove" and change.get("is_container"):
+        change["is_container"] = False  # said of the bag: a rope that is a container piles up beside the others
 
     # Read-only validation (0d, R2-I-7): a new Item_Definitions row for an
     # emergent item is created by add_item when the turn's write batch commits,
@@ -242,6 +314,10 @@ def validate_inventory_change(
                 to_kind = "location" if holder_kind == "entity" else "entity"
                 to_id = str(change["location_id"]) if to_kind == "location" else owner
             to_known = bool(to_id) and _holder_exists(conn, to_kind, to_id, save_id=save_id)
+            if container_target and to_known and (to_kind, to_id) != (holder_kind, holder_id) and _is_kept_in(
+                conn, save_id, item_id, _slug_item_id(container_target), holder_kind, holder_id
+            ):
+                container_target = ""  # the hiding place it is taken from, not one of the new holder
             if container_target:
                 cid = _slug_item_id(container_target)
                 near = (to_kind, to_id) if to_known else (holder_kind, holder_id)
@@ -406,6 +482,8 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     # state before the turn; the event is written only once it is really applied.
     valid_changes: list[tuple[dict[str, Any], dict[str, Any]]] = []
     placed: set[tuple[str, str]] = set()
+    arrived: set[tuple[str, str]] = set()
+    left: set[tuple[str, str]] = set()
     # An object that the same answer also takes away or moves needs no guess; nor one already guessed.
     settled = {
         _slug_item_id(str(c.get("item_id") or "")) for c in raw_changes
@@ -421,6 +499,14 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
         change = {k: v for k, v in raw_change.items() if not str(k).startswith("_")}  # "_": ours only
         valid, reason = validate_inventory_change(db_path, save_id, change, default_player, placed)
         if valid:
+            # "Moved from A to B" with "removed from A" or "added to B": said twice, one object.
+            if change["action"] != "add" and (change["item_id"], str(change["holder_id"])) in left:
+                continue
+            if change["action"] == "move":
+                left.add((change["item_id"], str(change["holder_id"])))
+                arrived.add((change["item_id"], str(change["dest_holder_id"])))
+            elif change["action"] == "add" and (change["item_id"], str(change["holder_id"])) in arrived:
+                continue
             if change["action"] == "add" and change["holder_kind"] == "location":
                 placed.add((change["item_id"], str(change["holder_id"])))
             if change["action"] == "add" and change["item_id"] not in settled:
@@ -578,10 +664,34 @@ def build_inventory_prompt_section(ctx: Any) -> dict[str, str] | None:
             parts.append("OBJECTS OF THIS WORLD (they exist somewhere; bring one in when the story calls for "
                          f"it, under its item_id):\n{objects}")
         if parts:
-            return {"position": "system", "text": "\n\n".join(parts), "depth": 4}
+            return {"position": "system", "text": "\n\n".join(parts), "depth": 4, "check": True}
     except Exception as err:
         logger.debug("[axiom.inventory] Error building prompt section: %s", err)
     return None
+
+
+def carried_note(ctx: Any) -> dict[str, Any] | None:
+    """What the player carries, next to their action: said only far above, narrators make them
+    pull out what they do not have, and forget the rest."""
+    if not getattr(ctx, "db_path", "") or not getattr(ctx, "save_id", ""):
+        return None
+    tree = load_inventory_tree(ctx.db_path, ctx.save_id, ctx.state_turn_id if ctx.is_regeneration else None)
+
+    def names(nodes: list[dict[str, Any]]) -> list[str]:
+        out = []
+        for node in nodes:
+            many = f" x{node['quantity']}" if node.get("quantity", 1) != 1 else ""
+            inside = names(node.get("contents") or [])
+            out.append(f"{node.get('name') or node.get('item_id')}{many}" + (f" ({', '.join(inside)})" if inside else ""))
+        return out
+
+    mine = [n for root in tree if root.get("holder_id") == ctx.player_entity_id for n in names(root.get("contents") or [])]
+    who = ctx.id_to_name.get(ctx.player_entity_id, "The player")
+    return {"position": "user", "text": (
+        f"(CHECK FIRST: {who} carries {', '.join(mine[:40] + ['their clothes'])}. Nothing else. An object of the action that "
+        "is neither in this list nor already in the scene does not exist: they search their pockets in vain, and the "
+        "action cannot be done with it.)"
+    )}
 
 
 def init(ctx: ModContext) -> None:
@@ -626,9 +736,11 @@ def init(ctx: ModContext) -> None:
                 "Mark bags, purses, drawers, boxes with is_container true."
             ),
             "handler": handle_inventory_changes,
+            "check": True,
         },
     )
     ctx.contribute_slot("axiom.turn:prompt_sections", build_inventory_prompt_section)
+    ctx.contribute_slot("axiom.turn:prompt_sections", carried_note)
 
     # Contribute sidebar widget to axiom.ui.qt
     try:

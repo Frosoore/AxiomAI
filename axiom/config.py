@@ -447,6 +447,11 @@ def resolve_time_model(config: AppConfig) -> str:
     return _cloud_main_model(config) or config.time_model
 
 
+def uses_online_ai(config: AppConfig) -> bool:
+    """True with an online AI: it answers a second request without making the player wait."""
+    return _cloud_main_model(config) is not None
+
+
 def memory_mode_is_living(config: AppConfig) -> bool:
     """True when living memory (LLM fact extraction) is enabled for this config.
 
@@ -454,7 +459,7 @@ def memory_mode_is_living(config: AppConfig) -> bool:
     resolves to the offline "lite" mode.
     """
     mode = str(getattr(config, "memory_mode", "lite")).strip().lower()
-    return mode == "living" or (mode == "auto" and _cloud_main_model(config) is not None)
+    return mode == "living" or (mode == "auto" and uses_online_ai(config))
 
 
 def memory_beliefs_active(config: AppConfig) -> bool:

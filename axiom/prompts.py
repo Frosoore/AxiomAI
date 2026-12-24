@@ -15,6 +15,7 @@ import json
 import re
 
 from axiom.backends.base import LLMMessage
+from axiom.textfmt import fmt_num
 
 # ---------------------------------------------------------------------------
 # Module-level constants
@@ -737,7 +738,7 @@ def format_entity_stats_block(
                 if note:
                     extra = f"  [{note}]"
 
-                val_str = str(value)
+                val_str = fmt_num(value)
                 s_def = stat_defs_map.get(str(key).lower())
                 if s_def and isinstance(s_def, dict):
                     params = s_def.get("parameters") or {}
@@ -749,8 +750,8 @@ def format_entity_stats_block(
                     s_min = params.get("min")
                     s_max = params.get("max")
                     try:
-                        val_num = float(value)
-                        val_disp = str(int(val_num)) if val_num.is_integer() else f"{val_num:g}"
+                        float(value)
+                        val_disp = val_str
                         if s_max is not None and (s_min is None or s_min == 0):
                             val_str = f"{val_disp}/{s_max}"
                         elif s_min is not None and s_max is not None:

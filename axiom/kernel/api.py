@@ -80,13 +80,16 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
         "position: 'system', 'after_system', 'before_system', 'after_lore', 'pre_history', "
         "'post_history', 'user', 'in_chat' (system message `depth` messages before the end), "
         "'rag' or 'context' (one [MEMORY] line per text line). "
+        "'check': True on a dict that says the state of the game: also shown to the AI that reads the story again "
+        "to correct its data block. "
         "A malformed section disables its mod with the reason.",
     ),
     "axiom.turn:output_fields": (
         "collect",
         "{'name', 'schema', 'instruction', 'handler': fn(value, turn_ctx)} (recommended), "
         "(field_name, handler(value, turn_ctx)), or {field_name: handler}: routes a parsed LLM output field. "
-        "'schema' is an EXAMPLE of the value the narrator fills in, e.g. [{'npc': '...', 'delta': 0}].",
+        "'schema' is an EXAMPLE of the value the narrator fills in, e.g. [{'npc': '...', 'delta': 0}]. "
+        "'check': True lets the second reading of the story correct this field (online AIs).",
     ),
     "axiom.turn:stream_filter": ("chain", "callable(token) -> token, applied while streaming."),
     "axiom.turn:final_text_filter": (

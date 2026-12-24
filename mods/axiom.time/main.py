@@ -274,7 +274,7 @@ def hour_note(ctx: Any) -> dict[str, Any] | None:
     clock, day = system.get_time_components(ctx.total_mins), system.config.minutes_per_day
     morning = day * 7 // 24
     night = (morning - clock.hour * system.config.minutes_per_hour - clock.minute) % day or day
-    return {"position": "user", "text": (
+    return {"position": "user", "check": True, "text": (
         f"(It is now {now}: the light and what people do fit this hour, whatever earlier answers said. "
         f"If the player sleeps until morning, elapsed_minutes is {night}.)"
     )}
@@ -288,6 +288,7 @@ ELAPSED_FIELD = {
         "an action scene 10-30, a journey 60+)."
     ),
     "handler": on_time_elapsed,
+    "check": True,
 }
 
 
@@ -299,6 +300,7 @@ CLOCK_FIELD = {
         "its LAST line, as HH:MM on 24 hours (waking at dawn: \"06:30\"). Else leave it empty."
     ),
     "handler": on_clock,
+    "check": True,
 }
 
 NEWS_MARK = "[WORLD NEWS] "

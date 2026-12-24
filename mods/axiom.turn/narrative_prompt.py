@@ -18,6 +18,7 @@ from axiom.prompts import (
     _strip_media_tags,
     substitute_macros,
 )
+from mods.axiom.turn.prose import last_sentence, marked, without_repeats, worn_phrases
 
 NARRATIVE_TOOL_CALL_SCHEMA: str = """\
 At the end of your response, append exactly one fenced JSON block using ~~~json.
@@ -71,6 +72,7 @@ def build_narrative_prompt(
     setup_answers: list[dict] | dict[str, str] | None = None,
     stat_definitions: dict[str, dict] | list[dict] | None = None,
     one_character: bool = True,
+    fate: str = "",
 ) -> list[LLMMessage]:
     """Assemble the full message list for a narrative gameplay turn.
 
@@ -106,6 +108,7 @@ def build_narrative_prompt(
         stat_definitions:       Optional mapping or list of universe Stat_Definitions.
         one_character:          The universe is about ``char_name`` (a character card). False for a
                                 world with many entities: its lore is nobody's identity.
+        fate:                   How the action ends if its outcome is open (drawn by the engine).
 
     Returns:
         list[LLMMessage] ready to pass to any LLMBackend.complete().
@@ -184,7 +187,7 @@ def build_narrative_prompt(
         "NARRATOR RULES:",
         "- Formatting: Format all narrative actions and descriptions inside *asterisks* and all spoken dialogue inside \"double quotes\".",
         identity_rule,
-        "- Epistemic Boundary: NPCs only know what they have directly perceived or learned in the scene. Hidden identities, secrets, and background lore remain completely unknown to them unless explicitly revealed in the dialogue or events.",
+        "- Epistemic Boundary: NPCs only know what they have directly perceived or learned in the scene. Hidden identities, secrets, and background lore remain completely unknown to them unless explicitly revealed in the dialogue or events. A new character gets a name of its own, never one that the lore already gives to somebody.",
     ]
 
     if mode == "Multiplayer":
@@ -278,6 +281,7 @@ def build_narrative_prompt(
     # 2. Capped history (user/assistant pairs only; extra system messages dropped)
     conversation_turns = _extract_conversation_turns(history)
     capped = conversation_turns[-HISTORY_TURN_CAP:]
+    capped, recent = _clean_answers(capped)
     for age, turn_pair in zip(range(len(capped), 0, -1), capped):
         if "~~~json" in answer_format and age <= SHOWN_DATA_BLOCKS and turn_pair[-1]["role"] == "assistant":
             told = turn_pair[-1]
@@ -322,7 +326,7 @@ def build_narrative_prompt(
     cur_len = len_desc.get(verbosity_level.lower(), len_desc[DEFAULT_VERBOSITY_LEVEL])
 
     # In the player's message: models hardly follow what comes after it, or far above it.
-    messages[-1]["content"] += _answer_note(mode, hero_entity_id, cur_len.capitalize(), "~~~json" in answer_format)
+    messages[-1]["content"] += _answer_note(mode, hero_entity_id, cur_len.capitalize(), "~~~json" in answer_format, fate, recent)
 
     language = _player_language(intents, capped, hero_entity_id)
     language_rule = (
@@ -421,7 +425,19 @@ def format_story_setup_block(setup_answers: list[dict] | dict[str, str]) -> str:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-def _answer_note(mode: str, hero: str | None, length: str, wants_data: bool) -> str:
+def _clean_answers(turns: list[list[LLMMessage]]) -> tuple[list[list[LLMMessage]], list[str]]:
+    """The turns with their answers as the narrator should imitate them; the last answers as told."""
+    told = [(t, i) for t, turn in enumerate(turns) for i, m in enumerate(turn) if m["role"] == "assistant"]
+    texts = [turns[t][i]["content"] for t, i in told]
+    turns = [list(turn) for turn in turns]
+    for (t, i), text in zip(told, without_repeats(texts)):
+        turns[t][i] = {**turns[t][i], "content": marked(text)}
+    return turns, texts
+
+
+def _answer_note(
+    mode: str, hero: str | None, length: str, wants_data: bool, fate: str = "", recent: list[str] | None = None
+) -> str:
     """What the narrator forgets most, next to the action it answers."""
     who = "the players know" if mode == "Multiplayer" else "the player knows"
     note = (
@@ -429,9 +445,27 @@ def _answer_note(mode: str, hero: str | None, length: str, wants_data: bool) -> 
         "Your first sentence is its direct effect: who reacts to it, or what it brings. Then the story moves by ONE "
         "thing, done or said by someone here or born of a thread already open (an answer, a decision, a danger, a "
         "chance): carry on or settle open threads rather than add mysteries, and no stranger, note or noise out of "
-        f"nowhere. Other gestures and images than in your last answers. {length}; narration in *asterisks*, speech "
+        f"nowhere. Each character speaks only of what they saw or were told themselves. Other gestures and images than in your last answers. {length}; narration in *asterisks*, speech "
         'in "double quotes".'
     )
+    worn = worn_phrases(recent or [])
+    if worn:
+        note += " Worn out, not to be written again (unless it is the name of a thing): " + " / ".join(worn) + "."
+    ends = [last_sentence(text) for text in (recent or [])[-2:]]
+    if any(ends):
+        note += (
+            " Last line: something that someone does or says, or that happens, and stop there; no question of the narrator to the "
+            "player, no summary of what is pending, nobody waiting for the player, no echo of your last endings: " + " / ".join(f"«{e}»" for e in ends if e) + "."
+        )
+    if mode != "Multiplayer":
+        note += (
+            " What the player cannot pay, they do not get, and the story shows it. An everyday thing costs little next to what an ordinary purse holds."
+        )
+    if fate:
+        note += (
+            f" If the outcome of the action is open (a fight, a danger, a theft, a skill, a lie, someone unwilling), {fate}; "
+            "their strengths and preparation say how much. If it is simple or safe, it just happens. Never speak of this rule."
+        )
     if hero and mode == "Companion":
         note += f" The INTENT of {hero} is a raw idea: play it in other words, shorter."
     if wants_data:

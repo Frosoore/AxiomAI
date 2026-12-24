@@ -72,6 +72,7 @@ _SEEN_REASONING: set[str] = set()
 # not get min_p: without it some models (Mistral) end up writing gibberish.
 _DEFAULT_TEMPERATURE: float = 1.12
 _DEFAULT_TEMPERATURE_WITHOUT_MIN_P: float = 0.9
+_DEFAULT_TEMPERATURE_MISTRAL: float = 0.6  # still some gibberish at 0.9 in French; made to be used low
 
 
 def _is_reasoning_model(model_name: str) -> bool:
@@ -369,7 +370,8 @@ class UniversalClient(LLMBackend):
         if eff_temp is None:
             eff_temp = _DEFAULT_TEMPERATURE
         if eff_temp == _DEFAULT_TEMPERATURE and not self.allow_local_samplers:
-            eff_temp = _DEFAULT_TEMPERATURE_WITHOUT_MIN_P
+            mistral = "mistral" in self.model_name.lower() or "ministral" in self.model_name.lower()
+            eff_temp = _DEFAULT_TEMPERATURE_MISTRAL if mistral else _DEFAULT_TEMPERATURE_WITHOUT_MIN_P
 
         eff_top_p = top_p
         if getattr(self, "top_p", None) is not None and top_p is None:
