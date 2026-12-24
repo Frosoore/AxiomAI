@@ -390,7 +390,7 @@ def test_qt_slots_instantiate_widget_classes(qtbot):
     assert "custom_tab_title" in settings_tab_titles
 
 
-def test_qt_resilience_without_help_system(monkeypatch, qtbot):
+def test_qt_resilience_without_help_system(monkeypatch, qtbot, no_first_launch):
     """TICKET-117 & M7: Qt UI components never crash when axiom.help_system is missing or disabled."""
     from PySide6.QtWidgets import QWidget
     import mods.axiom.ui.qt.ui.help_bridge as hb

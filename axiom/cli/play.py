@@ -283,11 +283,35 @@ def play_loop(
 # Câblage CLI
 # ---------------------------------------------------------------------------
 
+def _ask_mods_on_first_launch() -> None:
+    """First launch in a terminal: everything, or the minimum (DOC §4.4)."""
+    from axiom import paths
+
+    if paths.get_settings_file().exists() or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return
+    from axiom.config import load_config, save_config
+    from axiom.kernel.loader import choose_mods
+
+    print("First launch: which mods do you want?")
+    print("  1. Everything (recommended): world, time, inventory, memory...")
+    print("  2. The minimum: a chat and an AI, nothing else")
+    try:
+        answer = input("Your choice [1]: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return
+    cfg = load_config()
+    choose_mods(cfg, "minimal" if answer == "2" else "all")
+    save_config(cfg)
+    print("Change it at any time: axiom mods list / enable / disable / preset\n")
+
+
 def run_play(args: argparse.Namespace) -> int:
     """Résout univers + save + LLM, construit la Session, lance la boucle."""
     from axiom.config import load_config
     from axiom.kernel.loader import get_kernel_registry, interface_unavailable_message
 
+    _ask_mods_on_first_launch()
     cfg = load_config()
     # The process modpack, loaded before anything else (saves record it, D-4).
     get_kernel_registry(cfg)

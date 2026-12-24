@@ -229,13 +229,13 @@ class TestCompare:
         with pytest.raises(ValueError, match="Unknown logical operator"):
             engine.evaluate("p", {"HP": "0"})
 
-    def test_missing_stat_defaults_to_zero(self) -> None:
-        """A stat not present in the snapshot is treated as '0'."""
-        rule = _make_rule("r1", 0, _and(_clause("Mana", "<=", 0)),
+    @pytest.mark.parametrize("comparator", ["<=", "==", "!=", "<", ">", ">="])
+    def test_missing_stat_is_ignored(self, comparator) -> None:
+        """TICKET-158: a faction without health is not 'mortally wounded'."""
+        rule = _make_rule("r1", 0, _and(_clause("Mana", comparator, 0)),
                           [_stat_set("p", "Status", "dry")])
         engine = RulesEngine([rule])
-        # Mana is absent from stats → defaults to 0 → condition fires
-        assert engine.evaluate("p", {}) == rule["actions"]
+        assert engine.evaluate("p", {"Health": "5"}) == []
 
 
 # ---------------------------------------------------------------------------

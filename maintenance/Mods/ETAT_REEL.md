@@ -17,7 +17,7 @@
 
 ## 1. En une page (2026-12-24)
 
-**Les fondations sont là et testées ; deux promesses de la vision ne sont pas réalisées ; presque rien n'a
+**Les fondations sont là et testées ; il reste des écarts avec la vision ; presque rien n'a
 encore été essayé en conditions réelles.** Constat du 2026-10-03 (« pas mergeable ») : `review-2026-10-03/`.
 
 **Vérifié par l'expérience le 2026-12-24** (fausse IA) :
@@ -28,7 +28,6 @@ encore été essayé en conditions réelles.** Constat du 2026-10-03 (« pas mer
 
 **Manque par rapport à la vision :**
 - mods sans code : faits pour le lore, les stats, les règles et les consignes, pas pour les objets, personnages et lieux (TICKET-152) ;
-- choix tous / aucun / au choix à l'installation (TICKET-153) ;
 - l'interface web reste hors de son mod (TICKET-154) ;
 - créateur par IA absent de l'application de bureau (TICKET-155), petits outils (TICKET-156) ;
 - store : le client existe, aucun catalogue n'est publié, pas de commande de désinstallation.
@@ -122,7 +121,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | M8 | `axiom.providers` | ✅ | Enregistrement des 5 drivers cloud (`claude`, `venice`, `fireworks`, `openai`, `openrouter`) dans `ProvidersService` [TICKET-125] | `test_connection` renvoyait toujours `True` et `list_models` `[]` pour les providers cloud | Drivers connectés et fonctionnels | ✔ corrigé |
 | M9 | `community.survival` | ✅ | Désactivé par défaut + dépendances déclarées | — | — | ✔ vérifié |
 | M10 | Mods « données seules » (DOC §6, §11) | 🟡 | Lore, stats, règles, consignes : `axiom/mod_data.py`, `tests/test_mod_data.py` | — | Objets, personnages, lieux, événements | TICKET-152 |
-| M11 | Installation tous / aucun / au choix (DOC §4.4) | ❌ | Tout est actif au premier lancement | — | Un choix au premier lancement | TICKET-153 |
+| M11 | Installation tous / aucun / au choix (DOC §4.4) | ✅ | Question au premier lancement (bureau, web, terminal), `axiom mods preset` | — | — | ✔ corrigé (`phase-2-choix-des-mods/`) |
 
 ### Phase 3 — Patches outillés
 

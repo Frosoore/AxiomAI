@@ -180,6 +180,31 @@ def is_mod_enabled(
     return is_mod_enabled_in_config(mod_id, config, manifest)
 
 
+def choose_mods(config: ModSettings, choice: str) -> list[str]:
+    """Write in ``config`` the choice of an installation (DOC §4.4); the caller saves it.
+
+    - ``"all"``: the mods shipped with Axiom are as intended by default;
+    - ``"minimal"``: only the base stays on (what the safe mode keeps: interfaces, AI
+      providers, minimal chat).
+    Mods that stand in for others are never forced: they start when they are needed.
+    Returns the ids turned off.
+    """
+    if choice not in ("all", "minimal"):
+        raise ValueError(f"Unknown choice '{choice}': expected 'all' or 'minimal'.")
+    turned_off = []
+    for manifest, path in discover_mods():
+        if manifest.ordering.fallback_for:
+            continue
+        if choice == "all":
+            if path.resolve().parent == get_official_mods_dir() and is_enabled_by_default(manifest):
+                set_mod_enabled(config, manifest.id, True)
+        elif not is_safe_mode_eligible(manifest, path):
+            if is_mod_enabled_in_config(manifest.id, config, manifest):
+                turned_off.append(manifest.id)
+            set_mod_enabled(config, manifest.id, False)
+    return turned_off
+
+
 # ---------------------------------------------------------------------------
 # Discovery
 # ---------------------------------------------------------------------------

@@ -42,6 +42,7 @@ Notes
 -----
 - Rules are evaluated in ascending priority order (0 = highest priority).
 - A rule with target_entity == '*' is evaluated for every entity.
+- A condition on a stat the entity does not have is not met.
 - A rule with a specific target_entity is only evaluated when entity_id matches.
 - apply_actions() is a pure function: it does NOT write to the database.
   The caller (Arbitrator, Phase 2) is responsible for persisting changes via
@@ -208,7 +209,9 @@ class RulesEngine:
         stat_key = self._resolve_key(conditions["stat"], stats)
         comparator: str = conditions["comparator"]
         threshold: Union[str, int, float] = conditions["value"]
-        current_raw: str = stats.get(stat_key, "0")
+        if stat_key not in stats:
+            return False  # a rule says nothing about a character without the stat
+        current_raw: str = stats[stat_key]
 
         return self._compare(current_raw, comparator, threshold)
 

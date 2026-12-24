@@ -40,6 +40,14 @@ def add_mod_arguments(parser: argparse.ArgumentParser) -> None:
     disable_p.add_argument("mod_id", help="ID of the mod to disable.")
     disable_p.set_defaults(func=run_mod_disable)
 
+    # preset (§4.4)
+    preset_p = sub.add_parser("preset", help="Start again from a set of mods: all, or the minimum.")
+    preset_p.add_argument(
+        "choice", choices=["all", "minimal"],
+        help="'all' = every mod shipped with Axiom; 'minimal' = a chat and an AI, nothing else.",
+    )
+    preset_p.set_defaults(func=run_mods_preset)
+
     # patches (D13)
     patches_p = sub.add_parser("patches", help="List active Python function patches (and declared ones).")
     patches_p.add_argument(
@@ -339,6 +347,21 @@ def run_mod_enable(args: argparse.Namespace) -> int:
     set_mod_enabled(cfg, mod_id, True)
     save_config(cfg)
     print(f"Mod '{mod_id}' enabled successfully.")
+    return 0
+
+
+def run_mods_preset(args: argparse.Namespace) -> int:
+    """Handler for `axiom mods preset all|minimal` command."""
+    from axiom.config import load_config, save_config
+    from axiom.kernel.loader import choose_mods
+
+    cfg = load_config()
+    turned_off = choose_mods(cfg, args.choice)
+    save_config(cfg)
+    if args.choice == "all":
+        print("All the mods shipped with Axiom are enabled.")
+    else:
+        print(f"Minimal set: {len(turned_off)} mod(s) turned off. Enable one with 'axiom mods enable <id>'.")
     return 0
 
 

@@ -208,6 +208,10 @@ axiom mods list
 axiom mods enable community.survival
 axiom mods disable community.survival
 
+# Start again from everything, or from the minimum (a chat and an AI)
+axiom mods preset all
+axiom mods preset minimal
+
 # Search or install from a store JSON index (supply --repo;
 # a default hosted community store URL is not published yet)
 axiom mods search "survival" --repo https://example.org/axiom-mods/index.json

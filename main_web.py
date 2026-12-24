@@ -295,8 +295,11 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
             "conflicts": mod_conflicts,
         })
 
+    from axiom.paths import get_settings_file
     return {
         "safe_mode": is_safe_mode(),
+        # First launch: the page asks which mods to use (DOC §4.4).
+        "first_choice": not get_settings_file().exists() and not is_safe_mode(),
         "user_order": list(user_order),
         "exclusive_conflicts": excl_conflicts,
         "mods": mods_out,
@@ -3129,6 +3132,23 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 })
             except Exception as exc:
                 self.send_error_json(500, f"Failed to toggle mod: {exc}")
+
+        elif path == "/api/mods/first-choice":
+            from axiom.kernel.loader import choose_mods, disable_mod_hot
+            from axiom.paths import get_settings_file
+            if get_settings_file().exists():
+                self.send_error_json(409, "The mods were already chosen; use the mods manager")
+                return
+            try:
+                cfg = load_config()
+                turned_off = choose_mods(cfg, str(payload.get("choice", "")))
+            except ValueError as exc:
+                self.send_error_json(400, str(exc))
+                return
+            save_config(cfg)
+            for mod_id in turned_off:
+                disable_mod_hot(mod_id)
+            self.send_json({"status": "success", "turned_off": turned_off})
 
         elif path == "/api/mods/order":
             order = payload.get("order")

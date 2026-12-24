@@ -76,7 +76,7 @@
   - [ ] Sortir `main_web.py` et `web/` vers `axiom.ui.web`, `workers/` vers `axiom.ui.qt` (TICKET-154)
 - [x] Mods sans code : lore, stats, règles, consignes (`phase-2-mods-sans-code/`)
   - [ ] Objets, personnages, lieux, événements (TICKET-152)
-- [ ] Installation tous / aucun / au choix (TICKET-153)
+- [x] Installation tous / aucun / au choix (TICKET-153, 2026-12-24)
 - [x] Mod « chat minimal » `axiom.minimal_chat` (installation « tout décoché ») [M3] : respect de `step_context.auto_commit`
 - [x] Emplacements du tour (`output_fields` & `prompt_sections`) [M5, M6, TICKET-123] :
   - [x] `_apply_prompt_sections` cible le vrai message user, insère system avant le bloc `~~~json`, supporte `after_lore`/`pre_history`/`post_history`

@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `mods`/`ui`/`engine` · add: the first launch asks which mods to use (everything, a bare chat, or one by one), also `axiom mods preset`; fix: a rule no longer fires for a character that lacks the stat it tests.
 - **2026-12-24** · `mods`/`engine` · feat: mods without code — lore, gauges, rules and narrator instructions in text files, added to every game (`axiom mod new --type content`).
 - **2026-12-24** · `mods`/`engine`/`ui` · fix: every game has a player character (Myria: 100 health, 100 focus, 50 coin); shared API keys removed; the AI is chosen explicitly in the desktop settings; only the last 10 rewind copies are kept.
 - **2026-12-24** · `docs` · change: mod docs checked against the code and the vision; resolved tickets moved to `DONE.md`, unmet promises listed (TICKET-152 to 156).

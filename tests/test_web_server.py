@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 import pytest
 
+from axiom.config import AppConfig
+
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -1814,3 +1816,33 @@ def test_web_memory_mutations_and_inventory_move(web_server):
         if "save_db" in locals() and Path(save_db).exists():
             Path(save_db).unlink()
 
+
+def test_first_choice_of_mods_is_asked_once(web_server):
+    """TICKET-153: asked while no settings exist, applied at once, then refused."""
+    from axiom import paths
+    from axiom.kernel.loader import get_kernel_registry, is_mod_active
+
+    get_kernel_registry(AppConfig())
+    settings = paths.get_settings_file()
+    if settings.exists():
+        settings.unlink()
+
+    def first_choice():
+        with urllib.request.urlopen(f"{web_server}/api/mods/overview") as res:
+            return json.loads(res.read())["first_choice"]
+
+    def choose(choice):
+        req = urllib.request.Request(
+            f"{web_server}/api/mods/first-choice", data=json.dumps({"choice": choice}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req) as res:
+                return res.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
+
+    assert first_choice() and choose("nonsense") == 400 and first_choice()
+    assert choose("minimal") == 200
+    assert is_mod_active("axiom.minimal_chat") and not is_mod_active("axiom.turn")
+    assert not first_choice() and choose("all") == 409

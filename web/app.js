@@ -82,13 +82,37 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupSetupLobby();
   await refreshHub();
   applyWebModVisibility();
-  if (!localStorage.getItem('axiom_tour_seen')) {
-    if (isModUsable('axiom.help_system')) {
-      localStorage.setItem('axiom_tour_seen', '1');
-      openQuickTour(0);
-    }
-  }
+  if (STATE.modsOverview && STATE.modsOverview.first_choice) openModal('modal-first-mods');
+  else showTourOnce();
 });
+
+function showTourOnce() {
+  if (!localStorage.getItem('axiom_tour_seen') && isModUsable('axiom.help_system')) {
+    localStorage.setItem('axiom_tour_seen', '1');
+    openQuickTour(0);
+  }
+}
+
+// First launch: which mods to use ('all', 'minimal', or 'choose' = the manager, all on).
+async function chooseFirstMods(choice) {
+  closeAllModals();
+  try {
+    const res = await fetch('/api/mods/first-choice', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ choice: choice === 'minimal' ? 'minimal' : 'all' })
+    });
+    if (!res.ok) alert((await res.json().catch(() => ({}))).error || 'Failed to save the choice.');
+  } catch (err) {
+    console.error(err);
+    alert('Network error.');
+  }
+  await loadConfig();
+  await refreshModsOverview();
+  applyWebModVisibility();
+  if (choice === 'choose') await openModsManager();
+  else showTourOnce();
+}
 
 // ── i18n & Translation ──
 async function loadTranslations() {
@@ -3323,6 +3347,9 @@ function setupUIEventListeners() {
   document.getElementById('help-search-input').oninput = (e) => {
     renderHelpDirectory(e.target.value);
   };
+  document.querySelectorAll('[data-first-mods]').forEach(btn => {
+    btn.onclick = () => chooseFirstMods(btn.getAttribute('data-first-mods'));
+  });
   document.getElementById('btn-menu-tour').onclick = () => openQuickTour(0);
   document.getElementById('tour-prev-btn').onclick = () => {
     if (STATE.tourStepIndex > 0) openQuickTour(STATE.tourStepIndex - 1);

@@ -191,8 +191,7 @@ stat = "Health"
 delta = -5
 ```
 
-A character without the stat counts as 0: name a `target_entity` for a rule like
-"when it falls to 0".
+A condition on a stat the character does not have is never met.
 
 ## Locations — `locations/map.toml`
 

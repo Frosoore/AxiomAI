@@ -521,14 +521,17 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(mods_dir)))
 
     def _check_first_launch(self) -> None:
-        """First launch: show the quick tour (TICKET-057, replaces the old
-        welcome box — the tour's first steps cover the same ground)."""
-        from axiom.kernel.loader import is_mod_usable
+        """First launch: choice of the mods (DOC §4.4), then the quick tour (TICKET-057)."""
         from axiom.config import load_config
-        if not is_mod_usable("axiom.help_system", load_config()):
-            return
+        from axiom.kernel.loader import is_mod_usable, is_safe_mode
         from axiom.paths import SETTINGS_FILE
-        if not SETTINGS_FILE.exists():
+        if SETTINGS_FILE.exists():
+            return
+        if not is_safe_mode():
+            from .first_mods_dialog import ask_first_mods
+            if ask_first_mods(self) == "choose":
+                self._show_mods_manager()
+        if is_mod_usable("axiom.help_system", load_config()):
             self._show_quick_tour()
 
     def apply_wallpaper_styling(self) -> None:

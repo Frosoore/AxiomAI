@@ -192,6 +192,7 @@ axiom test                             # Run built-in test harness / golden step
 axiom mods list                        # List installed mods, activation status, and API
 axiom mods enable <mod_id>             # Enable a mod in user configuration
 axiom mods disable <mod_id>            # Disable a mod in user configuration
+axiom mods preset all|minimal          # Every mod, or just a chat and an AI
 axiom mods search <query>              # Search the remote/local mod Store index
 axiom mods install <mod_id>            # Download & verify SHA-256 integrity of mod
 axiom mods update                      # Update installed mods to latest store version
