@@ -52,7 +52,7 @@ Traditionally, AI-driven narrative games suffer from "hallucinations" where the 
 - **Local-First:** Engineered for privacy and local inference. Your universes, saves, embeddings, and stories never leave your machine.
 - **Event Sourcing & Perfect Rewind:** Every action is recorded as an immutable event in SQLite. Rewind any playthrough to any previous turn with bit-for-bit state reconstruction.
 - **World Simulation:** An autonomous **Chronicler** simulates off-screen factions, locations, and NPCs using diegetic in-game minutes, ensuring the world lives independently of the player.
-- **Extensible Modding Architecture:** Core engine (`axiom/`) with a plugin kernel (`axiom/kernel/`). Mechanics, turn orchestration, memory, AI drivers, and UIs are packaged as modular **mods** (`.axmod`), while core arbitration and prompt primitives remain in `axiom/`.
+- **Extensible Modding Architecture:** Core engine (`axiom/`) with a plugin kernel (`axiom/kernel/`). Mechanics, turn orchestration, memory, AI drivers, and UIs are packaged as modular **mods** (`.axmod`), including the game turn itself.
 
 ---
 
@@ -200,7 +200,7 @@ axiom mods patches                     # Inspect declared bytecode and function 
 # === MOD AUTHORING & TESTING ===
 axiom mod new <mod_id> [--type {hook,slot,data}] # Scaffold standard mod structure
 axiom mod dev <mod_dir>/               # Live hot-reloading development loop for mods
-axiom mod test <mod_path_or_axmod>     # Run structural checks, D4 UI rule & unit tests
+axiom mod test <mod_path_or_axmod>     # Checks, unit tests & a short scripted game with the mod
 axiom mod validate <mod_path>          # Statically validate mod.toml and patch targets
 axiom mod pack <mod_dir>/              # Package mod into distributable .axmod archive
 axiom mod generate "<instruction>"     # Generate complete mod via LLM with staged diff
@@ -210,9 +210,9 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with stag
 
 ## Extensible Modding Architecture (`.axmod`)
 
-> **EN:** Axiom AI is built around an extensible plugin kernel (`axiom/kernel/`). Gameplay features, world rules, turn orchestration, memory, inference providers, and user interfaces are packaged as modular **mods** (`.axmod`) that can be enabled or disabled independently, while core arbitration and prompt primitives remain in `axiom/`.
+> **EN:** Axiom AI is built around an extensible plugin kernel (`axiom/kernel/`). Gameplay features, world rules, turn orchestration, memory, inference providers, and user interfaces are packaged as modular **mods** (`.axmod`) that can be enabled or disabled independently. The game turn itself (arbitration, narration prompt) is a mod. Two current limits: a mod needs a little Python (data-only mods have no effect yet), and the web interface code still lives outside its mod.
 >
-> **FR :** Axiom AI repose sur un noyau de plugins extensible (`axiom/kernel/`). Les mécaniques de jeu, règles du monde, orchestration de tour, mémoire, fournisseurs d'IA et interfaces sont packagés sous forme de **mods** modulaires (`.axmod`) activables/désactivables individuellement, tandis que les primitives cœur d'arbitrage et de prompts résident encore dans `axiom/`.
+> **FR :** Axiom AI repose sur un noyau de plugins extensible (`axiom/kernel/`). Les mécaniques de jeu, règles du monde, orchestration de tour, mémoire, fournisseurs d'IA et interfaces sont packagés sous forme de **mods** modulaires (`.axmod`) activables/désactivables individuellement. Le tour de jeu lui-même (arbitrage, prompt de narration) est un mod. Deux limites actuelles : un mod demande un peu de Python (un mod fait seulement de données est encore sans effet), et le code de l'interface web reste hors de son mod.
 
 ### System Topology / Cartographie du Système
 
@@ -249,7 +249,7 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with stag
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### The 15 Official Mods (+ 1 Community Example) / Les 15 Mods Officiels (+ 1 Exemple Communautaire)
+### The 17 Official Mods (+ 1 Community Example) / Les 17 Mods Officiels (+ 1 Exemple Communautaire)
 
 | Mod ID | Role & Responsibility / Rôle & Responsabilité | Key Anchor Points / Points d'ancrage | Persistence / Persistance |
 | --- | --- | --- | --- |
@@ -259,7 +259,7 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with stag
 | **`axiom.companion`** | AI companion hero / Héros compagnon joué par l'IA | Hook `collect_intents` | Aucune |
 | **`axiom.mod_creator`** | Writes mods with AI / Écrit des mods avec l'IA | Service `mod_creator` | Aucune |
 | **`core.stat_dynamics`** | Passive stat evolution, fatigue decay / Décroissance des jauges | Hooks `arbitrate_stats`, `after_step` | `step_keyed_table` (`Modifier_Snapshots`) |
-| **`axiom.time`** | Diegetic clock & Chronicler / Horloge causale & Chronicler | Hook `after_step` ; Service `time` ; Slot `output_fields` | `step_keyed_table` (`Timeline`, `Scheduled_Events`) |
+| **`axiom.time`** | Diegetic clock & Chronicler / Horloge causale & Chronicler | Hook `after_step` ; Service `time` ; Slot `output_fields` | `step_keyed_table` (`Timeline`, `Fired_Scheduled_Events`) |
 | **`axiom.inventory`** | Nested container item tree / Arborescence de conteneurs | Service `inventory` ; Slot `output_fields` (`inventory_changes`) | `step_keyed_table` (`Inventory_Snapshots`) |
 | **`axiom.rag`** | Local semantic memory (ChromaDB) / Mémoire vectorielle locale | Hook `after_step` ; Slot `prompt_sections` ; Service `rag` | `custom` (vector rollback/fork) |
 | **`axiom.living_memory`** | Symbolic facts & mental models / Faits symboliques & modèles mentaux | Hook `after_step` ; Service `living_memory` | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
@@ -332,7 +332,7 @@ def init(ctx: ModContext) -> None:
 - **Core ↔ Mod Decoupling:** `axiom/` never imports `mods.`, `ui/`, or `workers/` (verified by `tests/test_mods_decoupling_and_effectivity.py`). *(The pip package made by `export_engine.py` carries three basic mods; see `export_engine.py`).*
 - **Fail-Safe Startup:** Native `--safe-mode` flag across launchers (`python main.py --safe-mode`, `python main_web.py --safe-mode`, `axiom --safe-mode play ...`) loads only the essential official recovery set (interfaces, providers, and `axiom.minimal_chat`).
 
-Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en Français](docs/guides/mods.fr.md)** | **[Architecture Synthesis](maintenance/Mods/SYNTHESIS_ARCHITECTURE.en.md)**.
+Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en Français](docs/guides/mods.fr.md)**.
 
 ---
 

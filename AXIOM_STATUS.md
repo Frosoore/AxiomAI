@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `docs` · change: mod docs checked against the code and the vision; resolved tickets moved to `DONE.md`, unmet promises listed (TICKET-152 to 156).
 - **2026-12-24** · `mods`/`engine` · fix: an item put in a nested container no longer duplicates it; living memory follows edited texts; golden test made of played turns only.
 - **2026-12-24** · `mods`/`engine` · feat: the exported pip package carries three basic mods and plays a turn on its own (TICKET-126).
 - **2026-12-24** · `mods`/`engine`/`ui` · fix: hostile review of the day (fallback mods kept, save not locked by a mod's table, faulty companion mod turned off, rewind copies never overwritten).

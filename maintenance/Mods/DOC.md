@@ -1,9 +1,9 @@
 # Système de mods — Vision, architecture cible et garde-fous
 
 > **Statut : vision VALIDÉE par l'utilisateur (2026-09-23), complétée après critique + arbitrage
-> (2026-09-26).** Une première implémentation a été livrée par Frosoore sur la branche `mods`
-> (2026-09-28 → 10-01), revue le 2026-10-03 : **partielle, non mergeable en l'état**, corrections en
-> cours. L'état réel, phase par phase, est dans **`ETAT_REEL.md`** — c'est lui qui fait foi sur
+> (2026-09-26).** Implémentée sur la branche `mods` (Frosoore, 2026-09-28 → 10-01), revue le 2026-10-03,
+> puis corrigée et complétée jusqu'au 2026-12-24 (pas encore fusionnée dans `main`). L'état réel, phase par
+> phase, et ce qui manque sont dans **`ETAT_REEL.md`** — c'est lui qui fait foi sur
 > l'avancement, pas les cases cochées d'un document de phase.
 >
 > Ce document est la **référence** du chantier. Il fixe ce qu'Axiom doit devenir, ce qu'il ne doit

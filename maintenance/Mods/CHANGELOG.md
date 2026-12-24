@@ -64,3 +64,6 @@
   - **Correction d'un bug critique découvert dans `mods/core.stat_dynamics/main.py`** : violation de contrainte `CHECK(minutes_remaining >= 0)` sur `Active_Modifiers` lors d'un tick dépassant la durée restante.
   - Harnais Golden (`test_golden_step.py`) 100% passant (5/5).
 
+## 2026-12-24
+- Quatorze tickets, une relecture hostile et des parties d'essai ; détail dans les dossiers `phase-2-*` et `phase-5-paquet-autonome/`.
+- Doc relue contre le code et la vision : `ETAT_REEL.md` §1 réécrit, tickets résolus passés dans `DONE.md`, TICKET-152 à 156 ouverts pour les promesses non réalisées.

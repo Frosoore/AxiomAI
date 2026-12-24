@@ -2,7 +2,7 @@
 
 > Référence : `DOC.md` (vision, garde-fous §2, feuille de route §13). **État réel détaillé et
 > justification de chaque case : `ETAT_REEL.md`** (identifiants entre crochets).
-> Révisé le 2026-10-16, puis le 2026-12-18 (Lot 16), après l'audit code-first « sans pitié » de la branche `mods` : les cases
+> Relu contre le code et la vision le 2026-12-24. Révisé le 2026-10-16, puis le 2026-12-18 (Lot 16), après l'audit code-first « sans pitié » de la branche `mods` : les cases
 > cochées alors qu'il restait des bugs réels, du code mort ou des tests sur tables vides ont été
 > repassées en `[~]` avec la liste exacte des correctifs à réaliser.
 > Légende : `[x]` fait et vérifié dans le code · `[~]` partiel / bug résiduel (voir sous-tâches) · `[ ]` à faire.
@@ -31,7 +31,7 @@
 
 ## Phase 0 — Assainir le moteur
 - [x] 0a. Harnais golden (`axiom/testing/golden_harness.py`, `tests/test_golden_step.py`) [TICKET-112, TICKET-114] : clés de scénario alignées (`"modifiers"`, `"session_lore"`), toutes les tables runtime peuplées et mutées à T9–T10 (`Facts`, `Observations`, `Mental_Models`, `Active_Modifiers`, `Mod_KV`, `Snapshots`, `Fired_Scheduled_Events`), fork mi-partie + rewind T8 + pack/unpack `.axiomsave` diff nul, contrôle positif sur le test d'époque, comparaison insensible à la casse (Lot 7)
-  - [x] Faire produire Facts/Observations/Mental_Models/Mod_KV/événements planifiés par des tours scriptés (aujourd'hui insérés à la main) et asserter l'imbrication d'objets (audit 2026-12-18)
+  - [x] Faire produire Facts/Observations/Mental_Models/Mod_KV/événements planifiés par des tours scriptés et vérifier l'imbrication d'objets (`tests/test_golden_produced.py`)
 - [x] 0b. Fin de tour unique & routes Web (`axiom/session.py`, `main_web.py`, `web/app.js`) :
   - [x] Code mort de `_handle_memory_fact_mutation`, `_handle_memory_belief_mutation` et `_handle_memory_model_mutation` dans `main_web.py:356-495` désindenté hors du `except ImportError` [TICKET-121]
   - [x] Route `/api/session/inventory/move` compatible avec `dest_holder_kind` / `dest_holder_id` [TICKET-122]
@@ -54,7 +54,7 @@
 - [x] `ModContext`, désactivation à chaud & bootstrap unique [K7, K11] : `MainWindow` utilise `get_kernel_registry()` ; route `POST /api/mods/toggle` implémentée dans `main_web.py` (refusée pendant un tour, Lot 16)
   - [x] Activation à chaud des mods de données/hooks (D-5, TICKET-134)
 - [x] Stockage par politiques (`ctx.store`, table noyau `Mod_KV`, `[storage]` lu) [K9, TICKET-115]
-  - [x] Politique `events` (réducteurs, DOC §10.2) : déclarée mais sans effet (TICKET-132)
+  - [x] Politique `events` (réducteurs, DOC §10.2) : `ctx.journal` (TICKET-132)
 - [x] Hooks hors tour `on_state_edited` / `on_narrative_edited` (DOC §6.1, TICKET-133)
 - [x] Modpack enregistré dans la save et les exports (`.axiomsave` / `modpack.json`) [K10] : `session.modpack_warning` affiché dans `axiom/cli/play.py`, `STATE_NEXT_LAUNCH` inclus dans `get_active_modpack()` (Lot 2)
 - [x] Mode sans échec [K8] : texte d'aide `--safe-mode` corrigé dans `axiom/cli/main.py:61`
@@ -68,11 +68,14 @@
 - [x] `axiom.world` — règles déplacées ; boucle de correction rétablie [M4]
 - [x] `axiom.time`, `axiom.inventory`, `axiom.rag`, `axiom.living_memory`, `axiom.illustrations`, `core.stat_dynamics` — décochables un par un
 - [x] `axiom.providers` effectif (slot `axiom.turn:llm_backend`) [M8, TICKET-125] : 5 drivers cloud enregistrés (`claude`, `venice`, `fireworks`, `openai`, `openrouter`) dans `ProvidersService`
-- [x] UI en mods [M7, TICKET-107, TICKET-117] :
+- [~] UI en mods [M7, TICKET-107, TICKET-117] :
   - [x] **TICKET-117** : Élimination des 27 imports non protégés de `help_system` via `mods/axiom.ui.qt/ui/help_bridge.py`
   - [x] Utilisation de `is_mod_usable` (runtime + config) dans les 7 vues Qt et `axiom.help_system`, et cohérence `ModsDialog` (Lot 3)
   - [x] Repli par défaut `default=` sur `tr()` et ajout de `no_narrative_to_illustrate` dans les 10 fichiers de locales
   - [x] Écran Web Mod Manager (`web/index.html`, `web/app.js`, `main_web.py`) + UI d'ordre de priorité & conflits exclusifs dans Qt `ModsDialog` + corrections mode Web (`mods-ui-web-and-qt-order`)
+  - [ ] Sortir `main_web.py` et `web/` vers `axiom.ui.web`, `workers/` vers `axiom.ui.qt` (TICKET-154)
+- [ ] Mods « données seules » : lire `data/` (TICKET-152)
+- [ ] Installation tous / aucun / au choix (TICKET-153)
 - [x] Mod « chat minimal » `axiom.minimal_chat` (installation « tout décoché ») [M3] : respect de `step_context.auto_commit`
 - [x] Emplacements du tour (`output_fields` & `prompt_sections`) [M5, M6, TICKET-123] :
   - [x] `_apply_prompt_sections` cible le vrai message user, insère system avant le bloc `~~~json`, supporte `after_lore`/`pre_history`/`post_history`
@@ -92,6 +95,8 @@
 - [x] `axiom mod test` — joue aussi une courte partie scriptée [C3]
 - [x] `axiom mod dev` (rechargement à chaud en dev)
 - [x] Créateur LLM : aucune exécution avant confirmation, écriture confinée (lot C, vérifié par l'audit) [C1]
+- [ ] Créateur LLM dans l'application de bureau, et essai avec une vraie IA (TICKET-155)
+- [ ] Détection d'état caché en mode dev, inspecteur de prompt (TICKET-156)
 - [x] Créateur LLM sorti du noyau (mod) [C4] → `axiom.mod_creator`
 
 ## Phase 5 — Store, dépendances, licence, distribution (gelée)
@@ -105,7 +110,7 @@
 
 ## Documentation [DOC1–DOC9]
 - [x] Exemple de mod canonique fonctionnel et testé (`tests/test_canonical_mod_example.py`) [DOC2]
-- [x] Corriger `README.md` (`universes/Myria/`, `player_name=`, placement `--safe-mode`, commandes CLI réelles, 15 mods officiels + 1 exemple, lien FR `docs/guides/mods.fr.md`, `bash test.sh`, statut Web/PyPI honnête) [DOC3, DOC4] (Lots 3 & 7)
+- [x] Corriger `README.md` (`universes/Myria/`, `player_name=`, placement `--safe-mode`, commandes CLI réelles, 17 mods officiels + 1 exemple, lien FR `docs/guides/mods.fr.md`, `bash test.sh`, statut Web/PyPI honnête) [DOC3, DOC4] (Lots 3 & 7)
 - [x] Mettre à jour `ARCHITECTURE.md` pour refléter l'architecture actuelle (`mods/axiom.ui.qt/ui/`, `resolve_llm_backend`, `axiom/kernel/`, registre de stockage, `main_web.py`, statut PyPI S5) [DOC5] (Lots 3 & 7)
 - [x] Aligner `docs/guides/mods{,.en,.fr}.md`, `AXIOM_STATUS.md`, `ETAT_REEL.md`, `TODO.md`, `PENDING.md` et `maintenance/README.md` sur la réalité du code + suites de non-régression `tests/test_audit_fixes_lot4_to_lot6.py`, `tests/test_audit_fixes_lot8_to_lot10.py`, `tests/test_audit_fixes_lot12_to_lot15.py`, `tests/test_audit_fixes_lot16.py` et `tests/test_audit_fixes_lot17_to_lot20.py` (Lots 7–20)
 

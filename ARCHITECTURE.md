@@ -53,7 +53,7 @@ mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).
   ├── axiom.providers/      ← Pilotes LLM (Ollama/Universal + 6 providers cloud).
   ├── axiom.illustrations/  ← Génération d'illustrations (SD/ComfyUI/Gemini).
   ├── axiom.ui.qt/ui/       ← Interface Qt6/PySide6 (vues, dialogues, ModsDialog, style).
-  ├── axiom.ui.web/         ← Mod pont pour l'interface Web.
+  ├── axiom.ui.web/         ← Mod pont pour l'interface Web (le code reste dans `main_web.py` et `web/`, TICKET-154).
   ├── axiom.cli/            ← Mod pont pour `axiom play`.
   ├── axiom.mod_creator/    ← Création de mods par IA (service `mod_creator`).
   ├── axiom.help_system/    ← Infobulles, F1 « Expliquer cette page », annuaire d'aide.
@@ -180,7 +180,7 @@ Les anciens modules monolithiques ont été déplacés dans `axiom/` ou extraits
 | `ui/*`                  | `mods/axiom.ui.qt/ui/*`                              |
 | `core.arbitrator`       | `mods/axiom.turn/arbitrator.py`                      |
 | `core.chronicler`       | `mods/axiom.time/chronicler.py`                      |
-| `core.rules_engine`     | `mods/axiom.world/main.py` (`RulesEngine`)           |
+| `core.rules_engine`     | `axiom/rules.py` (`RulesEngine`)                      |
 | `core.time_system`      | `mods/axiom.time/time_system.py`                     |
 | `core.config`           | `axiom.config`                                       |
 | `core.paths`            | `axiom.paths`                                        |

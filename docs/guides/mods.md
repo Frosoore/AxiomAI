@@ -2,7 +2,7 @@
 
 *[Lire ce guide en Français](mods.fr.md)*
 
-Axiom AI uses an **extensible micro-kernel architecture**: most gameplay mechanics, narrative orchestration, cognitive memory, AI inference providers, help tooling, SillyTavern import, and user interfaces live in modular **mods** (folders or `.axmod` ZIP archives), while the core (`axiom/`) provides the kernel, SQLite persistence, event sourcing, transactional turns, and shared prompt/arbitration helpers.
+Axiom AI uses an **extensible micro-kernel architecture**: most gameplay mechanics, narrative orchestration, cognitive memory, AI inference providers, help tooling, SillyTavern import, and user interfaces live in modular **mods** (folders or `.axmod` ZIP archives), while the core (`axiom/`) provides the kernel, SQLite persistence, event sourcing, transactional turns and the universe format.
 
 This guide documents the architecture, the **17 official mods + 1 bundled example** (`community.survival`), the authoring workflow, CLI commands, and current boundaries.
 
@@ -14,7 +14,7 @@ The modding system is built around three core principles:
 
 1. **Modularity:** Gameplay subsystems (turn pipeline, world rules, time, inventory, RAG, living memory, illustrations, providers, interfaces, help, SillyTavern import) are packaged as toggleable mods under `mods/`.
 2. **Authoring Workflow (Manual or LLM-Assisted):** Scaffolding (`scaffold`), static/unit validation (`tester`), live hot-reload (`dev`), and LLM-assisted generation (mod `axiom.mod_creator`) stage new mods in a preparation folder and show a human-readable diff before installation. **Note:** mods execute in-process as standard Python code — there is **no OS or Python sandbox**; always review the diff and code of third-party or generated mods before enabling them.
-3. **Reversibility:** Every registration passes through `ModContext`. Standard hooks, slots, services, and jobs can be disabled hot at runtime; mods that use patches or declared raw code cleanly defer deactivation to next launch.
+3. **Reversibility:** Every registration passes through `ModContext`. Standard hooks, slots, services, and jobs can be enabled and disabled while the game runs; mods that use patches or declared raw code wait for the next launch.
 
 ---
 
@@ -56,7 +56,7 @@ The modding system is built around three core principles:
 
 ---
 
-## 3. Directory of the 15 Official Mods (+ 1 Bundled Example)
+## 3. Directory of the 17 Official Mods (+ 1 Bundled Example)
 
 | Mod ID | Role & Responsibility | Key Anchor Points | Persistence Policy |
 | --- | --- | --- | --- |
@@ -157,6 +157,22 @@ migrate = "tables:migrate"             # migrate(conn, from_version): one step a
 ```
 Values and events follow rewinds and forks, with no code in the mod.
 
+### E. Follow changes made outside a turn
+The hook `axiom.session:on_narrative_edited` tells when a text already played is edited, regenerated or replaced by another variant; `axiom.session:on_state_edited` when a save is corrected or a story canonized.
+
+### F. Recommend mods for a universe
+```toml
+# universe.toml
+[mods]
+"community.survival" = ">=1.0"
+```
+The player is told at the start of a game when one is missing; nothing is imposed.
+
+### Current limits
+- A mod needs a little Python code: a mod made only of data files is accepted but has **no effect**.
+- The AI mod creator is available in the web interface and the terminal, not in the desktop application.
+- Test games use a scripted fake AI: also try your mod with a real model.
+
 ---
 
 ## 5. Dependencies and Licensing Boundary
@@ -195,5 +211,5 @@ axiom --safe-mode play universes/Myria
 
 * **Automated Test Suite:** Run `bash test.sh` (which isolates Qt GUI tests that otherwise conflict in-process). Includes the Golden Step harness and audit regression suites.
 * **Golden Step Harness:** 10 deterministic turns with `ScriptedLLMBackend`, followed by mid-campaign Fork, Rewind to T8, and `.axiomsave` Pack/Unpack — verified with a **strictly zero diff** across all registered save-scoped tables (`Event_Log`, `State_Cache`, `Snapshots`, `Timeline`, `Fired_Scheduled_Events`, `Active_Modifiers`, `Item_Instances`, `Facts`, `Observations`, `Mental_Models`, `Mod_KV`).
-* **Headless Engine Packaging (`export_engine.py`):** The standalone `axiomai-engine` export tooling is in place; publishing `axiomai-engine 1.0.0` to PyPI is still pending (tracked in `maintenance/Mods/ETAT_REEL.md`).
+* **Headless Engine Packaging (`export_engine.py`):** the exported `axiomai-engine` package carries three basic mods and plays a simple game on its own; version 1.0.0 is not published on PyPI yet.
 * **Safe Mode:** Emergency startup via `axiom --safe-mode <command>` (or `--safe-mode` on `main.py` / `main_web.py`) is active across CLI, Qt, and Web, while preserving your persisted mod choices in `settings.json` for the next normal launch.

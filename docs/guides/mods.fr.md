@@ -2,7 +2,7 @@
 
 *[Read this guide in English](mods.md)*
 
-Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et les assistants partagés de prompts/arbitrage.
+Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et le format des univers.
 
 Ce guide présente l'architecture, les **17 mods officiels + 1 exemple fourni** (`community.survival`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
 
@@ -12,9 +12,9 @@ Ce guide présente l'architecture, les **17 mods officiels + 1 exemple fourni** 
 
 Le système de mods repose sur trois principes directeurs :
 
-1. **Modularité :** Les sous-systèmes de jeu (pipeline de tour, règles du monde, temps, inventaire, RAG, mémoire vivante, illustrations, fournisseurs LLM, interfaces, aide, import SillyTavern) sont découpés en mods activables/désactivables dans `mods/`. *(Certains helpers historiques comme `ArbitratorEngine` et les tables de schéma de base restent encore dans `axiom/` pour compatibilité ; leur découplage ultérieur est suivi dans `maintenance/PENDING.md`.)*
+1. **Modularité :** Les sous-systèmes de jeu (pipeline de tour, règles du monde, temps, inventaire, RAG, mémoire vivante, illustrations, fournisseurs LLM, interfaces, aide, import SillyTavern) sont découpés en mods activables/désactivables dans `mods/`. Le tour de jeu lui-même est un mod (`axiom.turn`).
 2. **Création assistée ou manuelle :** L'échafaudage (`scaffold`), la validation statique/unitaire (`tester`), le rechargement à chaud (`dev`) et la génération par LLM (mod `axiom.mod_creator`) préparent les mods dans un dossier de travail et affichent un diff lisible avant installation. **Attention :** les mods s'exécutent dans le processus Python principal sans **aucun bac à sable (sandbox) système ou Python** ; relisez toujours le diff et le code d'un mod tiers ou généré avant de l'activer.
-3. **Réversibilité :** Tout enregistrement passe par `ModContext`. Les hooks, slots, services et tâches de fond standard peuvent être désactivés à chaud ; les mods utilisant des patches ou du code brut déclaré reportent proprement leur désactivation au prochain lancement.
+3. **Réversibilité :** Tout enregistrement passe par `ModContext`. Les hooks, slots, services et tâches de fond standard s'activent et se désactivent à chaud ; les mods utilisant des patches ou du code brut déclaré attendent le prochain lancement.
 
 ---
 
@@ -56,7 +56,7 @@ Le système de mods repose sur trois principes directeurs :
 
 ---
 
-## 3. Répertoire des 15 Mods Officiels (+ 1 Exemple Fourni)
+## 3. Répertoire des 17 Mods Officiels (+ 1 Exemple Fourni)
 
 | Mod ID | Rôle & Responsabilité | Points d'ancrage clés | Politique de Persistance |
 | --- | --- | --- | --- |
@@ -89,7 +89,7 @@ Pour concevoir un mod, l'auteur dispose de trois méthodes complémentaires :
 ```bash
 axiom mod generate "Ajoute une mécanique de soif qui augmente lors des déplacements dans le désert"
 ```
-Le moteur prépare les fichiers dans un dossier temporaire (`<cache>/staged_mods/`, ou `<AXIOM_DATA_DIR>/staged_mods/` si `AXIOM_DATA_DIR` est défini), valide le manifeste et affiche le diff coloré avant confirmation. À l'application (`apply_generated_mod`), `test_mod` (validation statique + tests unitaires du mod) est exécuté avant l'installation dans le dossier des mods utilisateur.
+Le moteur prépare les fichiers dans un dossier temporaire (`<cache>/staged_mods/`, ou `<AXIOM_DATA_DIR>/staged_mods/` si `AXIOM_DATA_DIR` est défini), valide le manifeste et affiche le diff coloré avant confirmation. À l'application (`apply_generated_mod`), `test_mod` (validation statique, tests unitaires du mod, courte partie scriptée) est exécuté avant l'installation dans le dossier des mods utilisateur.
 
 ### B. Échafaudage manuel & développement en direct
 ```bash
@@ -157,6 +157,22 @@ migrate = "tables:migrate"             # migrate(conn, from_version) : une étap
 ```
 Valeurs et événements suivent les retours en arrière et les copies de partie, sans code dans le mod.
 
+### E. Suivre ce qui change hors d'un tour
+Le hook `axiom.session:on_narrative_edited` prévient quand un texte déjà joué est modifié, régénéré ou remplacé par une autre variante ; `axiom.session:on_state_edited` quand une sauvegarde est corrigée ou une histoire canonisée.
+
+### F. Recommander des mods pour un univers
+```toml
+# universe.toml
+[mods]
+"community.survival" = ">=1.0"
+```
+Le joueur est prévenu au début de la partie s'il en manque un ; rien n'est imposé.
+
+### Limites actuelles
+- Un mod doit avoir un peu de code Python : un mod fait seulement de fichiers de données est accepté mais n'a **aucun effet**.
+- Le créateur de mods par IA est disponible en web et en terminal, pas dans l'application de bureau.
+- Les parties de test utilisent une fausse IA scriptée : essayez aussi votre mod avec un vrai modèle.
+
 ---
 
 ## 5. Gestion des Dépendances et Licence
@@ -195,5 +211,5 @@ axiom --safe-mode play universes/Myria
 
 * **Suite de tests automatisés :** Exécuter `bash test.sh` (qui isole les tests d'interface Qt incompatibles en processus partagé). Inclut le harnais Golden Step et les suites de non-régression d'audit.
 * **Harnais Golden Step :** 10 tours déterministes via `ScriptedLLMBackend`, suivis d'un Fork en cours de partie, d'un Rewind au tour 8 et d'un Export/Import `.axiomsave` — vérifiés avec un **diff strictement nul** sur toutes les tables runtime enregistrées (`Event_Log`, `State_Cache`, `Snapshots`, `Timeline`, `Fired_Scheduled_Events`, `Active_Modifiers`, `Item_Instances`, `Facts`, `Observations`, `Mental_Models`, `Mod_KV`).
-* **Empaquetage Headless (`export_engine.py`) :** L'outillage d'export du paquet autonome `axiomai-engine` est en place ; la publication effective de `axiomai-engine 1.0.0` sur PyPI reste à faire (suivie dans `maintenance/Mods/ETAT_REEL.md`).
+* **Empaquetage Headless (`export_engine.py`) :** le paquet `axiomai-engine` exporté embarque trois mods de base et joue une partie simple tout seul ; la version 1.0.0 n'est pas encore publiée sur PyPI.
 * **Mode sans échec :** Le démarrage d'urgence via `axiom --safe-mode <commande>` (ou `--safe-mode` sur `main.py` / `main_web.py`) est opérationnel sur CLI, Qt et Web, tout en préservant vos préférences de mods dans `settings.json` pour le prochain démarrage normal.

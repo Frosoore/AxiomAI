@@ -54,8 +54,7 @@ dev avant de modifier `axiom/` ou un fichier partagé.**
 Statut global : **tout est ✅ terminé sauf** `features/fix-json-leak-and-image-prompt` (🔄 en cours),
 `Multiplayer/` (🔄 implémentation en cours),
 `i18n-doc/TICKET-057-*` (🔄 doc intégrée à enrichir), `hindsight/hindsight-mining` (📋 doc de cadrage,
-
-sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DONE.md`.
+sans code), `Mods/` (🔄 pas fusionné ; reste TICKET-150 à 156, licence, store). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DONE.md`.
 
 ## Étapes (index condensé)
 

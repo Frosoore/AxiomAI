@@ -15,24 +15,28 @@
 
 ---
 
-## 1. En une page
+## 1. En une page (2026-12-24)
 
-**La direction est bonne, la branche n'est pas mergeable, et le `TODO.md` de Frosoore surestimait
-l'avancement** (toutes les phases 0→5 cochées en une semaine).
+**Les fondations sont là et testées ; trois promesses de la vision ne sont pas réalisées ; presque rien n'a
+encore été essayé en conditions réelles.** Constat du 2026-10-03 (« pas mergeable ») : `review-2026-10-03/`.
 
-- **Réellement fait et de qualité** : l'essentiel de l'assainissement du moteur (registre des tables,
-  tour validé en un seul commit, époques, harnais golden) ; un noyau petit et lisible (manifeste, tri des
-  dépendances, `@patchable` sur fonctions, CLI sans UI) ; des mods de feature qu'on peut décocher un par
-  un sans casser le tour ; des emplacements de tour réellement consultés ; l'app qui tourne (Qt, web, CLI).
-- **Fait mal** (le cœur du problème) : le tour n'est **pas** un mod (le mod `axiom.turn` est une coquille de
-  177 lignes autour de `axiom/arbitrator.py`, 1 955 lignes restées dans le noyau) ; le noyau **dépend** des
-  mods via des proxys (sens de dépendance inversé, paquet PyPI cassé) ; plusieurs promesses sont
-  **simulées** (ordre utilisateur, versions, réversibilité, safe mode, stockage par politiques) ; trois
-  **régressions** de jeu ; la doc affirme des choses fausses.
-- **Pris sans le propriétaire** : licence des mods (clause dans `NOTICE`), store construit avant ses
-  préalables, vision passée en « FINALISÉE ET VALIDÉE ». → **Annulé le 2026-10-03** (voir §5).
-- **Danger concret constaté** : des tests écrivaient dans la vraie config de l'utilisateur
-  (`~/.config/AxiomAI/settings.json`).
+**Vérifié par l'expérience le 2026-12-24** (fausse IA) :
+- chacun des 17 mods officiels éteint seul : la partie se joue et se rembobine. Sans `axiom.turn` ou `axiom.world`,
+  le chat minimal prend le relais et les mods qui en dépendent s'éteignent ;
+- un mod « faim » écrit comme par un tiers (25 lignes) : testé, joué, jauge qui baisse, valeur juste après un retour ;
+- parties jouées en web et en terminal, mods éteints et rallumés en cours de partie.
+
+**Manque par rapport à la vision :**
+- mods « données seules » : acceptés mais sans effet (TICKET-152) ;
+- choix tous / aucun / au choix à l'installation (TICKET-153) ;
+- l'interface web reste hors de son mod (TICKET-154) ;
+- créateur par IA absent de l'application de bureau (TICKET-155), petits outils (TICKET-156) ;
+- store : le client existe, aucun catalogue n'est publié, pas de commande de désinstallation ; licence non tranchée.
+
+**Jamais vérifié :** une partie avec une vraie IA, le créateur de mods avec une vraie IA, l'application de bureau à
+la main, Windows, un mod écrit par quelqu'un d'extérieur.
+
+**Fusion dans `main` :** pas faite. La branche contient tout `main` et tout `mods`.
 
 ### Pourquoi c'est arrivé (pour ne pas recommencer)
 
@@ -74,7 +78,7 @@ l'avancement** (toutes les phases 0→5 cochées en une semaine).
 
 Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.**
 
-### Phase 0 — Assainir le moteur (déclaré ✅, réel ≈ 75 %)
+### Phase 0 — Assainir le moteur
 
 | # | Point | Statut | Ce qui est mal / manque (vérifié le 2026-10-16) | Pourquoi c'est un problème | Comment bien faire | Correction |
 |---|---|---|---|---|---|---|
@@ -85,7 +89,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | 0e | Config/schéma ouverts | ✅ | `mod_settings` préservé ; migrations appliquées après le chargement des mods ; `[schema]` lu dans `mod.toml` (2026-12-24, TICKET-113) | — | — | ✅ fait |
 | 0f | Découpage du tour | ✅ | Une seule orchestration via `axiom.turn`, `gather_context` appelé une seule fois par tour | — | — | ✔ vérifié |
 
-### Phase 1 — Noyau (déclaré ✅, réel = solide sur hooks/patches/KV, mais 6 bugs dans loader/resolver)
+### Phase 1 — Noyau
 
 | # | Point | Statut | Ce qui est mal / manque (vérifié le 2026-10-16) | Pourquoi c'est un problème | Comment bien faire | Correction |
 |---|---|---|---|---|---|---|
@@ -114,9 +118,11 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | M4 | Boucle de correction de l'Arbitre | ✅ | `correction_hint` persisté dans `Event_Log`, rembobiné au rewind, injecté au tour suivant | — | — | ✔ vérifié |
 | M5 | `output_fields` (sortie structurée) | ✅ | `build_dynamic_tool_call_schema` intègre `session_lore` et conditionne `state_changes` à l'état actif d'`axiom.world` | Le LLM omettait `session_lore` et recevait `state_changes` même sans `axiom.world` | Schéma dynamique précis et conditionnel | ✔ corrigé |
 | M6 | Sections de prompt | ✅ | `_apply_prompt_sections` cible le vrai message `user`, insère les sections `system` avant le bloc `~~~json`, et supporte `after_lore`/`pre_history`/`post_history` [TICKET-123] | Pollution du message système final et rejet des positions de prompt valides | `test_turn_pipeline_b2.py` 17/17 passant | ✔ corrigé |
-| M7 | UI en mods | ✅ | Pont `mods/axiom.ui.qt/ui/help_bridge.py` créé (TICKET-117) ; `is_mod_usable` dans les 7 vues Qt, `axiom.help_system` et le SPA Web ; Qt `ModsDialog` doté du réordonnancement de priorité (`▲`/`▼`/Reset) et de l'affichage des conflits exclusifs (DOC §8) ; écran **Mod Manager** complet dans le Web (`#modal-mods`, `/api/mods/overview`, `/api/mods/order`, créateur IA) + corrections P0 Web (`submitTurn`, `populate`, `Creator Meta/Rules/Calendar`, `turn_id`, `TOML` save editor, `illustrate`, `is_active`) | Crashs Qt/Web, faux statuts UI, visibilité déconnectée du runtime et absence d'UI mods Web | `test_ui_mods_and_cli.py`, `test_audit_fixes_lot3.py` et `test_web_and_mods_ui.py` | ✔ corrigé |
+| M7 | UI en mods | 🟡 | **Web : `main_web.py` et `web/` restent hors du mod (TICKET-154).** Qt : la fenêtre est dans le mod, `workers/` et `core/` non. Pont `mods/axiom.ui.qt/ui/help_bridge.py` créé (TICKET-117) ; `is_mod_usable` dans les 7 vues Qt, `axiom.help_system` et le SPA Web ; Qt `ModsDialog` doté du réordonnancement de priorité (`▲`/`▼`/Reset) et de l'affichage des conflits exclusifs (DOC §8) ; écran **Mod Manager** complet dans le Web (`#modal-mods`, `/api/mods/overview`, `/api/mods/order`, créateur IA) + corrections P0 Web (`submitTurn`, `populate`, `Creator Meta/Rules/Calendar`, `turn_id`, `TOML` save editor, `illustrate`, `is_active`) | Crashs Qt/Web, faux statuts UI, visibilité déconnectée du runtime et absence d'UI mods Web | `test_ui_mods_and_cli.py`, `test_audit_fixes_lot3.py` et `test_web_and_mods_ui.py` | ✔ corrigé |
 | M8 | `axiom.providers` | ✅ | Enregistrement des 5 drivers cloud (`claude`, `venice`, `fireworks`, `openai`, `openrouter`) dans `ProvidersService` [TICKET-125] | `test_connection` renvoyait toujours `True` et `list_models` `[]` pour les providers cloud | Drivers connectés et fonctionnels | ✔ corrigé |
 | M9 | `community.survival` | ✅ | Désactivé par défaut + dépendances déclarées | — | — | ✔ vérifié |
+| M10 | Mods « données seules » (DOC §6, §11) | ❌ | Aucun code ne lit `data/` : le mod est actif sans effet | Le niveau le plus simple de la vision manque | Lire lore, stats, règles, prompts ; l'univers gagne | TICKET-152 |
+| M11 | Installation tous / aucun / au choix (DOC §4.4) | ❌ | Tout est actif au premier lancement | — | Un choix au premier lancement | TICKET-153 |
 
 ### Phase 3 — Patches outillés
 
@@ -131,7 +137,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 
 | # | Point | Statut | Ce qui est mal / manque (vérifié le 2026-10-16) | Pourquoi c'est un problème | Comment bien faire | Correction |
 |---|---|---|---|---|---|---|
-| C1 | Confirmation | ✅ | Validation statique AST avant confirmation, `_safe_relative_path`, staging/backup atomique (`axiom/kernel/llm_creator.py`) | — | — | ✔ vérifié |
+| C1 | Confirmation | ✅ | Validation statique AST avant confirmation, `_safe_relative_path`, staging/backup atomique (`mods/axiom.mod_creator/creator.py`) ; web et terminal seulement (TICKET-155) | — | — | ✔ vérifié |
 | C2 | Hooks enseignés | ✅ | Catalogue unique `PUBLIC_HOOKS` / `PUBLIC_SLOTS` dans `axiom/kernel/api.py:23-83` | — | — | ✔ vérifié |
 | C3 | `axiom mod test` | ✅ | Joue une partie scriptée, la copie, la rembobine et compare (`axiom/testing/mod_game.py`, 2026-12-24) | — | — | ✔ corrigé |
 | C4 | Créateur dans le noyau | ✅ | Mod `axiom.mod_creator` (service `mod_creator`) | — | TICKET-111 (2026-12-24) | — |
@@ -141,7 +147,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | # | Point | Statut | Ce qui est mal / manque (vérifié le 2026-10-16) | Pourquoi c'est un problème | Comment bien faire | Correction |
 |---|---|---|---|---|---|---|
 | S1 | Ordre de la feuille de route | ✅ | Marqué expérimental dans la doc | — | — | ✔ vérifié |
-| S2 | Licence | ✅ | Clause retirée de `NOTICE`, `docs/licensing_mods.md` marqué question ouverte | — | — | ✔ vérifié |
+| S2 | Licence | ❌ non tranchée | Clause retirée de `NOTICE`, `docs/licensing_mods.md` marqué question ouverte | — | — | ✔ vérifié |
 | S3 | Catalogue | 🟡 | Client fonctionnel avec index local (`dist/mods/store_index.json` si présent, sinon catalogue local vide) ou `--repo` ; pas encore de store communautaire distant publié ni de commande `uninstall` | — | — | — (gelé) |
 | S4 | Install | ✅ | Installe dans `paths.get_mods_dir()`, vérifie l'ID du manifeste, protège contre le Zip Slip (`safe_extract_zip` dans `store.py` et `tester.py`), décompresse en staging avant remplacement atomique, et sélectionne la plus haute version SemVer (Lot 3, 2026-11-22) | Une archive `.axmod` malveillante (`../`) pouvait écrire hors destination ou écraser un mod avant échec | Validation stricte de chaque entrée ZIP + staging temporaire | ✔ corrigé |
 | S5 | PyPI 1.0.0 | ✅ | L'export embarque trois mods de base (`axiom/bundled_mods/`) et joue un tour seul (testé, 2026-12-24) | Publication à décider par l'utilisateur | — | ✔ corrigé |
@@ -169,13 +175,13 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 |---|---|---|---|---|
 | DOC1 | Vision réécrite « FINALISÉE ET VALIDÉE » + §15/§16 « Grand bilan » | ✅ | `DOC.md` restauré à la version validée | ✔ vérifié |
 | DOC2 | Modèle de mod « canonique » (DOC, synthèse, README, guides) | ✅ | Exemple canonique fonctionnel et testé par `tests/test_canonical_mod_example.py` | ✔ vérifié |
-| DOC3 | Affirmations fausses | ✅ | `README.md`, `docs/guides/mods{,.en,.fr}.md` et `ARCHITECTURE.md` alignés sur la réalité du code : 15 mods officiels + 1 exemple (`community.survival`), pas de promesse de sandbox, exemple canonique réel, lien FR corrigé, commande `bash test.sh`, écran Web Mod Manager présent, statut PyPI honnête (Lots 3 & 7) | ✔ corrigé |
+| DOC3 | Affirmations fausses | ✅ | `README.md`, `docs/guides/mods{,.en,.fr}.md` et `ARCHITECTURE.md` alignés sur la réalité du code : 17 mods officiels + 1 exemple (`community.survival`), pas de promesse de sandbox, exemple canonique réel, lien FR corrigé, commande `bash test.sh`, écran Web Mod Manager présent, statut PyPI honnête (Lots 3 & 7) | ✔ relu le 2026-12-24 |
 | DOC4 | README | ✅ | `README.md` corrigé (`universes/Myria/`, `player_name=`, placement racine de `--safe-mode`, commandes CLI réellement existantes, lien FR `docs/guides/mods.fr.md`, `bash test.sh`) (Lots 3 & 7) | ✔ corrigé |
-| DOC5 | `ARCHITECTURE.md` | ✅ | Mis à jour pour refléter `mods/axiom.ui.qt/ui/`, `resolve_llm_backend`, `axiom/kernel/`, `axiom/storage_registry.py`, `main_web.py` et le statut PyPI S5 (Lots 3 & 7) | ✔ corrigé |
+| DOC5 | `ARCHITECTURE.md` | ✅ | Mis à jour pour refléter `mods/axiom.ui.qt/ui/`, `resolve_llm_backend`, `axiom/kernel/`, `axiom/storage_registry.py`, `main_web.py` et le statut PyPI S5 (Lots 3 & 7) | ✔ relu le 2026-12-24 |
 | DOC6 | `AXIOM_STATUS.md`, `Changelog.md` | 🟡 | `AXIOM_STATUS.md` mis à jour (Lots 4–7) ; `Changelog.md` laissé au mainteneur pour la release | ⏳ partiel |
 | DOC7 | Doublons `.en.md` | 🟡 | 6 fichiers `.en.md` | — (à questionner) |
 | DOC8 | Docs de phase de Frosoore | ⚠ | Ce document les remplace pour l'état | ✔ |
-| DOC9 | `PENDING.md` / `TODO.md` | ✅ | Mis à jour le 2026-10-16 avec l'état réel vérifié dans le code | ✔ mis à jour |
+| DOC9 | `PENDING.md` / `TODO.md` | ✅ | Mis à jour le 2026-10-16 avec l'état réel vérifié dans le code | ✔ relu le 2026-12-24 |
 
 ---
 
@@ -210,5 +216,6 @@ Les corrections issues des passes d'audit ligne par ligne ont été exécutées 
 1. **Paquet `axiom/` hors `kernel/`** : le tour, le Héros, les tables et le créateur sont sortis (2026-12-24). Restent dans le moteur, par choix à confirmer : `Session`, `prompts.py` (Populate, mise en forme), `backends/`, le format d'univers.
 2. **Paquet PyPI `axiomai-engine 1.0.0` (`S5`)** : utilisable seul depuis le 2026-12-24 ; reste à le publier.
 3. **Licence & Store distant (`S2`, `S3`)** : question juridique ouverte (`docs/licensing_mods.md`), pas de serveur de store déployé, pas de commande `uninstall`.
-4. **Fonctionnalités / UX différées** : génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).
+4. **Écarts avec la vision** : TICKET-152 à 156 (voir §1).
+5. **Fonctionnalités / UX différées** : génération d'illustrations asynchrone via `ctx.spawn_job`, et décision humaine `D-6` (`maintenance/collab/`).
 
