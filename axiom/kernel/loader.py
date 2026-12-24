@@ -546,7 +546,7 @@ def declare_mod_storage(manifest: ModManifest, root: Path) -> list[Any]:
             if policy in ("events", "versioned_kv"):
                 continue
             if policy == "custom" and not any(
-                h in decl for h in ("rewind", "fork", "snapshot", "state", "load", "diff", "time_provider")
+                h in decl for h in ("rewind", "fork", "snapshot", "state", "load", "diff", "time_provider", "create")
             ):
                 continue  # registered by init() (checked once it has run)
             table = decl.get("table") or name
@@ -554,6 +554,7 @@ def declare_mod_storage(manifest: ModManifest, root: Path) -> list[Any]:
             time_provider = None
             if "time_provider" in decl:
                 time_provider = _resolve_storage_handler(manifest, root, decl["time_provider"])
+            create_table = _resolve_storage_handler(manifest, root, decl["create"]) if "create" in decl else None
             if policy == "step_keyed_table":
                 if existing is not None and existing.owner is None and existing.policy is StoragePolicy.STEP_KEYED \
                         and (existing.step_column or "").lower() == decl["step_column"].lower():
@@ -564,6 +565,7 @@ def declare_mod_storage(manifest: ModManifest, root: Path) -> list[Any]:
                     step_column=decl["step_column"],
                     columns=tuple(decl["columns"]),
                     time_provider=time_provider,
+                    create_table=create_table,
                     id_column=decl["id_column"],
                     id_autoincrement=decl["id_autoincrement"],
                     fork_with=decl.get("fork_with"),
@@ -586,6 +588,7 @@ def declare_mod_storage(manifest: ModManifest, root: Path) -> list[Any]:
                     custom_load=handlers.get("load"),
                     custom_diff=handlers.get("diff"),
                     time_provider=time_provider,
+                    create_table=create_table,
                     save_scoped=not external,
                     external=external,
                     owner=manifest.id,

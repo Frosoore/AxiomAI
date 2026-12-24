@@ -28,7 +28,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
-from axiom.schema import ensure_observations_table, get_connection
+from axiom.schema import get_connection
+from mods.axiom.living_memory.tables import ensure_observations_table
 
 # --- Belief trends (deterministic, no LLM) ----------------------------------
 # Idea adapted from Hindsight (MIT, reflect/observations.py::compute_trend): a

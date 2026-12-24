@@ -29,5 +29,5 @@ patches = []
 [storage]
 # Live modifiers + per-turn snapshots: rewound/forked/captured by storage.py, even
 # while the mod is disabled (only that module runs then).
-active_modifiers = { policy = "custom", table = "Active_Modifiers", rewind = "storage:rewind_modifiers", fork = "storage:fork_modifiers", snapshot = "storage:snapshot_modifiers", section = "modifiers", state = "storage:state_modifiers", load = "storage:load_modifiers", diff = "storage:diff_modifiers" }
-modifier_snapshots = { policy = "step_keyed_table", table = "Modifier_Snapshots", step_column = "turn_id", columns = ["save_id", "turn_id", "state_json"], fork_with = "Active_Modifiers" }
+active_modifiers = { policy = "custom", table = "Active_Modifiers", create = "tables:ensure_active_modifiers_table", rewind = "storage:rewind_modifiers", fork = "storage:fork_modifiers", snapshot = "storage:snapshot_modifiers", section = "modifiers", state = "storage:state_modifiers", load = "storage:load_modifiers", diff = "storage:diff_modifiers" }
+modifier_snapshots = { policy = "step_keyed_table", table = "Modifier_Snapshots", create = "tables:ensure_modifier_snapshots_table", step_column = "turn_id", columns = ["save_id", "turn_id", "state_json"], fork_with = "Active_Modifiers" }

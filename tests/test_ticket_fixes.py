@@ -18,7 +18,7 @@ from axiom.compile import compile_universe
 from axiom.db_helpers import create_new_save
 from axiom.events import EventSourcer
 from mods.core.stat_dynamics.modifiers import ModifierProcessor
-from axiom.schema import create_universe_db, get_connection, migrate_active_modifiers_table
+from axiom.schema import create_universe_db, get_connection
 from axiom.universe import Universe
 
 
@@ -138,8 +138,10 @@ def test_migrate_active_modifiers_adds_column(tmp_path: Path):
             "delta REAL, minutes_remaining INTEGER);"
         )
         conn.commit()
-    migrate_active_modifiers_table(db)
-    migrate_active_modifiers_table(db)  # idempotent
+    from mods.core.stat_dynamics.tables import ensure_active_modifiers_table
+    with sqlite3.connect(db) as conn:
+        ensure_active_modifiers_table(conn)
+        ensure_active_modifiers_table(conn)  # idempotent
     with sqlite3.connect(db) as conn:
         cols = {r[1] for r in conn.execute("PRAGMA table_info(Active_Modifiers);")}
     assert "save_id" in cols

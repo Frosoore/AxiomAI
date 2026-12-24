@@ -246,7 +246,7 @@ class ModifierProcessor:
         Raises:
             sqlite3.Error: On any database failure.
         """
-        from axiom.schema import ensure_modifier_snapshots_table
+        from mods.core.stat_dynamics.tables import ensure_modifier_snapshots_table
 
         with get_connection(self._db_path) as conn:
             rows = conn.execute(
@@ -331,7 +331,7 @@ def rollback_modifiers(
     Note: a save loaded with modifiers but rewound to turn 0 (before any turn was
     played/snapshotted) is cleared, consistent with rewind-to-0 wiping the cache.
     """
-    from axiom.schema import ensure_modifier_snapshots_table
+    from mods.core.stat_dynamics.tables import ensure_modifier_snapshots_table
 
     ensure_modifier_snapshots_table(conn)
     conn.execute(
@@ -378,7 +378,7 @@ def modifiers_at(
     ``axiom.schema``), so absence of a row for that turn means "no modifiers
     then", exactly as ``rollback_modifiers`` interprets it.
     """
-    from axiom.schema import ensure_modifier_snapshots_table
+    from mods.core.stat_dynamics.tables import ensure_modifier_snapshots_table
 
     ensure_modifier_snapshots_table(conn)
     row = conn.execute(

@@ -109,19 +109,6 @@ CREATE TABLE IF NOT EXISTS Rules (
 );
 """
 
-_DDL_ACTIVE_MODIFIERS = """
-CREATE TABLE IF NOT EXISTS Active_Modifiers (
-    modifier_id     TEXT PRIMARY KEY,
-    save_id         TEXT NOT NULL,
-    entity_id       TEXT NOT NULL,
-    stat_key        TEXT NOT NULL,
-    delta           REAL NOT NULL,
-    minutes_remaining INTEGER NOT NULL CHECK(minutes_remaining >= 0),
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE,
-    FOREIGN KEY (entity_id) REFERENCES Entities(entity_id) ON DELETE CASCADE
-);
-"""
-
 _DDL_SAVES = """
 CREATE TABLE IF NOT EXISTS Saves (
     save_id        TEXT PRIMARY KEY,
@@ -174,71 +161,6 @@ CREATE TABLE IF NOT EXISTS Lore_Book (
 );
 """
 
-# Structured facts extracted from the narrative by the LLM in "living" memory
-# mode (Hindsight-inspired who/what/when/where/why model, causal links deferred).
-# Lives in the same DB as Event_Log / State_Cache, keyed by save_id + turn_id, so
-# CheckpointManager.rewind deletes future facts in the same transaction as events.
-_DDL_FACTS = """
-CREATE TABLE IF NOT EXISTS Facts (
-    fact_id     INTEGER PRIMARY KEY AUTOINCREMENT,
-    save_id     TEXT NOT NULL,
-    turn_id     INTEGER NOT NULL,
-    fact_type   TEXT NOT NULL DEFAULT 'world',
-    who         TEXT NOT NULL DEFAULT '',
-    what        TEXT NOT NULL DEFAULT '',
-    fact_when   TEXT NOT NULL DEFAULT '',
-    fact_where  TEXT NOT NULL DEFAULT '',
-    why         TEXT NOT NULL DEFAULT '',
-    entities    TEXT NOT NULL DEFAULT '',
-    statement   TEXT NOT NULL DEFAULT '',
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE
-);
-"""
-
-# Consolidated beliefs ("observations", Hindsight-inspired) distilled from Facts
-# by the LLM in "living" memory mode, Phase 3. A belief evolves (CREATE/UPDATE/
-# DELETE) and remembers WHICH facts support it via `sources` (a JSON list of
-# {fact_id, turn_id}). The turn ids are the rollback key: rewinding to turn N
-# drops beliefs created after N and recomputes the proof_count of the survivors
-# from their sources at turns <= N — so beliefs roll back atomically with the
-# facts and events they derive from. Same DB as Facts / Event_Log.
-_DDL_OBSERVATIONS = """
-CREATE TABLE IF NOT EXISTS Observations (
-    observation_id  INTEGER PRIMARY KEY AUTOINCREMENT,
-    save_id         TEXT NOT NULL,
-    subject         TEXT NOT NULL DEFAULT '',
-    statement       TEXT NOT NULL,
-    proof_count     INTEGER NOT NULL DEFAULT 1,
-    sources         TEXT NOT NULL DEFAULT '[]',
-    history         TEXT NOT NULL DEFAULT '[]',
-    created_turn_id INTEGER NOT NULL DEFAULT 0,
-    updated_turn_id INTEGER NOT NULL DEFAULT 0,
-    stale           INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE
-);
-"""
-
-# Mental models (Hindsight §7.8): one curated, synthetic profile per subject (a
-# character, or "" for the world), sitting *above* the beliefs in the recall
-# hierarchy. Regenerated periodically by the LLM from the subject's beliefs, so a
-# model is always reconstructible — rollback only needs to drop models created
-# after the target turn and flag the survivors stale for the next refresh. Same DB
-# as Observations / Facts. ``sources`` holds the observation_ids it was built from.
-_DDL_MENTAL_MODELS = """
-CREATE TABLE IF NOT EXISTS Mental_Models (
-    model_id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    save_id         TEXT NOT NULL,
-    subject         TEXT NOT NULL DEFAULT '',
-    summary         TEXT NOT NULL,
-    sources         TEXT NOT NULL DEFAULT '[]',
-    created_turn_id INTEGER NOT NULL DEFAULT 0,
-    updated_turn_id INTEGER NOT NULL DEFAULT 0,
-    stale           INTEGER NOT NULL DEFAULT 0,
-    UNIQUE (save_id, subject),
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE
-);
-"""
-
 _DDL_GLOBAL_PERSONAS = """
 CREATE TABLE IF NOT EXISTS Global_Personas (
     persona_id   TEXT PRIMARY KEY,
@@ -249,36 +171,6 @@ CREATE TABLE IF NOT EXISTS Global_Personas (
 
 _DDL_SNAPSHOTS = """
 CREATE TABLE IF NOT EXISTS Snapshots (
-    save_id    TEXT NOT NULL,
-    turn_id    INTEGER NOT NULL,
-    state_json TEXT NOT NULL,
-    PRIMARY KEY (save_id, turn_id),
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE
-);
-"""
-
-# Per-turn capture of the Active_Modifiers table so rewind can restore temporary
-# buffs/debuffs to their end-of-turn-N state (TICKET-074). Active_Modifiers decays
-# in *minutes* and is hard-deleted on expiry, so it can't be replayed from the
-# turn-keyed Event_Log; a snapshot is the only faithful source. A row is written
-# only on turns where the save has active modifiers (the common case is none → no
-# rows), so absence of a row for a turn means "no modifiers then".
-_DDL_MODIFIER_SNAPSHOTS = """
-CREATE TABLE IF NOT EXISTS Modifier_Snapshots (
-    save_id    TEXT NOT NULL,
-    turn_id    INTEGER NOT NULL,
-    state_json TEXT NOT NULL,
-    PRIMARY KEY (save_id, turn_id),
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE
-);
-"""
-
-# Per-turn capture of the nested inventory (Item_Instances), so rewind can put
-# items back as they were (TICKET-095). Written EVERY turn, even when empty:
-# a missing row means "no capture for that turn" (turns played before this
-# table existed) → rewind leaves the inventory untouched, not "empty".
-_DDL_INVENTORY_SNAPSHOTS = """
-CREATE TABLE IF NOT EXISTS Inventory_Snapshots (
     save_id    TEXT NOT NULL,
     turn_id    INTEGER NOT NULL,
     state_json TEXT NOT NULL,
@@ -322,34 +214,12 @@ CREATE TABLE IF NOT EXISTS Session_Lore (
 );
 """
 
-_DDL_TIMELINE = """
-CREATE TABLE IF NOT EXISTS Timeline (
-    event_id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    save_id       TEXT NOT NULL,
-    turn_id       INTEGER NOT NULL,
-    in_game_time  INTEGER NOT NULL,
-    description   TEXT NOT NULL,
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE
-);
-"""
-
 _DDL_SCHEDULED_EVENTS = """
 CREATE TABLE IF NOT EXISTS Scheduled_Events (
     event_id        TEXT PRIMARY KEY,
     trigger_minute  INTEGER NOT NULL,
     title           TEXT NOT NULL,
     description     TEXT NOT NULL
-);
-"""
-
-_DDL_FIRED_SCHEDULED_EVENTS = """
-CREATE TABLE IF NOT EXISTS Fired_Scheduled_Events (
-    save_id  TEXT NOT NULL,
-    event_id TEXT NOT NULL,
-    fired_turn_id INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (save_id, event_id),
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE,
-    FOREIGN KEY (event_id) REFERENCES Scheduled_Events(event_id) ON DELETE CASCADE
 );
 """
 
@@ -363,34 +233,6 @@ CREATE TABLE IF NOT EXISTS Item_Definitions (
     rarity        TEXT NOT NULL DEFAULT 'common',
     is_container  INTEGER NOT NULL DEFAULT 0 CHECK(is_container IN (0, 1)),
     capacity      INTEGER
-);
-"""
-
-# Legacy flat bag. Kept so old saves can be migrated; new writes go to Item_Instances.
-_DDL_ITEMS_INVENTORY = """
-CREATE TABLE IF NOT EXISTS Items_Inventory (
-    save_id     TEXT NOT NULL,
-    entity_id   TEXT NOT NULL,
-    item_id     TEXT NOT NULL,
-    quantity    INTEGER NOT NULL DEFAULT 1 CHECK(quantity >= 0),
-    PRIMARY KEY (save_id, entity_id, item_id),
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE,
-    FOREIGN KEY (entity_id) REFERENCES Entities(entity_id) ON DELETE CASCADE,
-    FOREIGN KEY (item_id) REFERENCES Item_Definitions(item_id) ON DELETE CASCADE
-);
-"""
-
-# Nested play inventory. holder_kind/holder_id is entity | location | parent instance.
-_DDL_ITEM_INSTANCES = """
-CREATE TABLE IF NOT EXISTS Item_Instances (
-    instance_id  TEXT PRIMARY KEY,
-    save_id      TEXT NOT NULL,
-    item_id      TEXT NOT NULL,
-    quantity     INTEGER NOT NULL DEFAULT 1 CHECK(quantity >= 1),
-    holder_kind  TEXT NOT NULL CHECK(holder_kind IN ('entity', 'location', 'instance')),
-    holder_id    TEXT NOT NULL,
-    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE,
-    FOREIGN KEY (item_id) REFERENCES Item_Definitions(item_id) ON DELETE CASCADE
 );
 """
 
@@ -449,24 +291,14 @@ _ALL_DDL: list[str] = [
     _DDL_RULES,
     _DDL_STAT_DEFINITIONS,
     _DDL_STAT_TYPE_LINKS,
-    _DDL_ACTIVE_MODIFIERS,
     _DDL_SAVES,
     _DDL_EVENT_LOG,
     _DDL_STATE_CACHE,
     _DDL_LORE_BOOK,
     _DDL_SESSION_LORE,
-    _DDL_FACTS,
-    _DDL_OBSERVATIONS,
-    _DDL_MENTAL_MODELS,
     _DDL_SNAPSHOTS,
-    _DDL_MODIFIER_SNAPSHOTS,
-    _DDL_INVENTORY_SNAPSHOTS,
-    _DDL_TIMELINE,
     _DDL_SCHEDULED_EVENTS,
-    _DDL_FIRED_SCHEDULED_EVENTS,
     _DDL_ITEM_DEFINITIONS,
-    _DDL_ITEMS_INVENTORY,
-    _DDL_ITEM_INSTANCES,
     _DDL_STORY_SETUP,
     _DDL_LOCATIONS,
     _DDL_LOCATION_CONNECTIONS,
@@ -474,7 +306,8 @@ _ALL_DDL: list[str] = [
     _DDL_MOD_KV,
 ]
 
-# Canonical set of table names produced by create_universe_db
+# Kernel tables of a universe/save db. create_universe_db also creates the tables of
+# the installed mods, which declare them in their own `[storage]`.
 EXPECTED_TABLES: frozenset[str] = frozenset({
     "Universe_Meta",
     "Entity_Types",
@@ -483,24 +316,14 @@ EXPECTED_TABLES: frozenset[str] = frozenset({
     "Rules",
     "Stat_Definitions",
     "Stat_Type_Links",
-    "Active_Modifiers",
     "Saves",
     "Event_Log",
     "State_Cache",
     "Lore_Book",
     "Session_Lore",
-    "Facts",
-    "Observations",
-    "Mental_Models",
     "Snapshots",
-    "Modifier_Snapshots",
-    "Inventory_Snapshots",
-    "Timeline",
     "Scheduled_Events",
-    "Fired_Scheduled_Events",
     "Item_Definitions",
-    "Items_Inventory",
-    "Item_Instances",
     "Story_Setup",
     "Locations",
     "Location_Connections",
@@ -513,21 +336,13 @@ EXPECTED_TABLES: frozenset[str] = frozenset({
 # KEY / UNIQUE columns, so without these the queries below full-scan a table that
 # grows by (at least) one row every turn → cost rises linearly over a long game:
 #   - Event_Log      : get_events() filters WHERE save_id=? AND turn_id>? each turn.
-#   - Active_Modifiers: the decay tick filters WHERE save_id=? each turn.
-#   - Timeline       : time resolution filters WHERE save_id=? (AND turn_id<=?).
-# State_Cache / Snapshots / Fired_Scheduled_Events already lead their PRIMARY KEY
+# (The mods index their own tables.) State_Cache / Snapshots already lead their PRIMARY KEY
 # with save_id, so the same lookups are already index-backed — no extra index.
 # These index columns double as the FK child index, so cascade deletes of a Save
 # stop scanning the child tables too.
 _DDL_INDEXES: list[str] = [
     "CREATE INDEX IF NOT EXISTS idx_event_log_save_turn ON Event_Log(save_id, turn_id);",
-    "CREATE INDEX IF NOT EXISTS idx_active_modifiers_save ON Active_Modifiers(save_id);",
-    "CREATE INDEX IF NOT EXISTS idx_timeline_save_turn ON Timeline(save_id, turn_id);",
-    "CREATE INDEX IF NOT EXISTS idx_facts_save_turn ON Facts(save_id, turn_id);",
-    "CREATE INDEX IF NOT EXISTS idx_observations_save_turn ON Observations(save_id, updated_turn_id);",
-    "CREATE INDEX IF NOT EXISTS idx_mental_models_save_turn ON Mental_Models(save_id, updated_turn_id);",
     "CREATE INDEX IF NOT EXISTS idx_session_lore_save ON Session_Lore(save_id);",
-    "CREATE INDEX IF NOT EXISTS idx_item_instances_holder ON Item_Instances(save_id, holder_kind, holder_id);",
     "CREATE INDEX IF NOT EXISTS idx_mod_kv_lookup ON Mod_KV (save_id, mod_id, key, to_step);",
 ]
 
@@ -536,89 +351,6 @@ def ensure_mod_kv_table(conn: "sqlite3.Connection") -> None:
     """Create the Mod_KV table + index on an open connection if missing."""
     conn.execute(_DDL_MOD_KV)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_mod_kv_lookup ON Mod_KV (save_id, mod_id, key, to_step);")
-
-
-def ensure_facts_table(conn: "sqlite3.Connection") -> None:
-    """Create the Facts table + index on an already-open connection if missing.
-
-    Lets the facts storage layer (and rewind) self-migrate save DBs provisioned
-    before the Facts table existed, without a central migration runner. Idempotent
-    (CREATE … IF NOT EXISTS); reuses the caller's transaction.
-    """
-    conn.execute(_DDL_FACTS)
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_facts_save_turn ON Facts(save_id, turn_id);"
-    )
-
-
-def ensure_observations_table(conn: "sqlite3.Connection") -> None:
-    """Create the Observations table + index on an open connection if missing.
-
-    Self-migration for save DBs provisioned before the beliefs layer existed
-    (Phase 3), mirroring ensure_facts_table. Idempotent; reuses the caller's
-    transaction so rewind can roll beliefs back atomically with facts/events.
-    """
-    conn.execute(_DDL_OBSERVATIONS)
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_observations_save_turn "
-        "ON Observations(save_id, updated_turn_id);"
-    )
-
-
-def ensure_mental_models_table(conn: "sqlite3.Connection") -> None:
-    """Create the Mental_Models table + index on an open connection if missing.
-
-    Self-migration for save DBs provisioned before the mental-models layer existed
-    (Hindsight §7.8), mirroring ensure_observations_table. Idempotent; reuses the
-    caller's transaction so rewind can roll models back atomically with beliefs.
-    """
-    conn.execute(_DDL_MENTAL_MODELS)
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_mental_models_save_turn "
-        "ON Mental_Models(save_id, updated_turn_id);"
-    )
-
-
-def ensure_modifier_snapshots_table(conn: "sqlite3.Connection") -> None:
-    """Create the Modifier_Snapshots table on an open connection if missing.
-
-    Self-migration for save DBs provisioned before the modifier-rewind support
-    existed (TICKET-074), mirroring ensure_facts_table. Idempotent; reuses the
-    caller's transaction so rewind can restore modifiers atomically with the rest.
-    """
-    conn.execute(_DDL_MODIFIER_SNAPSHOTS)
-
-
-def ensure_inventory_snapshots_table(conn: "sqlite3.Connection") -> None:
-    """Create the Inventory_Snapshots table on an open connection if missing.
-
-    Self-migration for save DBs provisioned before inventory rewind existed
-    (TICKET-095), same pattern as ensure_modifier_snapshots_table. Idempotent;
-    reuses the caller's transaction.
-    """
-    conn.execute(_DDL_INVENTORY_SNAPSHOTS)
-
-
-def ensure_fired_event_turn_column(conn: "sqlite3.Connection") -> None:
-    """Add ``fired_turn_id`` to Fired_Scheduled_Events on an open connection.
-
-    Records the turn at which a scheduled event fired so rewind can "un-fire"
-    events whose firing turn is now in the future (TICKET-075), mirroring how
-    Event_Log/Facts roll back. Self-migration for save DBs provisioned before
-    this column existed; idempotent and reuses the caller's transaction.
-
-    Legacy rows (fired before the column existed) default to ``0`` and therefore
-    stay fired across any rewind to a non-negative turn — the conservative choice
-    when the real firing turn is unknown.
-    """
-    cols = {row[1] for row in conn.execute(
-        "PRAGMA table_info(Fired_Scheduled_Events);"
-    ).fetchall()}
-    if "fired_turn_id" not in cols:
-        conn.execute(
-            "ALTER TABLE Fired_Scheduled_Events "
-            "ADD COLUMN fired_turn_id INTEGER NOT NULL DEFAULT 0;"
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -640,6 +372,8 @@ def create_universe_db(db_path: str) -> None:
         sqlite3.Error: If the database cannot be opened or the DDL fails.
         OSError: If parent directories cannot be created.
     """
+    from axiom.storage_registry import create_mod_tables
+
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -658,6 +392,7 @@ def create_universe_db(db_path: str) -> None:
         for ddl in _DDL_ENTITIES_ROLE_TRIGGERS:
             conn.execute(ddl)
         _seed_builtin_entity_types(conn)
+        create_mod_tables(conn)
         conn.commit()
 
 
@@ -678,8 +413,8 @@ def migrate_indexes(db_path: str) -> None:
     """Create the per-turn hot-path indexes on an already-provisioned database.
 
     Idempotent (CREATE INDEX IF NOT EXISTS): brings databases provisioned before
-    the indexes existed up to date, so long games stop full-scanning Event_Log /
-    Active_Modifiers / Timeline every turn (see ``_DDL_INDEXES``). A missing
+    the indexes existed up to date, so long games stop full-scanning Event_Log
+    every turn (see ``_DDL_INDEXES``). A missing
     target table (older / partial schema) is skipped rather than raised.
     """
     with closing(sqlite3.connect(str(db_path))) as conn:
@@ -773,25 +508,6 @@ def migrate_saves_table(db_path: str) -> None:
                 raise
 
 
-def migrate_active_modifiers_table(db_path: str) -> None:
-    """Add the save_id column to an existing Active_Modifiers table if absent (TICKET-024).
-
-    Avant ce correctif, `Active_Modifiers` n'avait pas de `save_id` : les modifiers
-    étaient partagés entre toutes les saves d'un univers. La migration ajoute la colonne
-    (les rows héritées prennent save_id='' → orphelines, ignorées par le filtrage par save).
-    Idempotent.
-    """
-    with closing(sqlite3.connect(str(db_path))) as conn:
-        try:
-            conn.execute(
-                "ALTER TABLE Active_Modifiers ADD COLUMN save_id TEXT NOT NULL DEFAULT '';"
-            )
-            conn.commit()
-        except sqlite3.OperationalError as exc:
-            if "duplicate column name" not in str(exc).lower():
-                raise
-
-
 def migrate_lore_book_table(db_path: str) -> None:
     """Create the Lore_Book table if it does not exist in an older database.
 
@@ -817,21 +533,6 @@ def migrate_stat_definitions_table(db_path: str) -> None:
         conn.commit()
 
 
-def migrate_timeline_table(db_path: str) -> None:
-    """Create the Timeline table if it does not exist in an older database.
-
-    Idempotent — safe to call on any universe database.
-    Uses CREATE TABLE IF NOT EXISTS so it silently succeeds when the table
-    already exists.
-
-    Args:
-        db_path: Path to an existing universe .db file.
-    """
-    with closing(sqlite3.connect(str(db_path))) as conn:
-        conn.execute(_DDL_TIMELINE)
-        conn.commit()
-
-
 def migrate_scheduled_events_table(db_path: str) -> None:
     """Create the Scheduled_Events table if it does not exist in an older database.
 
@@ -847,14 +548,20 @@ def migrate_scheduled_events_table(db_path: str) -> None:
         conn.commit()
 
 
-def migrate_inventory_tables(db_path: str) -> None:
-    """Create Item_Definitions and Items_Inventory tables if they do not exist."""
+def migrate_item_definitions_table(db_path: str) -> None:
+    """Create Item_Definitions (universe definition) if missing, or add its newer columns."""
     with closing(sqlite3.connect(str(db_path))) as conn:
         conn.execute(_DDL_ITEM_DEFINITIONS)
-        conn.execute(_DDL_ITEMS_INVENTORY)
         _ensure_item_definition_columns(conn)
-        conn.execute(_DDL_ITEM_INSTANCES)
-        _migrate_flat_inventory_to_instances(conn)
+        conn.commit()
+
+
+def migrate_mod_tables(db_path: str) -> None:
+    """Create or upgrade the tables of the installed mods (see storage_registry)."""
+    from axiom.storage_registry import create_mod_tables
+
+    with closing(sqlite3.connect(str(db_path))) as conn:
+        create_mod_tables(conn)
         conn.commit()
 
 
@@ -889,60 +596,6 @@ def _ensure_item_definition_columns(conn: sqlite3.Connection) -> None:
         )
     if "capacity" not in cols:
         conn.execute("ALTER TABLE Item_Definitions ADD COLUMN capacity INTEGER;")
-
-
-def _migrate_flat_inventory_to_instances(conn: sqlite3.Connection) -> None:
-    """Copy leftover Items_Inventory rows into Item_Instances once.
-
-    Missing Item_Definitions are created so a month-old bag (no catalog)
-    still migrates instead of failing the FK and looking empty.
-    """
-    if not _table_exists(conn, "Items_Inventory"):
-        return
-    if not _table_exists(conn, "Item_Instances"):
-        return
-    existing = conn.execute("SELECT COUNT(*) FROM Item_Instances;").fetchone()[0]
-    if existing:
-        return
-    import uuid as _uuid
-    rows = conn.execute(
-        "SELECT save_id, entity_id, item_id, quantity FROM Items_Inventory "
-        "WHERE quantity > 0;"
-    ).fetchall()
-    for save_id, entity_id, item_id, quantity in rows:
-        if _table_exists(conn, "Item_Definitions"):
-            got = conn.execute(
-                "SELECT 1 FROM Item_Definitions WHERE item_id = ?;", (item_id,)
-            ).fetchone()
-            if not got:
-                pretty = str(item_id).replace("_", " ").strip().title() or item_id
-                cols = _column_names(conn, "Item_Definitions")
-                if "is_container" in cols:
-                    conn.execute(
-                        "INSERT INTO Item_Definitions "
-                        "(item_id, name, description, category, weight, rarity, is_container) "
-                        "VALUES (?, ?, '', 'misc', 0, 'common', 0);",
-                        (item_id, pretty),
-                    )
-                else:
-                    conn.execute(
-                        "INSERT INTO Item_Definitions "
-                        "(item_id, name, description, category, weight, rarity) "
-                        "VALUES (?, ?, '', 'misc', 0, 'common');",
-                        (item_id, pretty),
-                    )
-        try:
-            conn.execute(
-                "INSERT INTO Item_Instances "
-                "(instance_id, save_id, item_id, quantity, holder_kind, holder_id) "
-                "VALUES (?, ?, ?, ?, 'entity', ?);",
-                (str(_uuid.uuid4()), save_id, item_id, int(quantity), entity_id),
-            )
-        except sqlite3.Error:
-            logger.warning(
-                "Skipped inventory row %s/%s/%s during migrate",
-                save_id, entity_id, item_id, exc_info=True,
-            )
 
 
 def ensure_entity_type(
@@ -1122,13 +775,12 @@ def _maybe_backup_legacy_db(db_path: str) -> None:
         return
     try:
         with closing(sqlite3.connect(str(path))) as conn:
-            inst = _table_exists(conn, "Item_Instances")
             session_lore = _table_exists(conn, "Session_Lore")
             types = _table_exists(conn, "Entity_Types")
             role = True
             if _table_exists(conn, "Entities"):
                 role = "entity_role" in _column_names(conn, "Entities")
-            if inst and session_lore and types and role:
+            if session_lore and types and role:
                 return
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
         import shutil
@@ -1142,13 +794,13 @@ def migrate_schema(db_path: str) -> None:
     """Bring an existing universe/save db up to the current schema.
 
     Idempotent. Safe to call on every Hub/save open. Does **not** delete
-    Event_Log, State_Cache, inventory, or saves — only adds tables/columns
-    and copies flat bags into Item_Instances once.
+    Event_Log, State_Cache, mod data, or saves — only adds tables/columns.
     """
     _maybe_backup_legacy_db(db_path)
     migrate_entity_type_catalog(db_path)
     migrate_session_lore_table(db_path)
-    migrate_inventory_tables(db_path)
+    migrate_item_definitions_table(db_path)
+    migrate_mod_tables(db_path)
     migrate_indexes(db_path)
     migrate_saves_difficulty_constraint(db_path)
     migrate_mod_schema_versions_table(db_path)

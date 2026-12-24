@@ -237,5 +237,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `phase-2-repli-generique` | ✅ | Mods de secours déclarés dans `mod.toml` (`fallback_for`, 2026-12-24) : le chargeur ne nomme plus `axiom.minimal_chat` ni `turn_pipeline` (TICKET-128) |
 | `bugs-regeneration-et-tests` | ✅ | TICKET-129, 138, 148, 149 (2026-12-24) : variante écrite sur l'état d'avant le tour, prose non coupée, un seul pipeline par tour, tests indépendants de leur ordre |
 | `phase-2-companion` | ✅ | Le héros compagnon est un mod (`axiom.companion`, 2026-12-24), hook `axiom.kernel:collect_intents` (TICKET-145) |
+| `phase-2-tables-des-mods` | ✅ | Chaque mod crée ses propres tables (2026-12-24), clé `create` de `[storage]` (TICKET-136) |
 
 

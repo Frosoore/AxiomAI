@@ -67,8 +67,7 @@ def test_engine_has_no_forbidden_imports():
 
 
 def test_kernel_holds_no_feature_data_logic():
-    """The moved features own their data: outside the table DDL (schema.py), the
-    kernel never queries the tables of inventory, modifiers, living memory or time
+    """The moved features own their data, tables included: the kernel never queries the tables of inventory, modifiers, living memory or time
     (audit 2026-10-03: saves.py had copies of the inventory/modifier/time code), and
     names no feature module."""
     import re
@@ -81,7 +80,7 @@ def test_kernel_holds_no_feature_data_logic():
     offenders = []
     for path in engine.rglob("*.py"):
         rel = path.relative_to(_REPO_ROOT).as_posix()
-        if rel in ("axiom/schema.py",) or rel.startswith("axiom/testing/"):
+        if rel.startswith("axiom/testing/"):
             continue
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if query.search(line):

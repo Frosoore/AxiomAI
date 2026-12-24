@@ -393,7 +393,7 @@ rewind, au fork, à l'export et à l'import **sans que le mod écrive une ligne 
 |---|---|---|
 | **`events`** | Le mod émet des événements typés `mod.<id>.<type>` et enregistre un **réducteur pur**. Rewind/fork suivent le journal. | État dérivé de l'historique |
 | **`versioned_kv`** | Clé/valeur avec validité temporelle (`from_step`, `to_step`) dans une table du noyau. `store.get/set`, point. | **Le plus simple — le chemin par défaut**, idéal pour un LLM |
-| **`step_keyed_table`** | Table SQL propre au mod, avec une colonne de step **déclarée** ; le noyau supprime/copie selon le step. | Gros volumes structurés (ce que font déjà Facts, Modifier_Snapshots) |
+| **`step_keyed_table`** | Table SQL propre au mod, avec une colonne de step **déclarée** ; le noyau supprime/copie selon le step (table créée par la fonction `create` du mod, TICKET-136). | Gros volumes structurés (ce que font déjà Facts, Modifier_Snapshots) |
 | **`custom`** | Le mod implémente `on_rewind / on_fork / on_export / on_import`, appelés **depuis le point d'entrée unique**. | Stockages externes (ChromaDB, fichiers, images) |
 
 Règles associées :

@@ -152,9 +152,7 @@ def create_new_save(
     from axiom.schema import (
         migrate_saves_table,
         migrate_lore_book_table,
-        migrate_inventory_tables,
         migrate_saves_difficulty_constraint,
-        migrate_active_modifiers_table,
         migrate_indexes,
         migrate_schema,
     )
@@ -162,8 +160,6 @@ def create_new_save(
     migrate_saves_table(db_path)
     migrate_saves_difficulty_constraint(db_path)
     migrate_lore_book_table(db_path)
-    migrate_inventory_tables(db_path)
-    migrate_active_modifiers_table(db_path)
     migrate_indexes(db_path)
     migrate_schema(db_path)
     save_id = str(uuid.uuid4())
@@ -194,9 +190,7 @@ def load_saves(db_path: str) -> list[dict]:
     from axiom.schema import (
         migrate_saves_table,
         migrate_lore_book_table,
-        migrate_inventory_tables,
         migrate_saves_difficulty_constraint,
-        migrate_active_modifiers_table,
         migrate_indexes,
         migrate_schema,
     )
@@ -205,8 +199,6 @@ def load_saves(db_path: str) -> list[dict]:
         migrate_saves_table(db_path)
         migrate_saves_difficulty_constraint(db_path)
         migrate_lore_book_table(db_path)
-        migrate_inventory_tables(db_path)
-        migrate_active_modifiers_table(db_path)
         migrate_indexes(db_path)
     except sqlite3.Error:
         logger.exception("Pre-list save migrations failed for %s", db_path)

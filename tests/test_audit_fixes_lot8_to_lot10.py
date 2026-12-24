@@ -630,7 +630,8 @@ def test_lot10_mods_gemini_illustrations_inventory_world_time_and_loader(tmp_pat
 
     # 5. rollback_observations trims future history entries
     obs_db = str(tmp_path / "obs.db")
-    from axiom.schema import create_universe_db, ensure_observations_table, get_connection
+    from axiom.schema import create_universe_db, get_connection
+    from mods.axiom.living_memory.tables import ensure_observations_table
 
     create_universe_db(obs_db)
     with get_connection(obs_db) as conn:

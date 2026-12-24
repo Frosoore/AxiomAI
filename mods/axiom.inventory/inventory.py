@@ -546,7 +546,7 @@ def snapshot_inventory(conn: sqlite3.Connection, save_id: str, turn_id: int) -> 
     missing row means "not captured" (turns played before TICKET-095), never
     "empty". Uses the caller's connection/transaction; does not commit.
     """
-    from axiom.schema import ensure_inventory_snapshots_table
+    from mods.axiom.inventory.tables import ensure_inventory_snapshots_table
 
     ensure_inventory_snapshots_table(conn)
     conn.execute(
@@ -570,7 +570,7 @@ def inventory_at(
 ) -> list[dict[str, Any]] | None:
     """Read-only: the captured inventory rows at end of ``turn_id``, or None if
     that turn was never captured (legacy turn)."""
-    from axiom.schema import ensure_inventory_snapshots_table
+    from mods.axiom.inventory.tables import ensure_inventory_snapshots_table
 
     ensure_inventory_snapshots_table(conn)
     row = conn.execute(
@@ -593,7 +593,7 @@ def rollback_inventory(conn: sqlite3.Connection, save_id: str, target_turn_id: i
     are preserved so containers keep their contents. Runs on the caller's
     transaction (CheckpointManager.rewind); does not commit.
     """
-    from axiom.schema import ensure_inventory_snapshots_table
+    from mods.axiom.inventory.tables import ensure_inventory_snapshots_table
 
     ensure_inventory_snapshots_table(conn)
     # Check BEFORE deleting future snapshots whether this save has snapshot history:
@@ -698,8 +698,7 @@ def entity_inventory(db_path: str, save_id: str, entity_id: str) -> list[dict]:
                     """,
                     (save_id, entity_id),
                 ).fetchall()
-                if rows:
-                    return [dict(r) for r in rows]
+                return [dict(r) for r in rows]
             rows = conn.execute(
                 """
                 SELECT i.item_id,

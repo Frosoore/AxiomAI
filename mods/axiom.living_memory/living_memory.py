@@ -446,7 +446,8 @@ def recent_narratives_since(
 
 def last_fact_turn(db_path: str, save_id: str) -> int:
     """Highest turn_id that already has facts for this save (0 if none)."""
-    from axiom.schema import ensure_facts_table, get_connection
+    from axiom.schema import get_connection
+    from mods.axiom.living_memory.tables import ensure_facts_table
 
     with get_connection(db_path) as conn:
         ensure_facts_table(conn)

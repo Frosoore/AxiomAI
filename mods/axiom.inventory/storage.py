@@ -43,7 +43,7 @@ def fork_item_instances(
     Custom because instance ids are referenced by other instances (containers)
     and inside the snapshots' JSON: one mapping shared by rows and snapshots.
     """
-    from axiom.schema import ensure_inventory_snapshots_table
+    from mods.axiom.inventory.tables import ensure_inventory_snapshots_table
 
     id_map: dict[str, str] = {}
 

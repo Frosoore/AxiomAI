@@ -61,7 +61,7 @@ def fork_observations(
     fact ids (JSON) that must follow the forked Facts ids.
     """
     from mods.axiom.living_memory.observations import rollback_observations
-    from axiom.schema import ensure_observations_table
+    from mods.axiom.living_memory.tables import ensure_observations_table
 
     ensure_observations_table(conn)
     fact_map = (id_maps or {}).get("Facts", {})
@@ -108,7 +108,7 @@ def fork_mental_models(
     """Same rule as the beliefs: copy the models born <= N, then rewind them to N.
     Custom because ``sources`` holds observation ids (JSON)."""
     from mods.axiom.living_memory.mental_models import rollback_mental_models
-    from axiom.schema import ensure_mental_models_table
+    from mods.axiom.living_memory.tables import ensure_mental_models_table
 
     ensure_mental_models_table(conn)
     obs_map = (id_maps or {}).get("Observations", {})

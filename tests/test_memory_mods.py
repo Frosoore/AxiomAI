@@ -159,7 +159,7 @@ def test_living_memory_service_and_epoch_guard(tmp_path: Path):
     from axiom.schema import create_universe_db
     create_universe_db(db_file)
     with get_connection(db_file) as conn:
-        from axiom.schema import ensure_facts_table, ensure_mental_models_table, ensure_observations_table
+        from mods.axiom.living_memory.tables import ensure_facts_table, ensure_mental_models_table, ensure_observations_table
         ensure_facts_table(conn)
         ensure_observations_table(conn)
         ensure_mental_models_table(conn)

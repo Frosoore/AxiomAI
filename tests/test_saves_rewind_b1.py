@@ -26,7 +26,8 @@ from axiom.compile import compile_universe
 from axiom.config import AppConfig
 from axiom.saves import fork_save
 from axiom.savestore import create_save
-from axiom.schema import create_universe_db, ensure_facts_table, get_connection
+from axiom.schema import create_universe_db, get_connection
+from mods.axiom.living_memory.tables import ensure_facts_table
 from axiom.session import Session
 from axiom.testing.golden_harness import (
     ScriptedLLMBackend,
@@ -341,7 +342,7 @@ def test_inventory_fork_at_past_turn_does_not_leak_future_items(tmp_path: Path):
 
 def test_mental_models_rollback_cleans_dead_observation_ids(tmp_path: Path):
     from mods.axiom.living_memory.mental_models import rollback_mental_models
-    from axiom.schema import ensure_mental_models_table, ensure_observations_table
+    from mods.axiom.living_memory.tables import ensure_mental_models_table, ensure_observations_table
 
     db = str(tmp_path / "mm_clean.db")
     create_universe_db(db)

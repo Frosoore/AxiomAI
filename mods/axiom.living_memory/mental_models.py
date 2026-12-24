@@ -34,7 +34,8 @@ import json
 import sqlite3
 from dataclasses import dataclass, field
 
-from axiom.schema import ensure_mental_models_table, get_connection
+from axiom.schema import get_connection
+from mods.axiom.living_memory.tables import ensure_mental_models_table
 
 
 @dataclass

@@ -17,7 +17,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
-from axiom.schema import ensure_facts_table, get_connection
+from axiom.schema import get_connection
+from mods.axiom.living_memory.tables import ensure_facts_table
 
 # Recognised fact categories (free text is tolerated but these are the intent):
 #   world      — a fact about the world/NPCs ("the bridge at Voss collapsed")

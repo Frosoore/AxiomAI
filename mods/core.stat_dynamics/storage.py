@@ -38,7 +38,7 @@ def fork_modifiers(
     only exists in the snapshot of turn N, and the snapshots store modifier ids
     (JSON) that must follow the regenerated ids (one mapping for both).
     """
-    from axiom.schema import ensure_modifier_snapshots_table
+    from mods.core.stat_dynamics.tables import ensure_modifier_snapshots_table
 
     ensure_modifier_snapshots_table(conn)
     id_map: dict[str, str] = {}
@@ -99,7 +99,7 @@ def fork_modifiers(
 def snapshot_modifiers(conn: sqlite3.Connection, save_id: str, turn_id: int) -> None:
     """End-of-turn capture (kernel, every turn, mod enabled or not): the modifiers of
     the save at the end of ``turn_id``. No row when there are none (= "no modifiers")."""
-    from axiom.schema import ensure_modifier_snapshots_table
+    from mods.core.stat_dynamics.tables import ensure_modifier_snapshots_table
 
     rows = conn.execute(
         "SELECT modifier_id, entity_id, stat_key, delta, minutes_remaining "
@@ -149,7 +149,7 @@ def state_modifiers(
             ).fetchall()
         ]
     else:
-        from axiom.schema import ensure_modifier_snapshots_table
+        from mods.core.stat_dynamics.tables import ensure_modifier_snapshots_table
         ensure_modifier_snapshots_table(conn)
         row = conn.execute(
             "SELECT state_json FROM Modifier_Snapshots WHERE save_id = ? AND turn_id = ?;",

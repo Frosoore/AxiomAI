@@ -187,8 +187,8 @@ def on_after_step(ctx: Any) -> None:
             (save_id, turn_id, new_time, description),
         )
         if fired:
-            from axiom.schema import ensure_fired_event_turn_column
-            ensure_fired_event_turn_column(conn)
+            from mods.axiom.time.tables import ensure_fired_events_table
+            ensure_fired_events_table(conn)
             conn.executemany(
                 "INSERT OR IGNORE INTO Fired_Scheduled_Events (save_id, event_id, fired_turn_id) "
                 "VALUES (?, ?, ?);",

@@ -177,6 +177,9 @@ def _parse_storage_section(section: Any) -> dict[str, dict[str, Any]]:
       ``ctx.register_storage`` / ``ctx.register_table_storage`` (active mod only).
       ``table`` names its SQL table; without one the store is outside the database
       (vector memory, files) and runs after the SQL commit.
+    A SQL table may set ``create = "module:function"``: ``function(conn)`` creates or
+    upgrades it. The kernel runs it on every database it creates, opens, rewinds or
+    forks, mod enabled or not: it must be idempotent and must not commit.
     A ``step_keyed_table`` may set ``fork_with = "<table>"``: copied at fork time by
     that table's handler (ids shared inside JSON), rewound generically.
 
@@ -248,6 +251,15 @@ def _parse_storage_section(section: Any) -> dict[str, dict[str, Any]]:
                 if not isinstance(spec["section"], str) or not spec["section"].isidentifier():
                     raise ManifestError(f"[storage] '{name}': `section` must be a simple name.")
                 entry["section"] = spec["section"]
+        if "create" in spec:
+            ref = spec["create"]
+            if not isinstance(ref, str) or not _HANDLER_RE.match(ref):
+                raise ManifestError(
+                    f"[storage] '{name}': `create` must be \"module:function\" of the mod, got {ref!r}."
+                )
+            if "table" not in entry:
+                raise ManifestError(f"[storage] '{name}': `create` needs a SQL `table`.")
+            entry["create"] = ref
         if "time_provider" in spec:
             ref = spec["time_provider"]
             if not isinstance(ref, str) or not _HANDLER_RE.match(ref):
@@ -257,7 +269,7 @@ def _parse_storage_section(section: Any) -> dict[str, dict[str, Any]]:
             entry["time_provider"] = ref
         allowed = {"policy", "table", "step_column", "columns", "id_column", "id_autoincrement",
                    "fork_with", "rewind", "fork", "snapshot", "section", "state", "load", "diff",
-                   "time_provider"}
+                   "time_provider", "create"}
         unknown = set(spec) - allowed
         if unknown:
             raise ManifestError(f"[storage] '{name}': unknown key(s) {', '.join(sorted(unknown))}.")

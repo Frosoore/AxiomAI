@@ -268,7 +268,7 @@ def test_living_memory_storage_and_fork_remapping(test_env):
     and that fork rewrites IDs across Facts -> Observations -> Mental_Models."""
     import json
     import sqlite3
-    from axiom.schema import (
+    from mods.axiom.living_memory.tables import (
         ensure_facts_table,
         ensure_mental_models_table,
         ensure_observations_table,
@@ -523,7 +523,8 @@ def test_disabled_mod_rewind_fork_and_reactivation_consistency(test_env):
     from axiom.kernel.registry import KernelRegistry
     from axiom.kernel.loader import bootstrap_all_mods
     from axiom.config import AppConfig
-    from axiom.schema import ensure_inventory_snapshots_table, ensure_modifier_snapshots_table
+    from mods.axiom.inventory.tables import ensure_inventory_snapshots_table
+    from mods.core.stat_dynamics.tables import ensure_modifier_snapshots_table
     from axiom.events import EventSourcer
 
     db_path = test_env["db_path"]

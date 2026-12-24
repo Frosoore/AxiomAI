@@ -28,7 +28,7 @@ def test_load_inventory_and_timeline_each_emit_seeded_rows(db_path):
         conn.execute("INSERT INTO Saves (save_id, player_name, difficulty, last_updated) VALUES (?, 'Player', 'Normal', 'now')", (save_id,))
         conn.execute("INSERT INTO Entities (entity_id, entity_type, name) VALUES ('p1', 'player', 'Hero')")
         conn.execute("INSERT INTO Item_Definitions (item_id, name) VALUES ('sword', 'Sword')")
-        conn.execute("INSERT INTO Items_Inventory (save_id, entity_id, item_id, quantity) VALUES (?, 'p1', 'sword', 1)", (save_id,))
+        conn.execute("INSERT INTO Item_Instances (instance_id, save_id, item_id, quantity, holder_kind, holder_id) VALUES ('i1', ?, 'sword', 1, 'entity', 'p1')", (save_id,))
         conn.execute("INSERT INTO Timeline (save_id, turn_id, in_game_time, description) VALUES (?, 1, 100, 'Adventure begins')", (save_id,))
         conn.commit()
 
@@ -69,7 +69,7 @@ def test_load_full_game_state_emits_stats_inventory_and_timeline(db_path):
         conn.execute("INSERT INTO Entities (entity_id, entity_type, name) VALUES ('p1', 'player', 'Hero')")
         conn.execute("INSERT INTO State_Cache (save_id, entity_id, stat_key, stat_value) VALUES (?, 'p1', 'hp', '100')", (save_id,))
         conn.execute("INSERT INTO Item_Definitions (item_id, name) VALUES ('potion', 'Potion')")
-        conn.execute("INSERT INTO Items_Inventory (save_id, entity_id, item_id, quantity) VALUES (?, 'p1', 'potion', 2)", (save_id,))
+        conn.execute("INSERT INTO Item_Instances (instance_id, save_id, item_id, quantity, holder_kind, holder_id) VALUES ('i1', ?, 'potion', 2, 'entity', 'p1')", (save_id,))
         conn.execute("INSERT INTO Timeline (save_id, turn_id, in_game_time, description) VALUES (?, 1, 200, 'Found potion')", (save_id,))
         conn.commit()
 

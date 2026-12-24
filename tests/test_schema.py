@@ -64,15 +64,17 @@ class TestCreateUniverseDb:
         assert Path(nested).exists()
 
     def test_all_tables_present(self, tmp_db: str) -> None:
-        """The created schema contains exactly EXPECTED_TABLES — no missing or
-        extra tables."""
+        """The created schema contains exactly the kernel tables and those the installed
+        mods declare (TICKET-136) — no missing or extra tables."""
+        from axiom.storage_registry import get_mod_tables
         create_universe_db(tmp_db)
         with sqlite3.connect(tmp_db) as conn:
             tables = _table_names(conn)
-        assert tables == EXPECTED_TABLES, (
-            f"Missing tables: {EXPECTED_TABLES - tables} | "
-            f"Unexpected tables: {tables - EXPECTED_TABLES}"
-        )
+        mod_tables = set(get_mod_tables())
+        assert {"Facts", "Timeline", "Item_Instances", "Active_Modifiers"} <= mod_tables
+        assert not mod_tables & EXPECTED_TABLES
+        expected = EXPECTED_TABLES | mod_tables
+        assert tables == expected, f"Missing: {expected - tables} | Unexpected: {tables - expected}"
 
     # --- Per-table column checks ---
 

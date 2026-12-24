@@ -464,8 +464,8 @@ def test_session_inventory_endpoint(web_server):
                 "VALUES ('sword1', 'Rusty Sword', 'An old blade.', 'weapon', 2.5, 'rare');"
             )
             conn.execute(
-                "INSERT INTO Items_Inventory (save_id, entity_id, item_id, quantity) "
-                "VALUES (?, 'player', 'sword1', 1);", (save_id,)
+                "INSERT INTO Item_Instances (instance_id, save_id, item_id, quantity, holder_kind, holder_id) "
+                "VALUES ('i1', ?, 'sword1', 1, 'entity', 'player');", (save_id,)
             )
             conn.commit()
 
