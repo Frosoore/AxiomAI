@@ -214,10 +214,9 @@ def distil_turns_to_memory(
     if consolidate_beliefs and not stale_hit and totals["facts_stored"] > 0:
         try:
 
-            # Consolidate only the freshly written window (recent facts).
-            recent = get_facts(
-                db_path, save_id, max_turn_id=last_turn, limit=max_facts_per_turn * len(batch)
-            )
+            # Consolidate only the facts of the turns just read.
+            read = {int(tid) for tid, _text in batch}
+            recent = [f for f in get_facts(db_path, save_id, max_turn_id=last_turn) if f.turn_id in read]
             b, m = _run_consolidation(
                 llm,
                 db_path,
@@ -460,6 +459,55 @@ def last_fact_turn(db_path: str, save_id: str) -> int:
     return int(row["m"])
 
 
+def forget_turn(db_path: str, save_id: str, turn_id: int) -> int:
+    """Remove the facts of a turn whose text changed, and what was concluded from them.
+
+    A belief left without a source is deleted; one that keeps others is flagged stale (out
+    of the prompt until the next consolidation), as after a rewind. Returns the facts removed."""
+    from axiom.schema import get_connection
+    from mods.axiom.living_memory.tables import (
+        ensure_facts_table,
+        ensure_mental_models_table,
+        ensure_observations_table,
+    )
+
+    with get_connection(db_path) as conn:
+        for ensure in (ensure_facts_table, ensure_observations_table, ensure_mental_models_table):
+            ensure(conn)
+        gone = {r[0] for r in conn.execute(
+            "SELECT fact_id FROM Facts WHERE save_id = ? AND turn_id = ?;", (save_id, turn_id))}
+        if not gone:
+            return 0
+        conn.execute("DELETE FROM Facts WHERE save_id = ? AND turn_id = ?;", (save_id, turn_id))
+        touched = set()
+        for row in conn.execute(
+            "SELECT observation_id, sources, stale FROM Observations WHERE save_id = ?;", (save_id,)
+        ).fetchall():
+            sources = json.loads(row[1] or "[]")
+            kept = [s for s in sources if not (isinstance(s, dict) and s.get("fact_id") in gone)]
+            if len(kept) == len(sources):
+                continue
+            touched.add(row[0])
+            if kept:
+                conn.execute(
+                    "UPDATE Observations SET sources = ?, proof_count = ?, stale = ? WHERE observation_id = ?;",
+                    (json.dumps(kept, ensure_ascii=False), len(kept), row[2] or 1, row[0]),
+                )
+            else:
+                conn.execute("DELETE FROM Observations WHERE observation_id = ?;", (row[0],))
+        for row in conn.execute(
+            "SELECT model_id, sources FROM Mental_Models WHERE save_id = ?;", (save_id,)
+        ).fetchall():
+            if touched & {int(s) for s in json.loads(row[1] or "[]") if str(s).isdigit()}:
+                conn.execute("UPDATE Mental_Models SET stale = 1 WHERE model_id = ?;", (row[0],))
+        conn.commit()
+    return len(gone)
+
+
+# Edited turns read again in one pass, on top of the new ones.
+_MAX_REREAD = 3
+
+
 class LivingMemoryAccumulator:
     """Headless accumulator and background distillation scheduler for living memory.
 
@@ -473,6 +521,9 @@ class LivingMemoryAccumulator:
         self._pending: dict[str, list[str]] = {}
         self._counters: dict[str, int] = {}
         self._busy: set[str] = set()
+        # Turns whose text changed, to read again at the next pass (lost when the game closes:
+        # their old facts are already gone).
+        self._edited: dict[str, set[int]] = {}
         self._mod_ctx: Any | None = None
 
     def set_context(self, ctx: Any) -> None:
@@ -487,6 +538,33 @@ class LivingMemoryAccumulator:
             else:
                 self._pending.clear()
                 self._counters.clear()
+
+    def turn_edited(self, db_path: str, save_id: str, turn_id: int) -> None:
+        """The text of a played turn changed: forget its facts, read it again later."""
+        with self._lock:
+            self._edited.setdefault(save_id, set()).add(int(turn_id))
+            if self._pending.get(save_id):
+                self._pending[save_id] = []  # may hold the old text; the journal has the new one
+        forget_turn(db_path, save_id, turn_id)
+
+    def _take_edited(self, db_path: str, save_id: str, up_to: int, new: list[tuple[int, str]]) -> list[tuple[int, str]]:
+        """``new`` turns plus some edited ones, oldest first."""
+        known = {t for t, _ in new}
+        with self._lock:
+            edited = self._edited.get(save_id, set())
+            edited -= known
+            taken = sorted(t for t in edited if t <= up_to)[:_MAX_REREAD]
+            edited -= set(taken)
+        again = [p for t in taken for p in recent_narratives_since(
+            db_path, save_id, after_turn_id=t - 1, up_to_turn_id=t)]
+        return sorted([*again, *new])
+
+    def _drop_edited_meanwhile(self, db_path: str, save_id: str, read: list[tuple[int, str]]) -> None:
+        """A turn edited while its old text was being read: those facts go too."""
+        with self._lock:
+            late = self._edited.get(save_id, set()) & {t for t, _ in read}
+        for turn_id in late:
+            forget_turn(db_path, save_id, turn_id)
 
     def record_turn(
         self,
@@ -602,7 +680,7 @@ class LivingMemoryAccumulator:
                         pairs = recent_narratives_since(
                             db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
                         )
-                        turn_pairs = pairs[-6:]
+                        turn_pairs = self._take_edited(db_path, save_id, turn_id, pairs[-6:])
                     except Exception:
                         from axiom.logger import logger
                         logger.exception("Living-memory Event_Log catch-up failed")
@@ -620,10 +698,11 @@ class LivingMemoryAccumulator:
                     turn_pairs,
                     consolidate_beliefs=memory_beliefs_active(cfg),
                     refresh_mental_models=memory_mental_models_active(cfg),
-                    max_turns=6,
+                    max_turns=6 + _MAX_REREAD,
                     epoch=captured_epoch,
                     epoch_checker=epoch_checker,
                 )
+                self._drop_edited_meanwhile(db_path, save_id, turn_pairs)
                 from axiom.logger import logger
                 logger.info(
                     "Living-memory job done for save %s: facts=%s beliefs=%s models=%s",
@@ -725,7 +804,7 @@ class LivingMemoryAccumulator:
                 turn_pairs = recent_narratives_since(
                     db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
                 )
-                turn_pairs = turn_pairs[-8:]
+                turn_pairs = self._take_edited(db_path, save_id, turn_id, turn_pairs[-8:])
             if not turn_pairs and pending:
                 turn_pairs = [(turn_id, "\n\n".join(pending))]
 
@@ -738,9 +817,10 @@ class LivingMemoryAccumulator:
                     consolidate_beliefs=memory_beliefs_active(cfg),
                     refresh_mental_models=memory_mental_models_active(cfg),
                     raise_on_error=True,
-                    max_turns=8,
+                    max_turns=8 + _MAX_REREAD,
                     epoch=captured_epoch,
                 )
+                self._drop_edited_meanwhile(db_path, save_id, turn_pairs)
             elif force_catchup and memory_beliefs_active(cfg):
                 existing_beliefs = get_observations(db_path, save_id, max_turn_id=turn_id)
                 if existing_beliefs:

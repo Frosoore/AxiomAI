@@ -1431,20 +1431,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "No active session loaded")
                 return
             try:
-                with get_connection(ACTIVE_SESSION._db_path) as conn:
-                    rows = conn.execute(
-                        "SELECT turn_id, in_game_time, description FROM Timeline "
-                        "WHERE save_id = ? ORDER BY turn_id DESC;",
-                        (ACTIVE_SESSION._save_id,),
-                    ).fetchall()
-                self.send_json([
-                    {
-                        "turn_id": r["turn_id"],
-                        "in_game_time": r["in_game_time"],
-                        "description": r["description"],
-                    }
-                    for r in rows
-                ])
+                service = ACTIVE_SESSION.kernel_registry.get_service("time")
+                self.send_json(service.timeline(ACTIVE_SESSION._db_path, ACTIVE_SESSION._save_id) if service else [])
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
@@ -2334,8 +2322,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     if not ACTIVE_SESSION:
                         self.send_error_json(400, "No active session loaded")
                         return
-                    ACTIVE_SESSION.rewind(target_turn)
+                    summary = ACTIVE_SESSION.rewind(target_turn)
                     snap = ACTIVE_SESSION.get_state_snapshot(include_history=True)
+                    snap["backup_failed"] = bool(summary.get("backup_failed"))
                 self.send_json(snap)
             except Exception as exc:
                 self.send_error_json(500, str(exc))

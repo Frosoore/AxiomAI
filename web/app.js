@@ -3658,6 +3658,7 @@ function setupUIEventListeners() {
         rebuildChatFromHistory();
         await refreshTabletopState();
         showStatus('Rewind completed.');
+      if (STATE.activeSession.backup_failed) alert(tr('rewind_backup_failed'));
       } else {
         alert('Failed to rewind session.');
       }
@@ -4560,6 +4561,7 @@ async function applyCheckpointRewind() {
       await refreshTabletopState();
       closeAllModals();
       showStatus('Rewind completed.');
+      if (STATE.activeSession.backup_failed) alert(tr('rewind_backup_failed'));
     } else {
       alert('Failed to rewind session.');
     }

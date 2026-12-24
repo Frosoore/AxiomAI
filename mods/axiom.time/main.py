@@ -41,6 +41,16 @@ class TimeService:
     """Public service exposed by axiom.time to the engine and UIs."""
 
     @staticmethod
+    def timeline(db_path: str, save_id: str) -> list[dict[str, Any]]:
+        """Rows of the timeline (turn_id, in_game_time, description), newest first."""
+        from axiom.schema import get_connection
+
+        with get_connection(db_path) as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT turn_id, in_game_time, description FROM Timeline "
+                "WHERE save_id = ? ORDER BY turn_id DESC;", (save_id,))]
+
+    @staticmethod
     def get_calendar(db_path: str) -> CalendarConfig:
         from axiom.schema import get_connection
         with get_connection(db_path) as conn:

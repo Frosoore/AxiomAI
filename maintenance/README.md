@@ -247,5 +247,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `phase-2-partie-de-test` | ✅ | `axiom mod test` joue une courte partie avec le mod (2026-12-24, C3) |
 | `phase-2-relecture-nuit` | ✅ | Relecture hostile du travail du 2026-12-24 : 25 points triés |
 | `phase-5-paquet-autonome` | ✅ | Le paquet pip exporté joue un tour seul (trois mods de base embarqués) |
+| `phase-2-parties-produites` | ✅ | Parties de test produites par des tours ; contenants imbriqués et mémoire des textes modifiés corrigés |
 
 

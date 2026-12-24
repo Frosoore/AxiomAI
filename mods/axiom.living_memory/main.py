@@ -155,6 +155,11 @@ def on_after_step(ctx: Any) -> None:
         _accumulate()
 
 
+def on_narrative_edited(edit: Any) -> None:
+    """Hook: axiom.session:on_narrative_edited."""
+    get_living_memory_service().accumulator.turn_edited(edit.db_path, edit.save_id, edit.turn_id)
+
+
 def init(ctx: ModContext) -> None:
     """Entry point for axiom.living_memory mod."""
     svc = get_living_memory_service()
@@ -175,6 +180,7 @@ def init(ctx: ModContext) -> None:
 
     # Register turn hook
     ctx.register_hook("axiom.step:after_step", on_after_step)
+    ctx.register_hook("axiom.session:on_narrative_edited", on_narrative_edited)
 
     # Register settings tab contribution
     try:

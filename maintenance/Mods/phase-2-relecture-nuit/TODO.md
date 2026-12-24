@@ -14,7 +14,7 @@
 - [x] 18, 21, 25
 - [ ] 12 : aucune purge des vieilles copies (décision de l'utilisateur)
 - [ ] 16 : ouvrir l'onglet « LLM » ou « Cloud » suffit à changer de fournisseur (comportement ancien)
-- [ ] 12 : le web n'annonce pas l'échec de la copie
-- [ ] 22 : `Timeline` encore lue en SQL direct dans `workers/db_tasks.py` et `main_web.py`
+- [x] 12 : le web n'annonce pas l'échec de la copie
+- [x] 22 : `Timeline` encore lue en SQL direct dans `workers/db_tasks.py` et `main_web.py`
 
 Écartés : 8 (l'API des mods n'est pas encore publiée), 20 (prévenir sans changement réel est sans danger).

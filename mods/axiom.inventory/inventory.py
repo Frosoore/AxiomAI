@@ -131,6 +131,28 @@ def _depth_of(
     return depth
 
 
+def find_in_holder(
+    conn: sqlite3.Connection, save_id: str, item_id: str, holder_kind: str, holder_id: str
+) -> str | None:
+    """Instance of ``item_id`` that a holder has, directly or inside its containers (the
+    least nested one)."""
+    row = conn.execute(
+        """
+        WITH RECURSIVE held(instance_id, item_id, depth) AS (
+            SELECT instance_id, item_id, 1 FROM Item_Instances
+            WHERE save_id = :save AND holder_kind = :kind AND holder_id = :holder
+            UNION
+            SELECT i.instance_id, i.item_id, held.depth + 1 FROM Item_Instances i
+            JOIN held ON i.holder_kind = 'instance' AND i.holder_id = held.instance_id
+            WHERE i.save_id = :save AND held.depth < :deepest
+        )
+        SELECT instance_id FROM held WHERE item_id = :item ORDER BY depth LIMIT 1;
+        """,
+        {"save": save_id, "kind": holder_kind, "holder": holder_id, "item": item_id, "deepest": MAX_NEST_DEPTH + 1},
+    ).fetchone()
+    return row[0] if row else None
+
+
 def _would_cycle(
     conn: sqlite3.Connection,
     instance_id: str,

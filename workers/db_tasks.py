@@ -35,6 +35,13 @@ def _entity_items(db_path: str, save_id: str, entity_id: str) -> list[dict]:
     inventory = _service("inventory")
     return inventory.entity_items(db_path, save_id, entity_id) if inventory is not None else []
 
+
+def _timeline(db_path: str, save_id: str) -> list[dict]:
+    """Timeline rows, from the axiom.time mod (none when it is off)."""
+    time_service = _service("time")
+    return time_service.timeline(db_path, save_id) if time_service is not None else []
+
+
 class TaskSignals(QObject):
     """Signals for QRunnable tasks."""
     result = Signal(object)
@@ -858,12 +865,7 @@ class LoadTimelineTask(BaseDbTask):
         self.save_id = save_id
 
     def execute(self) -> list[dict]:
-        with get_connection(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT turn_id, in_game_time, description FROM Timeline WHERE save_id = ? ORDER BY turn_id DESC;",
-                (self.save_id,)
-            ).fetchall()
-            return [dict(r) for r in rows]
+        return _timeline(self.db_path, self.save_id)
 
 
 class DeleteEntityTask(BaseDbTask):
@@ -976,13 +978,7 @@ class LoadFullGameStateTask(BaseDbTask):
                 inventory_map[eid] = inv
         
         # 2. Load Timeline
-        timeline_list = []
-        with get_connection(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT turn_id, in_game_time, description FROM Timeline WHERE save_id = ? ORDER BY turn_id DESC;",
-                (self.save_id,)
-            ).fetchall()
-            timeline_list = [dict(r) for r in rows]
+        timeline_list = _timeline(self.db_path, self.save_id)
 
         return stats_list, inventory_map, timeline_list
 

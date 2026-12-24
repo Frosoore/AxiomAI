@@ -17,6 +17,7 @@ import sqlite3
 from mods.axiom.inventory.inventory import (
     _holder_exists,
     _slug_item_id,
+    find_in_holder,
     add_item,
     ensure_item_definition,
     format_inventory_prompt,
@@ -138,7 +139,9 @@ def validate_inventory_change(
         if action == "move":
             if container_target:
                 cid = _slug_item_id(container_target)
-                row = conn.execute(
+                # The container of the same character first, then any other.
+                found = find_in_holder(conn, save_id, cid, holder_kind, holder_id)
+                row = (found,) if found else conn.execute(
                     "SELECT instance_id FROM Item_Instances "
                     "WHERE save_id = ? AND (instance_id = ? OR item_id = ?);",
                     (save_id, container_target, cid),
@@ -213,15 +216,12 @@ def validate_inventory_change(
                 return False, f"Inventory nest exceeds {MAX_NEST_DEPTH} levels."
             if container_target and holder_kind != "instance":
                 cid = _slug_item_id(container_target)
-                existing = conn.execute(
-                    "SELECT instance_id FROM Item_Instances "
-                    "WHERE save_id = ? AND item_id = ? AND holder_kind = ? AND holder_id = ? "
-                    "LIMIT 1;",
-                    (save_id, cid, holder_kind, holder_id),
-                ).fetchone()
+                existing = find_in_holder(conn, save_id, cid, holder_kind, holder_id)
                 if existing:
+                    if _depth_of(conn, "instance", existing, save_id=save_id) + 1 > MAX_NEST_DEPTH:
+                        return False, f"Inventory nest exceeds {MAX_NEST_DEPTH} levels."
                     change["holder_kind"] = "instance"
-                    change["holder_id"] = existing[0]
+                    change["holder_id"] = existing
                 else:
                     change["_pending_container"] = {
                         "item_id": cid,
@@ -233,15 +233,10 @@ def validate_inventory_change(
         elif action == "remove":
             if container_target and holder_kind != "instance":
                 cid = _slug_item_id(container_target)
-                cont_row = conn.execute(
-                    "SELECT instance_id FROM Item_Instances "
-                    "WHERE save_id = ? AND item_id = ? AND holder_kind = ? AND holder_id = ? "
-                    "LIMIT 1;",
-                    (save_id, cid, holder_kind, holder_id),
-                ).fetchone()
-                if cont_row:
+                container = find_in_holder(conn, save_id, cid, holder_kind, holder_id)
+                if container:
                     holder_kind = "instance"
-                    holder_id = cont_row[0]
+                    holder_id = container
                     change["holder_kind"] = holder_kind
                     change["holder_id"] = holder_id
                 else:
@@ -305,7 +300,6 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
             if tid >= 1:
                 if inventory_at(conn, sid, tid - 1) is None:
                     snapshot_inventory(conn, sid, tid - 1)
-            created_containers: dict[tuple[str, str, str], str] = {}
             failures: list[str] = []
             for ch, clean_change in valid_changes:
                 action = ch.get("action")
@@ -316,8 +310,10 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                 try:
                     pending = ch.pop("_pending_container", None)
                     if pending:
-                        ckey = (pending["holder_kind"], pending["holder_id"], pending["item_id"])
-                        inst = created_containers.get(ckey)
+                        # Maybe added by an earlier change of this turn.
+                        inst = find_in_holder(
+                            conn, sid, pending["item_id"], pending["holder_kind"], pending["holder_id"]
+                        )
                         if inst is None:
                             inst = add_item(
                                 conn,
@@ -329,12 +325,11 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                                 name=pending["name"],
                                 is_container=True,
                             )
-                            created_containers[ckey] = inst
                         holder_kind, holder_id = "instance", inst
                         ch["holder_kind"] = holder_kind
                         ch["holder_id"] = holder_id
                     if action == "add":
-                        added_inst = add_item(
+                        add_item(
                             conn,
                             sid,
                             item_id,
@@ -344,8 +339,6 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
                             name=str(ch.get("name") or ""),
                             is_container=bool(ch.get("is_container")),
                         )
-                        if ch.get("is_container") and added_inst:
-                            created_containers[(holder_kind, holder_id, str(item_id))] = added_inst
                     elif action == "remove":
                         remove_item(
                             conn,

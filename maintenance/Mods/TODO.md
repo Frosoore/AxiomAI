@@ -30,8 +30,8 @@
 - [ ] Statut de `Multiplayer/` (fini ou gelé)
 
 ## Phase 0 — Assainir le moteur
-- [~] 0a. Harnais golden (`axiom/testing/golden_harness.py`, `tests/test_golden_step.py`) [TICKET-112, TICKET-114] : clés de scénario alignées (`"modifiers"`, `"session_lore"`), toutes les tables runtime peuplées et mutées à T9–T10 (`Facts`, `Observations`, `Mental_Models`, `Active_Modifiers`, `Mod_KV`, `Snapshots`, `Fired_Scheduled_Events`), fork mi-partie + rewind T8 + pack/unpack `.axiomsave` diff nul, contrôle positif sur le test d'époque, comparaison insensible à la casse (Lot 7)
-  - [ ] Faire produire Facts/Observations/Mental_Models/Mod_KV/événements planifiés par des tours scriptés (aujourd'hui insérés à la main) et asserter l'imbrication d'objets (audit 2026-12-18)
+- [x] 0a. Harnais golden (`axiom/testing/golden_harness.py`, `tests/test_golden_step.py`) [TICKET-112, TICKET-114] : clés de scénario alignées (`"modifiers"`, `"session_lore"`), toutes les tables runtime peuplées et mutées à T9–T10 (`Facts`, `Observations`, `Mental_Models`, `Active_Modifiers`, `Mod_KV`, `Snapshots`, `Fired_Scheduled_Events`), fork mi-partie + rewind T8 + pack/unpack `.axiomsave` diff nul, contrôle positif sur le test d'époque, comparaison insensible à la casse (Lot 7)
+  - [x] Faire produire Facts/Observations/Mental_Models/Mod_KV/événements planifiés par des tours scriptés (aujourd'hui insérés à la main) et asserter l'imbrication d'objets (audit 2026-12-18)
 - [x] 0b. Fin de tour unique & routes Web (`axiom/session.py`, `main_web.py`, `web/app.js`) :
   - [x] Code mort de `_handle_memory_fact_mutation`, `_handle_memory_belief_mutation` et `_handle_memory_model_mutation` dans `main_web.py:356-495` désindenté hors du `except ImportError` [TICKET-121]
   - [x] Route `/api/session/inventory/move` compatible avec `dest_holder_kind` / `dest_holder_id` [TICKET-122]
@@ -51,11 +51,11 @@
   - [x] Dans `resolver.py`, vérification de `version_satisfies` sur les dépendances virtuelles (`provides`) et correction du repli `~=1` (`api.py`)
 - [x] Registre exclusif / chaîne / collecte & ordre utilisateur [K3] : `user_order` respecté pour `registry.set_mod_order`, `set_patch_mod_order` et `compute_exclusive_conflicts`
 - [x] Hooks — appelés, isolation par mod fautif [K5, K6] (nettoyage de `sys.modules` sur échec d'`exec_module`)
-- [~] `ModContext`, désactivation à chaud & bootstrap unique [K7, K11] : `MainWindow` utilise `get_kernel_registry()` ; route `POST /api/mods/toggle` implémentée dans `main_web.py` (refusée pendant un tour, Lot 16)
-  - [ ] Activation à chaud des mods de données/hooks (D-5, TICKET-134)
-- [~] Stockage par politiques (`ctx.store`, table noyau `Mod_KV`, `[storage]` lu) [K9, TICKET-115]
-  - [ ] Politique `events` (réducteurs, DOC §10.2) : déclarée mais sans effet (TICKET-132)
-- [ ] Hooks hors tour `on_state_edited` / `on_narrative_edited` (DOC §6.1, TICKET-133)
+- [x] `ModContext`, désactivation à chaud & bootstrap unique [K7, K11] : `MainWindow` utilise `get_kernel_registry()` ; route `POST /api/mods/toggle` implémentée dans `main_web.py` (refusée pendant un tour, Lot 16)
+  - [x] Activation à chaud des mods de données/hooks (D-5, TICKET-134)
+- [x] Stockage par politiques (`ctx.store`, table noyau `Mod_KV`, `[storage]` lu) [K9, TICKET-115]
+  - [x] Politique `events` (réducteurs, DOC §10.2) : déclarée mais sans effet (TICKET-132)
+- [x] Hooks hors tour `on_state_edited` / `on_narrative_edited` (DOC §6.1, TICKET-133)
 - [x] Modpack enregistré dans la save et les exports (`.axiomsave` / `modpack.json`) [K10] : `session.modpack_warning` affiché dans `axiom/cli/play.py`, `STATE_NEXT_LAUNCH` inclus dans `get_active_modpack()` (Lot 2)
 - [x] Mode sans échec [K8] : texte d'aide `--safe-mode` corrigé dans `axiom/cli/main.py:61`
 - [x] CLI `axiom mods` utilisable sans UI [K13, K14]
