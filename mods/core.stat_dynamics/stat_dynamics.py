@@ -301,6 +301,11 @@ QUESTIONS (answer in order):
    story decision (a meter that builds, fades, heals, or wears off).
    Lasting = cash, reputation, location, identity, inventory-like scores,
    flags that only change when the plot changes them.
+   A stock that is used up and must be found again (air, water, food, fuel,
+   battery, ammunition, days left) is lasting too, even if the note says it
+   runs down with time: the engine would REFILL it by itself.
+   Not so for what a body gives back with rest (energy, stamina, mana,
+   vitality): temporary, kind heal.
 2. If temporary: kind.
    heal     = drifts back toward a resting point (injury closing, vitality
               returning, fatigue fading).

@@ -338,6 +338,18 @@ def _populate_preview_path(uni_path: str) -> Path:
     return paths.get_app_cache_dir() / "populate_preview" / f"{name}.db"
 
 
+def _definition_diff(before_db: "str | Path", after_db: "str | Path") -> str:
+    """What the proposal adds and changes, as text."""
+    import tempfile
+    from axiom.decompile import decompile_universe
+    from axiom.library import diff_source_trees
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        trees = [Path(tmp) / "before", Path(tmp) / "after"]
+        for db, tree in zip((before_db, after_db), trees):
+            decompile_universe(db, tree)
+        return "\n".join(d["diff"] for d in diff_source_trees(*trees))
+
+
 def _copy_db(source: Path, target: Path) -> None:
     """Copy a database with its last writes (a plain file copy misses the `-wal`)."""
     import sqlite3
@@ -2942,7 +2954,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             try:
                 cfg = load_config()
                 from axiom.session import resolve_llm_backend
-                from axiom.populate import POPULATE_TARGETS
+                from axiom.populate import POPULATE_TARGETS, ordered_targets
                 
                 # Build target functions
                 llm = resolve_llm_backend(cfg)
@@ -2958,25 +2970,23 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
                 pop_mode = "custom" if (prompt or "").strip() else "auto"
                 custom_text = (prompt or "").strip() or None
-                ran = 0
-                for t in targets:
+                counts = {}
+                for t in ordered_targets(targets):
                     func = POPULATE_TARGETS.get(t)
                     if func:
-                        func(temp_db, mode=pop_mode, custom_text=custom_text, llm=llm)
-                        ran += 1
-                if ran == 0:
+                        counts[t] = func(temp_db, mode=pop_mode, custom_text=custom_text, llm=llm)
+                if not counts:
                     self.send_error_json(400, f"No valid populate targets in {targets!r}")
                     return
 
                 if preview:
-                    diff_text = f"Proposed edits for {', '.join(targets)} staged in temporary schema. Click Apply to commit."
-                    self.send_json({"status": "success", "diff": diff_text})
+                    self.send_json({"status": "success", "counts": counts, "diff": _definition_diff(db_path, temp_db)})
                 else:
                     # Save and decompile if folder
                     if is_folder:
                         from axiom.library import sync_source_from_db
                         sync_source_from_db(str(db_path), uni_path)
-                    self.send_json({"status": "success"})
+                    self.send_json({"status": "success", "counts": counts})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 

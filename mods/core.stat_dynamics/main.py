@@ -17,7 +17,7 @@ import uuid
 from typing import Any
 
 from axiom.db_helpers import load_defined_stat_names, load_entity_meta, resolve_entity_id
-from axiom.events import resolve_stat_key
+from axiom.events import resolve_stat_key, stat_key_aliases_from_definitions
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
 from axiom.schema import get_connection
@@ -126,6 +126,8 @@ def _arbitrate_modifiers(ctx: Any) -> None:
         return
     defined = load_defined_stat_names(ctx.db_path)
     meta = load_entity_meta(ctx.db_path)
+    with get_connection(ctx.db_path) as conn:
+        aliases = stat_key_aliases_from_definitions(conn)
     # Active_Modifiers.entity_id has FOREIGN KEY REFERENCES Entities(entity_id):
     # only entities actually present in Entities (i.e. `meta`) can hold modifiers,
     # never synthetic State_Cache-only placeholders such as an absent "player".
@@ -134,7 +136,7 @@ def _arbitrate_modifiers(ctx: Any) -> None:
         if not isinstance(mod, dict):
             continue
         entity_id = resolve_entity_id(mod.get("entity_id", ""), ctx.all_stats, meta)
-        stat_key = resolve_stat_key(str(mod.get("stat_key", "")), ctx.all_stats.get(entity_id, {}))
+        stat_key = resolve_stat_key(str(mod.get("stat_key", "")), ctx.all_stats.get(entity_id, {}), aliases)
         if mod.get("clear"):
             if not entity_id or not stat_key:
                 getattr(ctx, "queue_data_error", ctx.queue_correction)("Modifier clear missing entity_id or stat_key")

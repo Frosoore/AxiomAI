@@ -595,11 +595,11 @@ class PreviewPopulateTask(BaseDbTask):
         self.custom_text = custom_text
 
     def execute(self) -> dict:
-        from axiom.populate import POPULATE_TARGETS
+        from axiom.populate import POPULATE_TARGETS, ordered_targets
 
         def mutate(tmp_db: str) -> dict:
             counts: dict[str, object] = {}
-            for target in self.targets:
+            for target in ordered_targets(self.targets):
                 if self.cancel_event.is_set():
                     raise GenerationCancelled("Populate preview annulé.")
                 fn = POPULATE_TARGETS.get(target)

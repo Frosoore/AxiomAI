@@ -72,8 +72,10 @@ def test_populate_stats_idempotent(db):
 
 
 def test_populate_rules_idempotent(db):
+    assert pop.populate_stats(db, llm=_FakeLLM({"stats": [{"name": "Santé", "parameters": {"min": 0, "max": 100}}]})) == 1
     llm = _FakeLLM({"rules": [
-        {"rule_id": "r1", "priority": 5, "conditions": {"a": 1}, "actions": [{"x": 2}]},
+        {"rule_id": "r1", "priority": 5, "conditions": [{"stat": "santé", "comparator": "<=", "value": "20"}],
+         "actions": [{"type": "stat_change", "stat": "Santé", "delta": 1}]},
     ]})
     assert pop.populate_rules(db, llm=llm) == 1
     assert pop.populate_rules(db, llm=llm) == 0

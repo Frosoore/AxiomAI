@@ -33,7 +33,7 @@ def known_in_play(db_path: str, save_id: str) -> list[dict]:
     except (sqlite3.Error, FileNotFoundError):
         return []
     latest = {str(row["name"]).strip().lower(): dict(row) for row in learnt}  # as the narrator is told
-    return list(latest.values()) + [
+    return [{**entry, "category": "Learnt in play"} for entry in latest.values()] + [
         {"category": category, "name": row["name"], "content": row["description"]}
         for category, rows in (("Characters", people), ("Places", places))
         for row in rows if (row["description"] or "").strip()

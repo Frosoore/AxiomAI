@@ -45,7 +45,7 @@ def test_populate_survives_wrong_values_and_the_universe_still_compiles(universe
         {"location_id": "town", "name": "Town", "parent_id": "nowhere"},
     ], "connections": [{"source_id": "inn", "target_id": "town", "distance_km": None}]}))
     db = str(compile_universe(universe, force=True))
-    assert dict(_rows(db, "SELECT event_id, trigger_minute FROM Scheduled_Events")) == {"eclipse": 0, "feast": 120}
+    assert dict(_rows(db, "SELECT event_id, trigger_minute FROM Scheduled_Events")) == {"feast": 120}  # "day 3" would fire at once
     assert _rows(db, "SELECT name, description FROM Entities") == [("Zed", "")]
     assert dict(_rows(db, "SELECT location_id, parent_id FROM Locations")) == {"inn": "town", "town": None}
 

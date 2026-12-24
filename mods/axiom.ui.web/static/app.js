@@ -4165,6 +4165,10 @@ async function triggerPopulate(previewOnly) {
     if (res.ok) {
       const data = await res.json();
       logBox.textContent += 'Generation complete!\n';
+      Object.entries(data.counts || {}).forEach(([target, made]) => {
+        const n = made && typeof made === 'object' ? `${made.added_locs} places, ${made.added_conns} ways` : Number(made);
+        logBox.textContent += n ? `  ${target}: ${n}\n` : `  ${target}: nothing new\n`;
+      });
       if (previewOnly) {
         renderColoredDiff(document.getElementById('diff-content'), data.diff || 'No changes proposed.');
         openModal('modal-diff');

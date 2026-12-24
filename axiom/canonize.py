@@ -239,7 +239,8 @@ def canonize_story(
     with get_connection(universe_db) as conn:
         existing_entities = [str(r[0]) for r in conn.execute(
             "SELECT name FROM Entities WHERE is_active = 1;")]
-        existing_lore = [str(r[0]) for r in conn.execute("SELECT name FROM Lore_Book;")]
+        existing_lore = [str(r[0]) for r in conn.execute(
+            "SELECT name FROM Lore_Book UNION ALL SELECT name FROM Locations;")]
         row = conn.execute(
             "SELECT value FROM Universe_Meta WHERE key = 'global_lore';").fetchone()
         global_lore = row[0] if row else ""

@@ -56,8 +56,17 @@ RULES you must NEVER break:
 - Do NOT reference the current situation, the player's choices, or recent events.
 - ONLY state facts that are explicitly established in the lore excerpts provided.
 - If the answer is not in the provided lore, say so plainly.
+- You are read by the PLAYER, who has not found the secrets yet. What the lore calls secret, hidden, unknown to the \
+public or known to a few (a true identity, a hidden motive, what someone conceals, the cause of a mystery) is never told \
+nor hinted at: give what people of this world commonly know, and to a question about a secret answer that it is not known.
+  Exception: what stands under "Learnt in play", which the player already knows.
 - Answers must be cold, concise, and encyclopedic — no dramatic flair.\
 """
+
+_POPULATE_COMMON = """\
+LANGUAGE: write every name, title and text in the language of the instruction, else of the world lore.
+COHERENCE: reuse the names, places and facts of the universe exactly as written; never contradict them, \
+never give a second name to something that has one."""
 
 POPULATE_SYSTEM_PROMPT: str = """\
 You are a deterministic extraction and generation engine.
@@ -72,6 +81,8 @@ CRITICAL RULES:
 6. STATS RESTRICTION: You MUST ONLY use stat keys provided in the 'AVAILABLE STATS' list. 
    If a stat is not in that list, IT DOES NOT EXIST. Do not invent it.
    If the list is empty, the 'stats' object MUST be empty {}.
+7. One entry per person: an alias, a true name or a title of someone already known is not a new character. Only \
+who can be met today: not the dead, not a pact, a place or an event.
 """
 
 POPULATE_LORE_SYSTEM_PROMPT = """\
@@ -83,7 +94,9 @@ CRITICAL RULES:
 2. DO NOT write any conversational text.
 3. category must be one of: 'General', 'Faction', 'Location', 'Character', 'Magic', or a logical custom category.
 4. Focus on consistency with the existing global lore and themes.
-5. Provide rich, evocative content for each entry.
+5. Content: 60 to 120 words of facts a narrator can play with (who, where, what they want, what is hidden), \
+not atmosphere.
+6. 4 to 6 entries, on different subjects, starting with what the lore names without explaining it.
 """
 
 POPULATE_STATS_SYSTEM_PROMPT = """\
@@ -95,6 +108,12 @@ CRITICAL RULES:
 2. value_type must be strictly 'numeric' or 'categorical'.
 3. For 'numeric', provide 'min' and 'max' in parameters.
 4. For 'categorical', provide a list of 'options' in parameters.
+5. Every stat is kept separately for EACH character, the player first: choose what one person has, feels or \
+owns, not the state of the world, and never something about one named person.
+6. The narrator wounds, tires and pays the player: unless the world has no use for it, include the physical \
+condition (0 = dying) and the money, counted in the currency of the world (min 0, no max).
+7. 4 to 6 stats in all, existing ones included, each one likely to move during play and without overlap. \
+Return an empty list when nothing is missing.
 """
 
 POPULATE_RULES_SYSTEM_PROMPT = """\
@@ -104,7 +123,16 @@ Your task is to create deterministic game rules that trigger based on entity sta
 CRITICAL RULES:
 1. Respond ONLY with a ~~~json ... ~~~ fenced block.
 2. Use existing stat names provided.
-3. Actions should be logical consequences (e.g., if Health <= 0, then set Status to 'Dead').
+3. A clause compares a stat with a value of ITS OWN scale. A stat with options accepts only == or !=, \
+with one of its options.
+4. A rule is checked after each turn, and acts again as long as its conditions hold: a "stat_change" is \
+repeated every turn, so keep it small.
+5. "set_status" writes a short label on the character, and "back_to" is the label \
+it takes once the conditions no longer hold (the ordinary state).
+6. A rule marks a threshold that play may reach later, never the ordinary state of a character at the start. \
+Two rules must not trigger each other.
+7. 3 to 6 rules, each on a turning point the player will feel. \
+Never lower the very stat whose fall fires the rule.
 """
 
 POPULATE_EVENTS_SYSTEM_PROMPT = """\
@@ -113,7 +141,13 @@ Your task is to schedule interesting world events at specific times.
 
 CRITICAL RULES:
 1. Respond ONLY with a ~~~json ... ~~~ fenced block.
-2. Trigger minutes are absolute (e.g., 480 for 8:00 AM).
+2. trigger_minute counts the minutes since the story started (1440 per day), NOT the hour of the clock: \
+work it out from the clock of the start.
+3. The player is free, may be anywhere and may have changed everything: an event is something the world does \
+on its own (weather, arrivals, news, deadlines, moves of a faction). Never write what the player does, sees or \
+where they are, nor a scene that needs a given character to be in a given place.
+4. Spread them: a first one within a few hours, two or three in the first three days, the others over the \
+following two weeks, each raising the stakes. 4 to 6 events.
 """
 
 POPULATE_META_SYSTEM_PROMPT = """\
@@ -122,7 +156,14 @@ Your task is to refine or generate the foundational metadata for a game universe
 
 CRITICAL RULES:
 1. Respond ONLY with a ~~~json ... ~~~ fenced block.
-2. Generate a compelling name, foundational lore, and a welcoming first message.
+2. universe_name: keep the current name, unless the instruction asks for another one.
+3. global_lore: the facts the whole game rests on (place, time, powers, what is at stake, what is hidden). \
+Name the two to four people or groups that matter. Keep every fact already written.
+4. The player's character is a free person whose name the player chooses: never name them, never make \
+them one of the characters of the lore.
+5. first_message: 80 to 150 words, to "you", in a precise place at a precise hour; something happens that \
+calls for an answer, and it stops there, without deciding anything for the player.
+6. start_time: the hour of that first message, as "HH:MM".
 """
 
 def build_populate_meta_prompt(
@@ -142,13 +183,14 @@ def build_populate_meta_prompt(
         "  \"universe_name\": \"<CATCHY_NAME>\",\n"
         "  \"global_lore\": \"<FOUNDATIONAL_CONTEXT_FOR_AI>\",\n"
         "  \"system_prompt\": \"<AI_NARRATOR_INSTRUCTIONS>\",\n"
-        "  \"first_message\": \"<INTRO_TEXT_FOR_PLAYER>\"\n"
+        "  \"first_message\": \"<INTRO_TEXT_FOR_PLAYER>\",\n"
+        "  \"start_time\": \"<HH:MM>\"\n"
         "}\n"
         "~~~\n\n"
-        f"CURRENT METADATA:\n{json.dumps(current_meta, indent=2)}"
+        f"CURRENT METADATA:\n{json.dumps(current_meta, indent=2, ensure_ascii=False)}"
     )
     return [
-        {"role": "system", "content": POPULATE_META_SYSTEM_PROMPT},
+        {"role": "system", "content": f"{POPULATE_META_SYSTEM_PROMPT}\n{_POPULATE_COMMON}"},
         {"role": "user", "content": user_content},
     ]
 
@@ -186,7 +228,7 @@ def build_populate_stats_prompt(
         "~~~"
     )
     return [
-        {"role": "system", "content": POPULATE_STATS_SYSTEM_PROMPT},
+        {"role": "system", "content": f"{POPULATE_STATS_SYSTEM_PROMPT}\n{_POPULATE_COMMON}"},
         {"role": "user", "content": user_content},
     ]
 
@@ -197,13 +239,14 @@ def build_populate_rules_prompt(
     custom_instruction: str | None = None
 ) -> list[LLMMessage]:
     """Assemble the prompt for the 'Populate' Rules generator."""
-    task_desc = "Create logic rules (e.g. 'If Health <= 0 then Status = Dead')."
+    task_desc = "Create the rules of this world."
     if custom_instruction:
         task_desc = f"GENERATE rules based on this instruction: {custom_instruction}"
 
     user_content = (
         f"WORLD LORE:\n{global_lore}\n\n"
-        f"AVAILABLE STATS: {', '.join(stat_names)}\n\n"
+        "AVAILABLE STATS:\n" + "\n".join(stat_names) + "\n\n"
+        + ("EXISTING RULES (do not repeat them):\n" + "\n".join(existing_rules) + "\n\n" if existing_rules else "") +
         f"TASK: {task_desc}\n"
         "~~~json\n"
         "{\n"
@@ -214,11 +257,12 @@ def build_populate_rules_prompt(
         "      \"conditions\": {\n"
         "        \"operator\": \"AND\",\n"
         "        \"clauses\": [\n"
-        "          {\"stat\": \"Health\", \"comparator\": \"<=\", \"value\": \"0\"}\n"
+        "          {\"stat\": \"<EXACT_STAT_NAME>\", \"comparator\": \"<=\", \"value\": 20}\n"
         "        ]\n"
         "      },\n"
         "      \"actions\": [\n"
-        "        {\"type\": \"stat_set\", \"stat\": \"Status\", \"value\": \"Dead\"}\n"
+        "        {\"type\": \"set_status\", \"stat\": \"Condition\", \"value\": \"<SHORT_LABEL>\", \"back_to\": \"<ORDINARY_LABEL>\"},\n"
+        "        {\"type\": \"stat_change\", \"stat\": \"<EXACT_STAT_NAME>\", \"delta\": -2}\n"
         "      ]\n"
         "    }\n"
         "  ]\n"
@@ -226,7 +270,7 @@ def build_populate_rules_prompt(
         "~~~"
     )
     return [
-        {"role": "system", "content": POPULATE_RULES_SYSTEM_PROMPT},
+        {"role": "system", "content": f"{POPULATE_RULES_SYSTEM_PROMPT}\n{_POPULATE_COMMON}"},
         {"role": "user", "content": user_content},
     ]
 
@@ -236,12 +280,13 @@ def build_populate_events_prompt(
     custom_instruction: str | None = None
 ) -> list[LLMMessage]:
     """Assemble the prompt for the 'Populate' Events generator."""
-    task_desc = "Schedule world events (e.g. 'The Festival of Lights' at minute 1200)."
+    task_desc = "Schedule world events."
     if custom_instruction:
         task_desc = f"GENERATE events based on this instruction: {custom_instruction}"
 
     user_content = (
         f"WORLD LORE:\n{global_lore}\n\n"
+        + ("EVENTS ALREADY PLANNED (do not repeat them):\n" + "\n".join(existing_events) + "\n\n" if existing_events else "") +
         f"TASK: {task_desc}\n"
         "~~~json\n"
         "{\n"
@@ -249,14 +294,14 @@ def build_populate_events_prompt(
         "    {\n"
         "      \"title\": \"<EVENT_TITLE>\",\n"
         "      \"description\": \"<WHAT_HAPPENS>\",\n"
-        "      \"trigger_minute\": 600\n"
+        "      \"trigger_minute\": <NUMBER>\n"
         "    }\n"
         "  ]\n"
         "}\n"
         "~~~"
     )
     return [
-        {"role": "system", "content": POPULATE_EVENTS_SYSTEM_PROMPT},
+        {"role": "system", "content": f"{POPULATE_EVENTS_SYSTEM_PROMPT}\n{_POPULATE_COMMON}"},
         {"role": "user", "content": user_content},
     ]
 
@@ -266,6 +311,7 @@ def build_populate_prompt(
     existing_entities: list[str],
     stat_defs: list[dict] = None,
     custom_instruction: str | None = None,
+    places: dict[str, str] | None = None,
 ) -> list[LLMMessage]:
     """Assemble the prompt for the 'Populate' entity generator.
 
@@ -274,6 +320,7 @@ def build_populate_prompt(
         existing_entities: List of already defined entity names to skip.
         stat_defs: List of available Stat_Definitions.
         custom_instruction: Optional user-provided instruction for generation.
+        places: Places of the map (id -> name), where a character can be.
 
     Returns:
         list[LLMMessage] for the LLM.
@@ -295,7 +342,17 @@ def build_populate_prompt(
 
     task_desc = "Extract NEW unique NPCs or factions from the lore context below."
     if custom_instruction:
-        task_desc = f"GENERATE new unique NPCs or factions based on this instruction: {custom_instruction}"
+        task_desc = (
+            "GENERATE the characters (NPCs) and factions of this world. The LORE and the LORE BOOK of the context name "
+            "people and groups who do not exist in the game yet: create EACH of them first, under that very name, the "
+            "leading ones included. Then add others until the player has 4 to 8 people to meet, each with something "
+            f"they want and something they hide. Based on this instruction: {custom_instruction}"
+        )
+
+    where = ""
+    if places:
+        stats_info += "\n\n=== PLACES (id: name) ===\n" + "\n".join(f"- {i}: {n}" for i, n in list(places.items())[:60])
+        where = "      \"location_id\": \"<ID OF THE PLACE WHERE THIS CHARACTER USUALLY IS, FROM PLACES>\",\n"
 
     user_content = (
         f"{stats_info}\n\n"
@@ -314,6 +371,7 @@ def build_populate_prompt(
         "      \"name\": \"<NAME_HERE>\",\n"
         "      \"entity_type\": \"<npc_OR_faction>\",\n"
         "      \"description\": \"<CONCISE_ROLE_DESCRIPTION>\",\n"
+        f"{where}"
         "      \"stats\": {\n"
         "        \"<EXACT_STAT_NAME>\": \"<LOGICAL_VALUE>\"\n"
         "      }\n"
@@ -325,9 +383,29 @@ def build_populate_prompt(
     )
 
     return [
-        {"role": "system", "content": POPULATE_SYSTEM_PROMPT},
+        {"role": "system", "content": f"{POPULATE_SYSTEM_PROMPT}\n{_POPULATE_COMMON}"},
         {"role": "user", "content": user_content},
     ]
+
+def build_populate_player_prompt(world: str, stat_lines: list[str], wants_place: bool) -> list[LLMMessage]:
+    """The place and the stats the player's character starts with."""
+    place = '  "location_id": "<ID FROM PLACES>",\n' if wants_place else ""
+    stats = "STATS TO FILL:\n" + "\n".join(stat_lines) + "\n\n" if stat_lines else ""
+    return [
+        {"role": "system", "content": (
+            "You set the starting point of the player's character in a role-playing game.\n"
+            "1. Respond ONLY with a ~~~json ... ~~~ fenced block.\n"
+            "2. location_id: the most precise place where the opening of the story happens.\n"
+            "3. stats: one value for EACH stat to fill, inside its scale. The character is an ordinary person in good "
+            "shape: health and calm high, but room to lose and to gain everywhere; what the story builds up (fear, "
+            "suspicion, progress, renown) starts low. The opening of the story wins when it says otherwise."
+        )},
+        {"role": "user", "content": (
+            f"{world}\n\n{stats}~~~json\n{{\n{place}"
+            '  "stats": {"<EXACT_STAT_NAME>": "<VALUE>"}\n}\n~~~'
+        )},
+    ]
+
 
 def build_populate_lore_prompt(
     global_lore: str,
@@ -362,7 +440,7 @@ def build_populate_lore_prompt(
     )
 
     return [
-        {"role": "system", "content": POPULATE_LORE_SYSTEM_PROMPT},
+        {"role": "system", "content": f"{POPULATE_LORE_SYSTEM_PROMPT}\n{_POPULATE_COMMON}"},
         {"role": "user", "content": user_content},
     ]
 
@@ -436,7 +514,10 @@ POPULATE_MAP_SYSTEM_PROMPT = (
     "3. If a name is not specified or obvious, use the SCALE name as the default name (e.g., 'City', 'Universe').\n"
     "4. For each connection: 'source_id', 'target_id', 'distance_km'.\n"
     "5. Ensure the structure is logical and matches the world lore.\n"
-    "6. Use coordinates (x, y) to layout nodes at the SAME level (same parent) in a way that makes sense visually."
+    "6. The player walks from place to place by the connections: every place must be reachable from the others.\n"
+    "7. The map is where the story is PLAYED: include the place of the opening and the ones the lore and the lore book name, "
+    "then 6 to 12 places in all, mostly at the scale one can walk to. At most one or two larger ones above them.\n"
+    "8. Use coordinates (x, y) to layout nodes at the SAME level (same parent) in a way that makes sense visually."
 )
 
 def build_populate_map_prompt(
@@ -478,7 +559,7 @@ def build_populate_map_prompt(
     )
 
     return [
-        {"role": "system", "content": POPULATE_MAP_SYSTEM_PROMPT},
+        {"role": "system", "content": f"{POPULATE_MAP_SYSTEM_PROMPT}\n{_POPULATE_COMMON}"},
         {"role": "user", "content": user_content},
     ]
 
@@ -578,7 +659,10 @@ def build_mini_dico_prompt(
     else:
         sections.append("[No lore excerpts available for this query.]")
 
-    sections.append(f"=== QUESTION ===\n{question}")
+    sections.append(
+        f"=== QUESTION ===\n{question}\n\n(First sort what you are about to say: leave out every part the lore calls secret, "
+        "hidden, forgotten, unknown to the public, on no map or known to a few, and do not say that you left something out.)"
+    )
     user_content = "\n\n".join(sections)
 
     return [

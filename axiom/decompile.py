@@ -391,7 +391,7 @@ def decompile_universe(
             t["name"] = d["name"]
             t["description"] = d["description"]
             t["value_type"] = d["value_type"]
-            params = dict(d.get("parameters") or {})
+            params = {k: v for k, v in (d.get("parameters") or {}).items() if v is not None}  # TOML has no null
             dyn = params.pop("dynamics", None)
             temporary = params.pop("temporary", None)
             if temporary is not None:

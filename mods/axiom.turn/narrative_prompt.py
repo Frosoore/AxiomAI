@@ -355,6 +355,7 @@ def format_stat_definitions_block(stat_definitions: dict[str, dict] | list[dict]
     if not stat_definitions:
         return ""
     items = list(stat_definitions.values()) if isinstance(stat_definitions, dict) else list(stat_definitions)
+    items = list({id(s): s for s in items}.values())  # the mapping holds each stat under its id AND its name
     lines = ["DEFINED STATS & SCALES:"]
     for s in items:
         if not isinstance(s, dict):
@@ -378,6 +379,8 @@ def format_stat_definitions_block(stat_definitions: dict[str, dict] | list[dict]
             scale_str = f" [min {s_min}]"
         elif s_max is not None:
             scale_str = f" [max {s_max}]"
+        elif s.get("value_type") == "categorical" and params.get("options"):
+            scale_str = f" [one of: {', '.join(map(str, params['options']))}]"
 
         desc_part = f": {desc}" if desc else ""
         lines.append(f"- {name}{scale_str}{desc_part}")

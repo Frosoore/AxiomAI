@@ -30,10 +30,19 @@ def _load_rules(db_path: str) -> list[dict[str, Any]]:
         return []
 
 
-def _resolve_stat_key(raw_key: str, entity_stats: dict[str, str]) -> str:
-    """Prefer the entity's authored key (Sample) over a definition id (sample)."""
+def _resolve_stat_key(raw_key: str, entity_stats: dict[str, str], aliases: dict[str, str] | None = None) -> str:
+    """Prefer the entity's authored key (Santé) over a definition id (sante)."""
     from axiom.events import resolve_stat_key
-    return resolve_stat_key(str(raw_key or "").strip(), entity_stats)
+    return resolve_stat_key(str(raw_key or "").strip(), entity_stats, aliases)
+
+
+def _stat_aliases(db_path: str) -> dict[str, str]:
+    from axiom.events import stat_key_aliases_from_definitions
+    from axiom.schema import get_connection
+    if not db_path:
+        return {}
+    with get_connection(db_path) as conn:
+        return stat_key_aliases_from_definitions(conn)
 
 
 # Alias resolution shared with the turn and the other mods (kernel helpers).
@@ -219,6 +228,7 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
     raw_changes = getattr(ctx, "raw_state_changes", None) or []
     defined_stats = _load_defined_stats(db_path) if raw_changes else set()
     entity_meta = _load_entity_meta(db_path) if raw_changes else {}
+    aliases = _stat_aliases(db_path)
     write_batch = getattr(ctx, "write_batch", None)
     save_id = getattr(ctx, "save_id", "")
     turn_id = getattr(ctx, "turn_id", getattr(ctx, "step_id", 0))
@@ -233,7 +243,7 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
         if not isinstance(change, dict):
             continue
         entity_id = _resolve_entity_id(change.get("entity_id", ""), all_stats, entity_meta)
-        stat_key = _resolve_stat_key(change.get("stat_key", ""), all_stats.get(entity_id, {}))
+        stat_key = _resolve_stat_key(change.get("stat_key", ""), all_stats.get(entity_id, {}), aliases)
         change["entity_id"] = entity_id
         change["stat_key"] = stat_key
         delta = change.get("delta")
@@ -384,7 +394,7 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
                         ctx.triggered_rules.append(action)
                         continue
 
-                    stat_key = _resolve_stat_key(stat_key, all_stats.get(target_eid, {}))
+                    stat_key = _resolve_stat_key(stat_key, all_stats.get(target_eid, {}), aliases)
                     payload = {
                         "entity_id": target_eid,
                         "stat_key": stat_key,

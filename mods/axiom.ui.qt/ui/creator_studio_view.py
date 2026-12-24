@@ -519,7 +519,8 @@ class CreatorStudioView(QWidget):
     @Slot(list, str, object, bool)
     def _on_populate_requested(self, tasks: list[str], mode: str, text: str | None,
                                preview: bool = False) -> None:
-        self._pending_ai_tasks = tasks
+        from axiom.populate import ordered_targets
+        self._pending_ai_tasks = ordered_targets(tasks)
         self._pending_ai_mode = mode
         self._pending_ai_text = text
         self._pending_ai_preview = preview
