@@ -28,10 +28,10 @@ _VARIANT_INSTRUCTION = (
     "write prose only, no code fence, JSON block or tool call."
 )
 
-# A trailing JSON block, fenced (~~~json / ```json / ~~~ / ```, closed or not).
-_TRAILING_FENCE = re.compile(r"\s*(?:~~~|```)(?:json)?\s*[\[{].*\Z", re.DOTALL | re.IGNORECASE)
-# An unfenced trailing JSON object that looks like a tool call ({"key": ...).
-_TRAILING_OBJECT = re.compile(r'\s*\{\s*"[^"\n]+"\s*:.*\Z', re.DOTALL)
+# A fenced JSON block (~~~json / ```json / ~~~ / ```), closed or running to the end.
+_FENCED_JSON = re.compile(r"\s*(~~~|```)(?:json)?\s*[\[{].*?(?:\1|\Z)", re.DOTALL | re.IGNORECASE)
+# Start of an unfenced JSON object ({"key": ...).
+_JSON_OBJECT_START = re.compile(r'\{\s*"[^"\n]+"\s*:')
 
 # Mapping verbosité → plafond de tokens (aligné sur l'arbitrator).
 _VERBOSITY_TO_TOKENS = {"short": 300, "balanced": 600, "talkative": 1200}
@@ -41,11 +41,37 @@ _STREAM_FENCE = re.compile(r"(?:~~~|```)\s*(?:json\b|\r?\n\s*[\[{])", re.IGNOREC
 _STREAM_KEEP_TAIL = 14
 
 
+def _object_end(text: str, start: int) -> int:
+    """Index after the brace closing the one at `start`, len(text) if it never closes."""
+    depth, in_string, escaped = 0, False, False
+    for i in range(start, len(text)):
+        char = text[i]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+
 def strip_json_block(text: str) -> str:
-    """Remove a trailing JSON tool-call block (fenced or bare) from narrative prose."""
-    cleaned = _TRAILING_FENCE.sub("", text or "")
-    cleaned = _TRAILING_OBJECT.sub("", cleaned)
-    return cleaned.strip()
+    """Remove the JSON tool-call blocks from narrative prose: the fenced ones, and a bare
+    object ending the text. Braces inside the prose are kept, with what follows them."""
+    cleaned = _FENCED_JSON.sub("", text or "").strip()
+    for match in _JSON_OBJECT_START.finditer(cleaned):
+        if _object_end(cleaned, match.start()) == len(cleaned):
+            return cleaned[:match.start()].strip()
+    return cleaned
 
 
 def _build_variant_prompt(step_context: KernelStepContext, mod_ctx: ModContext) -> list[dict[str, Any]]:
@@ -69,6 +95,7 @@ def _build_variant_prompt(step_context: KernelStepContext, mod_ctx: ModContext) 
         min_p=step_context.min_p,
         dry_multiplier=step_context.dry_multiplier,
         auto_commit=False,
+        is_regeneration=True,
     )
     sections = _collect_prompt_sections(ctx, mod_ctx)
     _add_memory_sections(ctx, sections)

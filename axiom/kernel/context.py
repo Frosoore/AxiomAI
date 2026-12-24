@@ -248,6 +248,10 @@ class ModContext:
         """Fire a hook without safety net: exceptions propagate to this mod."""
         return self._registry.invoke_hook_unguarded(hook_name, *args, **kwargs)
 
+    def invoke_last_hook_unguarded(self, hook_name: str, *args: Any, **kwargs: Any) -> Any:
+        """Same, but only the last mod of the order is called (hooks held by one mod)."""
+        return self._registry.invoke_last_hook_unguarded(hook_name, *args, **kwargs)
+
     def has_hook(self, hook_name: str) -> bool:
         return self._registry.has_hook(hook_name)
 

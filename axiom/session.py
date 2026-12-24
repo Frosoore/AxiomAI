@@ -444,7 +444,7 @@ class Session:
             # Unguarded: the real error of the turn (LLM unreachable, cancellation...)
             # reaches the caller unchanged; contributions of other mods are isolated
             # inside the pipeline itself.
-            self.kernel_registry.invoke_hook_unguarded("axiom.kernel:execute_step", step_context)
+            self.kernel_registry.invoke_last_hook_unguarded("axiom.kernel:execute_step", step_context)
             result = step_context.result
             if result is None:
                 raise RuntimeError(

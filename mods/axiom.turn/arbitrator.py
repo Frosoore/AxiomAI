@@ -161,6 +161,9 @@ class TurnContext:
     raw_inventory_changes: list[dict[str, Any]] = field(default_factory=list)
     raw_modifier_changes: list[dict[str, Any]] = field(default_factory=list)
     db_path: str = ""
+    #: The text of an already played turn is being rewritten: the save holds the effects of
+    #: that turn, which the prompt must not show (see `state_turn_id`).
+    is_regeneration: bool = False
     # Data root of the session (illustrations, vector memory...): None = app default.
     data_root: Any = None
     #: Session's active VectorMemory instance (shared with axiom.rag so custom data_dir stays consistent).
@@ -192,6 +195,11 @@ class TurnContext:
     @turn_id.setter
     def turn_id(self, val: int) -> None:
         self.step_id = val
+
+    @property
+    def state_turn_id(self) -> int:
+        """Last turn whose data may appear in the prompt (the turn before, on regeneration)."""
+        return self.step_id - 1 if self.is_regeneration else self.step_id
 
     @property
     def in_game_minutes_elapsed(self) -> int:
@@ -324,7 +332,7 @@ class ArbitratorEngine:
             system_prompt=universe_system_prompt,
             extras={"axiom.turn:engine": self},
         )
-        registry.invoke_hook_unguarded("axiom.kernel:execute_step", step_context)
+        registry.invoke_last_hook_unguarded("axiom.kernel:execute_step", step_context)
         if step_context.result is None:
             raise RuntimeError(
                 "The turn pipeline ran but produced no result "

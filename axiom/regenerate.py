@@ -140,6 +140,9 @@ def regenerate_variant(
             f"got {type(step_context.result).__name__}."
         )
     narrative_text = step_context.result
+    if not narrative_text.strip():
+        # The current variant stays: an empty one would replace it on screen.
+        raise RuntimeError("The AI returned no text for this variant. Try again.")
 
     with epoch_mgr.guarded_write(captured_epoch) as valid:
         if valid:

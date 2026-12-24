@@ -31,7 +31,10 @@ KERNEL_API: int = 1
 
 # hook name -> what the callback receives / when it is fired
 PUBLIC_HOOKS: dict[str, str] = {
-    "axiom.kernel:execute_step": "Runs a whole step (KernelStepContext). Critical: exceptions propagate.",
+    "axiom.kernel:execute_step": (
+        "Runs a whole step (KernelStepContext). Only the last mod of the order is called (one "
+        "pipeline plays the turn). Critical: exceptions propagate."
+    ),
     "axiom.kernel:regenerate_step": (
         "Writes a new narrative variant of a played step (KernelStepContext, `result` = the text, "
         "a str). Only the last mod of the order is called. Critical: exceptions propagate."

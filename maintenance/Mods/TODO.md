@@ -18,9 +18,9 @@
 - [x] TICKET-101 — tour échoué/annulé : plus de message orphelin (`Session.resolve_tick` + Qt `_on_worker_error`)
 - [x] TICKET-102 — un seul chemin de rewind (Qt compris), `guarded_write` sur la mémoire vivante et vérification d'époque dans `Session._maybe_auto_canonize` après l'appel LLM `canonize_story`
 - [x] TICKET-103 — fork filtré au tour N (`Session_Lore`, `Fired_Scheduled_Events`) et `fork_item_instances` (`mods/axiom.inventory/storage.py`) protégé contre la fuite d'items futurs au tour 0 ou tour N
-- [~] TICKET-104 — `regenerate.py` retrait du schéma de tool-call et strip JSON, injection des `prompt_sections` des mods actifs et support du format de `axiom.minimal_chat`
+- [x] TICKET-104 — `regenerate.py` retrait du schéma de tool-call et strip JSON, injection des `prompt_sections` des mods actifs et support du format de `axiom.minimal_chat`
   - [x] Mode de jeu transmis (Lot 16, TICKET-129)
-  - [ ] Sections construites sur l'état d'avant le tour régénéré (TICKET-129 pt 2)
+  - [x] Sections construites sur l'état d'avant le tour régénéré (TICKET-129 pt 2)
 - [x] TICKET-105 — boucle de correction de l'Arbitre rétablie et persistée dans l'`Event_Log` (rembobinable) [M4]
 - [x] TICKET-088 — le fork copie `Facts`/`Observations`/`Mental_Models` ; `fork_observations` filtre `obs_map` ; `Mental_Models` purge les sources mortes ; `duplicate_save` appelle `execute_external_fork` sur saves séparées
 - [x] TICKET-089 (étendu) — tables runtime des mods exclues des exports définition seule (normaliser la casse dans `export_db_to_axiom`)

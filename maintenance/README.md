@@ -235,5 +235,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `audit-fixes-lot17-a-20` | ✅ | Lots 17–20 (2026-12-22) : corrections post-audit code-first (TICKET-131/135/137/138/139→144) — crashs critiques, fuite FD ChromaDB, persistance/inventaire/regenerate, noyau/patcher/résolveur/mods, sécurité Web/UI Qt/golden ; `tests/test_audit_fixes_lot17_to_lot20.py` (19/19) & 3 lots CI (1 470/1 470 ✅) |
 | `phase-2-tour-hors-noyau` | ✅ | Le tour sort du noyau (2026-12-24) : arbitre, prompt de narration, sections et régénération dans `mods/axiom.turn/`, hook `axiom.kernel:regenerate_step`, contrat `axiom/turn_result.py` |
 | `phase-2-repli-generique` | ✅ | Mods de secours déclarés dans `mod.toml` (`fallback_for`, 2026-12-24) : le chargeur ne nomme plus `axiom.minimal_chat` ni `turn_pipeline` (TICKET-128) |
+| `bugs-regeneration-et-tests` | ✅ | TICKET-129, 138, 148, 149 (2026-12-24) : variante écrite sur l'état d'avant le tour, prose non coupée, un seul pipeline par tour, tests indépendants de leur ordre |
 
 

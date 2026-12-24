@@ -404,7 +404,9 @@ def build_inventory_prompt_section(ctx: Any) -> dict[str, str] | None:
     if not db_path or not save_id:
         return None
     try:
-        tree = load_inventory_tree(db_path, save_id)
+        # A turn being rewritten starts from the inventory it found, not the one it left.
+        at_turn = ctx.state_turn_id if getattr(ctx, "is_regeneration", False) else None
+        tree = load_inventory_tree(db_path, save_id, at_turn)
         id_to_name = getattr(ctx, "id_to_name", None)
         text = format_inventory_prompt(tree, id_to_name)
         if text and text.strip() != "(empty)":

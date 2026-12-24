@@ -55,7 +55,7 @@
 | TICKET-126| **Paquet PyPI `export_engine.py` inutilisable sans `mods/`** (note : la vulnérabilité Zip Slip dans `store.py` est **corrigée** via `safe_extract_zip`, Lots 3 & 9) | ouvert (partiel — S5 PyPI seul restant) |
 | TICKET-127| **Export d'univers `.axiom` sans modpack recommandé/requis** (`axiom/package.py`) | ouvert — intégrité des univers moddés |
 | TICKET-128| **Noyau : `axiom.minimal_chat` et `turn_pipeline` codés en dur dans `loader.py` (~30 occurrences)** — contraire à D2 | ✅ résolu (2026-12-24 : `[ordering] fallback_for`) |
-| TICKET-129| **Regenerate : mode de jeu perdu (toujours `"Normal"`) + état « après le tour » injecté dans la variante** (`axiom/regenerate.py`) | 🔄 partiel — pt 1 corrigé (Lot 16), pt 3 conforme au DOC §6.1, reste pt 2 |
+| TICKET-129| **Regenerate : mode de jeu perdu (toujours `"Normal"`) + état « après le tour » injecté dans la variante** (`axiom/regenerate.py`) | ✅ résolu (2026-12-24 : `TurnContext.state_turn_id` / `is_regeneration` ; inventaire et mémoires lus au tour précédent) |
 | TICKET-130| **Inventaire : événements écrits même quand l'application échoue ; validations multiples du même objet dans un tour** (`mods/axiom.inventory/main.py`) | ✅ résolu (Lot 16) |
 | TICKET-131| **Rewind/fork des croyances : le texte d'une croyance modifiée après N n'est pas restauré** (`observations.py:rollback_observations`) | ✅ résolu (Lots 16 & 18 : texte restauré avec `stale=0`, soft-delete `stale=2` réversible) |
 | TICKET-132| **Politique de stockage `events` (réducteurs, DOC §10.2) acceptée par le manifeste mais non implémentée** | ouvert — spec manquante, non suivie |
@@ -64,7 +64,7 @@
 | TICKET-135| **Web : `/api/mods/toggle` et mutations mémoire non protégés contre un tour en cours** (`main_web.py`) | ✅ résolu (Lots 16 & 20 : 409 `TURN_BUSY` + `ACTIVE_SESSION_LOCK` sur toggle, memory, canonize, inventory/move, memory/extract, mods/action, start) |
 | TICKET-136| **Noyau : DDL et `ensure_*` des tables de mods encore dans `axiom/schema.py` et `storage_registry.py`** (M1 « étanchéité totale » surestimé) | ouvert — à rattacher à TICKET-111 |
 | TICKET-137| **Petits écarts : `temperature == 0.7` écrasée dans `resolve_tick` / `UniversalClient` / `ArbitratorEngine` ; docstring `rollback_inventory`** | ✅ résolu (Lots 16 & 18 : `resolve_tick`, `UniversalClient._get_payload` et `ArbitratorEngine.process_turn` préservent `0.7` explicite) |
-| TICKET-138| **Tests : un faux mod `axiom.minimal_chat` écrit par `test_lot2_k2` reste résolu par l'importeur du noyau pour les tests suivants** (dépendance d'ordre) | ⚠ rouvert (2026-12-24, voir détail) — partiellement corrigé (Lot 17 : `conftest.py` purge les racines `tmp_path` de `_ROOTS` et `sys.modules["mods.*"]`) |
+| TICKET-138| **Tests : un faux mod `axiom.minimal_chat` écrit par `test_lot2_k2` reste résolu par l'importeur du noyau pour les tests suivants** (dépendance d'ordre) | ✅ résolu (2026-12-24 : `conftest.py` rend le jeu de mods, les données déclarées et les clés partagées après chaque test ; 3 ordres tirés au sort passent) |
 | TICKET-139| **Crashs critiques prod : `llm_creator.generate_mod` (JSON déplacé dans `tool_call`), mort Hardcore Qt (`_vector_worker`), Claude Qt Test/Browse (`claude_api_key`)** | ✅ résolu (Lot 17) |
 | TICKET-140| **Fuite massive de descripteurs de fichiers ChromaDB (`RagService._instances` → `Errno 24` à 93 % du lot principal sous `ulimit -n 1024`)** | ✅ résolu (Lot 17 : `VectorMemory.close()`, LRU 16 + éviction `RagService`, cleanup `conftest.py`) |
 | TICKET-141| **Intégrité persistance : perte WAL (`pack_save`/`fork`/`duplicate`/`canonize`), fuite `_pending` living au rewind, entités `runtime` dans `pack_universe`, `Session.fork`+`load`, `State_Cache`, `compile.py`, `regenerate.py`** | ✅ résolu (Lot 18) |
@@ -74,8 +74,8 @@
 | TICKET-145| **Noyau : la décision du Héros (mode Companion) reste dans `Session._get_hero_decision` et `axiom.prompts`** (D1) | ouvert — à rattacher à TICKET-111 |
 | TICKET-146| **Docs API : `docs/api/runtime.md` et `memory.md` documentent des modules qui ne sont plus dans `axiom/`** (`chronicler`, `time_system`, `modifiers`, `facts`…) | ouvert |
 | TICKET-147| **Rechargement d'un mod : les patches d'autres mods sur ses fonctions non `@patchable` sont perdus, mais restent affichés actifs** (`reload_mod_instance`) | ouvert |
-| TICKET-148| **Régénération : une réponse 100 % JSON donne une variante vide et active ; une accolade JSON dans la prose coupe la fin du texte enregistré** (`strip_json_block`) | ouvert — bug joueur |
-| TICKET-149| **Deux pipelines de tour actifs jouent tous les deux le même tour** (`execute_step` appelle tous les mods, le dernier gagne) | ouvert |
+| TICKET-148| **Régénération : une réponse 100 % JSON donne une variante vide et active ; une accolade JSON dans la prose coupe la fin du texte enregistré** (`strip_json_block`) | ✅ résolu (2026-12-24 : seuls les blocs JSON sont retirés, la prose avec accolades reste ; variante vide refusée) |
+| TICKET-149| **Deux pipelines de tour actifs jouent tous les deux le même tour** (`execute_step` appelle tous les mods, le dernier gagne) | ✅ résolu (2026-12-24 : `invoke_last_hook_unguarded` : un seul pipeline joue) |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
 Réserves portées dans `DONE.md` : TICKET-058 (activer GitHub Pages — droits admin — puis

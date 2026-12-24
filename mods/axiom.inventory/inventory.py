@@ -464,8 +464,20 @@ def build_tree(instances: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return roots
 
 
-def load_inventory_tree(db_path: str, save_id: str) -> list[dict[str, Any]]:
+def load_inventory_tree(
+    db_path: str, save_id: str, at_turn: int | None = None
+) -> list[dict[str, Any]]:
+    """The save's inventory now, or at the end of turn `at_turn` (same reading of a missing
+    capture as a rewind: empty if other turns are captured, else the present state)."""
     with get_connection(db_path) as conn:
+        if at_turn is not None:
+            rows = inventory_at(conn, save_id, at_turn)
+            if rows is not None:
+                return build_tree(rows)
+            if conn.execute(
+                "SELECT 1 FROM Inventory_Snapshots WHERE save_id = ? LIMIT 1;", (save_id,)
+            ).fetchone():
+                return []
         return build_tree(list_instances(conn, save_id))
 
 

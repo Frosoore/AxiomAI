@@ -143,6 +143,22 @@ def test_two_pipelines_only_one_writes_the_variant(db):
     assert calls == ["b.turn"]
 
 
+def test_two_pipelines_only_one_plays_the_turn(db):
+    """TICKET-149: a second pipeline used to play the same turn too (two LLM calls)."""
+    reg = KernelRegistry(activate=False)
+    calls: list[str] = []
+    for mod_id in ("a.turn", "b.turn"):
+        def play(step, mod_id=mod_id):
+            calls.append(mod_id)
+            batch = TurnWriteBatch()
+            batch.stage_event("narrative_text", {"active": 0, "variants": [mod_id]}, target_entity="system")
+            step.result = ArbitratorResult(narrative_text=mod_id, batch=batch)
+        ModContext(mod_id, reg).register_hook("axiom.kernel:execute_step", play)
+    reg.set_mod_order(["a.turn", "b.turn"])
+    session = Session(db, "s", llm=_LLM(), kernel_registry=reg)
+    assert session.take_turn("I wait.").narrative_text == "b.turn" and calls == ["b.turn"]
+
+
 def test_play_only_pipeline_gets_a_clear_error(db):
     reg = KernelRegistry(activate=False)
     ModContext("someone.turn", reg).register_hook("axiom.kernel:execute_step", lambda step: None)
@@ -189,6 +205,67 @@ def test_empty_token_does_not_fault_a_stream_filter(db):
         _LLM("", "hello ", "", "you"), db, "s", 1, [], "W.", "I look.", registry=reg, on_token=shown.append
     )
     assert shown == ["Hello ", "You"] and not reg.get_faulted_mods()
+
+
+def test_regenerated_turn_sees_the_state_it_started_from(db, monkeypatch):
+    """TICKET-129: the inventory and memories the turn itself produced are not shown."""
+    import mods.axiom.inventory.main as inventory
+    import mods.axiom.living_memory.main as memory
+    from axiom.config import AppConfig
+    from mods.axiom.inventory.inventory import add_item, snapshot_inventory
+    from mods.axiom.living_memory.facts import Fact, insert_facts
+    from mods.axiom.turn.main import init
+
+    monkeypatch.setattr("axiom.config.load_config", lambda: AppConfig(memory_mode="living"))
+    with get_connection(db) as conn:
+        conn.execute(
+            "INSERT INTO Entities (entity_id, name, entity_type, description, is_active) "
+            "VALUES ('player', 'Hero', 'player', '', 1);"
+        )
+        add_item(conn, "s", "torch", holder_id="player", name="Old Torch")
+        snapshot_inventory(conn, "s", 0)
+        add_item(conn, "s", "crown", holder_id="player", name="Stolen Crown")
+        snapshot_inventory(conn, "s", 1)
+        conn.commit()
+    insert_facts(db, "s", 0, [Fact(statement="The door is locked.")])
+    insert_facts(db, "s", 1, [Fact(statement="The king was robbed.")])
+
+    reg = KernelRegistry(activate=False)
+    init(ModContext("axiom.turn", reg))
+    ModContext("axiom.inventory", reg).contribute_slot(
+        "axiom.turn:prompt_sections", inventory.build_inventory_prompt_section)
+    ModContext("axiom.living_memory", reg).contribute_slot(
+        "axiom.turn:prompt_sections", memory.build_living_memory_prompt_section)
+    llm = _LLM()
+    regenerate_variant(llm, db, "s", 1, [], "World.", "I steal it.", registry=reg)
+    prompt = "\n".join(m["content"] for m in llm.prompts[0])
+    assert "Old Torch" in prompt and "The door is locked." in prompt
+    assert "Stolen Crown" not in prompt and "The king was robbed." not in prompt
+
+
+def test_empty_variant_is_refused(db):
+    """TICKET-148: a JSON-only answer must not replace the text with nothing."""
+    from mods.axiom.turn.main import init
+
+    reg = KernelRegistry(activate=False)
+    init(ModContext("axiom.turn", reg))
+    with pytest.raises(RuntimeError, match="no text"):
+        regenerate_variant(_LLM('~~~json\n{"a": 1}\n~~~'), db, "s", 1, [], "W.", "I look.", registry=reg)
+    assert _variants(db) == ["Old."]
+
+
+@pytest.mark.parametrize("raw, kept", [
+    ('He says {"well": ok} then leaves.', 'He says {"well": ok} then leaves.'),
+    ('He nods. {"state_changes": [{"a": "}"}]}', "He nods."),
+    ('He nods. {"state_changes": [', "He nods."),
+    ('Odd {"x": 1} sign.\n{"tag": "dialogue"}', 'Odd {"x": 1} sign.'),
+    ('He nods.\n~~~json\n{"a": {"b": 1}}\n~~~\nThen leaves.', "He nods.\nThen leaves."),
+    ('He nods.\n```json\n{"a": 1', "He nods."),
+])
+def test_strip_json_keeps_the_prose(raw, kept):
+    from mods.axiom.turn.regenerate import strip_json_block
+
+    assert strip_json_block(raw) == kept
 
 
 def test_turn_mod_works_from_an_axmod_archive(tmp_path):

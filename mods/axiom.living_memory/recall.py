@@ -112,7 +112,9 @@ def recall_lines(ctx: Any, cfg: Any) -> list[str]:
 
     if not memory_mode_is_living(cfg):
         return []
-    db_path, save_id, turn_id = ctx.db_path, ctx.save_id, ctx.turn_id
+    db_path, save_id = ctx.db_path, ctx.save_id
+    # A turn being rewritten must not know what it taught (TICKET-129).
+    turn_id = getattr(ctx, "state_turn_id", ctx.turn_id)
     on_scene = list(getattr(ctx, "local_character_names", []) or [])
     limit = int(getattr(cfg, "rag_chunk_count", 5) or 0)
     lines: list[str] = []
