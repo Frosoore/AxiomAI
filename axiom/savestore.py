@@ -233,6 +233,8 @@ def create_save(
                         for key, val in answers.items():
                             v = re.sub(rf"@{re.escape(str(key))}", str(val), v, flags=re.IGNORECASE)
                         variants[i] = v
+                from axiom.prompts import substitute_macros
+                variants = [substitute_macros(v, char_name=None, user_name=player_name) for v in variants]
                 event_payload = {"active": 0, "variants": variants}
                 conn.execute(
                     "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "

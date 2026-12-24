@@ -237,6 +237,7 @@ class OllamaClient(LLMBackend):
                         f"Ollama server error during stream: HTTP {response.status_code}"
                     )
                 for line in response.iter_lines():
+                    self._check_cancelled()
                     line = line.strip()
                     if not line:
                         continue

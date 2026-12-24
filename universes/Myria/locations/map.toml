@@ -155,13 +155,28 @@ x = 10.0
 y = 50.0
 
 [[connections]]
+source_id = "cinderhold"
+target_id = "highport"
+distance_km = 1400
+
+[[connections]]
 source_id = "cog_street"
 target_id = "reading_house"
 distance_km = 0
 
 [[connections]]
+source_id = "foundry_row"
+target_id = "the_docks"
+distance_km = 1
+
+[[connections]]
 source_id = "gilded_compass"
 target_id = "guild_hall"
+distance_km = 0
+
+[[connections]]
+source_id = "guild_hall"
+target_id = "gilded_compass"
 distance_km = 0
 
 [[connections]]
@@ -172,6 +187,21 @@ distance_km = 1400
 [[connections]]
 source_id = "lowtown"
 target_id = "scholars_quarter"
+distance_km = 1
+
+[[connections]]
+source_id = "lowtown"
+target_id = "the_docks"
+distance_km = 1
+
+[[connections]]
+source_id = "reading_house"
+target_id = "cog_street"
+distance_km = 0
+
+[[connections]]
+source_id = "scholars_quarter"
+target_id = "lowtown"
 distance_km = 1
 
 [[connections]]
@@ -187,4 +217,9 @@ distance_km = 1
 [[connections]]
 source_id = "the_docks"
 target_id = "lowtown"
+distance_km = 1
+
+[[connections]]
+source_id = "upper_terraces"
+target_id = "scholars_quarter"
 distance_km = 1

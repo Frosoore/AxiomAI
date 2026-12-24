@@ -77,6 +77,19 @@ def _stat_allowed_for_entity(db_path: str, entity_id: str, stat_key: str) -> boo
         return True
 
 
+def _is_numeric_stat(db_path: str, stat_key: str) -> bool:
+    """True for a stat the universe defines as a number."""
+    try:
+        with get_connection(db_path) as conn:
+            row = conn.execute(
+                "SELECT value_type FROM Stat_Definitions WHERE LOWER(name) = LOWER(?) OR LOWER(stat_id) = LOWER(?);",
+                (stat_key, stat_key),
+            ).fetchone()
+        return bool(row) and row[0] == "numeric"
+    except sqlite3.Error:
+        return False
+
+
 def _travel_distance(db_path: str, source_id: str, target_id: str) -> int:
     """Distance in km between two connected locations (0 if unknown)."""
     try:
@@ -141,7 +154,9 @@ def _validate_change(
         try:
             result_val = float(value)
         except (ValueError, TypeError):
-            result_val = None  # assigning a non-numeric string is always valid
+            if _is_numeric_stat(db_path, stat_key):
+                return False, f"Stat '{stat_key}' is a number: '{value}' is not."
+            result_val = None  # any other stat accepts a text
     else:
         return False, f"State change for {entity_id}.{stat_key} has neither delta nor value."
 

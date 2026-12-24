@@ -241,7 +241,7 @@ def _apply_inventory_row(conn: sqlite3.Connection, save_id: str, it: dict[str, A
     ).fetchone():
         if holder_kind == "instance":
             from mods.axiom.inventory.inventory import MAX_NEST_DEPTH, InventoryError, _depth_of, _subtree_height, _would_cycle
-            if holder_id == instance_id or _would_cycle(conn, instance_id, holder_id, save_id=save_id):
+            if holder_id == instance_id or _would_cycle(conn, instance_id, "instance", holder_id, save_id=save_id):
                 raise InventoryError("Circular container nesting detected.")
             if _depth_of(conn, holder_kind, holder_id, save_id=save_id) + 1 + _subtree_height(conn, instance_id, save_id=save_id) > MAX_NEST_DEPTH:
                 raise InventoryError(f"Inventory nest exceeds {MAX_NEST_DEPTH} levels.")

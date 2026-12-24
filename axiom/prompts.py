@@ -486,11 +486,11 @@ def substitute_macros(text: str, char_name: str | None = None, user_name: str | 
     if not text:
         return text
     if char_name:
-        text = re.sub(r"\{\{char\}\}", char_name, text, flags=re.IGNORECASE)
-        text = re.sub(r"<char>", char_name, text, flags=re.IGNORECASE)
+        text = re.sub(r"\{\{char\}\}", lambda _m: char_name, text, flags=re.IGNORECASE)
+        text = re.sub(r"<char>", lambda _m: char_name, text, flags=re.IGNORECASE)
     if user_name is not None:
-        text = re.sub(r"\{\{user\}\}", user_name, text, flags=re.IGNORECASE)
-        text = re.sub(r"<user>", user_name, text, flags=re.IGNORECASE)
+        text = re.sub(r"\{\{user\}\}", lambda _m: user_name, text, flags=re.IGNORECASE)
+        text = re.sub(r"<user>", lambda _m: user_name, text, flags=re.IGNORECASE)
     return text
 
 

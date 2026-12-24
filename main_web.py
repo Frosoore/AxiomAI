@@ -1508,8 +1508,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     ).fetchall()
                 meta = {r["key"]: r["value"] for r in rows}
                 self.send_json({
-                    "llm_temperature": float(meta.get("llm_temperature") or 0.7),
-                    "llm_top_p": float(meta.get("llm_top_p") or 1.0),
+                    "llm_temperature": float(meta.get("llm_temperature") or load_config().llm_temperature),
+                    "llm_top_p": float(meta.get("llm_top_p") or load_config().llm_top_p),
                     "llm_verbosity": meta.get("llm_verbosity") or resolve_session_verbosity(),
                 })
             except Exception as exc:
@@ -1705,6 +1705,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if p_st.suffix.lower() not in (".png", ".json"):
                 self.send_error_json(403, "SillyTavern import requires a .png or .json file")
                 return
+            created = None
             try:
                 data = parse_st_card(st_path)
                 name = data.get("name", "Unknown Character")
@@ -1720,6 +1721,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     counter += 1
                 
                 db_path_str = str(db_path)
+                created = db_path  # half-made if what follows fails
                 create_universe_db(db_path_str)
                 
                 # Default prompt
@@ -1804,6 +1806,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
                 self.send_json({"status": "success", "path": db_path_str})
             except Exception as exc:
+                if created is not None:
+                    created.unlink(missing_ok=True)
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/universes/delete":
@@ -2198,20 +2202,26 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(400, "Missing universe (and no active session)")
                 return
             try:
-                temp = payload.get("llm_temperature")
-                top_p = payload.get("llm_top_p")
-                with get_connection(db_path) as conn:
-                    if temp is not None:
-                        conn.execute(
-                            "INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES ('llm_temperature', ?);",
-                            (str(float(temp)),),
-                        )
-                    if top_p is not None:
-                        conn.execute(
-                            "INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES ('llm_top_p', ?);",
-                            (str(float(top_p)),),
-                        )
-                    conn.commit()
+                cfg = load_config()
+                params = {k: float(payload[k]) for k in ("llm_temperature", "llm_top_p") if payload.get(k) is not None}
+                targets = [db_path]
+                if ACTIVE_SESSION is not None and _plays_universe(ACTIVE_SESSION._db_path, db_path):
+                    targets.append(ACTIVE_SESSION._db_path)  # a game keeps its own copy
+                for target in targets:
+                    with get_connection(target) as conn:
+                        stored = {r["key"] for r in conn.execute("SELECT key FROM Universe_Meta;")}
+                        for key, value in params.items():
+                            # The form sends the general settings back when the universe has
+                            # none: that is not a choice for this universe.
+                            if key in stored or value != getattr(cfg, key):
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);",
+                                    (key, str(value)),
+                                )
+                        conn.commit()
+                from axiom.library import sync_source_from_db, universe_root_for
+                if universe_root_for(db_path):
+                    sync_source_from_db(db_path, universe_root_for(db_path))
                 self.send_json({"status": "success"})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
@@ -3464,6 +3474,16 @@ def _resolve_universe_db_path(uni_path: str | None) -> str | None:
     if ACTIVE_SESSION is not None:
         return ACTIVE_SESSION._db_path
     return None
+
+
+def _plays_universe(save_db: str, universe_db: str) -> bool:
+    """True if this save file was started from this universe."""
+    try:
+        with get_connection(save_db) as conn:
+            row = conn.execute("SELECT value FROM Save_Meta WHERE key = 'universe_db';").fetchone()
+        return bool(row and row[0]) and Path(row[0]).resolve() == Path(universe_db).resolve()
+    except (sqlite3.Error, OSError):
+        return False
 
 
 def resolve_player_entity_id(session=None) -> str:

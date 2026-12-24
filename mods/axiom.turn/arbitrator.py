@@ -28,7 +28,7 @@ import uuid
 
 from axiom.logger import logger
 from axiom.turn_batch import TurnWriteBatch
-from axiom.backends.base import LLMBackend, LLMMessage, LLMResponse
+from axiom.backends.base import LLMBackend, LLMMessage, LLMResponse, ends_with_sentence
 from axiom.db_helpers import (
     get_current_time,
     get_spatial_context,
@@ -237,6 +237,8 @@ class ArbitratorEngine:
         self._vector_memory: Any | None = None
         self._mode: str = "Normal"
         self._hero_entity_id: str | None = None
+        # Last turn whose noted lore may be read (a turn being rewritten must not see its own).
+        self._lore_up_to: int | None = None
         # Saves whose Lore Book has been embedded this session (TICKET-072). Lore
         # is re-embedded once per session (and after a hot reload, which builds a
         # fresh engine) so semantic lore retrieval stays in sync with the source.
@@ -367,94 +369,8 @@ class ArbitratorEngine:
         history_turn_count = len(ctx.history) // 2 if ctx.history else 0
         max_turn_id = max(0, ctx.turn_id - history_turn_count - 1)
 
-        player_persona = ""
-        global_lore = ""
-        id_to_description: dict[str, str] = {}
-        stat_defs: dict[str, dict[str, Any]] = {}
-        setup_answers: list[dict[str, Any]] = []
-        with get_connection(self._db_path) as conn:
-            try:
-                name_rows = conn.execute(
-                    "SELECT entity_id, name, entity_type, description FROM Entities WHERE is_active = 1;"
-                ).fetchall()
-            except sqlite3.OperationalError:
-                name_rows = conn.execute("SELECT entity_id, name, entity_type FROM Entities;").fetchall()
-            id_to_name = {r["entity_id"]: r["name"] for r in name_rows}
-            id_to_type = {r["entity_id"]: r["entity_type"] for r in name_rows}
-            for r in name_rows:
-                if "description" in r.keys() and r["description"]:
-                    id_to_description[r["entity_id"]] = str(r["description"]).strip()
-            if "player" not in id_to_name:
-                id_to_name["player"] = "Player"
-            try:
-                row = conn.execute(
-                    "SELECT player_persona FROM Saves WHERE save_id = ?;",
-                    (ctx.save_id,),
-                ).fetchone()
-                if row and row["player_persona"]:
-                    player_persona = row["player_persona"]
-            except sqlite3.Error:
-                pass
-            try:
-                meta_row = conn.execute(
-                    "SELECT value FROM Universe_Meta WHERE key = 'global_lore';"
-                ).fetchone()
-                if meta_row and meta_row["value"]:
-                    global_lore = meta_row["value"]
-            except sqlite3.Error:
-                pass
-
-            try:
-                s_rows = conn.execute("SELECT stat_id, name, description, value_type, parameters FROM Stat_Definitions").fetchall()
-                for sr in s_rows:
-                    params = {}
-                    if sr["parameters"]:
-                        try:
-                            params = json.loads(sr["parameters"]) if isinstance(sr["parameters"], str) else dict(sr["parameters"])
-                        except Exception:
-                            params = {}
-                    stat_info = {
-                        "stat_id": sr["stat_id"],
-                        "name": sr["name"],
-                        "description": sr["description"] or "",
-                        "value_type": sr["value_type"],
-                        "parameters": params,
-                    }
-                    stat_defs[sr["name"].lower()] = stat_info
-                    if sr["stat_id"]:
-                        stat_defs[sr["stat_id"].lower()] = stat_info
-            except sqlite3.Error:
-                pass
-
-            try:
-                q_map = {}
-                for qr in conn.execute("SELECT setup_id, question FROM Story_Setup ORDER BY priority ASC, setup_id ASC").fetchall():
-                    q_map[qr["setup_id"]] = qr["question"]
-
-                ans_rows = conn.execute(
-                    "SELECT target_entity, payload FROM Event_Log WHERE save_id = ? AND event_type = 'setup_answer' ORDER BY event_id ASC",
-                    (ctx.save_id,),
-                ).fetchall()
-                for ar in ans_rows:
-                    qid = ar["target_entity"]
-                    try:
-                        payload = json.loads(ar["payload"]) if isinstance(ar["payload"], str) and ar["payload"] else dict(ar["payload"] or {})
-                    except Exception:
-                        payload = {}
-                    ans = payload.get("answer", "")
-                    if ans:
-                        q_text = q_map.get(qid, qid)
-                        setup_answers.append({"id": qid, "question": q_text, "answer": ans})
-            except sqlite3.Error:
-                pass
-
-        ctx.id_to_name = id_to_name
-        ctx.id_to_type = id_to_type
-        ctx.id_to_description = id_to_description
-        ctx.player_persona = player_persona
-        ctx.global_lore = global_lore
-        ctx.stat_definitions = stat_defs
-        ctx.setup_answers = setup_answers
+        self._read_universe_context(ctx)
+        id_to_name = ctx.id_to_name
 
         for eid in id_to_name:
             ctx.all_stats.setdefault(eid, {})
@@ -582,6 +498,98 @@ class ArbitratorEngine:
 
         # Fired once per turn, here (the axiom.turn orchestrator does not fire it again).
         self._fire("axiom.step:gather_context", ctx)
+
+    def _read_universe_context(self, ctx: TurnContext) -> None:
+        """Names, persona, lore, stat definitions and setup answers (same for a turn and for
+        the rewriting of its text)."""
+        player_persona = ""
+        global_lore = ""
+        id_to_description: dict[str, str] = {}
+        stat_defs: dict[str, dict[str, Any]] = {}
+        setup_answers: list[dict[str, Any]] = []
+        with get_connection(self._db_path) as conn:
+            try:
+                name_rows = conn.execute(
+                    "SELECT entity_id, name, entity_type, description FROM Entities WHERE is_active = 1;"
+                ).fetchall()
+            except sqlite3.OperationalError:
+                name_rows = conn.execute("SELECT entity_id, name, entity_type FROM Entities;").fetchall()
+            id_to_name = {r["entity_id"]: r["name"] for r in name_rows}
+            id_to_type = {r["entity_id"]: r["entity_type"] for r in name_rows}
+            for r in name_rows:
+                if "description" in r.keys() and r["description"]:
+                    id_to_description[r["entity_id"]] = str(r["description"]).strip()
+            if "player" not in id_to_name:
+                id_to_name["player"] = "Player"
+            try:
+                row = conn.execute(
+                    "SELECT player_persona FROM Saves WHERE save_id = ?;",
+                    (ctx.save_id,),
+                ).fetchone()
+                if row and row["player_persona"]:
+                    player_persona = row["player_persona"]
+            except sqlite3.Error:
+                pass
+            try:
+                meta_row = conn.execute(
+                    "SELECT value FROM Universe_Meta WHERE key = 'global_lore';"
+                ).fetchone()
+                if meta_row and meta_row["value"]:
+                    global_lore = meta_row["value"]
+            except sqlite3.Error:
+                pass
+
+            try:
+                s_rows = conn.execute("SELECT stat_id, name, description, value_type, parameters FROM Stat_Definitions").fetchall()
+                for sr in s_rows:
+                    params = {}
+                    if sr["parameters"]:
+                        try:
+                            params = json.loads(sr["parameters"]) if isinstance(sr["parameters"], str) else dict(sr["parameters"])
+                        except Exception:
+                            params = {}
+                    stat_info = {
+                        "stat_id": sr["stat_id"],
+                        "name": sr["name"],
+                        "description": sr["description"] or "",
+                        "value_type": sr["value_type"],
+                        "parameters": params,
+                    }
+                    stat_defs[sr["name"].lower()] = stat_info
+                    if sr["stat_id"]:
+                        stat_defs[sr["stat_id"].lower()] = stat_info
+            except sqlite3.Error:
+                pass
+
+            try:
+                q_map = {}
+                for qr in conn.execute("SELECT setup_id, question FROM Story_Setup ORDER BY priority ASC, setup_id ASC").fetchall():
+                    q_map[qr["setup_id"]] = qr["question"]
+
+                ans_rows = conn.execute(
+                    "SELECT target_entity, payload FROM Event_Log WHERE save_id = ? AND event_type = 'setup_answer' ORDER BY event_id ASC",
+                    (ctx.save_id,),
+                ).fetchall()
+                for ar in ans_rows:
+                    qid = ar["target_entity"]
+                    try:
+                        payload = json.loads(ar["payload"]) if isinstance(ar["payload"], str) and ar["payload"] else dict(ar["payload"] or {})
+                    except Exception:
+                        payload = {}
+                    ans = payload.get("answer", "")
+                    if ans:
+                        q_text = q_map.get(qid, qid)
+                        setup_answers.append({"id": qid, "question": q_text, "answer": ans})
+            except sqlite3.Error:
+                pass
+
+        ctx.id_to_name = id_to_name
+        ctx.id_to_type = id_to_type
+        ctx.id_to_description = id_to_description
+        ctx.player_persona = player_persona
+        ctx.global_lore = global_lore
+        ctx.stat_definitions = stat_defs
+        ctx.setup_answers = setup_answers
 
     def step_2_build_prompt(self, ctx: TurnContext) -> None:
         """Step 2: Assemblage des sections de prompt (lore, persona, consignes, état du monde)."""
@@ -716,6 +724,10 @@ class ArbitratorEngine:
         self._fire("axiom.turn:arbitrate_stats", ctx)
 
         if ctx.session_lore_changes:
+            known = {
+                (r["name"].lower(), r["content"].strip())
+                for r in self._load_lore_rows(ctx.save_id) if r["source"] == "session"
+            }
             for entry in ctx.session_lore_changes:
                 if not isinstance(entry, dict):
                     continue
@@ -726,6 +738,9 @@ class ArbitratorEngine:
                 category = str(entry.get("category", "General")) or "General"
                 keywords = str(entry.get("keywords", "")).strip()
                 content = str(entry.get("content", "")).strip()
+                if (name.lower(), content) in known:
+                    continue
+                known.add((name.lower(), content))
                 ctx.write_batch.lore_entries.append((
                     entry_id, ctx.save_id, category, name, keywords, content, ctx.turn_id
                 ))
@@ -744,10 +759,9 @@ class ArbitratorEngine:
                 {"hint": " ".join(ctx.correction_hints)},
             ))
 
-        text_to_log = ctx.combined_intents_text if not ctx.narrative_text.strip() else ctx.narrative_text
         _pending_events.append((
             ctx.save_id, ctx.turn_id, "narrative_text", "system",
-            {"active": 0, "variants": [text_to_log]},
+            {"active": 0, "variants": [ctx.narrative_text]},
         ))
 
         if ctx.auto_commit:
@@ -830,7 +844,7 @@ class ArbitratorEngine:
             config = load_config()
             if getattr(config, "trim_sentences", True):
                 # Trim if finish_reason is length OR if the narrative text does not end with a sentence terminator
-                is_incomplete = not re.search(r'[.!?。！？]+["\'”»\s\)]*$', resp.narrative_text.strip())
+                is_incomplete = not ends_with_sentence(resp.narrative_text)
                 if resp.finish_reason == "length" or is_incomplete:
                     resp.narrative_text = LLMResponse._trim_incomplete_sentence(resp.narrative_text)
         except Exception:
@@ -930,7 +944,9 @@ class ArbitratorEngine:
     @staticmethod
     def _is_constant_lore(r: dict) -> bool:
         cat = (r.get("category") or "").strip().lower()
-        if cat in ("constant", "general"):
+        # "General" is the default category of what the AI notes during the game: sending all
+        # of it every turn would fill the prompt.
+        if cat == "constant" or (cat == "general" and r.get("source") != "session"):
             return True
         raw_kws = [k.strip().lower() for k in (r.get("keywords") or "").split(",") if k.strip()]
         return "constant" in raw_kws or r.get("constant") is True
@@ -1043,12 +1059,15 @@ class ArbitratorEngine:
                     try:
                         srows = conn.execute(
                             "SELECT entry_id, category, name, keywords, content "
-                            "FROM Session_Lore WHERE save_id = ?;",
-                            (save_id,),
+                            "FROM Session_Lore WHERE save_id = ? AND origin_turn <= ? ORDER BY origin_turn, rowid;",
+                            (save_id, 2**62 if self._lore_up_to is None else self._lore_up_to),
                         ).fetchall()
                     except sqlite3.Error:
                         srows = []
-                    for r in srows:
+                    # An entry noted again under the same name replaces the older ones, which
+                    # stay in the save for a rewind.
+                    latest = {(r["name"] or r["entry_id"]).strip().lower(): r for r in srows}
+                    for r in latest.values():
                         out.append({
                             "entry_id": r["entry_id"],
                             "category": r["category"] or "",

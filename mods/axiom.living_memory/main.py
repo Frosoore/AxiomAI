@@ -137,7 +137,9 @@ def on_after_step(ctx: Any) -> None:
                 )
                 return
         ctx_llm = getattr(ctx, "llm", None)
-        explicit_llm = ctx_llm if getattr(ctx, "llm_is_explicit", False) else None
+        from axiom.config import load_config
+        chosen_model = str(getattr(load_config(), "memory_fact_model", "") or "").strip()
+        explicit_llm = ctx_llm if getattr(ctx, "llm_is_explicit", False) and not chosen_model else None
         svc.record_turn(
             db_path,
             save_id,

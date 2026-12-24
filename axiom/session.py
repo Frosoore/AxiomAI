@@ -20,6 +20,7 @@ on the GUI side, the app wraps it in a QThread (see workers/narrative_worker.py)
 from __future__ import annotations
 
 from pathlib import Path
+import sqlite3
 import threading
 from typing import Any, Callable
 
@@ -404,9 +405,10 @@ class Session:
             cfg = load_config()
 
         if temperature is None:
-            temperature = getattr(cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12))
+            temperature = self._universe_number("llm_temperature") or getattr(
+                cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12))
         if top_p is None:
-            top_p = getattr(cfg, "llm_top_p", 1.0)
+            top_p = self._universe_number("llm_top_p") or getattr(cfg, "llm_top_p", 1.0)
         if min_p is None:
             min_p = getattr(cfg, "llm_min_p", getattr(cfg, "universal_min_p", 0.1))
         if dry_multiplier is None:
@@ -851,9 +853,10 @@ class Session:
             cfg = load_config()
 
         if temperature is None:
-            temperature = getattr(cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12))
+            temperature = self._universe_number("llm_temperature") or getattr(
+                cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12))
         if top_p is None:
-            top_p = getattr(cfg, "llm_top_p", 1.0)
+            top_p = self._universe_number("llm_top_p") or getattr(cfg, "llm_top_p", 1.0)
         if min_p is None:
             min_p = getattr(cfg, "llm_min_p", getattr(cfg, "universal_min_p", 0.1))
         if dry_multiplier is None:
@@ -880,6 +883,16 @@ class Session:
             config=cfg,
             mode=self._mode,
         )
+
+    def _universe_number(self, key: str) -> float | None:
+        """A sampling value chosen by the author of the universe (None: use the settings)."""
+        try:
+            from axiom.schema import get_connection
+            with get_connection(self._db_path) as conn:
+                row = conn.execute("SELECT value FROM Universe_Meta WHERE key = ?;", (key,)).fetchone()
+            return float(row[0]) if row and row[0] else None
+        except (sqlite3.Error, TypeError, ValueError):
+            return None
 
     def _read_state_cache(self) -> dict[str, dict[str, str]]:
         """Read materialised stats straight from State_Cache (no rebuild).

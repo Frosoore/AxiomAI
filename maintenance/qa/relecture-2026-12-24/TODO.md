@@ -27,26 +27,26 @@ Chaque ligne a été prouvée par un script ou un tracé complet. Ordre : perte 
 - [x] A22 Web : l'aperçu de Populate écrit déjà dans l'univers
 
 ## B. Le jeu se trompe
-- [ ] B1 Texte entre crochets ou accolades supprimé du récit
-- [ ] B2 Réponse vide ou erreur en plein texte : tour validé avec le message du joueur comme récit
-- [ ] B3 Bouton Stop sans effet sauf Gemini
-- [ ] B4 Objets nommés en russe, chinois, japonais : tous confondus
-- [ ] B5 Sortir un objet d'un sac, le poser, le donner : refusé
-- [ ] B6 Correction d'objet vers un conteneur : plantage
-- [ ] B7 Guérison lente jamais appliquée sur des tours courts
-- [ ] B8 Chroniqueur : ne voit pas les stats de départ, en invente
-- [ ] B9 Lore créé par l'IA dupliqué et toujours envoyé
-- [ ] B10 Régénération sans le monde, le personnage ni le compagnon
-- [ ] B11 Fins de phrases coupées (`*`, `…`, `」`)
-- [ ] B12 Texte dans une stat numérique : le mod monde s'arrête
-- [ ] B13 Mémoire vivante : tours jamais lus si l'intervalle dépasse 6
-- [ ] B14 Réglage « modèle pour les faits » ignoré
-- [ ] B15 Température et top-p d'un univers sans effet
-- [ ] B16 Créateur de mods limité à 1024 mots-machine
+- [x] B1 Texte entre crochets ou accolades supprimé du récit
+- [x] B2 Réponse vide ou erreur en plein texte : tour validé avec le message du joueur comme récit
+- [x] B3 Bouton Stop sans effet sauf Gemini
+- [x] B4 Objets nommés en russe, chinois, japonais : tous confondus
+- [x] B5 Sortir un objet d'un sac, le poser, le donner : refusé
+- [x] B6 Correction d'objet vers un conteneur : plantage
+- [x] B7 Guérison lente jamais appliquée sur des tours courts
+- [x] B8 Chroniqueur : ne voit pas les stats de départ, en invente
+- [x] B9 Lore créé par l'IA dupliqué et toujours envoyé
+- [x] B10 Régénération sans le monde, le personnage ni le compagnon
+- [x] B11 Fins de phrases coupées (`*`, `…`, `」`)
+- [x] B12 Texte dans une stat numérique : le mod monde s'arrête
+- [x] B13 Mémoire vivante : tours jamais lus si l'intervalle dépasse 6
+- [x] B14 Réglage « modèle pour les faits » ignoré
+- [x] B15 Température et top-p d'un univers sans effet
+- [x] B16 Créateur de mods limité à 1024 mots-machine
 - [x] B17 `Session.load` lit l'ancienne partie
-- [ ] B18 Myria : carte à sens unique ; trois stats jamais déclarées
-- [ ] B19 Cartes SillyTavern : `{{user}}` affiché tel quel, champs vides, univers à moitié créé
-- [ ] B20 Affichage du bureau coupé si un morceau commence par `{`
+- [x] B18 Myria : carte à sens unique ; trois stats jamais déclarées
+- [x] B19 Cartes SillyTavern : `{{user}}` affiché tel quel, champs vides, univers à moitié créé
+- [x] B20 Affichage du bureau coupé si un morceau commence par `{`
 - [x] B21 Souvenirs ignorés dès qu'un message court (« oui ») s'y retrouve
 
 ## C. Sécurité

@@ -651,8 +651,8 @@ class TabletopView(HardcoreMixin, QWidget):
             return
 
         cfg = load_config()
-        self._llm_temperature = getattr(cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12))
-        self._llm_top_p = getattr(cfg, "llm_top_p", 1.0)
+        self._llm_temperature = self._universe_number("llm_temperature") or cfg.llm_temperature
+        self._llm_top_p = self._universe_number("llm_top_p") or cfg.llm_top_p
         self._llm_min_p = getattr(cfg, "llm_min_p", getattr(cfg, "universal_min_p", 0.1))
         self._llm_dry_multiplier = getattr(cfg, "llm_dry_multiplier", getattr(cfg, "universal_dry_multiplier", 0.8))
 
@@ -706,6 +706,13 @@ class TabletopView(HardcoreMixin, QWidget):
             self._on_send_message(pending_text)
 
 
+    def _universe_number(self, key: str) -> float | None:
+        """A sampling value chosen by the author of the universe (None: use the settings)."""
+        try:
+            return float(getattr(self, "_universe_data", {}).get(key) or 0) or None
+        except (TypeError, ValueError):
+            return None
+
     @Slot(dict)
     def _on_meta_loaded(self, meta: dict) -> None:
         """Metadata fetch finished; store rules and prompts."""
@@ -724,8 +731,8 @@ class TabletopView(HardcoreMixin, QWidget):
         self._time_label.setText(self._format_time(self._current_time))
         
         cfg = load_config()
-        self._llm_temperature = getattr(cfg, "llm_temperature", getattr(cfg, "universal_temperature", 1.12))
-        self._llm_top_p = getattr(cfg, "llm_top_p", 1.0)
+        self._llm_temperature = self._universe_number("llm_temperature") or cfg.llm_temperature
+        self._llm_top_p = self._universe_number("llm_top_p") or cfg.llm_top_p
         self._llm_min_p = getattr(cfg, "llm_min_p", getattr(cfg, "universal_min_p", 0.1))
         self._llm_dry_multiplier = getattr(cfg, "llm_dry_multiplier", getattr(cfg, "universal_dry_multiplier", 0.8))
 

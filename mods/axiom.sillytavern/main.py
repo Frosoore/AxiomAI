@@ -33,11 +33,11 @@ def parse_st_card(filepath: str | Path) -> dict:
 
     if ext == ".json":
         try:
-            with path.open("r", encoding="utf-8") as f:
+            with path.open("r", encoding="utf-8-sig") as f:
                 data = json.load(f)
                 if "data" in data and isinstance(data["data"], dict):
-                    return data["data"]
-                return data
+                    return _clean_card(data["data"])
+                return _clean_card(data)
         except Exception as exc:
             raise ValueError(f"Failed to parse JSON card: {exc}") from exc
 
@@ -61,14 +61,48 @@ def parse_st_card(filepath: str | Path) -> dict:
                 data = json.loads(decoded_bytes.decode("utf-8"))
 
                 if "data" in data and isinstance(data["data"], dict):
-                    return data["data"]
-                return data
+                    return _clean_card(data["data"])
+                return _clean_card(data)
 
         except Exception as exc:
             raise ValueError(f"Failed to extract/parse metadata from PNG: {exc}") from exc
 
     else:
         raise ValueError(f"Unsupported file extension: {ext}")
+
+
+def _clean_card(card: dict) -> dict:
+    """The card with texts where texts are expected (many cards hold nulls or numbers) and
+    ``{{char}}`` replaced. ``{{user}}`` waits for the player's name."""
+    from axiom.prompts import substitute_macros
+
+    card = dict(card)
+    name = card["name"] = str(card.get("name") or "").strip() or "Unknown Character"
+
+    def text(value: object) -> str:
+        return substitute_macros(str(value), char_name=name, user_name=None) if value is not None else ""
+
+    for key in ("description", "personality", "scenario", "first_mes", "mes_example", "system_prompt"):
+        card[key] = text(card.get(key))
+    greetings = card.get("alternate_greetings")
+    card["alternate_greetings"] = [
+        text(g.get("message") if isinstance(g, dict) else g) for g in greetings or []
+    ] if isinstance(greetings, list) else []
+    book = card.get("character_book")
+    entries = book.get("entries") if isinstance(book, dict) else None
+    entries = list(entries.values()) if isinstance(entries, dict) else entries
+    clean = []
+    for entry in entries if isinstance(entries, list) else []:
+        if isinstance(entry, dict):
+            keys = entry.get("keys")
+            clean.append({
+                **entry,
+                "name": text(entry.get("name") or entry.get("comment")),
+                "content": text(entry.get("content")),
+                "keys": [text(k) for k in (keys if isinstance(keys, list) else [keys]) if k],
+            })
+    card["character_book"] = {"entries": clean}
+    return card
 
 
 class SillyTavernService:

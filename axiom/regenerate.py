@@ -99,6 +99,8 @@ def regenerate_variant(
     samplers = {
         "temperature": temperature, "top_p": top_p, "min_p": min_p, "dry_multiplier": dry_multiplier,
     }
+    # Who acted, as recorded by the turn: the companion is not the player.
+    intents, hero_id = _turn_intents(db_path, save_id, turn_id)
     step_context = TurnStepContext(
         save_id=save_id,
         step=turn_id,
@@ -109,7 +111,8 @@ def regenerate_variant(
         stream_token_callback=on_token,
         verbosity_level=verbosity_level,
         mode=mode or _read_save_mode(db_path, save_id),
-        intents={player_id: user_message},
+        intents=intents or {player_id: user_message},
+        hero_entity_id=hero_id,
         auto_commit=False,
         history=history_to_messages(history),
         system_prompt=system_prompt,
@@ -146,6 +149,27 @@ def regenerate_variant(
                 turn_id,
             )
     return narrative_text
+
+
+def _turn_intents(db_path: str, save_id: str, turn_id: int) -> tuple[dict[str, str], str | None]:
+    """({character: action}, id of the companion or None) of a turn already played."""
+    intents: dict[str, str] = {}
+    hero_id = None
+    try:
+        with get_connection(db_path) as conn:
+            rows = conn.execute(
+                "SELECT event_type, target_entity, payload FROM Event_Log WHERE save_id = ? AND turn_id = ? "
+                "AND event_type IN ('user_input', 'hero_intent') ORDER BY event_id;",
+                (save_id, turn_id),
+            ).fetchall()
+    except sqlite3.Error:
+        return {}, None
+    for event_type, entity_id, raw in rows:
+        payload = json.loads(raw)
+        intents[entity_id] = str(payload.get("text", "")) if isinstance(payload, dict) else str(payload)
+        if event_type == "hero_intent":
+            hero_id = entity_id
+    return intents, hero_id
 
 
 def _read_save_mode(db_path: str, save_id: str) -> str:

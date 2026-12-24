@@ -54,6 +54,15 @@ class LLMMessage(TypedDict):
     name: NotRequired[str]
 
 
+# End of a sentence, with what may close it: quotes, brackets, *action* or _emphasis_ marks.
+_SENTENCE_END = re.compile(r"[.!?…。！？]+[\"'”’»›」』）\]\)*_\s]*")
+
+
+def ends_with_sentence(text: str) -> bool:
+    text = text.strip()
+    return any(m.end() == len(text) for m in _SENTENCE_END.finditer(text))
+
+
 @dataclass
 class LLMResponse:
     """Parsed response from any LLM backend.
@@ -97,11 +106,10 @@ class LLMResponse:
 
         # Check if the text already ends with a sentence terminator (complete sentence)
         # We allow trailing quotes, parentheses, brackets, or whitespace after the terminator.
-        if re.search(r'[.!?。！？]+["\'”»\s\)]*$', text):
+        if ends_with_sentence(text):
             return text
 
-        pattern = re.compile(r'([.!?。！？]+["\'”»\s\)]*)')
-        matches = list(pattern.finditer(text))
+        matches = list(_SENTENCE_END.finditer(text))
         if not matches:
             return text
         last_match = matches[-1]
@@ -312,13 +320,19 @@ class LLMBackend(ABC):
                 pass
             return None
 
-        # A. Try closed fenced blocks first (prioritize ~~~json as per spec)
+        def is_call(data: Any) -> bool:
+            return (isinstance(data, dict) and bool(data)) or (
+                isinstance(data, list) and any(isinstance(item, dict) for item in data)
+            )
+
+        # A. Try closed fenced blocks first (prioritize ~~~json as per spec). An unlabelled
+        # block that holds no JSON is prose (a letter, a sign): it stays in the text.
         for pattern in _FENCE_PATTERNS:
-            match = pattern.search(raw_response)
-            if match:
-                json_str = match.group(1).strip()
-                narrative = pattern.sub("", raw_response).strip()
-                data = try_repair_and_parse(json_str)
+            for match in pattern.finditer(raw_response):
+                data = try_repair_and_parse(match.group(1).strip())
+                if data is None and "json" not in pattern.pattern:
+                    continue
+                narrative = (raw_response[:match.start()] + raw_response[match.end():]).strip()
                 return narrative, data
 
         # B. Try finding an unclosed/malformed fence opener
@@ -332,7 +346,9 @@ class LLMBackend(ABC):
                 last_opener_idx = idx
                 opener_len = len(opener)
 
-        if last_opener_idx != -1:
+        if last_opener_idx != -1 and re.match(
+            r"(~~~|```)(json|\s*[{\[])", raw_response[last_opener_idx:]
+        ):
             narrative = raw_response[:last_opener_idx].strip()
             json_str = raw_response[last_opener_idx + opener_len:].strip()
             # If the json_str ends with closer, strip it (though if closed, pattern above should have matched)
@@ -342,28 +358,22 @@ class LLMBackend(ABC):
             data = try_repair_and_parse(json_str)
             return narrative, data
 
-        # C. Try heuristic search for closed JSON structures (object or array)
-        json_pattern = re.compile(r"([\{\[].*[\}\]])", re.DOTALL)
-        match = json_pattern.search(raw_response)
-        if match:
-            json_str = match.group(1).strip()
-            start_idx = raw_response.find(json_str)
-            end_idx = start_idx + len(json_str)
-            narrative = (raw_response[:start_idx] + raw_response[end_idx:]).strip()
-            # Clean up trailing fence remnants if any
-            narrative = re.sub(r'[\s\*]*(?:~~+json|~~~|```json|```)[\s\*~`]*$', '', narrative).strip()
-            data = try_repair_and_parse(json_str)
-            return narrative, data
+        # C. A bare JSON structure in the text. Brackets of the prose ("[He bows]", "{sic}")
+        # are not JSON, and a bare list of words or numbers is prose too.
+        decoder = json.JSONDecoder()
+        for match in re.finditer(r"[{\[]", raw_response):
+            try:
+                data, end = decoder.raw_decode(raw_response, match.start())
+            except json.JSONDecodeError:
+                continue
+            if is_call(data):
+                narrative = (raw_response[:match.start()] + raw_response[end:]).strip()
+                return narrative, cls._normalize_json(data)
 
-        # D. Try finding an unclosed/malformed JSON object starting with `{` at the end
-        last_brace_idx = raw_response.rfind("{")
-        if last_brace_idx != -1:
-            text_after = raw_response[last_brace_idx:]
-            if re.search(r'"[^"]*"\s*:', text_after):
-                narrative = raw_response[:last_brace_idx].strip()
-                json_str = text_after.strip()
-                data = try_repair_and_parse(json_str)
-                return narrative, data
+        # D. A malformed or unclosed one, up to the end of the text
+        match = re.search(r'[{\[]\s*(?:{\s*)?"[^"\n]*"\s*:', raw_response)
+        if match:
+            return raw_response[:match.start()].strip(), try_repair_and_parse(raw_response[match.start():])
 
         return raw_response.strip(), None
 

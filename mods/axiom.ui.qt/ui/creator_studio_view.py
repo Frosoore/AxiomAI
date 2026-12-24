@@ -546,8 +546,8 @@ class CreatorStudioView(QWidget):
         # Meta values come from user-editable sources (universe.toml, imported
         # .axiom) — a malformed number must not crash the Studio.
         self._tension_spin.setValue(_meta_float(meta, "world_tension_level", 0.3))
-        self._temp_spin.setValue(_meta_float(meta, "llm_temperature", 0.7))
-        self._top_p_spin.setValue(_meta_float(meta, "llm_top_p", 1.0))
+        self._temp_spin.setValue(_meta_float(meta, "llm_temperature", load_config().llm_temperature))
+        self._top_p_spin.setValue(_meta_float(meta, "llm_top_p", load_config().llm_top_p))
         
         # TICKET-032 : normalise les valeurs historiques stockées localisées.
         from core.localization import canonical_verbosity

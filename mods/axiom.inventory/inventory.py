@@ -26,7 +26,8 @@ class InventoryError(Exception):
 
 
 def _slug_item_id(raw: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "_", (raw or "").strip().lower()).strip("_")
+    # Letters of every alphabet: otherwise all the Russian or Chinese names become "item".
+    slug = re.sub(r"[\W_]+", "_", (raw or "").strip().lower()).strip("_")
     return slug or "item"
 
 

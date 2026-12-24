@@ -249,6 +249,7 @@ class ChatDisplayWidget(QWidget):
         self._is_bold = False
         self._asterisk_buffer = 0
         self._just_closed_action = False
+        self._stream_started = False
         
         cursor = self._narrative_display.textCursor()
         cursor.movePosition(QTextCursor.End)
@@ -412,7 +413,7 @@ class ChatDisplayWidget(QWidget):
                     opener_len = len("\n{")
                     matched_close = None
                 
-                if not self._in_json_fence and buf.startswith("{"):
+                if not self._in_json_fence and not self._stream_started and buf.startswith("{"):
                     open_pos = 0
                     opener_len = 1
                     matched_close = None
@@ -447,7 +448,9 @@ class ChatDisplayWidget(QWidget):
                 self._json_fence_close = matched_close
 
         self._token_buf = buf
-        return "".join(out_parts)
+        visible = "".join(out_parts)
+        self._stream_started = self._stream_started or bool(visible.strip())
+        return visible
 
     def flush_final_buffer(self):
         visible = self._flush_token_buffer(force=True)

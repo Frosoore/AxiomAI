@@ -284,6 +284,7 @@ class TestJsonFenceFiltering:
         def __init__(self):
             self._token_buf = ""
             self._in_json_fence = False
+            self._stream_started = False
             self._json_fence_close = "~~~"
 
         def feed(self, token: str) -> str:

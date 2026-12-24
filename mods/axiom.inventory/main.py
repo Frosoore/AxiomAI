@@ -99,6 +99,17 @@ def _resolve_inventory_holder(change: dict[str, Any], default_entity_id: str) ->
     return "entity", default_entity_id
 
 
+def _find_nested(
+    conn: sqlite3.Connection, save_id: str, item_id: str, holder_kind: str, holder_id: str
+) -> Any:
+    """(instance_id, quantity) of an item kept inside a container of the holder, or None."""
+    found = find_in_holder(conn, save_id, item_id, holder_kind, holder_id)
+    return found and conn.execute(
+        "SELECT instance_id, quantity FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
+        (save_id, found),
+    ).fetchone()
+
+
 def validate_inventory_change(
     db_path: str,
     save_id: str,
@@ -167,7 +178,7 @@ def validate_inventory_change(
                     "WHERE save_id = ? AND item_id = ? AND holder_kind = ? AND holder_id = ? "
                     "LIMIT 1;",
                     (save_id, item_id, holder_kind, holder_id),
-                ).fetchone()
+                ).fetchone() or _find_nested(conn, save_id, item_id, holder_kind, holder_id)
                 if inst_row:
                     if int(inst_row[1] or 0) < quantity:
                         return False, f"Insufficient quantity to move {item_id} (has {inst_row[1]}, needs {quantity})."
@@ -247,6 +258,13 @@ def validate_inventory_change(
                 "ORDER BY quantity DESC LIMIT 1;",
                 (save_id, item_id, holder_kind, holder_id),
             ).fetchone()
+            if row is None and not container_target:  # in one of the bags of the holder
+                row = _find_nested(conn, save_id, item_id, holder_kind, holder_id)
+                if row:
+                    change["holder_kind"], change["holder_id"] = conn.execute(
+                        "SELECT holder_kind, holder_id FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
+                        (save_id, row[0]),
+                    ).fetchone()
             current_qty = int(row[1] or 0) if row else 0
             if current_qty < quantity:
                 return False, f"Insufficient quantity for {item_id} (has {current_qty}, needs {quantity})."
@@ -435,6 +453,8 @@ def init(ctx: ModContext) -> None:
                     "container_name": "",
                     "location_id": "",
                     "is_container": False,
+                    "dest_holder_kind": "",
+                    "dest_holder_id": "",
                 }
             ],
             "instruction": (
@@ -443,6 +463,8 @@ def init(ctx: ModContext) -> None:
                 "and quantity. New items are allowed — invent a short item_id from the object name. "
                 "Put carried items on the entity (entity_id). Put stashed items in a container "
                 "(container_name like \"purse\" or \"nightstand_drawer\") and/or a location_id. "
+                "To move an item, give container_name (put it in that container) or dest_holder_kind "
+                "(\"entity\" or \"location\") with dest_holder_id: take it out of a bag, drop it, give it. "
                 "Mark bags, purses, drawers, boxes with is_container true."
             ),
             "handler": handle_inventory_changes,

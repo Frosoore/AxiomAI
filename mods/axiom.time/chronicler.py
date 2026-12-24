@@ -199,6 +199,9 @@ class ChroniclerEngine:
 
         # Step 6 + 7 — Validate and persist state changes atomically under epoch guard
         valid_entity_ids = {e["entity_id"] for e in off_screen}
+        from axiom.db_helpers import load_defined_stat_names
+        known_stats = {"location", "description", *(n.lower() for n in load_defined_stat_names(self._db_path))}
+        known_stats |= {key.lower() for e in off_screen for key in e.get("stats", {})}
         updated_entities: list[str] = []
         staged_events: list[tuple[str, int, str, str, dict[str, Any]]] = []
 
@@ -213,8 +216,8 @@ class ChroniclerEngine:
 
             if not entity_id or entity_id not in valid_entity_ids:
                 continue  # silently skip unknown entities
-            if not stat_key:
-                continue
+            if stat_key.lower() not in known_stats:
+                continue  # an invented stat
 
             use_value = value is not None and (
                 delta is None or (delta == 0 and str(value).strip() != "")
@@ -366,10 +369,13 @@ class ChroniclerEngine:
         except Exception:
             return []
 
+        from axiom.db_helpers import load_definition_stats
+        starting = load_definition_stats(self._db_path)
         snapshots: list[dict[str, Any]] = []
         for row in rows:
             entity_id, name, entity_type = row[0], row[1], row[2]
-            stats = self._event_sourcer.get_current_stats(save_id, entity_id)
+            # The cache only holds what changed since the start of the game.
+            stats = {**starting.get(entity_id, {}), **self._event_sourcer.get_current_stats(save_id, entity_id)}
             snapshots.append({
                 "entity_id": entity_id,
                 "name": name,

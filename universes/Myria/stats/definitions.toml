@@ -36,3 +36,30 @@ value_type = "numeric"
 [definitions.parameters]
 min = 0
 max = 100
+
+[[definitions]]
+stat_id = "Demeanor"
+name = "Demeanor"
+description = "How the character behaves with others."
+value_type = "categorical"
+
+[definitions.parameters]
+options = []
+
+[[definitions]]
+stat_id = "Influence"
+name = "Influence"
+description = "The weight of a faction in the world."
+value_type = "categorical"
+
+[definitions.parameters]
+options = []
+
+[[definitions]]
+stat_id = "Stance"
+name = "Stance"
+description = "The current attitude of a faction toward the others."
+value_type = "categorical"
+
+[definitions.parameters]
+options = []

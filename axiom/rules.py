@@ -51,6 +51,8 @@ Notes
 
 from typing import Any, Union
 
+from axiom.logger import logger
+
 
 # ---------------------------------------------------------------------------
 # Type aliases
@@ -213,7 +215,11 @@ class RulesEngine:
             return False  # a rule says nothing about a character without the stat
         current_raw: str = stats[stat_key]
 
-        return self._compare(current_raw, comparator, threshold)
+        try:
+            return self._compare(current_raw, comparator, threshold)
+        except ValueError as exc:  # "wounded" <= 0: neither above nor below, the turn goes on
+            logger.warning("Rule condition ignored: %s", exc)
+            return False
 
     @staticmethod
     def _compare(

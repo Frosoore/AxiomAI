@@ -8,12 +8,14 @@ re-evaluated. The kernel (`axiom.regenerate`) stores the variant.
 from __future__ import annotations
 
 import re
+import sqlite3
 from typing import Any
 
 from axiom.kernel.context import ModContext
 from axiom.turn_contract import TurnStepContext
-from axiom.prompts import DEFAULT_VERBOSITY_LEVEL
-from mods.axiom.turn.arbitrator import TurnContext, _filter_kwargs
+from axiom.logger import logger
+from axiom.prompts import DEFAULT_VERBOSITY_LEVEL, format_entity_stats_block
+from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext, _filter_kwargs
 from mods.axiom.turn.narrative_prompt import NARRATIVE_TOOL_CALL_SCHEMA, build_narrative_prompt
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
@@ -74,6 +76,29 @@ def strip_json_block(text: str) -> str:
     return cleaned
 
 
+def _read_scene(ctx: TurnContext, step_context: TurnStepContext, mod_ctx: ModContext) -> dict[str, str]:
+    """Fill the context with the world as it was just before the turn; names by entity id."""
+    from axiom.events import EventSourcer
+
+    engine = ArbitratorEngine(ctx.db_path, kernel_registry=mod_ctx._registry)
+    engine._player_entity_id = ctx.player_entity_id
+    engine._active_actor_ids = list(ctx.intents)
+    engine._lore_up_to = ctx.state_turn_id
+    try:
+        engine._read_universe_context(ctx)
+        ctx.all_stats = EventSourcer(ctx.db_path).state_at(ctx.save_id, up_to_turn_id=ctx.state_turn_id)
+        wanted = engine._identify_relevant_entities(
+            ctx.save_id, ctx.combined_intents_text, ctx.history, [], ctx.all_stats
+        ) | set(ctx.intents)
+        ctx.relevant_stats = {eid: stats for eid, stats in ctx.all_stats.items() if eid in wanted}
+        ctx.lore_book_subset = engine._fetch_relevant_lore(
+            ctx.save_id, ctx.combined_intents_text, history=ctx.history
+        )
+    except (sqlite3.Error, FileNotFoundError):
+        logger.warning("Regeneration without the world's context.", exc_info=True)
+    return ctx.id_to_name or {}
+
+
 def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) -> list[dict[str, Any]]:
     """Narration prompt of the turn, with the prose-only instruction instead of the JSON schema."""
     intents = dict(step_context.intents)
@@ -82,7 +107,8 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         save_id=step_context.save_id,
         step_id=step_context.step,
         user_input=step_context.input,
-        player_entity_id=next(iter(intents), "player"),
+        player_entity_id=next((a for a in intents if a != step_context.hero_entity_id), "player"),
+        hero_entity_id=step_context.hero_entity_id,
         verbosity=step_context.verbosity_level,
         intents=intents,
         history=list(step_context.history or []),
@@ -97,14 +123,32 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         auto_commit=False,
         is_regeneration=True,
     )
+    names = _read_scene(ctx, step_context, mod_ctx)
     sections = _collect_prompt_sections(ctx, mod_ctx)
     _add_memory_sections(ctx, sections)
     ctx.prompt_messages = build_narrative_prompt(
         universe_system_prompt=ctx.universe_system_prompt,
-        entity_stats_block="",  # no stats: rules are not re-evaluated
+        entity_stats_block=format_entity_stats_block(
+            [
+                {
+                    "entity_id": eid,
+                    "name": names.get(eid, eid),
+                    "entity_type": ctx.id_to_type.get(eid, "unknown"),
+                    "description": ctx.id_to_description.get(eid, ""),
+                    "stats": stats,
+                }
+                for eid, stats in ctx.relevant_stats.items()
+            ],
+            stat_definitions=ctx.stat_definitions,
+        ),
         rag_chunks=ctx.memory_lines,
         history=ctx.history,
-        intents=intents,
+        intents={names.get(eid, eid): text for eid, text in intents.items()},
+        player_persona=ctx.player_persona,
+        setup_answers=ctx.setup_answers,
+        lore_book=ctx.lore_book_subset,
+        global_lore=ctx.global_lore,
+        hero_entity_id=names.get(ctx.hero_entity_id, ctx.hero_entity_id) if ctx.hero_entity_id else None,
         verbosity_level=ctx.verbosity,
         mode=ctx.mode,
         basic_prompt=getattr(config, "basic_prompt", "") or "",

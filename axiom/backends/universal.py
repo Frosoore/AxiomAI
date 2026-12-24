@@ -295,9 +295,11 @@ class UniversalClient(LLMBackend):
         )
 
         try:
+            self._check_cancelled()
             response = self._send_with_rotation(
                 lambda: self._client.post("/chat/completions", json=payload)
             )
+            self._check_cancelled()
             response.raise_for_status()
             data = response.json()
 
@@ -377,18 +379,28 @@ class UniversalClient(LLMBackend):
                         continue
                     response.raise_for_status()
                     self.last_finish_reason = "stop"
+                    finished = False
                     for line in response.iter_lines():
+                        self._check_cancelled()
                         if not line:
                             continue
                         if line.startswith("data: "):
                             data_str = line[len("data: "):]
                             if data_str == "[DONE]":
+                                finished = True
                                 break
                             try:
                                 chunk = json.loads(data_str)
+                                if isinstance(chunk, dict) and chunk.get("error"):
+                                    err = chunk["error"]
+                                    raise LLMConnectionError(
+                                        "LLM API error during the answer: "
+                                        + str(err.get("message", err) if isinstance(err, dict) else err)
+                                    )
                                 choice = chunk["choices"][0]
                                 if "finish_reason" in choice and choice["finish_reason"]:
                                     reason = choice["finish_reason"]
+                                    finished = True
                                     if reason in ("length", "max_tokens"):
                                         self.last_finish_reason = "length"
                                     else:
@@ -399,6 +411,8 @@ class UniversalClient(LLMBackend):
                                     yield content
                             except (json.JSONDecodeError, KeyError, IndexError):
                                 continue
+                    if not finished:  # cut before its end: the last sentence is not whole
+                        self.last_finish_reason = "length"
                     return
         except httpx.HTTPStatusError as exc:
             raise LLMConnectionError(self._format_status_error(exc)) from exc

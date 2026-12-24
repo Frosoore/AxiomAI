@@ -314,7 +314,13 @@ def generate_mod(
         {"role": "user", "content": f"Generate an Axiom AI mod for this specification:\n{prompt}"},
     ]
 
-    resp = llm_backend.complete(messages, temperature=0.2)
+    # A whole mod is long: the default limit of some backends (1024) always cuts it.
+    resp = llm_backend.complete(messages, temperature=0.2, max_tokens=16000)
+    if getattr(resp, "finish_reason", "") == "length":
+        raise ValueError(
+            "The AI stopped before the end of the mod (answer too long for this model). "
+            "Ask for something smaller, or choose another model."
+        )
     raw_content = resp.content or resp.narrative_text or ""
 
     # Real LLM backends (GeminiClient, UniversalClient, OllamaClient) run

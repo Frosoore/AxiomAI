@@ -255,6 +255,10 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
 
     # Step 4: Parse Response & final_text_filter chain & output_fields routing
     engine.step_4_parse_response(ctx)
+    if not ctx.narrative_text.strip():
+        # A turn without a story would be saved with the player's words in its place.
+        from axiom.backends.base import LLMConnectionError
+        raise LLMConnectionError("The AI returned no text for this turn. Try again.")
     filtered_text = mod_ctx.apply_slot_chain("axiom.turn:final_text_filter", ctx.narrative_text)
     if isinstance(filtered_text, str):
         ctx.narrative_text = filtered_text

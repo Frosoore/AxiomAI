@@ -578,8 +578,11 @@ def apply_entity_tick(
             nxt = clamped
             reason = reason or "clamp"
         if abs(nxt - current) > 1e-9:
-            changes.append((key, fmt_num(nxt), reason or "tick"))
-            stats[key] = fmt_num(nxt)
+            text = fmt_num(nxt)
+            if text == fmt_num(current):  # a step too small for two decimals still counts
+                text = f"{nxt:.8f}"
+            changes.append((key, text, reason or "tick"))
+            stats[key] = text
 
         peak_key = peak_since_key(key)
         at_peak = abs(float(stats.get(key, nxt)) - float(dyn["max"])) < 1e-6

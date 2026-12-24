@@ -21,3 +21,16 @@ Tests : `tests/test_review_universe_files.py`.
 - **Bureau** : mort Hardcore appliquée ; quitter pendant un tour l'abandonne ; rien d'autre ne démarre
   pendant un tour ; l'écran de chargement a une sortie en cas d'erreur.
 Tests : `tests/test_review_saves.py`, `tests/test_review_universe_content.py`, `tests/test_review_game_screen.py`.
+
+## Lot 3 — le jeu se trompait
+- **Récit** : le texte entre crochets, accolades ou blocs reste dans l'histoire ; une fin en `*…*`, `…`
+  ou `」` n'est plus coupée ; une réponse vide ou en erreur n'est plus enregistrée comme un tour.
+- **IA** : Stop agit sur tous les fournisseurs ; la température et le top-p d'un univers sont utilisés ;
+  le modèle choisi pour les faits est respecté ; le créateur de mods demande une réponse assez longue.
+- **Régénérer** : même monde, même personnage, même compagnon et mêmes valeurs qu'au moment du tour.
+- **Objets** : noms de tous les alphabets ; sortir d'un sac, poser, donner.
+- **Monde** : guérison lente prise en compte ; le chroniqueur voit les valeurs de départ et n'en invente
+  plus ; un mot n'entre plus dans une valeur chiffrée ; une note de lore répétée remplace l'ancienne.
+- **Myria** : tous les chemins vont dans les deux sens ; `Demeanor`, `Stance`, `Influence` déclarés.
+- **Cartes SillyTavern** : champs vides acceptés, prénom du joueur dans le premier message.
+Tests : `tests/test_review_play.py`.

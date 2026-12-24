@@ -390,6 +390,11 @@ def _refresh_models(
         return 0
 
 
+def _catch_up(cfg: Any) -> int:
+    """How many unread turns one pass reads: at least all those between two passes."""
+    return max(8, int(getattr(cfg, "memory_fact_interval", 0) or 0))
+
+
 def recent_narratives_since(
     db_path: str,
     save_id: str,
@@ -680,7 +685,7 @@ class LivingMemoryAccumulator:
                         pairs = recent_narratives_since(
                             db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
                         )
-                        turn_pairs = self._take_edited(db_path, save_id, turn_id, pairs[-6:])
+                        turn_pairs = self._take_edited(db_path, save_id, turn_id, pairs[-_catch_up(cfg):])
                     except Exception:
                         from axiom.logger import logger
                         logger.exception("Living-memory Event_Log catch-up failed")
@@ -698,7 +703,7 @@ class LivingMemoryAccumulator:
                     turn_pairs,
                     consolidate_beliefs=memory_beliefs_active(cfg),
                     refresh_mental_models=memory_mental_models_active(cfg),
-                    max_turns=6 + _MAX_REREAD,
+                    max_turns=_catch_up(cfg) + _MAX_REREAD,
                     epoch=captured_epoch,
                     epoch_checker=epoch_checker,
                 )
@@ -804,7 +809,7 @@ class LivingMemoryAccumulator:
                 turn_pairs = recent_narratives_since(
                     db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
                 )
-                turn_pairs = self._take_edited(db_path, save_id, turn_id, turn_pairs[-8:])
+                turn_pairs = self._take_edited(db_path, save_id, turn_id, turn_pairs[-_catch_up(cfg):])
             if not turn_pairs and pending:
                 turn_pairs = [(turn_id, "\n\n".join(pending))]
 
@@ -817,7 +822,7 @@ class LivingMemoryAccumulator:
                     consolidate_beliefs=memory_beliefs_active(cfg),
                     refresh_mental_models=memory_mental_models_active(cfg),
                     raise_on_error=True,
-                    max_turns=8 + _MAX_REREAD,
+                    max_turns=_catch_up(cfg) + _MAX_REREAD,
                     epoch=captured_epoch,
                 )
                 self._drop_edited_meanwhile(db_path, save_id, turn_pairs)
