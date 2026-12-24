@@ -817,10 +817,10 @@ class ModsDialog(QDialog):
                     tr("mods_enable_next_launch_notice"),
                 )
         else:
-            from axiom.kernel.loader import get_load_state
-            state = get_load_state()
-            dependents = state.dependents_of(mod_id) if state is not None else []
+            from axiom.kernel.loader import active_mods, stopped_with
+            before = active_mods()
             outcome = disable_mod_hot(mod_id)
+            dependents = stopped_with(mod_id, before)
             if outcome == "next_launch":
                 QMessageBox.information(
                     self,

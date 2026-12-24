@@ -22,7 +22,6 @@
 | TICKET-083| **Croyances : fuite temporelle au rewind** (`created_turn_id = min(tours des sources)` → une croyance survit à un rembobinage avant qu'elle ait été consolidée) | ouvert — QA Hindsight 2 (2026-06-19), sévérité basse-moyenne |
 | TICKET-084| **Budget de prompt `living` = jusqu'à 3× `rag_chunk_count`** (croyances + faits + chunks narratifs cumulés) | ouvert — QA Hindsight 2 (2026-06-19), coût tokens |
 | TICKET-085| **Cache BM25 : `collection.get()` plein corpus tourne encore au cache-hit** (seul le build d'index est caché) | ouvert — QA Hindsight 2 (2026-06-19), micro-opt mineure |
-| TICKET-151| **`axiom play` affiche toutes les introductions à la suite, avec la ligne `---VARIANT---`** (Myria en a deux), au lieu de la première | ouvert — mineur |
 | TICKET-152| Mods sans code : lore, stats, règles et consignes sont lus depuis `data/` (fait le 2026-12-24) ; **objets, personnages, lieux et événements ne le sont pas encore** | ouvert — reste, à faire si le besoin se confirme |
 | TICKET-154| **L'interface web n'est pas vraiment un mod** : `axiom.ui.web` (192 lignes) ne fait qu'autoriser `main_web.py` et `web/`, restés à la racine ; `workers/` et `core/` servent à Qt depuis la racine | ouvert — dette d'architecture |
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |

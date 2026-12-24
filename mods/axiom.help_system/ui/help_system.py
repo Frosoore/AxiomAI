@@ -474,8 +474,9 @@ def uninstall_tooltip_gate(app=None) -> None:
                 widget.setToolTip("")
             except Exception:
                 pass
-    for tab_widget, idx in list(_live_tabs):
-        if _is_qt_valid(tab_widget):
+    for tabs_ref, idx, _ref in list(_live_tabs):
+        tab_widget = tabs_ref()
+        if tab_widget is not None and _is_qt_valid(tab_widget):
             try:
                 tab_widget.setTabToolTip(idx, "")
             except Exception:

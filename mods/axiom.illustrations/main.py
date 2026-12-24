@@ -58,6 +58,10 @@ class IllustrationsService:
             return None
 
         try:
+            import uuid
+            from axiom.epoch import get_session_epoch_manager
+            epochs = get_session_epoch_manager(save_id)
+            started = epochs.current
             img_gen = ImageGenerator(config, llm=llm)
             visual_prompt = img_gen.generate_prompt(
                 narrative_text=narrative_text,
@@ -66,9 +70,21 @@ class IllustrationsService:
                 game_state_tag=game_state_tag,
             )
             assets_dir = self._root_for(save_id) / "assets" / save_id
-            target_filename = filename or f"turn_{turn_id}.png"
-            res = img_gen.generate_image(visual_prompt, assets_dir, target_filename)
-            return Path(res) if res else None
+            if filename:
+                res = img_gen.generate_image(visual_prompt, assets_dir, filename)
+                return Path(res) if res else None
+            # A rewind while the image is drawn: the turn is not the same any more.
+            res = img_gen.generate_image(visual_prompt, assets_dir, f"turn_{turn_id}.tmp_{uuid.uuid4().hex[:8]}.png")
+            if not res:
+                return None
+            final = Path(res).with_name(f"turn_{turn_id}.png")
+            with epochs.guarded_write(started) as valid:
+                if not valid:
+                    Path(res).unlink(missing_ok=True)
+                    logger.info("[axiom.illustrations] Discarded an image after a rewind.")
+                    return None
+                Path(res).replace(final)
+            return final
         except Exception as exc:
             logger.warning("[axiom.illustrations] Image generation failed: %s", exc)
             return None

@@ -194,6 +194,8 @@ def choose_mods(config: ModSettings, choice: str) -> list[str]:
     turned_off = []
     for manifest, path in discover_mods():
         if manifest.ordering.fallback_for:
+            # Neither forced on nor off by an earlier choice.
+            config.mod_settings.get(manifest.id, {}).pop("enabled", None)
             continue
         if choice == "all":
             if path.resolve().parent == get_official_mods_dir() and is_enabled_by_default(manifest):
@@ -1060,7 +1062,12 @@ class ModLoadState:
             (s.manifest, s.path) for s in self.statuses.values()
             if s.manifest and s.path and s.state not in (STATE_FAILED, STATE_FAULTED)
         ]
-        target = plan_modpack(known, config, self.user_order).load_order
+        plan = plan_modpack(known, config, self.user_order)
+        target = plan.load_order
+        planned = plan.statuses.get(mod_id)
+        if planned is not None and planned.state == STATE_REJECTED:
+            st.state, st.reason = STATE_REJECTED, planned.reason  # a restart would not help
+            return "failed"
 
         # What can start right now, in plan order: idle mods without patches nor raw code
         # whose dependencies run or start too. A mod that crashed waits for the next launch.
@@ -1567,6 +1574,20 @@ def disable_mod_hot(
     if state is None:
         return "not_loaded"
     return state.disable(mod_id, reason)
+
+
+def stopped_with(mod_id: str, active_before: set[str], registry: KernelRegistry | None = None) -> list[str]:
+    """The mods of ``active_before`` that disabling ``mod_id`` really turned off."""
+    state = get_load_state(registry)
+    if state is None:
+        return []
+    return sorted(m for m in active_before if m != mod_id and not state.is_active(m))
+
+
+def active_mods(registry: KernelRegistry | None = None) -> set[str]:
+    """Ids of the mods running now."""
+    state = get_load_state(registry)
+    return {m for m in state.statuses if state.is_active(m)} if state is not None else set()
 
 
 def enable_mod_hot(

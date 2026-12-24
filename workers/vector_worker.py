@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QThread, Signal
 
-from axiom.memory import VectorMemory
+from axiom.memory import VectorMemory, open_vector_memory
 
 
 class VectorInitWorker(QThread):
@@ -40,7 +40,7 @@ class VectorInitWorker(QThread):
             self.status_update.emit("Checking model cache...")
             Path(self._vector_dir).mkdir(parents=True, exist_ok=True)
             self.status_update.emit("Loading AI embedding model (this may take time at first launch)...")
-            vm = VectorMemory(persist_dir=self._vector_dir)
+            vm = open_vector_memory(self._vector_dir)
             self.status_update.emit("VectorMemory ready.")
             self.ready.emit(vm)
         except Exception as exc:

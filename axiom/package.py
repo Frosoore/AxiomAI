@@ -14,6 +14,7 @@ thin shell calling these functions.
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import tempfile
 import zipfile
@@ -215,9 +216,32 @@ def unpack_universe(axiom_path: str | Path, dest_root: str | Path) -> Path:
     base = _archive_universe_name(axiom_path, fmt) or axiom_path.stem
     name = _unique_name(dest_root, base)
 
-    if fmt == "v2":
-        return _unpack_v2(axiom_path, dest_root, name)
-    return _import_v1(axiom_path, dest_root, name)
+    try:
+        if fmt == "v2":
+            return _unpack_v2(axiom_path, dest_root, name)
+        return _import_v1(axiom_path, dest_root, name)
+    except BaseException as exc:
+        shutil.rmtree(dest_root / name, ignore_errors=True)  # the name was free: only our copy
+        if isinstance(exc, (zipfile.BadZipFile, UnicodeDecodeError, KeyError, TypeError, AttributeError)):
+            raise PackageError(f"Unreadable .axiom archive: {exc}") from exc
+        raise
+
+
+def installed_copy(axiom_path: str | Path, dest_root: str | Path) -> Path | None:
+    """The folder where this very archive is already installed, unchanged; None otherwise."""
+    axiom_path, dest_root = Path(axiom_path), Path(dest_root)
+    try:
+        if detect_format(axiom_path) != "v2":
+            return None
+        with zipfile.ZipFile(str(axiom_path), "r") as zf:
+            wanted = zf.read(f"{CACHE_DIRNAME}/{CACHE_HASH_NAME}").decode("utf-8").strip()
+    except (KeyError, OSError, PackageError, UnicodeDecodeError, zipfile.BadZipFile):
+        return None
+    base = _archive_universe_name(axiom_path, "v2") or axiom_path.stem
+    for folder in sorted(dest_root.glob(f"{base}*")) if dest_root.is_dir() else []:
+        if (folder / _V2_MARKER).is_file() and hash_directory(folder) == wanted:
+            return folder
+    return None
 
 
 def _archive_universe_name(axiom_path: Path, fmt: str) -> str | None:

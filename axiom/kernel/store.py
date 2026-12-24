@@ -391,6 +391,20 @@ def install_mod_from_store(
             for w in missing_py:
                 logger.warning("[PythonDeps] %s", w)
 
+        def set_aside_other_copies(root: Path, keep: Path) -> None:
+            """A copy placed by hand under another name would be loaded instead of the new
+            one: it is renamed (hidden from the mod list), never deleted."""
+            from axiom.kernel.loader import discover_mods
+            for other, path in discover_mods([root]):
+                if other.id == manifest.id and path.parent == root and path != keep:
+                    aside = path.with_name(f".{path.name}.replaced")
+                    n = 1
+                    while aside.exists():
+                        n += 1
+                        aside = path.with_name(f".{path.name}.replaced{n}")
+                    path.rename(aside)
+                    logger.info("Previous copy of '%s' set aside: %s", manifest.id, aside)
+
         # 4. Safely unpack into staging first (Zip Slip protection), then replace target_dir
         staging_extract = Path(tmp_d) / "staging_extract"
         extracted_root = safe_extract_zip(temp_axmod, staging_extract)
@@ -427,6 +441,8 @@ def install_mod_from_store(
             raise
         finally:
             shutil.rmtree(sibling_stage, ignore_errors=True)
+
+        set_aside_other_copies(dest_root, target_dir)
 
     # 5. Enable in configuration
     if enable:

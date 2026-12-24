@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `mods`/`tools`/`web` · fix: hostile review, part 4 — real mod updates, honest enable/disable messages, archives reused, failed imports cleaned, bag contents and calendar on the desktop, web form and map fixes.
 - **2026-12-24** · `engine`/`mods`/`ui` · fix: hostile review, part 3 — the story is no longer cut or replaced by the player's message, Stop works with every provider, regeneration knows the world, items can leave a bag, non-Latin item names work.
 - **2026-12-24** · `engine`/`ui`/`web` · fix: hostile review, part 2 — a rewind during a turn, a failed message edit, a second tab or an unreadable settings file no longer damage a game; hardcore death works on desktop; a shared universe can no longer read other files of the disk.
 - **2026-12-24** · `engine`/`ui`/`web` · fix: hostile review, part 1 — saving, packing or naming a universe no longer loses content or saves.

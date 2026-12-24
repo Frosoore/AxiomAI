@@ -333,8 +333,8 @@ def _strip_runtime_entity_files(db_path: Path, tree: Path) -> None:
         return
     for f in ent_dir.glob("*.toml"):
         try:
-            entity_id = tomllib.loads(f.read_text(encoding="utf-8")).get("entity_id")
-        except (tomllib.TOMLDecodeError, OSError):
+            entity_id = tomllib.loads(f.read_text(encoding="utf-8-sig")).get("entity_id")
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError):
             continue
         if entity_id in runtime_ids:
             f.unlink()

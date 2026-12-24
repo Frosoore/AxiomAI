@@ -55,25 +55,25 @@ Chaque ligne a été prouvée par un script ou un tracé complet. Ordre : perte 
 - [x] C3 Web : un texte de l'IA ou d'une carte importée peut exécuter un script (vol des clés)
 
 ## D. Mods et outils
-- [ ] D1 `mods pack .` se met lui-même dans l'archive sans fin (et `pack`)
-- [ ] D2 `preset` garde un choix explicite sur le chat minimal
-- [ ] D3 Mise à jour d'un mod posé à la main : l'ancienne version reste chargée
-- [ ] D4 Messages faux à l'activation et à la désactivation
-- [ ] D5 Emplacement de l'IA qui change de règle après un aller-retour de `axiom.turn`
-- [ ] D6 `mods enable` d'un nom inconnu annonce un succès
-- [ ] D7 Journal d'erreurs effacé par la session suivante
-- [ ] D8 Un fichier mal encodé masque toute la bibliothèque ; BOM ignoré
-- [ ] D9 `play x.axiom` installe une copie à chaque fois ; import raté laissé en place
-- [ ] D10 `list_saves` compte les fichiers temporaires
-- [ ] D11 Case « reranker » sans effet ; aide mal désinstallée
-- [ ] D12 Web : valeur du mauvais type = connexion coupée ; aperçu Populate laissé dans la bibliothèque
-- [ ] D13 Bureau : partie supprimée qui revient, annuler l'import, panneau vide, objets dans les sacs, calendrier
-- [ ] D14 Illustration écrite après un rewind
-- [ ] D15 Web : options d'une question en texte libre, qui bloquent une nouvelle partie
-- [ ] D16 Web : « Parcourir » les modèles remplit le mauvais champ
-- [ ] D17 Web : connexions de la carte impossibles à supprimer, aide fausse
-- [ ] D18 Web : tension 0 enregistrée 0,5 ; choix multiples sans maximum ; « Régénérer » mort au tour 0
-- [ ] D19 Web : texte tapé perdu si le tour échoue ; messages effacés aussitôt ; coupure de flux muette
+- [x] D1 `mods pack .` se met lui-même dans l'archive sans fin (et `pack`)
+- [x] D2 `preset` garde un choix explicite sur le chat minimal
+- [x] D3 Mise à jour d'un mod posé à la main : l'ancienne version reste chargée
+- [x] D4 Messages faux à l'activation et à la désactivation
+- [x] D5 Emplacement de l'IA qui change de règle après un aller-retour de `axiom.turn`
+- [x] D6 `mods enable` d'un nom inconnu annonce un succès
+- [x] D7 Journal d'erreurs effacé par la session suivante
+- [x] D8 Un fichier mal encodé masque toute la bibliothèque ; BOM ignoré
+- [x] D9 `play x.axiom` installe une copie à chaque fois ; import raté laissé en place
+- [x] D10 `list_saves` compte les fichiers temporaires
+- [x] D11 Case « reranker » sans effet ; aide mal désinstallée
+- [x] D12 Web : valeur du mauvais type = connexion coupée ; aperçu Populate laissé dans la bibliothèque
+- [x] D13 Bureau : partie supprimée qui revient, annuler l'import, panneau vide, objets dans les sacs, calendrier
+- [x] D14 Illustration écrite après un rewind
+- [x] D15 Web : options d'une question en texte libre, qui bloquent une nouvelle partie
+- [x] D16 Web : « Parcourir » les modèles remplit le mauvais champ
+- [x] D17 Web : connexions de la carte impossibles à supprimer, aide fausse
+- [x] D18 Web : tension 0 enregistrée 0,5 ; choix multiples sans maximum ; « Régénérer » mort au tour 0
+- [x] D19 Web : texte tapé perdu si le tour échoue ; messages effacés aussitôt ; coupure de flux muette
 
 ## E. Documentation
 - [ ] E1 21 phrases fausses (README, guides, architecture, site)

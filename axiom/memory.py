@@ -668,3 +668,11 @@ class VectorMemory:
         if new_text and new_text.strip():
             self.embed_chunk(save_id, turn_id, new_text, chunk_type, chunk_index=0)
 
+
+def open_vector_memory(persist_dir: str) -> VectorMemory:
+    """The semantic memory of a save, with the reranker if the settings ask for it."""
+    from axiom.config import load_config
+    from axiom.retrieval.reranker import CrossEncoderReranker
+
+    wanted = bool(getattr(load_config(), "memory_reranker_enabled", False))
+    return VectorMemory(persist_dir=persist_dir, reranker=CrossEncoderReranker() if wanted else None)

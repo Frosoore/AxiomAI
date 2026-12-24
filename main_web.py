@@ -3178,7 +3178,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                                     queue.extend(state.dependents_of(dep_id))
                         hot_result = "next_launch"
                     else:
+                        from axiom.kernel.loader import active_mods, stopped_with
+                        before = active_mods()
                         hot_result = disable_mod_hot(mod_id)
+                        if hot_result == "now":
+                            dependents = stopped_with(mod_id, before)
                 self.send_json({
                     "status": "success",
                     "mod_id": mod_id,

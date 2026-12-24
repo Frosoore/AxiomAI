@@ -34,3 +34,20 @@ Tests : `tests/test_review_saves.py`, `tests/test_review_universe_content.py`, `
 - **Myria** : tous les chemins vont dans les deux sens ; `Demeanor`, `Stance`, `Influence` déclarés.
 - **Cartes SillyTavern** : champs vides acceptés, prénom du joueur dans le premier message.
 Tests : `tests/test_review_play.py`.
+
+## Lot 4 — mods, outils et web
+- **Mods** : `mods pack .` ne s'emballe plus lui-même ; une mise à jour remplace vraiment un mod posé à la
+  main (l'ancien dossier est renommé, jamais supprimé) ; un nom inconnu est refusé ; un mod impossible à
+  démarrer dit pourquoi ; la liste des mods arrêtés en même temps est la vraie.
+- **Univers** : fichiers écrits par le Bloc-notes acceptés ; un fichier mal encodé donne une erreur au lieu
+  de masquer la bibliothèque ; `axiom play x.axiom` reprend la copie déjà installée ; un import raté ne
+  laisse rien.
+- **Mémoire** : la case « reranker » agit enfin (à l'ouverture d'une partie). Le modèle est téléchargé la
+  première fois ; jamais essayé ici, faute de réseau.
+- **Bureau** : contenu des sacs et calendrier de l'univers dans le panneau.
+- **Images** : une image dessinée pendant un retour en arrière est jetée.
+- **Web** : le texte tapé revient si le tour échoue ; une coupure est signalée ; connexions de la carte
+  supprimables ; options d'une question tapées en texte ; maximum de choix ; « Parcourir » remplit le bon champ.
+- **Terminal** : une seule ouverture affichée quand un univers en propose plusieurs (TICKET-151).
+Tests : `tests/test_review_mods_tools.py`. Les corrections de `web/app.js` n'ont pas de test automatique
+(partie web rejouée avec une fausse IA).

@@ -65,7 +65,8 @@ class _SessionLogHandler(logging.FileHandler):
 
 def _cleanup_session_log() -> None:
     global _errors_occurred, _session_log_path
-    if _session_log_path is not None and _session_log_path.exists() and not _errors_occurred:
+    if _session_log_path is not None and _session_log_path.exists() and not _errors_occurred \
+            and _session_log_path.stat().st_size == 0:  # else: the errors of an earlier session
         try:
             _session_log_path.unlink()
         except OSError:

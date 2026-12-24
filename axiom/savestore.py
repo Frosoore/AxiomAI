@@ -382,6 +382,8 @@ def list_saves(universe_db: str | Path) -> list[dict]:
     sep_dir = saves_dir_for(universe_db)
     if sep_dir.is_dir():
         for db_file in sorted(sep_dir.glob("*.db")):
+            if db_file.name.startswith("save_tmp_"):
+                continue  # a copy being made, or left by a crash
             try:
                 rows = _load_rows(str(db_file))
             except sqlite3.Error:

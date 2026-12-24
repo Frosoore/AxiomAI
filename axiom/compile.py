@@ -103,9 +103,9 @@ def hash_directory(src_dir: Path) -> str:
 def _load_toml(path: Path) -> dict[str, Any]:
     """Charge un fichier TOML. Lève CompileError si malformé."""
     try:
-        with path.open("rb") as fh:
-            return tomllib.load(fh)
-    except (tomllib.TOMLDecodeError, OSError) as exc:
+        # utf-8-sig: Windows editors often add a mark at the start of the file.
+        return tomllib.loads(path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as exc:
         raise CompileError(f"Invalid TOML: {path} — {exc}") from exc
 
 
@@ -126,9 +126,9 @@ def _resolve_text(src_dir: Path, data: dict, inline_key: str, file_key: str) -> 
         try:
             # newline="" : pas de traduction de fin de ligne (fidélité LF).
             # Via open() et non read_text(newline=) : ce dernier exige Python 3.13+ (TICKET-049).
-            with target.open("r", encoding="utf-8", newline="") as fh:
+            with target.open("r", encoding="utf-8-sig", newline="") as fh:
                 return fh.read()
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             raise CompileError(f"Referenced file not found: {target} — {exc}") from exc
     return str(data.get(inline_key, ""))
 
@@ -349,10 +349,10 @@ def _parse_lore(src_dir: Path, referenced: set[str]) -> list[tuple]:
         if path.resolve() in referenced_paths:
             continue
         # open(newline="") et non read_text(newline=) : ce dernier exige Python 3.13+ (TICKET-049).
-        with path.open("r", encoding="utf-8", newline="") as fh:
+        with path.open("r", encoding="utf-8-sig", newline="") as fh:
             try:
                 front, body = _split_frontmatter(fh.read())
-            except CompileError as err:
+            except (CompileError, UnicodeDecodeError) as err:
                 raise CompileError(f"{path.name}: {err}") from err
         default_id = path.relative_to(lore_dir).with_suffix("").as_posix().replace("/", "_")
         rows.append((

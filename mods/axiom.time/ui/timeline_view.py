@@ -74,7 +74,7 @@ class TimelineView(QWidget):
                 return f"{m}m"
 
         for event in timeline_events:
-            time_str = get_time_of_day_context(event.get("in_game_time", 0))
+            time_str = event.get("when") or get_time_of_day_context(event.get("in_game_time", 0))
             turn_id = event.get("turn_id", 0)
             desc = event.get("description", "")
 

@@ -49,6 +49,9 @@ def pack_mod(
             if not file.is_file():
                 continue
             rel_parts = file.relative_to(src_dir).parts
+            # Neither this archive nor the earlier ones ("mods pack ." writes in ./dist).
+            if file.resolve() == dest.resolve() or rel_parts[0] == "dist" or file.suffix == ".axmod":
+                continue
             if any(part in excluded_names for part in rel_parts):
                 continue
             arcname = file.relative_to(src_dir).as_posix()

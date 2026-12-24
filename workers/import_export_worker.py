@@ -276,6 +276,7 @@ class ImportExportWorker(QThread):
                 conn.commit()
                 
         except Exception as exc:
+            db_path.unlink(missing_ok=True)  # else a broken universe stays in the library
             self.error_occurred.emit(f"Failed to populate database: {exc}")
             return
             

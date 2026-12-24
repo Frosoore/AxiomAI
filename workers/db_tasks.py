@@ -33,13 +33,34 @@ def _service(name: str) -> Any:
 def _entity_items(db_path: str, save_id: str, entity_id: str) -> list[dict]:
     """Items of an entity, from the axiom.inventory mod (none when it is off)."""
     inventory = _service("inventory")
-    return inventory.entity_items(db_path, save_id, entity_id) if inventory is not None else []
+    if inventory is None:
+        return []
+    items: list[dict] = []
+
+    def add(nodes: list[dict], depth: int) -> None:  # what is in a bag is listed under it
+        for node in nodes:
+            items.append({**node, "name": "\u2003" * depth + str(node.get("name") or node.get("item_id"))})
+            add(node.get("contents") or [], depth + 1)
+
+    for holder in inventory.load_tree(db_path, save_id):
+        if holder.get("holder_kind") == "entity" and holder.get("holder_id") == entity_id:
+            add(holder.get("contents") or [], 0)
+    return items
 
 
 def _timeline(db_path: str, save_id: str) -> list[dict]:
     """Timeline rows, from the axiom.time mod (none when it is off)."""
     time_service = _service("time")
-    return time_service.timeline(db_path, save_id) if time_service is not None else []
+    if time_service is None:
+        return []
+    from core.localization import format_time
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT value FROM Universe_Meta WHERE key = 'calendar_config';").fetchone()
+    calendar = time_service.time_system_from_meta(row[0] if row and row[0] else "{}")
+    return [
+        {**event, "when": format_time(calendar, int(event.get("in_game_time") or 0))}
+        for event in time_service.timeline(db_path, save_id)
+    ]
 
 
 class TaskSignals(QObject):

@@ -18,7 +18,7 @@ from typing import Any
 
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
-from axiom.memory import VectorMemory
+from axiom.memory import VectorMemory, open_vector_memory
 
 
 class RagService:
@@ -64,7 +64,7 @@ class RagService:
         if cache_key in self._instances:
             self._instances.move_to_end(cache_key)
             return self._instances[cache_key]
-        vm = VectorMemory(persist_dir=str(target_base / save_id))
+        vm = open_vector_memory(str(target_base / save_id))
         self._instances[cache_key] = vm
         while len(self._instances) > self._MAX_CACHED_INSTANCES:
             _old_key, old_vm = self._instances.popitem(last=False)

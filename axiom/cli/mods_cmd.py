@@ -337,12 +337,22 @@ def run_mod_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _is_installed(mod_id: str) -> bool:
+    """True if the mod is installed; otherwise says so."""
+    if any(m.id == mod_id for m, _ in discover_installed_mods()):
+        return True
+    print(f"No installed mod is called '{mod_id}' (see 'axiom mods list').", file=sys.stderr)
+    return False
+
+
 def run_mod_enable(args: argparse.Namespace) -> int:
     """Handler for `axiom mods enable <mod_id>` command."""
     from axiom.config import load_config, save_config
     from axiom.kernel.loader import set_mod_enabled
 
     mod_id = args.mod_id.strip()
+    if not _is_installed(mod_id):
+        return 1
     cfg = load_config()
     set_mod_enabled(cfg, mod_id, True)
     save_config(cfg)
@@ -371,6 +381,8 @@ def run_mod_disable(args: argparse.Namespace) -> int:
     from axiom.kernel.loader import set_mod_enabled
 
     mod_id = args.mod_id.strip()
+    if not _is_installed(mod_id):
+        return 1
     cfg = load_config()
     set_mod_enabled(cfg, mod_id, False)
     save_config(cfg)

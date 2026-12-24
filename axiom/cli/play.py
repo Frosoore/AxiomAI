@@ -108,11 +108,12 @@ def _resolve_playable_db(raw: str) -> str | None:
 
     if path.suffix == ".axiom":
         from axiom import paths
-        from axiom.package import unpack_universe
-        from axiom.compile import CACHE_DB_NAME, CACHE_DIRNAME
+        from axiom.dev import ensure_compiled
+        from axiom.package import installed_copy, unpack_universe
 
-        dest = unpack_universe(path, paths.get_universes_dir())
-        return str(dest / CACHE_DIRNAME / CACHE_DB_NAME)
+        root = paths.get_universes_dir()
+        # Played before: its games are in the copy already installed.
+        return str(ensure_compiled(installed_copy(path, root) or unpack_universe(path, root)))
 
     return str(path)  # .db direct
 
@@ -228,7 +229,10 @@ def play_loop(
     err = err or sys.stderr
 
     if first_message and session.turn_id == 0:
-        out.write(first_message.strip() + "\n")
+        # Several openings may be offered: the game starts with the first one (as recorded).
+        import re
+        opening = re.split(r"\s*---VARIANT---\s*", first_message.strip(), flags=re.IGNORECASE)[0]
+        out.write(opening + "\n")
         out.flush()
     out.write("\n(Type /help for commands, /quit to exit.)\n")
     out.flush()

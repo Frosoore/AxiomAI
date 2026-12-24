@@ -75,6 +75,8 @@ class KernelRegistry:
         self._slot_rules: dict[str, SlotRule] = {}
         # slot_name -> mod_id that declared it (None = kernel)
         self._slot_owners: dict[str, str | None] = {}
+        # Every mod that declares a slot, with the rule it asks for (the first one decides).
+        self._slot_declarers: dict[str, dict[str | None, SlotRule]] = {}
         # slot_name -> list of (mod_id, contribution)
         self._slot_contributions: dict[str, list[tuple[str, Any]]] = {}
         # service_name -> stack of (mod_id, service_instance); top entry is active
@@ -160,8 +162,8 @@ class KernelRegistry:
             self.remove_hook(name, mod_id)
         for name in list(self._slot_contributions):
             self.remove_slot_contribution(name, mod_id)
-        for name, owner in list(self._slot_owners.items()):
-            if owner == mod_id:
+        for name, declarers in list(self._slot_declarers.items()):
+            if mod_id in declarers:
                 self.undeclare_slot(name, mod_id)
         for name in list(self._services):
             self.unregister_service(name, mod_id)
@@ -302,6 +304,7 @@ class KernelRegistry:
         mod_id: str | None = None,
     ) -> None:
         """Declare an official slot with an aggregation rule (mod_id = declaring mod)."""
+        self._slot_declarers.setdefault(slot_name, {})[mod_id] = rule
         if slot_name in self._slot_rules:
             existing_owner = self._slot_owners.get(slot_name)
             if existing_owner != mod_id and self._slot_rules[slot_name] != rule:
@@ -319,9 +322,15 @@ class KernelRegistry:
 
     def undeclare_slot(self, slot_name: str, mod_id: str) -> None:
         """Remove a slot declaration made by `mod_id` (contributions of others are kept)."""
-        if self._slot_owners.get(slot_name) == mod_id:
-            self._slot_owners.pop(slot_name, None)
-            self._slot_rules.pop(slot_name, None)
+        declarers = self._slot_declarers.get(slot_name, {})
+        declarers.pop(mod_id, None)
+        if self._slot_owners.get(slot_name) != mod_id:
+            return
+        self._slot_owners.pop(slot_name, None)
+        self._slot_rules.pop(slot_name, None)
+        for owner, rule in declarers.items():  # another mod declares it too: its rule stays
+            self._slot_owners[slot_name], self._slot_rules[slot_name] = owner, rule
+            break
 
     def get_slot_rule(self, slot_name: str) -> SlotRule:
         return self._slot_rules.get(slot_name, SlotRule.COLLECT)

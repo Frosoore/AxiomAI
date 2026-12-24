@@ -653,6 +653,15 @@ function showSetupTab(tab) {
   if (tab === 'saves') refreshSetupSavesList();
 }
 
+// The choices of a question: a list, its JSON, or a text typed as "a, b, c".
+function parseOptions(value) {
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch (e) { value = value.split(/[,;\n]/); }
+  }
+  if (!Array.isArray(value)) return [];
+  return value.map(v => String(v).trim()).filter(Boolean);
+}
+
 async function loadSetupView(universePath, tab = 'story') {
   STATE.selectedUniversePath = universePath;
   STATE.setupSelectedSaveId = null;
@@ -680,7 +689,7 @@ async function loadSetupView(universePath, tab = 'story') {
           const choiceGrid = document.createElement('div');
           choiceGrid.className = 'choice-grid';
 
-          const options = Array.isArray(q.options) ? q.options : JSON.parse(q.options || '[]');
+          const options = parseOptions(q.options);
           options.forEach((opt, oIdx) => {
             const optLabel = document.createElement('label');
             optLabel.className = 'choice-option';
@@ -690,6 +699,12 @@ async function loadSetupView(universePath, tab = 'story') {
             `;
             choiceGrid.appendChild(optLabel);
           });
+          const most = parseInt(q.max_selections, 10) || 0;
+          if (selectType === 'checkbox' && most > 0) {
+            choiceGrid.onchange = (e) => {
+              if (choiceGrid.querySelectorAll('input:checked').length > most) e.target.checked = false;
+            };
+          }
           box.appendChild(choiceGrid);
         } else {
           const input = document.createElement('input');
@@ -1312,7 +1327,8 @@ function setGenerating(on, statusMsg) {
   if (sendBtn) sendBtn.disabled = !!on;
   if (!on) {
     STATE.streamAbort = null;
-    showStatus(statusMsg || 'Ready.');
+    showStatus(statusMsg || STATE.outcomeMessage || 'Ready.');
+    STATE.outcomeMessage = '';
   } else if (statusMsg) {
     showStatus(statusMsg);
   }
@@ -1411,8 +1427,9 @@ async function streamSessionTurn(body) {
     if (liveBubble) liveBubble.remove();
     throw new Error(streamError);
   }
-  if (!doneSnapshot && liveBubble) {
-    liveBubble.remove();
+  if (!doneSnapshot) {
+    if (liveBubble) liveBubble.remove();
+    throw new Error('The connection was cut before the end of the turn. Reload the game to see whether it was saved.');
   }
   return doneSnapshot;
 }
@@ -1471,6 +1488,10 @@ async function submitTurn(overrideText, displayText) {
     } catch (err) {
       console.error(err);
       appendBubble('system', err.message || 'Connection error resolving turn.', {});
+      STATE.pendingIntents = Object.assign({}, intentsPayload, STATE.pendingIntents);
+      delete STATE.pendingIntents[playerId];  // the last player sends again, the others keep theirs
+      if (!inputEl.value) inputEl.value = text;
+      updateMultiplayerLobby();
     } finally {
       setGenerating(false);
     }
@@ -1499,6 +1520,7 @@ async function submitTurn(overrideText, displayText) {
     console.error(err);
     rebuildChatFromHistory({ animateLastNarrative: false });
     appendBubble('system', err.message || 'Connection error resolving turn.', {});
+    if (overrideText == null && !inputEl.value) inputEl.value = text;  // nothing to type again
   } finally {
     const ph = document.getElementById('image-placeholder-bubble');
     if (ph) ph.remove();
@@ -1732,7 +1754,7 @@ function appendBubbleControls(bubble, currentText, opts) {
     regenBtn.type = 'button';
     regenBtn.textContent = tr('regenerate') || 'Regenerate';
     regenBtn.onclick = () => regenerateMessage(opts.turnId);
-    controls.appendChild(regenBtn);
+    if (opts.turnId > 0) controls.appendChild(regenBtn);  // the opening is written by the universe
 
     if (opts.isLast) {
       const contBtn = document.createElement('button');
@@ -1787,7 +1809,7 @@ function reportRejectedChanges(result) {
       return `${r.entity_id || '?'}.${key}`;
     }).join(', '));
   }
-  if (parts.length) showStatus(parts.join(' · '));
+  if (parts.length) showOutcome(parts.join(' · '));
 }
 
 function renderColoredDiff(el, text) {
@@ -1843,7 +1865,7 @@ async function submitMessageEdit() {
       if (updated.game_state_tag) updateAmbiance(updated.game_state_tag);
       await refreshTabletopState();
       if (updated.hardcore_death) await handleHardcoreDeath();
-      showStatus('Message updated.');
+      showOutcome('Message updated.');
     } else {
       const err = await res.json();
       alert(`Failed to edit message: ${err.error || ''}`);
@@ -1872,7 +1894,7 @@ async function regenerateMessage(turnId) {
     });
     if (res.ok) {
       applySessionUpdate(await res.json());
-      showStatus('Regenerated.');
+      showOutcome('Regenerated.');
     } else {
       const err = await res.json();
       alert(`Failed to regenerate: ${err.error || ''}`);
@@ -2878,7 +2900,8 @@ function fillCreatorSetup() {
         const idx = parseInt(e.target.getAttribute('data-idx'));
         let val = e.target.value;
         if (key === 'options') {
-          try { val = JSON.parse(val); } catch(ex) {}
+          val = parseOptions(val);
+          e.target.value = JSON.stringify(val);
         } else if (key === 'max_selections' || key === 'priority') {
           val = parseInt(val) || 0;
         }
@@ -3031,7 +3054,8 @@ async function saveCreatorChanges() {
   meta.system_prompt = document.getElementById('meta-system-prompt').value;
   meta.global_lore = document.getElementById('meta-global-lore').value;
   meta.first_message = document.getElementById('meta-first-message').value;
-  meta.world_tension_level = parseFloat(document.getElementById('meta-tension').value) || 0.5;
+  meta.world_tension_level = parseFloat(document.getElementById('meta-tension').value);
+  if (isNaN(meta.world_tension_level)) meta.world_tension_level = 0.5;
   meta.companion_mode_enabled = document.getElementById('meta-companion-enabled').checked ? '1' : '0';
   meta.companion_hero_id = document.getElementById('meta-companion-hero-id').value;
 
@@ -3068,6 +3092,19 @@ async function saveCreatorChanges() {
 }
 
 // ── 2D Canvas Interactive Map Editor ──
+// The connection under the pointer (its line or its distance label), or null.
+function mapEdgeAt(x, y) {
+  return STATE.mapEdges.find(edge => {
+    const s = STATE.mapNodes.find(n => n.id === edge.source);
+    const t = STATE.mapNodes.find(n => n.id === edge.target);
+    if (!s || !t) return false;
+    if (Math.abs(x - (s.x + t.x) / 2) <= 25 && Math.abs(y - (s.y + t.y) / 2) <= 10) return true;
+    const len2 = (t.x - s.x) ** 2 + (t.y - s.y) ** 2 || 1;
+    const k = Math.max(0, Math.min(1, ((x - s.x) * (t.x - s.x) + (y - s.y) * (t.y - s.y)) / len2));
+    return Math.hypot(x - (s.x + k * (t.x - s.x)), y - (s.y + k * (t.y - s.y))) <= 6;
+  }) || null;
+}
+
 function setupCanvasMapHandlers() {
   const canvas = document.getElementById('map-canvas');
   if (!canvas) return;
@@ -3095,6 +3132,7 @@ function setupCanvasMapHandlers() {
     } else {
       STATE.selectedMapNodeId = null;
     }
+    STATE.selectedMapEdge = hit ? null : mapEdgeAt(mouseX, mouseY);
     drawCanvasMap();
   });
 
@@ -3178,10 +3216,19 @@ function setupCanvasMapHandlers() {
       saveCreatorChanges();
       return;
     }
-    if (e.key === 'Delete' && STATE.selectedMapNodeId && isCreatorActive) {
+    if (e.key === 'Delete' && (STATE.selectedMapNodeId || STATE.selectedMapEdge) && isCreatorActive) {
       const mapTab = document.getElementById('studio-tab-map');
       const tag = (e.target && e.target.tagName) || '';
       if (!mapTab || !mapTab.classList.contains('active') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        return;
+      }
+      if (STATE.selectedMapEdge) {
+        const { source, target } = STATE.selectedMapEdge;
+        const linked = (a, b) => (a === source && b === target) || (a === target && b === source);
+        STATE.mapEdges = STATE.mapEdges.filter(edge => !linked(edge.source, edge.target));
+        STATE.creatorData.connections = STATE.creatorData.connections.filter(c => !linked(c.source_id, c.target_id));
+        STATE.selectedMapEdge = null;
+        drawCanvasMap();
         return;
       }
       // Delete selected location
@@ -3237,7 +3284,9 @@ function drawCanvasMap() {
     if (!s || !t) return;
 
     ctx.beginPath();
-    ctx.strokeStyle = '#585b70';
+    const chosen = STATE.selectedMapEdge;
+    const isChosen = chosen && [chosen.source, chosen.target].includes(edge.source) && [chosen.source, chosen.target].includes(edge.target);
+    ctx.strokeStyle = isChosen ? '#89b4fa' : '#585b70';
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 5]);
     ctx.moveTo(s.x, s.y);
@@ -4305,6 +4354,12 @@ async function checkSessionIntegrity() {
 }
 
 // ── Status Bar Helpers ──
+// A message that must outlive the end of the generation (setGenerating(false)).
+function showOutcome(msg) {
+  STATE.outcomeMessage = msg;
+  showStatus(msg);
+}
+
 function showStatus(msg) {
   document.getElementById('status-text').textContent = msg;
 }
@@ -4756,7 +4811,8 @@ async function openModelBrowser() {
       li.className = 'checkpoint-item';
       li.textContent = mid;
       li.onclick = () => {
-        const field = document.getElementById('setting-universal-model');
+        const local = ['universal', 'ollama'].includes(document.getElementById('setting-llm-backend').value);
+        const field = document.getElementById(local ? 'setting-universal-model' : 'setting-cloud-model');
         if (field) field.value = mid;
         closeAllModals();
         openModal('modal-settings');
