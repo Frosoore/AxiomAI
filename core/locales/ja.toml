@@ -889,6 +889,7 @@ mods_restart_hint = "変更は次回ゲームセッションを読み込むと�
 mods_next_launch = "次回起動時"
 mods_enable_restart_notice = "設定で有効化されました。次回アプリ起動時に読み込まれます。"
 mods_restart_required_notice = "設定で無効化されました。アプリを再起動するまで有効なままです（パッチまたは直接コードを使用）。"
+mods_enable_next_launch_notice = "保存しました。このModは次回のアプリ起動時に開始されます（実行中には開始できません）。"
 mods_status_not_loaded = "未読み込み"
 mods_not_loaded_notice = "このModは有効ですが読み込めません: {reason}"
 mods_dependents_disabled = "「{mod_id}」は無効です。これに依存する次のModも一緒に無効化されました: {dependents}。"

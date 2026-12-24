@@ -60,7 +60,7 @@
 | TICKET-131| **Rewind/fork des croyances : le texte d'une croyance modifiée après N n'est pas restauré** (`observations.py:rollback_observations`) | ✅ résolu (Lots 16 & 18 : texte restauré avec `stale=0`, soft-delete `stale=2` réversible) |
 | TICKET-132| **Politique de stockage `events` (réducteurs, DOC §10.2) acceptée par le manifeste mais non implémentée** | ouvert — spec manquante, non suivie |
 | TICKET-133| **Hooks hors tour (`on_state_edited`, `on_narrative_edited`, DOC §6.1) inexistants** | ✅ résolu (2026-12-24 : hooks `axiom.session:on_narrative_edited` et `on_state_edited`, `axiom/edits.py`) |
-| TICKET-134| **Activation à chaud (D-5) absente : seul le retrait est à chaud** (`loader.py`, `/api/mods/toggle`) | ouvert — spec partielle |
+| TICKET-134| **Activation à chaud (D-5) absente : seul le retrait est à chaud** (`loader.py`, `/api/mods/toggle`) | ✅ résolu (2026-12-24 : `enable_mod_hot`, Web et Qt) |
 | TICKET-135| **Web : `/api/mods/toggle` et mutations mémoire non protégés contre un tour en cours** (`main_web.py`) | ✅ résolu (Lots 16 & 20 : 409 `TURN_BUSY` + `ACTIVE_SESSION_LOCK` sur toggle, memory, canonize, inventory/move, memory/extract, mods/action, start) |
 | TICKET-136| **Noyau : DDL et `ensure_*` des tables de mods encore dans `axiom/schema.py` et `storage_registry.py`** (M1 « étanchéité totale » surestimé) | ✅ résolu (2026-12-24 : `create = "tables:…"` dans `[storage]`, chaque mod crée ses tables) |
 | TICKET-137| **Petits écarts : `temperature == 0.7` écrasée dans `resolve_tick` / `UniversalClient` / `ArbitratorEngine` ; docstring `rollback_inventory`** | ✅ résolu (Lots 16 & 18 : `resolve_tick`, `UniversalClient._get_payload` et `ArbitratorEngine.process_turn` préservent `0.7` explicite) |

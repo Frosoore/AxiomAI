@@ -5823,10 +5823,10 @@ async function toggleSelectedMod() {
       alert(data.error || 'Failed to toggle mod.');
       return;
     }
-    if (!newState) {
-      if (data.hot_result === 'next_launch') {
-        alert(tr('mods_restart_required_notice'));
-      } else if (Array.isArray(data.dependents) && data.dependents.length > 0) {
+    if (data.hot_result === 'next_launch') {
+      alert(tr(newState ? 'mods_enable_next_launch_notice' : 'mods_restart_required_notice'));
+    } else if (!newState) {
+      if (Array.isArray(data.dependents) && data.dependents.length > 0) {
         alert(tr('mods_dependents_disabled', { mod_id: m.id, dependents: data.dependents.join(', ') }));
       }
     }

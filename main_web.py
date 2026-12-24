@@ -3087,8 +3087,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             try:
                 from axiom.cli.mods_cmd import discover_installed_mods
                 from axiom.kernel.loader import (
-                    cancel_disable_next_launch,
                     disable_mod_hot,
+                    enable_mod_hot,
                     get_load_state,
                     is_mod_enabled_in_config,
                     set_mod_enabled,
@@ -3104,11 +3104,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 new_state = (not current_enabled) if desired is None else bool(desired)
                 set_mod_enabled(cfg, mod_id, new_state)
                 save_config(cfg)
-                hot_result = "persisted"
                 dependents: list[str] = []
                 if new_state:
-                    if cancel_disable_next_launch(mod_id, config=cfg):
-                        hot_result = "restored"
+                    hot_result = enable_mod_hot(mod_id, config=cfg)
                 else:
                     state = get_load_state()
                     dependents = list(state.dependents_of(mod_id)) if state is not None else []

@@ -891,6 +891,7 @@ mods_restart_hint = "Changes will take effect the next time a game session is lo
 mods_next_launch = "next launch"
 mods_enable_restart_notice = "Enabled in your configuration: it will be loaded at the next start of the application."
 mods_restart_required_notice = "Disabled in your configuration: it stays active until the application restarts (it uses patches or raw code)."
+mods_enable_next_launch_notice = "Saved: this mod will start the next time you launch the application (it cannot start while it is running)."
 mods_status_not_loaded = "Not loaded"
 mods_not_loaded_notice = "This mod is enabled but cannot be loaded: {reason}"
 mods_dependents_disabled = "'{mod_id}' is disabled. These mods depend on it and were disabled with it: {dependents}."

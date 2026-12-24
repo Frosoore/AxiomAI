@@ -247,15 +247,9 @@ class Session:
         self.config = _active_cfg
         self._explicit_config = cfg is not None
 
-        # Run mod schema migrations AFTER the modpack is bootstrapped so mods
-        # have registered their migrations in the storage registry (0e).
-        try:
-            from axiom.storage_registry import apply_registered_mod_migrations
-            apply_registered_mod_migrations(self._db_path)
-        except Exception:
-            logger.exception(
-                "Mod migrations failed opening %s; session continues", self._db_path
-            )
+        # AFTER the modpack is bootstrapped: mods have registered their migrations (0e).
+        self._mod_schema: Any = None
+        self._sync_mod_schema()
 
         # The save records its modpack; opening it with another one warns (DOC §10.3, D15).
         self.modpack_compatibility: dict[str, Any] = {"compatible": True}
@@ -405,6 +399,7 @@ class Session:
         if dry_multiplier is None:
             dry_multiplier = getattr(cfg, "llm_dry_multiplier", getattr(cfg, "universal_dry_multiplier", 0.8))
 
+        self._sync_mod_schema()
         result = None
         try:
             if not self.kernel_registry or not self.kernel_registry.has_hook("axiom.kernel:execute_step"):
@@ -513,6 +508,29 @@ class Session:
             verbosity_level=verbosity_level,
             hero_entity_id=hero_entity_id,
         )
+
+    def _sync_mod_schema(self) -> None:
+        """Bring the mods' tables of this save up to date, at opening and when a mod was
+        enabled since (D-5)."""
+        from axiom.schema import migrate_mod_tables
+        from axiom.storage_registry import (
+            apply_registered_mod_migrations,
+            get_mod_tables,
+            get_registered_mod_migrations,
+        )
+
+        try:
+            wanted = (get_mod_tables(), get_registered_mod_migrations())
+            if wanted == self._mod_schema:
+                return
+            if self._mod_schema is not None:  # the opening of the save created the tables
+                migrate_mod_tables(self._db_path)
+            apply_registered_mod_migrations(self._db_path)
+            self._mod_schema = wanted
+        except Exception:
+            logger.exception(
+                "Mod migrations failed on %s; session continues", self._db_path
+            )
 
     def _collect_mod_intents(
         self,

@@ -889,6 +889,7 @@ mods_restart_hint = "Los cambios surtirán efecto la próxima vez que se cargue 
 mods_next_launch = "en el próximo inicio"
 mods_enable_restart_notice = "Activado en tu configuración: se cargará en el próximo inicio de la aplicación."
 mods_restart_required_notice = "Desactivado en tu configuración: sigue activo hasta que se reinicie la aplicación (usa parches o código bruto)."
+mods_enable_next_launch_notice = "Guardado: este mod se iniciará la próxima vez que abra la aplicación (no puede iniciarse mientras está en marcha)."
 mods_status_not_loaded = "No cargado"
 mods_not_loaded_notice = "Este mod está activado pero no se puede cargar: {reason}"
 mods_dependents_disabled = "«{mod_id}» está desactivado. Estos mods dependen de él y se desactivaron con él: {dependents}."

@@ -888,6 +888,7 @@ mods_restart_hint = "Änderungen werden beim nächsten Laden einer Spielsitzung 
 mods_next_launch = "beim nächsten Start"
 mods_enable_restart_notice = "In Ihrer Konfiguration aktiviert: Es wird beim nächsten Start der Anwendung geladen."
 mods_restart_required_notice = "In Ihrer Konfiguration deaktiviert: Es bleibt bis zum Neustart der Anwendung aktiv (es verwendet Patches oder Rohcode)."
+mods_enable_next_launch_notice = "Gespeichert: Dieser Mod startet beim nächsten Start der Anwendung (er kann nicht im laufenden Betrieb starten)."
 mods_status_not_loaded = "Nicht geladen"
 mods_not_loaded_notice = "Dieser Mod ist aktiviert, kann aber nicht geladen werden: {reason}"
 mods_dependents_disabled = "„{mod_id}“ ist deaktiviert. Diese Mods hängen davon ab und wurden mit deaktiviert: {dependents}."

@@ -766,8 +766,13 @@ class ModsDialog(QDialog):
         save_config(self._cfg)
 
         if new_state:
-            from axiom.kernel.loader import cancel_disable_next_launch
-            cancel_disable_next_launch(mod_id, config=self._cfg)
+            from axiom.kernel.loader import enable_mod_hot
+            if enable_mod_hot(mod_id, config=self._cfg) == "next_launch":
+                QMessageBox.information(
+                    self,
+                    tr("mods_manager_title"),
+                    tr("mods_enable_next_launch_notice"),
+                )
         else:
             from axiom.kernel.loader import get_load_state
             state = get_load_state()

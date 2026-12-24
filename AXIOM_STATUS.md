@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `engine`/`mods`/`ui`/`web` · change: a mod can be enabled without relaunching (`enable_mod_hot`, `TICKET-134`); mods with patches or raw code still wait for the next launch.
 - **2026-12-24** · `engine`/`mods`/`ui`/`web` · change: mods are told when a game is edited outside a turn (`axiom.session:on_narrative_edited`, `on_state_edited`, `TICKET-133`); fix: switching a variant now updates the semantic memory.
 - **2026-12-24** · `engine`/`mods` · change: `axiom/kernel/` no longer knows LLMs or role-playing (`TurnStepContext`/`TurnResult` in `axiom/turn_contract.py`); the AI mod creator is the mod `axiom.mod_creator` (`TICKET-111`).
 - **2026-12-24** · `engine`/`mods` · change: mods create their own tables (`create` in `[storage]`, `TICKET-136`); fix: items of an old save no longer come back after the player dropped them all.

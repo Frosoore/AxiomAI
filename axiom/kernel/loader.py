@@ -960,10 +960,93 @@ class ModLoadState:
             if mid not in self.load_order:
                 self.load_order.append(mid)
             st.order = len(self.load_order) - 1
-            self.registry.set_mod_order(self.load_order)
-            self.registry.set_exclusive_order(_compute_effective_order(self.load_order, self.user_order))
+            self._apply_order()
             return True
         return False
+
+    def _apply_order(self) -> None:
+        """Rank hooks, slots and patches after a change of `load_order`."""
+        from axiom.kernel.patcher import set_patch_mod_order
+
+        effective = _compute_effective_order(self.load_order, self.user_order)
+        self.registry.set_mod_order(self.load_order)
+        self.registry.set_exclusive_order(effective)
+        set_patch_mod_order(effective)
+
+    def enable(self, mod_id: str, config: ModSettings | None = None) -> str:
+        """Load a mod the user has just enabled in `config`, without reloading the others (D-5).
+
+        The modpack is planned again as at launch; what the plan adds is loaded (the mod, those
+        that were waiting for it) and the fallbacks it replaces are removed. Returns "now",
+        "restored" (it was still running until next launch), "failed" (see its status),
+        "next_launch" (patches, raw code, or a plan that needs a restart) or "not_loaded"
+        (unknown mod)."""
+        if self.cancel_next_launch(mod_id, config=config):
+            return "restored"
+        st = self.statuses.get(mod_id)
+        if st is None:
+            # Installed since the launch.
+            found = {m.id: (m, path) for m, path in discover_mods()}.get(mod_id)
+            if found is None:
+                return "not_loaded"
+            st = self.statuses[mod_id] = ModStatus(mod_id, STATE_DISABLED, path=found[1], manifest=found[0])
+        if st.state == STATE_ACTIVE:
+            return "now"
+        if is_safe_mode():
+            return "next_launch"
+
+        known = [(s.manifest, s.path) for s in self.statuses.values() if s.manifest and s.path]
+        target = plan_modpack(known, config, self.user_order).load_order
+
+        # What can start right now, in plan order: idle mods without patches nor raw code
+        # whose dependencies run or start too. A mod that crashed waits for the next launch.
+        starting: list[str] = []
+        for mid in target:
+            cur = self.statuses[mid]
+            if cur.is_loaded or cur.state not in (STATE_DISABLED, STATE_REJECTED):
+                continue
+            contributes = cur.manifest.contributes
+            if contributes.patches or getattr(contributes, "raw_code", False):
+                continue
+            ready = [m for m in target if m in starting or self.is_active(m)]
+            if all(
+                dep.optional or any(_provides(self.statuses[m].manifest, name) for m in ready)
+                for name, dep in cur.manifest.dependencies.items()
+            ):
+                starting.append(mid)
+        replaced = [m for m in self.contexts if self.statuses[m].is_loaded and m not in target]
+        if mod_id not in starting or not all(self.contexts[m].can_disable_hot for m in replaced):
+            return "next_launch"
+
+        self.config = config
+        for mid in starting:
+            cur = self.statuses[mid]
+            if any(
+                not dep.optional and not _dependency_loaded(self, name, dep.version_spec)
+                for name, dep in cur.manifest.dependencies.items()
+            ):
+                continue  # its dependency failed just now
+            try:
+                _m, ctx, module = load_mod(cur.path, self.registry, config, force_enabled=True)
+                if ctx is None:
+                    raise ModLoadError("Not loaded (missing Python package?).")
+            except Exception as err:
+                cur.state, cur.reason = STATE_FAILED, str(err)
+                logger.error("Failed to load mod '%s': %s", mid, err, exc_info=True)
+                continue
+            cur.state, cur.reason = STATE_ACTIVE, ""
+            self.contexts[mid], self.modules[mid] = ctx, module
+            if mid not in self.load_order:
+                self.load_order.append(mid)
+        if self.is_active(mod_id):
+            for mid in replaced:
+                self.disable(mid, "Its replacement was enabled.", _allow_fallback=False)
+        rank = {m: i for i, m in enumerate(target)}
+        self.load_order.sort(key=lambda m: rank.get(m, len(rank)))
+        for i, mid in enumerate(self.load_order):
+            self.statuses[mid].order = i
+        self._apply_order()
+        return "now" if self.is_active(mod_id) else "failed"
 
     def disable(
         self,
@@ -1408,6 +1491,18 @@ def disable_mod_hot(
     if state is None:
         return "not_loaded"
     return state.disable(mod_id, reason)
+
+
+def enable_mod_hot(
+    mod_id: str,
+    config: ModSettings | None = None,
+    registry: KernelRegistry | None = None,
+) -> str:
+    """Start a mod the user has just enabled in `config` (see `ModLoadState.enable`)."""
+    state = get_load_state(registry)
+    if state is None:
+        return "not_loaded"
+    return state.enable(mod_id, config)
 
 
 def cancel_disable_next_launch(
