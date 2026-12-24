@@ -292,7 +292,7 @@ def test_lot2_k2_runtime_turn_failure_promotes_minimal_chat_before_ui_mods(tmp_p
     )
     _write_mod(
         mods_dir, "axiom.minimal_chat",
-        'enabled_by_default = false\n[ordering]\nprovides = ["turn_pipeline"]\n',
+        'enabled_by_default = false\n[ordering]\nprovides = ["turn_pipeline"]\nfallback_for = ["turn_pipeline"]\n',
         'def init(ctx):\n    ctx.register_hook("axiom.kernel:execute_step", lambda sc: None)\n',
     )
     _write_mod(

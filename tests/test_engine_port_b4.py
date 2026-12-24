@@ -71,6 +71,17 @@ class TestCreatePlayerEntity:
 # regenerate_variant
 # ---------------------------------------------------------------------------
 
+def _turn_registry():
+    """Registry holding only the `axiom.turn` pipeline."""
+    from axiom.kernel.context import ModContext
+    from axiom.kernel.registry import KernelRegistry
+    from mods.axiom.turn.main import init
+
+    reg = KernelRegistry(activate=False)
+    init(ModContext("axiom.turn", reg))
+    return reg
+
+
 class TestRegenerateVariant:
     def _seed_turn(self, db: str, save_id: str = "s1") -> None:
         with sqlite3.connect(db) as conn:
@@ -106,7 +117,7 @@ class TestRegenerateVariant:
         out = regenerate_variant(
             FakeLLM(), db, "s1", 3, history,
             system_prompt="You MUST end your response with a JSON block",
-            user_message="J'avance.", on_token=tokens.append)
+            user_message="J'avance.", on_token=tokens.append, registry=_turn_registry())
 
         assert out == "Nouvelle variante."
         assert tokens == ["Nouvelle ", "variante."]

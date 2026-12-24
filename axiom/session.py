@@ -412,7 +412,8 @@ class Session:
             if not self.kernel_registry or not self.kernel_registry.has_hook("axiom.kernel:execute_step"):
                 from axiom.kernel import NoTurnPipelineInstalledError
                 raise NoTurnPipelineInstalledError(
-                    "No turn pipeline installed. Ensure 'axiom.turn' mod is loaded."
+                    "No turn pipeline installed: no active mod provides 'axiom.kernel:execute_step' "
+                    "(see `axiom mods list`)."
                 )
             history = self._load_history()
 

@@ -137,6 +137,9 @@ def init(ctx: ModContext) -> None:
         if messages:
             messages[0]["content"] += "\n(Scorching Desert)"
         return messages
+    # La cible est dans un autre mod : le déclarer dans mod.toml pour qu'il soit chargé avant :
+    #   [dependencies]
+    #   "axiom.turn" = ">=1.0.0"
     ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
@@ -145,6 +148,7 @@ def init(ctx: ModContext) -> None:
 ## 5. Gestion des Dépendances et Licence
 
 - **Dépendances Python (`[python].requires`) :** Les mods déclarent leurs dépendances Python dans `mod.toml`. Le chargeur vérifie statiquement ces dépendances au démarrage et désactive gracieusement le mod avec un avertissement si des packages manquent (Règle D-7), sans lancer d'installation `pip` cachée.
+- **Mod de secours (`[ordering] fallback_for`) :** un mod qui fournit un rôle (`provides = ["turn_pipeline"]`) peut ajouter `fallback_for = ["turn_pipeline"]` : il est chargé dès qu'aucun autre mod ne fournit ce rôle, même s'il est désactivé par défaut, sauf si l'utilisateur l'a coupé lui-même. S'il y en a plusieurs, l'ordre de l'utilisateur décide.
 - **Licence des mods tiers : question ouverte.** Aucune exception de licence pour les mods n'a été décidée ; tant que les auteurs n'ont pas tranché (après avis juridique), la licence AGPL-3.0-or-later du projet s'applique telle quelle. `docs/licensing_mods.md` est un brouillon non validé.
 
 ---

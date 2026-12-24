@@ -307,6 +307,34 @@ class ModpackPlan:
     exclusive_conflicts: list[tuple[str, list[str]]] = field(default_factory=list)
 
 
+def _provides(manifest: ModManifest | None, role: str) -> bool:
+    return manifest is not None and (manifest.id == role or role in manifest.ordering.provides)
+
+
+def _fallback_roles(statuses: dict[str, ModStatus]) -> list[str]:
+    """Provided ids for which an installed mod declares itself as a fallback."""
+    return list(dict.fromkeys(
+        role for st in statuses.values() if st.manifest for role in st.manifest.ordering.fallback_for
+    ))
+
+
+def _fallback_candidates(
+    statuses: dict[str, ModStatus],
+    role: str,
+    config: AppConfig | None,
+    user_order: list[str] | None,
+) -> list[str]:
+    """Installed mods declaring `fallback_for = [role]`, in the user's order, without
+    those the user turned off or that already failed."""
+    found = [
+        mid for mid, st in statuses.items()
+        if st.manifest and st.path is not None and role in st.manifest.ordering.fallback_for
+        and st.state not in (STATE_FAILED, STATE_FAULTED)
+        and not _is_explicitly_disabled(mid, config)
+    ]
+    return _compute_effective_order(found, user_order)
+
+
 def plan_modpack(
     installed: list[tuple[ModManifest, Path]] | None = None,
     config: AppConfig | None = None,
@@ -354,35 +382,29 @@ def plan_modpack(
         unavailable_manifests=unavailable_manifests,
     )
 
-    # Fallback promotion (M3 / TICKET-118): if no mod in the resolved load order provides
-    # 'turn_pipeline', promote axiom.minimal_chat if installed and not explicitly disabled
-    # by the user.
-    has_turn_pipeline = any(
-        "turn_pipeline" in candidates[mid].ordering.provides or mid == "turn_pipeline"
-        for mid in report.load_order
-        if mid in candidates
-    )
-    if not has_turn_pipeline and not is_safe_mode():
-        for manifest, path in installed:
-            if manifest.id == "axiom.minimal_chat":
-                if not _is_explicitly_disabled("axiom.minimal_chat", config):
-                    missing_chat_py = check_mod_python_dependencies(manifest)
-                    if missing_chat_py:
-                        plan.statuses["axiom.minimal_chat"].state = STATE_MISSING_PY
-                        plan.statuses["axiom.minimal_chat"].reason = "; ".join(missing_chat_py)
-                        break
-                    candidates["axiom.minimal_chat"] = manifest
-                    unavailable.pop("axiom.minimal_chat", None)
-                    unavailable_manifests.pop("axiom.minimal_chat", None)
-                    plan.statuses["axiom.minimal_chat"].state = STATE_ENABLED
-                    plan.statuses["axiom.minimal_chat"].reason = "Promoted as turn pipeline fallback."
-                    report = resolve_load_order(
-                        candidates,
-                        user_order=user_order,
-                        unavailable=unavailable,
-                        unavailable_manifests=unavailable_manifests,
-                    )
+    # Fallbacks (M3 / TICKET-118, TICKET-128): a role that no mod of the resolved load
+    # order provides goes to an installed mod declaring `fallback_for` this role.
+    for role in ([] if is_safe_mode() else _fallback_roles(plan.statuses)):
+        for mid in _fallback_candidates(plan.statuses, role, config, user_order):
+            if any(_provides(candidates[m], role) for m in report.load_order):
                 break
+            if mid in candidates:  # already tried: rejected by the resolver
+                continue
+            st = plan.statuses[mid]
+            missing = check_mod_python_dependencies(st.manifest)
+            if missing:
+                st.state, st.reason = STATE_MISSING_PY, "; ".join(missing)
+                continue
+            candidates[mid] = st.manifest
+            unavailable.pop(mid, None)
+            unavailable_manifests.pop(mid, None)
+            st.state, st.reason = STATE_ENABLED, f"Promoted as fallback for '{role}'."
+            report = resolve_load_order(
+                candidates,
+                user_order=user_order,
+                unavailable=unavailable,
+                unavailable_manifests=unavailable_manifests,
+            )
 
     for mod_id, reason in report.disabled_mods.items():
         st = plan.statuses[mod_id]
@@ -798,6 +820,8 @@ class ModLoadState:
         self.contexts: dict[str, ModContext] = {}
         self.modules: dict[str, Any] = {}
         self.load_order: list[str] = []
+        self.config: AppConfig | None = None
+        self.user_order: list[str] | None = None
 
     # -- queries -------------------------------------------------------
     def get_status(self, mod_id: str) -> ModStatus | None:
@@ -835,15 +859,14 @@ class ModLoadState:
     # -- changes -------------------------------------------------------
     def _on_fault(self, mod_id: str, reason: str) -> None:
         st = self.statuses.get(mod_id)
-        provides_turn = bool(
-            st and st.manifest and ("turn_pipeline" in st.manifest.ordering.provides or mod_id == "turn_pipeline")
-        )
         if st is not None:
             st.state, st.reason = STATE_FAULTED, reason
-        # Promote axiom.minimal_chat BEFORE cascading forced disable so UI mods
-        # depending on abstract `turn_pipeline` stay alive when axiom.turn faults.
-        if provides_turn and mod_id != "axiom.minimal_chat" and not _dependency_loaded(self, "turn_pipeline", include_next_launch=True):
-            self._try_promote_minimal_chat()
+        # Fallbacks come BEFORE the forced cascade, so that mods depending on a provided id
+        # (e.g. the interfaces) stay alive when its provider faults.
+        if st is not None and st.manifest:
+            for role in _fallback_roles(self.statuses):
+                if _provides(st.manifest, role):
+                    self.promote_fallback(role, exclude={mod_id})
         for dep in self.dependents_of(mod_id):
             # The faulted dependency is already purged: force cleanup of its dependents
             # so no broken mod keeps running without a required dependency (K5/C3).
@@ -854,12 +877,14 @@ class ModLoadState:
                 _force_hot=True,
             )
 
-    def _can_cascade_hot(self, root_mod_id: str, *, skip_turn_dependents: bool = False) -> bool:
-        """True if root_mod_id and every transitive dependent can be disabled hot (D-5)."""
+    def _can_cascade_hot(self, root_mod_id: str, replacements: dict[str, str] | None = None) -> bool:
+        """True if root_mod_id and every transitive dependent can be disabled hot (D-5).
+
+        `replacements` maps a role to the version of the fallback about to take it over:
+        a mod that only needs these roles will survive, so it does not count."""
         from axiom.kernel.api import version_satisfies
 
-        chat_st = self.statuses.get("axiom.minimal_chat")
-        chat_version = chat_st.manifest.version if (chat_st and chat_st.manifest) else None
+        replacements = replacements or {}
         queue = [root_mod_id]
         visited: set[str] = set()
         while queue:
@@ -871,63 +896,70 @@ class ModLoadState:
             if cur_ctx is not None and not cur_ctx.can_disable_hot:
                 return False
             cur_st = self.statuses.get(cur)
-            cur_provides_turn = bool(
-                cur_st and cur_st.manifest and (
-                    "turn_pipeline" in cur_st.manifest.ordering.provides or cur == "turn_pipeline"
-                )
-            )
             for dep in self.dependents_of(cur):
-                if skip_turn_dependents and cur_provides_turn and chat_version is not None:
-                    dep_st = self.statuses.get(dep)
-                    if dep_st and dep_st.manifest:
-                        req_specs = {
-                            d: spec for d, spec in dep_st.manifest.dependencies.items() if not spec.optional
-                        }
-                        # Only skip if dep depends on abstract `turn_pipeline` (not directly on any
-                        # removed mod in the cascade) AND minimal_chat satisfies its version_spec.
-                        tp_spec = req_specs.get("turn_pipeline")
-                        if (
-                            tp_spec is not None
-                            and cur not in req_specs
-                            and root_mod_id not in req_specs
-                            and version_satisfies(chat_version, tp_spec.version_spec)
-                        ):
-                            continue
+                needs = {
+                    name: spec for name, spec in self.statuses[dep].manifest.dependencies.items()
+                    if not spec.optional
+                }
+                needed_from_cur = [name for name in needs if _provides(cur_st.manifest if cur_st else None, name)]
+                if root_mod_id not in needs and all(
+                    name != cur and name in replacements
+                    and version_satisfies(replacements[name], needs[name].version_spec)
+                    for name in needed_from_cur
+                ):
+                    continue
                 queue.append(dep)
         return True
 
-    def _try_promote_minimal_chat(self) -> bool:
-        """Promote axiom.minimal_chat when no other turn_pipeline provider remains."""
-        if (
-            is_safe_mode()
-            or _is_explicitly_disabled("axiom.minimal_chat", getattr(self, "config", None))
-            or "axiom.minimal_chat" not in self.statuses
+    def _roles_lost_without(self, mod_id: str, cascade: bool) -> tuple[list[str], set[str]]:
+        """(roles having a fallback that nobody would provide any more, mods that would go)."""
+        going = {mod_id}
+        queue = list(self.dependents_of(mod_id)) if cascade else []
+        while queue:
+            cur = queue.pop(0)
+            if cur not in going:
+                going.add(cur)
+                queue.extend(self.dependents_of(cur))
+        lost = [
+            role for role in _fallback_roles(self.statuses)
+            if any(_provides(self.statuses[m].manifest, role) for m in going)
+            and not any(
+                _provides(st.manifest, role) for m, st in self.statuses.items()
+                if m not in going and st.is_loaded
+            )
+        ]
+        return lost, going
+
+    def promote_fallback(self, role: str, exclude: set[str] | frozenset[str] = frozenset()) -> bool:
+        """Load a mod declaring `fallback_for = [role]` when no loaded mod outside
+        `exclude` provides the role. True if a fallback was loaded."""
+        if is_safe_mode() or any(
+            _provides(st.manifest, role) for m, st in self.statuses.items()
+            if m not in exclude and st.is_loaded
         ):
             return False
-        chat_st = self.statuses["axiom.minimal_chat"]
-        if chat_st.state == STATE_ACTIVE:
+        for mid in _fallback_candidates(self.statuses, role, self.config, self.user_order):
+            if mid in exclude:
+                continue
+            st = self.statuses[mid]
+            try:
+                _m, ctx, module = load_mod(st.path, self.registry, self.config, force_enabled=True)
+            except Exception as err:
+                st.state, st.reason = STATE_FAILED, f"Fallback load failed: {err}"
+                logger.error("Failed to load '%s' as fallback for '%s': %s", mid, role, err)
+                continue
+            if ctx is None:
+                st.state, st.reason = STATE_FAILED, "Fallback could not be loaded (missing Python package?)."
+                continue
+            st.state, st.reason = STATE_ACTIVE, f"Promoted as fallback for '{role}'."
+            self.contexts[mid] = ctx
+            self.modules[mid] = module
+            if mid not in self.load_order:
+                self.load_order.append(mid)
+            st.order = len(self.load_order) - 1
+            self.registry.set_mod_order(self.load_order)
+            self.registry.set_exclusive_order(_compute_effective_order(self.load_order, self.user_order))
             return True
-        if chat_st.path is None:
-            return False
-        try:
-            _m, chat_ctx, chat_module = load_mod(
-                chat_st.path, self.registry, getattr(self, "config", None), force_enabled=True
-            )
-            if chat_ctx is not None:
-                chat_st.state, chat_st.reason = STATE_ACTIVE, "Promoted as turn pipeline fallback."
-                self.contexts["axiom.minimal_chat"] = chat_ctx
-                self.modules["axiom.minimal_chat"] = chat_module
-                if "axiom.minimal_chat" not in self.load_order:
-                    self.load_order.append("axiom.minimal_chat")
-                chat_st.order = len(self.load_order) - 1
-                self.registry.set_mod_order(self.load_order)
-                if hasattr(self.registry, "set_exclusive_order"):
-                    user_order = get_user_mod_order(getattr(self, "config", None))
-                    self.registry.set_exclusive_order(_compute_effective_order(self.load_order, user_order))
-                return True
-        except Exception as err:
-            chat_st.state, chat_st.reason = STATE_FAILED, f"Fallback load failed: {err}"
-            logger.error("Failed to promote fallback axiom.minimal_chat: %s", err)
         return False
 
     def disable(
@@ -945,43 +977,26 @@ class ModLoadState:
         if ctx is None or st is None or st.state not in (STATE_ACTIVE, STATE_NEXT_LAUNCH):
             return "not_loaded"
 
-        allow_fb = _allow_fallback and (mod_id != "axiom.minimal_chat")
-        provides_turn = bool(
-            st.manifest and ("turn_pipeline" in st.manifest.ordering.provides or mod_id == "turn_pipeline")
-        )
-        # Check whether disabling mod_id (directly or via cascade, e.g. disabling axiom.world -> axiom.turn)
-        # will take down the active turn_pipeline mod so we can promote axiom.minimal_chat BEFORE
-        # cascading into UI mods (axiom.ui.qt / axiom.ui.web / axiom.cli).
-        will_drop_turn_pipeline = provides_turn
-        if not will_drop_turn_pipeline and cascade:
-            _q = list(self.dependents_of(mod_id))
-            _seen = {mod_id}
-            while _q:
-                _d = _q.pop(0)
-                if _d in _seen:
-                    continue
-                _seen.add(_d)
-                _dst = self.statuses.get(_d)
-                if _dst and _dst.manifest and ("turn_pipeline" in _dst.manifest.ordering.provides or _d == "turn_pipeline"):
-                    will_drop_turn_pipeline = True
-                    break
-                _q.extend(self.dependents_of(_d))
-
-        can_promote_minimal_chat = (
-            allow_fb
-            and will_drop_turn_pipeline
-            and not is_safe_mode()
-            and not _is_explicitly_disabled("axiom.minimal_chat", getattr(self, "config", None))
-            and "axiom.minimal_chat" in self.statuses
-            and self.statuses["axiom.minimal_chat"].path is not None
-        )
+        # Roles this change leaves empty, directly or by cascade (e.g. disabling axiom.world
+        # takes the turn down): their fallback is loaded BEFORE the cascade reaches the
+        # mods that depend on them (interfaces).
+        lost_roles, going = self._roles_lost_without(mod_id, cascade) if _allow_fallback else ([], {mod_id})
+        replacements: dict[str, str] = {}
+        if not is_safe_mode():
+            for role in lost_roles:
+                ready = [
+                    m for m in _fallback_candidates(self.statuses, role, self.config, self.user_order)
+                    if m not in going
+                ]
+                if ready:
+                    replacements[role] = self.statuses[ready[0]].manifest.version
 
         # Decide hot vs next_launch BEFORE mutating anything: if a transitive dependent
         # cannot be disabled hot, defer the whole sub-graph to next_launch so a running
         # raw_code/patch child never loses its required parent mid-session (C3).
         needs_next_launch = not _force_hot and (
             not ctx.can_disable_hot
-            or (cascade and not self._can_cascade_hot(mod_id, skip_turn_dependents=can_promote_minimal_chat))
+            or (cascade and not self._can_cascade_hot(mod_id, replacements))
         )
         if needs_next_launch:
             st.state = STATE_NEXT_LAUNCH
@@ -996,10 +1011,9 @@ class ModLoadState:
             st.state, st.reason = STATE_DISABLED, reason
             outcome = "now"
 
-        # Promote minimal_chat BEFORE cascading turn_pipeline dependents so running UI mods
-        # (axiom.ui.qt, axiom.ui.web, axiom.cli) stay alive when axiom.turn or axiom.world is disabled (C3).
-        if outcome == "now" and can_promote_minimal_chat and not _dependency_loaded(self, "axiom.minimal_chat"):
-            self._try_promote_minimal_chat()
+        if outcome == "now":
+            for role in replacements:
+                self.promote_fallback(role, exclude=going)
 
         if cascade:
             if outcome == "next_launch":
@@ -1025,13 +1039,6 @@ class ModLoadState:
                         _allow_fallback=False,
                         _force_hot=_force_hot,
                     )
-
-        if (
-            outcome == "now"
-            and allow_fb
-            and not _dependency_loaded(self, "turn_pipeline", include_next_launch=True)
-        ):
-            self._try_promote_minimal_chat()
 
         return outcome
 
@@ -1148,7 +1155,6 @@ def bootstrap_all_mods(
     from axiom.storage_registry import mark_mod_storage_ready
     forget_declared_storage()
     mark_mod_storage_ready()
-    turn_pipeline_storage_failed = False
     # Prioritize enabled mods (plan.load_order) before disabled mods so a disabled mod
     # cannot hijack a SQL table declaration from an enabled mod (K9).
     load_rank = {mid: idx for idx, mid in enumerate(plan.load_order)}
@@ -1169,14 +1175,13 @@ def bootstrap_all_mods(
                 st.state, st.reason = STATE_FAILED, f"Storage declaration failed: {err}"
                 if manifest.id in plan.load_order:
                     plan.load_order.remove(manifest.id)
-                if "turn_pipeline" in manifest.ordering.provides or manifest.id == "turn_pipeline":
-                    turn_pipeline_storage_failed = True
 
     if user_order is None:
         user_order = get_user_mod_order(config)
     effective_order = _compute_effective_order(plan.load_order, user_order)
     state = ModLoadState(registry, plan)
     state.config = config
+    state.user_order = user_order
     registry.load_state = state
     # Hooks, chains, and collect slots respect dependency/before/after constraints (plan.load_order, DOC §8);
     # exclusive slot winners and equal-priority patches honour user_order preference (effective_order, K3).
@@ -1201,41 +1206,14 @@ def bootstrap_all_mods(
         if st.state not in (STATE_ENABLED,):
             logger.warning("Mod '%s' not loaded (%s): %s", mod_id, st.state, st.reason)
 
-    def _promote_minimal_chat_fallback() -> bool:
-        """Promote axiom.minimal_chat immediately when turn_pipeline fails during bootstrap,
-        so UI mods depending on turn_pipeline later in load_order still start cleanly (K2)."""
-        if _dependency_loaded(state, "turn_pipeline") or is_safe_mode():
-            return False
-        if _is_explicitly_disabled("axiom.minimal_chat", config):
-            return False
-        for m_chat, p_chat in installed:
-            if m_chat.id != "axiom.minimal_chat":
-                continue
-            st_chat = plan.statuses.setdefault(
-                "axiom.minimal_chat",
-                ModStatus("axiom.minimal_chat", STATE_DISABLED, path=p_chat, manifest=m_chat),
-            )
-            if st_chat.state == STATE_FAILED:
-                return False
-            try:
-                _m, ctx_chat, mod_chat = load_mod(p_chat, registry, config, force_enabled=True)
-                if ctx_chat is not None:
-                    st_chat.state, st_chat.reason = STATE_ACTIVE, "Promoted as turn pipeline fallback after failure."
-                    state.contexts["axiom.minimal_chat"] = ctx_chat
-                    state.modules["axiom.minimal_chat"] = mod_chat
-                    if "axiom.minimal_chat" not in state.load_order:
-                        state.load_order.append("axiom.minimal_chat")
-                    st_chat.order = len(state.load_order) - 1
-                    registry.set_mod_order(state.load_order)
-                    if hasattr(registry, "set_exclusive_order"):
-                        registry.set_exclusive_order(_compute_effective_order(state.load_order, user_order))
-                    return True
-                st_chat.state, st_chat.reason = STATE_FAILED, "Fallback axiom.minimal_chat could not be loaded."
-            except Exception as err:
-                st_chat.state, st_chat.reason = STATE_FAILED, f"Fallback load failed: {err}"
-                logger.error("Failed to load fallback axiom.minimal_chat: %s", err)
-            return False
-        return False
+    fallback_roles = _fallback_roles(plan.statuses)
+
+    def _promote_missing(manifest: ModManifest) -> None:
+        """Replace at once a provider that failed, so mods depending on what it provided
+        and coming later in the load order still start (K2)."""
+        for role in fallback_roles:
+            if _provides(manifest, role):
+                state.promote_fallback(role)
 
     def _failed_dep_cause(dep_name: str) -> str:
         direct = state.statuses.get(dep_name)
@@ -1247,15 +1225,11 @@ def bootstrap_all_mods(
                 causes.append(f"'{mid}': {st_other.reason}")
         return "; ".join(causes)
 
-    # If a turn_pipeline mod failed during storage declaration (before the load loop)
-    # and no other turn_pipeline remains in plan.load_order, promote minimal_chat now
-    # so dependent UI mods in plan.load_order still start cleanly (M6).
-    if turn_pipeline_storage_failed and not any(
-        "turn_pipeline" in (plan.statuses[mid].manifest.ordering.provides if plan.statuses[mid].manifest else [])
-        or mid == "turn_pipeline"
-        for mid in plan.load_order
-    ):
-        _promote_minimal_chat_fallback()
+    # A provider that failed at storage declaration left the load order: replace it before
+    # the load loop, so its dependents still start (M6).
+    for role in fallback_roles:
+        if not any(_provides(plan.statuses[mid].manifest, role) for mid in plan.load_order):
+            state.promote_fallback(role)
 
     for mod_id in plan.load_order:
         if mod_id in state.contexts:
@@ -1283,24 +1257,23 @@ def bootstrap_all_mods(
         except Exception as err:
             st.state, st.reason = STATE_FAILED, str(err)
             logger.error("Failed to load mod '%s': %s", mod_id, err, exc_info=True)
-            if manifest and "turn_pipeline" in manifest.ordering.provides:
-                _promote_minimal_chat_fallback()
+            _promote_missing(manifest)
             continue
         if ctx is None:
             st.state, st.reason = STATE_FAILED, "Not loaded (disabled or missing Python package)."
-            if manifest and "turn_pipeline" in manifest.ordering.provides:
-                _promote_minimal_chat_fallback()
+            _promote_missing(manifest)
             continue
         st.state, st.reason = STATE_ACTIVE, ""
         state.contexts[mod_id] = ctx
         state.modules[mod_id] = module
         state.load_order.append(mod_id)
 
-    # Post-bootstrap fallback check (in case no turn_pipeline mod was in plan.load_order at all)
-    _promote_minimal_chat_fallback()
+    # Last check: a role may be empty because its provider lost a dependency on the way.
+    for role in fallback_roles:
+        state.promote_fallback(role)
 
     # Finalize registry & patch ordering against the complete final load_order so
-    # mid-loop minimal_chat promotion never leaves later mods unranked.
+    # a fallback promoted mid-loop never leaves later mods unranked.
     if state.load_order:
         final_effective_order = _compute_effective_order(state.load_order, user_order)
         registry.set_mod_order(state.load_order)

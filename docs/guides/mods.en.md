@@ -137,6 +137,9 @@ def init(ctx: ModContext) -> None:
         if messages:
             messages[0]["content"] += "\n(Scorching Desert)"
         return messages
+    # The target lives in another mod: declare it in mod.toml so that it is loaded first:
+    #   [dependencies]
+    #   "axiom.turn" = ">=1.0.0"
     ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 
@@ -145,6 +148,7 @@ def init(ctx: ModContext) -> None:
 ## 5. Dependencies and Licensing Boundary
 
 - **Lightweight Python Dependencies (`[python].requires`):** Mods declare required third-party Python packages in their `mod.toml`. The loader verifies them statically at boot time and gracefully disables the mod with an informative warning if requirements are unsatisfied (Rule D-7), without running hidden `pip` installs.
+- **Fallback mods (`[ordering] fallback_for`):** a mod providing a role (`provides = ["turn_pipeline"]`) may add `fallback_for = ["turn_pipeline"]`: it is loaded as soon as no other mod provides that role, even if disabled by default, unless the user turned it off. With several fallbacks, the user's mod order decides.
 - **Third-party mod licensing: open question.** No licensing exception for mods has been decided yet; until the authors decide (after legal advice), the project's AGPL-3.0-or-later license applies as-is. `docs/licensing_mods.md` is an unvalidated draft.
 
 ---

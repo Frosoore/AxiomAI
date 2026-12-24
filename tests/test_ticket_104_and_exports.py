@@ -40,6 +40,17 @@ def test_strip_json_block_fenced_and_bare():
     assert strip_json_block(prose) == prose
 
 
+def _turn_registry():
+    """Registry holding only the `axiom.turn` pipeline."""
+    from axiom.kernel.context import ModContext
+    from axiom.kernel.registry import KernelRegistry
+    from mods.axiom.turn.main import init
+
+    reg = KernelRegistry(activate=False)
+    init(ModContext("axiom.turn", reg))
+    return reg
+
+
 def test_ticket_104_regenerate_replaces_schema_and_strips_json(tmp_path):
     """Verify that regenerate_variant targets the real NARRATIVE_TOOL_CALL_SCHEMA
 
@@ -87,6 +98,7 @@ def test_ticket_104_regenerate_replaces_schema_and_strips_json(tmp_path):
         history,
         system_prompt=f"Welcome to the game.\n\n{NARRATIVE_TOOL_CALL_SCHEMA}",
         user_message="I climb the mountain.",
+        registry=_turn_registry(),
     )
 
     expected_prose = "The hero bravely climbed the mountain."

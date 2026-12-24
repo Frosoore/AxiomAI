@@ -14,6 +14,8 @@ after = []
 before = []
 conflicts = ["axiom.turn"]
 provides = ["turn_pipeline"]
+# Loaded when no other mod provides the turn, even if disabled by default.
+fallback_for = ["turn_pipeline"]
 
 [contributes]
 hooks = [

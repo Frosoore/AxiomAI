@@ -42,6 +42,9 @@ class ModOrdering:
     before: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
     provides: list[str] = field(default_factory=list)
+    # Provided ids this mod stands in for when no other loaded mod provides them: it is
+    # then loaded even if disabled by default (never against the user's explicit choice).
+    fallback_for: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -345,11 +348,18 @@ def parse_manifest_string(toml_str: str, locales: dict[str, dict[str, Any]] | No
     before_list = _str_list(ordering_section, "before", "ordering")
     conflicts_list = _str_list(ordering_section, "conflicts", "ordering")
     provides_list = _str_list(ordering_section, "provides", "ordering")
+    fallback_list = _str_list(ordering_section, "fallback_for", "ordering")
+    not_provided = [role for role in fallback_list if role not in provides_list]
+    if not_provided:
+        raise ManifestError(
+            f"Invalid [ordering] 'fallback_for': {', '.join(not_provided)} must also be listed in 'provides'."
+        )
     ordering = ModOrdering(
         after=after_list,
         before=before_list,
         conflicts=conflicts_list,
         provides=provides_list,
+        fallback_for=fallback_list,
     )
 
     # Contributes

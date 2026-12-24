@@ -11,7 +11,8 @@ from typing import Any
 
 
 class NoTurnPipelineInstalledError(Exception):
-    """Raised when take_turn is called but no mod provides 'axiom.kernel:execute_step'."""
+    """No active mod provides 'axiom.kernel:execute_step' (playing a turn) or
+    'axiom.kernel:regenerate_step' (rewriting its text)."""
 
 
 @dataclass
@@ -37,13 +38,16 @@ class KernelStepContext:
     intents: dict[str, str] = field(default_factory=dict)
     auto_commit: bool = True
     session: Any = None
+    #: Set by the pipeline: an `ArbitratorResult` for `execute_step`, the new text (str)
+    #: for `regenerate_step`.
     result: Any = None
     #: Conversation history and system prompt prepared by the caller (Session), so the
     #: pipeline mod does not reach into Session internals.
     history: list[Any] | None = None
     system_prompt: str | None = None
     #: Pipeline-specific objects, keyed "<mod_id>:<name>" (e.g. the engine instance a
-    #: caller wants the turn mod to use).
+    #: caller wants the turn mod to use). `axiom.kernel:config` = the AppConfig, for
+    #: `regenerate_step`.
     extras: dict[str, Any] = field(default_factory=dict)
 
     @property

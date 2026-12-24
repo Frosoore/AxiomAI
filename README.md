@@ -317,6 +317,9 @@ def init(ctx: ModContext) -> None:
         if messages:
             messages[0]["content"] += "\n(Scorching Desert)"
         return messages
+    # The target lives in another mod: declare it in mod.toml so that it is loaded first:
+    #   [dependencies]
+    #   "axiom.turn" = ">=1.0.0"
     ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
 ```
 

@@ -33,8 +33,8 @@ KERNEL_API: int = 1
 PUBLIC_HOOKS: dict[str, str] = {
     "axiom.kernel:execute_step": "Runs a whole step (KernelStepContext). Critical: exceptions propagate.",
     "axiom.kernel:regenerate_step": (
-        "Writes a new narrative variant of a played step (KernelStepContext, `result` = text). "
-        "Critical: exceptions propagate."
+        "Writes a new narrative variant of a played step (KernelStepContext, `result` = the text, "
+        "a str). Only the last mod of the order is called. Critical: exceptions propagate."
     ),
     "axiom.step:gather_context": "After context gathering, before the prompt is built (TurnContext).",
     "axiom.step:response_parsed": (

@@ -86,13 +86,14 @@ def regenerate_variant(
     if registry is None:
         from axiom.kernel.registry import get_active_registry
         registry = get_active_registry()
-        if registry is None or not registry.has_hook(REGENERATE_HOOK):
+        if registry is None:
             from axiom.kernel.loader import get_kernel_registry
             registry = get_kernel_registry()
     if not registry.has_hook(REGENERATE_HOOK):
         from axiom.kernel import NoTurnPipelineInstalledError
         raise NoTurnPipelineInstalledError(
-            "No installed turn pipeline can regenerate a variant. Ensure 'axiom.turn' mod is loaded."
+            "The installed turn pipeline does not support regeneration (no active mod provides "
+            f"'{REGENERATE_HOOK}')."
         )
     if config is None:
         from axiom.config import load_config
@@ -103,6 +104,9 @@ def regenerate_variant(
     epoch_mgr = get_session_epoch_manager(save_id)
     captured_epoch = epoch_mgr.current
 
+    samplers = {
+        "temperature": temperature, "top_p": top_p, "min_p": min_p, "dry_multiplier": dry_multiplier,
+    }
     step_context = KernelStepContext(
         save_id=save_id,
         step=turn_id,
@@ -111,10 +115,6 @@ def regenerate_variant(
         epoch=captured_epoch,
         llm=llm,
         stream_token_callback=on_token,
-        temperature=temperature,
-        top_p=top_p,
-        min_p=min_p,
-        dry_multiplier=dry_multiplier,
         verbosity_level=verbosity_level,
         mode=mode or _read_save_mode(db_path, save_id),
         intents={player_id: user_message},
@@ -122,15 +122,24 @@ def regenerate_variant(
         history=history_to_messages(history),
         system_prompt=system_prompt,
         extras={"axiom.kernel:config": config},
+        **{name: value for name, value in samplers.items() if value is not None},
     )
-    # Unguarded: LLM errors and cancellation reach the caller unchanged.
-    registry.invoke_hook_unguarded(REGENERATE_HOOK, step_context)
+    # Unguarded: LLM errors and cancellation reach the caller unchanged. One pipeline only
+    # (one LLM call), and no patch changes while it writes (DOC §6.2.3).
+    from axiom.kernel.patcher import step_patch_freeze
+    with step_patch_freeze():
+        registry.invoke_last_hook_unguarded(REGENERATE_HOOK, step_context)
     if step_context.result is None:
         raise RuntimeError(
             "The turn pipeline ran but produced no variant "
             "(see the mod statuses: `axiom mods list`)."
         )
-    narrative_text = str(step_context.result)
+    if not isinstance(step_context.result, str):
+        raise TypeError(
+            f"'{REGENERATE_HOOK}' must put the new text (str) in `result`, "
+            f"got {type(step_context.result).__name__}."
+        )
+    narrative_text = step_context.result
 
     with epoch_mgr.guarded_write(captured_epoch) as valid:
         if valid:

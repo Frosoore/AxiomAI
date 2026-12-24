@@ -246,7 +246,14 @@ def resolve_target(target: str) -> tuple[Any, str, Callable[..., Any]]:
     try:
         owner: Any = importlib.import_module(mod_name)
     except Exception as err:
-        raise PatchTargetError(f"Cannot import module '{mod_name}' for patch target '{target}': {err}") from err
+        hint = (
+            " The target belongs to a mod: declare that mod in [dependencies] of your mod.toml, "
+            "so that it is loaded before yours."
+            if mod_name.startswith("mods.") else ""
+        )
+        raise PatchTargetError(
+            f"Cannot import module '{mod_name}' for patch target '{target}': {err}.{hint}"
+        ) from err
 
     parts = qualname.split(".")
     for part in parts[:-1]:

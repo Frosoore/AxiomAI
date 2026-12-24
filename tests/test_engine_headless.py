@@ -105,4 +105,15 @@ def test_kernel_holds_no_turn():
         if name in path.read_text(encoding="utf-8")
     ]
     assert not offenders, "Turn code left in the kernel:\n" + "\n".join(offenders)
-    assert '"axiom.minimal_chat"' not in (engine / "regenerate.py").read_text(encoding="utf-8")
+
+
+def test_kernel_loader_names_no_mod_and_no_role():
+    """D2 / TICKET-128: fallbacks are declared in mod.toml (`fallback_for`)."""
+    kernel = _REPO_ROOT / "axiom" / "kernel"
+    offenders = [
+        f"{path.name}: {name}"
+        for path in kernel.rglob("*.py")
+        for name in ("minimal_chat", "turn_pipeline")
+        if name in path.read_text(encoding="utf-8")
+    ]
+    assert not offenders, offenders

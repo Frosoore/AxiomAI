@@ -72,7 +72,7 @@ pip install axiomai-engine
 
 ## Quick start
 
-> **Important (modular architecture note):** `axiomai-engine` packages the headless micro-kernel (`axiom/`) alone. To run full narrative turns via `Session.take_turn(...)`, you must also provide a turn pipeline and provider implementation — either by loading the official `mods/` bundle from the Axiom AI repository (`axiom.turn` / `axiom.minimal_chat` + `axiom.providers`) or by registering your own `axiom.kernel:execute_step` hook and `LLMBackend` instance.
+> **Important (modular architecture note):** `axiomai-engine` packages the headless micro-kernel (`axiom/`) alone. To run full narrative turns via `Session.take_turn(...)`, you must also provide a turn pipeline and provider implementation — either by loading the official `mods/` bundle from the Axiom AI repository (`axiom.turn` / `axiom.minimal_chat` + `axiom.providers`) or by registering your own `axiom.kernel:execute_step` hook (plus `axiom.kernel:regenerate_step` to rewrite a turn) and `LLMBackend` instance.
 
 ```python
 import axiom

@@ -258,6 +258,15 @@ class KernelRegistry:
             results.append(callback(*args, **kwargs))
         return results
 
+    def invoke_last_hook_unguarded(self, hook_name: str, *args: Any, **kwargs: Any) -> Any:
+        """Same without safety net, but only the last mod of the order is called (the one
+        whose result would replace the others'). Meant for hooks held by a single mod at a
+        time, where calling every one would repeat a costly work."""
+        for mod_id, callback in reversed(self._ordered(list(self._hooks.get(hook_name, [])))):
+            if mod_id not in self._faulted:
+                return callback(*args, **kwargs)
+        return None
+
     def has_hook(self, hook_name: str) -> bool:
         """Check if any callbacks are registered for a given hook."""
         return any(mid not in self._faulted for mid, _ in self._hooks.get(hook_name, []))

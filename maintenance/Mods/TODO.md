@@ -46,7 +46,7 @@
 - [x] Chargeur + manifeste + résolveur [K1–K4, TICKET-118] :
   - [x] Dans `LoadState.disable` (`axiom/kernel/loader.py`), propagation en cascade de `STATE_NEXT_LAUNCH` pour les dépendants d'un mod non désactivable à chaud
   - [x] Dans `bootstrap_all_mods` (`loader.py`), promotion et chargement automatique de `axiom.minimal_chat` en repli si `axiom.turn` échoue
-  - [ ] ⚠ Ce repli nomme `axiom.minimal_chat` / `turn_pipeline` en dur dans le noyau (D2) : décision utilisateur à tracer en §14 ou repli générique (TICKET-128)
+  - [x] Repli générique : `[ordering] fallback_for` dans `mod.toml`, plus aucun nom en dur dans le noyau (TICKET-128) → `phase-2-repli-generique/`
   - [x] Dans `resolver.py`, propagation de la cause racine (`why_unavailable`) pour les dépendances virtuelles (`provides`)
   - [x] Dans `resolver.py`, vérification de `version_satisfies` sur les dépendances virtuelles (`provides`) et correction du repli `~=1` (`api.py`)
 - [x] Registre exclusif / chaîne / collecte & ordre utilisateur [K3] : `user_order` respecté pour `registry.set_mod_order`, `set_patch_mod_order` et `compute_exclusive_conflicts`
@@ -63,7 +63,7 @@
 - [ ] Noyau neutre (ni LLM, ni JDR, ni config applicative) [K12, TICKET-111]
 
 ## Phase 2 — Features en mods officiels
-- [x] Le tour entier est dans `axiom.turn` (arbitre, prompt de narration, régénération) ; plus rien dans le noyau (décision du 2026-12-24, remplace celle du 2026-10-03) [M2] → `phase-2-tour-hors-noyau/`
+- [x] Le tour entier est dans `axiom.turn` (arbitre, prompt de narration, régénération) ; reste au noyau la décision du Héros, TICKET-145 (décision du 2026-12-24, remplace celle du 2026-10-03) [M2] → `phase-2-tour-hors-noyau/`
 - [~] Étanchéité Noyau ↔ Mods [M1, TICKET-106, TICKET-119] — imports OK ; le noyau porte encore la DDL et les `ensure_*` des tables de mods (TICKET-136) : `_ACTIVE_TIME_PROVIDER = None` dans `forget_declared_storage()`, `"time_provider"` dans `declare_mod_storage`
 - [x] `axiom.world` — règles déplacées ; boucle de correction rétablie [M4]
 - [x] `axiom.time`, `axiom.inventory`, `axiom.rag`, `axiom.living_memory`, `axiom.illustrations`, `core.stat_dynamics` — décochables un par un

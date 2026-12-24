@@ -64,6 +64,11 @@ def _build_variant_prompt(step_context: KernelStepContext, mod_ctx: ModContext) 
         mode=step_context.mode,
         combined_intents_text=step_context.input,
         db_path=step_context.db_path,
+        temperature=step_context.temperature,
+        top_p=step_context.top_p,
+        min_p=step_context.min_p,
+        dry_multiplier=step_context.dry_multiplier,
+        auto_commit=False,
     )
     sections = _collect_prompt_sections(ctx, mod_ctx)
     _add_memory_sections(ctx, sections)
@@ -110,6 +115,8 @@ def on_regenerate_step(step_context: KernelStepContext, mod_ctx: ModContext) -> 
     }
 
     def _emit_token(chunk: str) -> None:
+        if not chunk:
+            return
         filtered = mod_ctx.apply_slot_chain("axiom.turn:stream_filter", chunk)
         if isinstance(filtered, str):
             chunk = filtered

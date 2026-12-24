@@ -234,5 +234,6 @@ sans code). Tickets ouverts/différés : voir `PENDING.md` ; tickets clos : `DON
 | `audit-fixes-lot16-verification-2026-12-18` | ✅ | Lot 16 (2026-12-18) : vérification code-first des statuts (`ETAT_REEL.md`/`TODO.md` : K2, K7, K9, M1, 0a, TICKET-104 repassés partiels) + corrections TICKET-129 (pt 1), 130, 131, 135, 137 ; `tests/test_audit_fixes_lot16.py` (6/6) |
 | `audit-fixes-lot17-a-20` | ✅ | Lots 17–20 (2026-12-22) : corrections post-audit code-first (TICKET-131/135/137/138/139→144) — crashs critiques, fuite FD ChromaDB, persistance/inventaire/regenerate, noyau/patcher/résolveur/mods, sécurité Web/UI Qt/golden ; `tests/test_audit_fixes_lot17_to_lot20.py` (19/19) & 3 lots CI (1 470/1 470 ✅) |
 | `phase-2-tour-hors-noyau` | ✅ | Le tour sort du noyau (2026-12-24) : arbitre, prompt de narration, sections et régénération dans `mods/axiom.turn/`, hook `axiom.kernel:regenerate_step`, contrat `axiom/turn_result.py` |
+| `phase-2-repli-generique` | ✅ | Mods de secours déclarés dans `mod.toml` (`fallback_for`, 2026-12-24) : le chargeur ne nomme plus `axiom.minimal_chat` ni `turn_pipeline` (TICKET-128) |
 
 

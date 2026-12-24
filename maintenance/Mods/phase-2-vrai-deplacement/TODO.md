@@ -1,7 +1,8 @@
 # TODO — Phase 2 : vrai déplacement des fonctionnalités dans leurs mods
 
 Décisions du propriétaire (2026-10-03) : déplacer les 5 fonctionnalités **et leurs satellites** (le tour
-`arbitrator.py` reste dans le noyau pour l'instant) ; le noyau gère les données d'un mod **décoché** au
+`arbitrator.py` reste dans le noyau pour l'instant — **remplacé le 2026-12-24**, voir
+`../phase-2-tour-hors-noyau/`) ; le noyau gère les données d'un mod **décoché** au
 rewind/fork en exécutant **uniquement son code de stockage** (`storage.py` déclaré au manifeste) ;
 `axiom.providers` = **seule source** du LLM (ajouté au safe mode).
 

@@ -130,6 +130,67 @@ def test_regenerate_without_pipeline_says_so(db):
     assert _variants(db) == ["Old."]
 
 
+def test_two_pipelines_only_one_writes_the_variant(db):
+    reg = KernelRegistry(activate=False)
+    calls: list[str] = []
+    for mod_id in ("a.turn", "b.turn"):
+        def write(step, mod_id=mod_id):
+            calls.append(mod_id)
+            step.result = mod_id
+        ModContext(mod_id, reg).register_hook("axiom.kernel:regenerate_step", write)
+    reg.set_mod_order(["a.turn", "b.turn"])
+    assert regenerate_variant(_LLM(), db, "s", 1, [], "World.", "I look.", registry=reg) == "b.turn"
+    assert calls == ["b.turn"]
+
+
+def test_play_only_pipeline_gets_a_clear_error(db):
+    reg = KernelRegistry(activate=False)
+    ModContext("someone.turn", reg).register_hook("axiom.kernel:execute_step", lambda step: None)
+    with pytest.raises(NoTurnPipelineInstalledError, match="does not support regeneration"):
+        regenerate_variant(_LLM(), db, "s", 1, [], "World.", "I look.", registry=reg)
+
+
+def test_wrong_result_type_never_reaches_the_save(db):
+    reg = KernelRegistry(activate=False)
+    ModContext("someone.turn", reg).register_hook(
+        "axiom.kernel:regenerate_step",
+        lambda step: setattr(step, "result", ArbitratorResult(narrative_text="Hi")),
+    )
+    with pytest.raises(TypeError, match="ArbitratorResult"):
+        regenerate_variant(_LLM(), db, "s", 1, [], "World.", "I look.", registry=reg)
+    assert _variants(db) == ["Old."]
+
+
+def test_step_given_to_the_pipeline_is_usable(db):
+    """No None sampler, and patches are frozen while the variant is written."""
+    from axiom.kernel.patcher import is_patching_locked
+
+    seen: list = []
+
+    def write(step):
+        seen.extend([step.temperature, step.top_p, step.min_p, step.dry_multiplier, is_patching_locked()])
+        step.result = "ok"
+
+    reg = KernelRegistry(activate=False)
+    ModContext("someone.turn", reg).register_hook("axiom.kernel:regenerate_step", write)
+    regenerate_variant(_LLM(), db, "s", 1, [], "World.", "I look.", registry=reg)
+    assert all(isinstance(value, float) for value in seen[:4]) and seen[4] is True
+    assert not is_patching_locked()
+
+
+def test_empty_token_does_not_fault_a_stream_filter(db):
+    from mods.axiom.turn.main import init
+
+    reg = KernelRegistry(activate=False)
+    init(ModContext("axiom.turn", reg))
+    ModContext("some.filter", reg).contribute_slot("axiom.turn:stream_filter", lambda tok: tok[0].upper() + tok[1:])
+    shown: list[str] = []
+    regenerate_variant(
+        _LLM("", "hello ", "", "you"), db, "s", 1, [], "W.", "I look.", registry=reg, on_token=shown.append
+    )
+    assert shown == ["Hello ", "You"] and not reg.get_faulted_mods()
+
+
 def test_turn_mod_works_from_an_axmod_archive(tmp_path):
     """The turn is now several files: they must load from the archive, not from the repo."""
     import subprocess
