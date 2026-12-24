@@ -695,6 +695,9 @@ class SetupView(QWidget):
             for item in items:
                 save = item.data(Qt.UserRole)
                 self._db_worker.delete_save(save["save_id"])
+                self._loaded_saves = [
+                    s for s in getattr(self, "_loaded_saves", []) if s["save_id"] != save["save_id"]
+                ]
                 row = self._saves_list.row(item)
                 self._saves_list.takeItem(row)
 
@@ -756,6 +759,9 @@ class SetupView(QWidget):
             
             # Update the item text dynamically
             save["player_name"] = new_name
+            for loaded in getattr(self, "_loaded_saves", []):
+                if loaded["save_id"] == save["save_id"]:
+                    loaded["player_name"] = new_name
             item.setData(Qt.UserRole, save)
             item.setText(f"{new_name} ({save['difficulty']}) - {save['last_updated'][:10]}")
 

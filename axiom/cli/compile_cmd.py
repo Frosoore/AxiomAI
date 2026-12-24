@@ -29,11 +29,17 @@ def add_compile_arguments(parser: argparse.ArgumentParser) -> None:
 def run_compile(args: argparse.Namespace) -> int:
     """Compile une arborescence source en cache .db."""
     from axiom.compile import compile_universe, CompileError
+    from axiom.dev import ensure_compiled, refresh_definition  # keep the games stored in the cache
     from axiom.kernel.loader import get_kernel_registry
 
     try:
         reg = get_kernel_registry()
-        out = compile_universe(args.src_dir, args.output, force=args.force, kernel_registry=reg)
+        if args.output is None and not args.force:
+            out = ensure_compiled(args.src_dir)
+        elif args.output is None:
+            out = refresh_definition(args.src_dir, kernel_registry=reg)
+        else:
+            out = compile_universe(args.src_dir, args.output, force=args.force, kernel_registry=reg)
     except CompileError as exc:
         print(f"Compilation failed: {exc}", file=sys.stderr)
         return 1

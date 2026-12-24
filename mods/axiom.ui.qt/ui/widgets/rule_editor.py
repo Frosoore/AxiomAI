@@ -31,6 +31,14 @@ from core.localization import tr
 from .table_context import selected_rows, set_cell_widget
 
 
+def _group_text(block: dict) -> str:
+    """`(Gold > 5 OR HP < 1)` for a nested block of conditions."""
+    if "clauses" in block:
+        joint = f" {str(block.get('operator', 'AND')).upper()} "
+        return "(" + joint.join(_group_text(c) for c in block["clauses"]) + ")"
+    return f"{block.get('stat', '')} {block.get('comparator', '==')} {block.get('value', '')}"
+
+
 class RuleEditorWidget(QWidget):
     """Spreadsheet-like rule builder for the Creator Studio."""
 
@@ -275,7 +283,15 @@ class RuleEditorWidget(QWidget):
     def _add_cond_table_row(self, clause: dict) -> None:
         r = self._cond_table.rowCount()
         self._cond_table.insertRow(r)
-        
+        if "clauses" in clause:
+            # A group inside the group: shown as text, saved back untouched.
+            it_group = QTableWidgetItem(_group_text(clause))
+            it_group.setData(Qt.UserRole, clause)
+            it_group.setFlags(it_group.flags() & ~Qt.ItemIsEditable)
+            it_group.setToolTip(it_group.text())
+            self._cond_table.setItem(r, 0, it_group)
+            return
+
         # Stat Dropdown (The FIX for Task 10)
         stat_combo = QComboBox()
         stat_names = [s["name"] for s in self._stat_defs]
@@ -337,7 +353,12 @@ class RuleEditorWidget(QWidget):
             stat_w = self._cond_table.cellWidget(r, 0)
             comp_w = self._cond_table.cellWidget(r, 1)
             val_it = self._cond_table.item(r, 2)
-            
+            first = self._cond_table.item(r, 0)
+            group = first.data(Qt.UserRole) if first else None
+            if isinstance(group, dict):
+                clauses.append(group)
+                continue
+
             if isinstance(stat_w, QComboBox) and isinstance(comp_w, QComboBox) and val_it:
                 clauses.append({
                     "stat": stat_w.currentText(),

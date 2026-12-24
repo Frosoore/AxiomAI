@@ -139,9 +139,10 @@ class ScientificDistanceEntryDialog(QDialog):
         
         # Try to deduce exponent from initial_val
         if initial_val > 0:
-            import math
-            exp = int(math.log10(initial_val))
-            if exp > 2: # Only use exponent if value is large
+            exp = 0  # only for large round values: the base must stay exact
+            while initial_val % 10 ** (exp + 1) == 0:
+                exp += 1
+            if exp > 2 or initial_val > self.base_spin.maximum():
                 self.exp_spin.setValue(exp)
                 self.base_spin.setValue(int(initial_val / (10**exp)))
             else:
@@ -258,6 +259,7 @@ class MapEditorWidget(QWidget):
         
         # Connections
         self._tree.selectionModel().selectionChanged.connect(self._on_tree_selection_changed)
+        self._tree_model.itemChanged.connect(self._on_tree_item_changed)
         self._add_root_btn.clicked.connect(self._on_add_root_clicked)
         self._scene.changed.connect(self._on_scene_changed)
         
@@ -274,13 +276,18 @@ class MapEditorWidget(QWidget):
     # ------------------------------------------------------------------
 
     def populate(self, locations: list[dict], connections: list[dict]):
+        self._scene.clear()
         self._locations = locations
         self._connections = connections
         self._rebuild_tree()
         self._refresh_scene()
 
     def collect_data(self) -> tuple[list[dict], list[dict]]:
-        # Sync current scene positions back to _locations
+        self._store_positions()
+        return self._locations, self._connections
+
+    def _store_positions(self) -> None:
+        """Copy the positions of the nodes on screen into the data."""
         for item in self._scene.items():
             if isinstance(item, LocationNodeItem):
                 for loc in self._locations:
@@ -288,7 +295,20 @@ class MapEditorWidget(QWidget):
                         loc["x"] = item.pos().x()
                         loc["y"] = item.pos().y()
                         break
-        return self._locations, self._connections
+
+    @Slot(QStandardItem)
+    def _on_tree_item_changed(self, item: QStandardItem) -> None:
+        """A location renamed in the tree."""
+        loc_id, name = item.data(Qt.UserRole), item.text().strip()
+        loc = next((l for l in self._locations if l["location_id"] == loc_id), None)
+        if item.column() != 0 or loc is None or loc["name"] == name:
+            return
+        if not name:
+            item.setText(loc["name"])
+            return
+        loc["name"] = name
+        self._refresh_scene()
+        self.data_changed.emit()
 
     def _rebuild_tree(self):
         self._tree_model.clear()
@@ -325,6 +345,7 @@ class MapEditorWidget(QWidget):
         self._tree.expandAll()
 
     def _refresh_scene(self):
+        self._store_positions()
         self._scene.clear()
         self._path_label.setText(f"{tr('editing_map_of')}: " + (self._get_location_name(self._selected_parent_id) or "[Root]"))
         
@@ -411,6 +432,8 @@ class MapEditorWidget(QWidget):
         dlg = ScientificDistanceEntryDialog(self)
         if dlg.exec() == QDialog.Accepted:
             dist = dlg.get_value()
+            pair = {selected[0].location_id, selected[1].location_id}
+            self._connections = [c for c in self._connections if {c["source_id"], c["target_id"]} != pair]
             # Add bidirectional connection for simplicity in RPG logic
             self._connections.append({"source_id": selected[0].location_id, "target_id": selected[1].location_id, "distance_km": dist})
             self._connections.append({"source_id": selected[1].location_id, "target_id": selected[0].location_id, "distance_km": dist})

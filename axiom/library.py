@@ -242,6 +242,18 @@ def convert_flat_db_to_folder(db_path: str | Path) -> dict:
 # l'utilisateur.
 _PROTECTED_TOP_LEVEL = (CACHE_DIRNAME, ".git")
 
+# Folders of texts the decompiler writes: a file missing from its output was deleted by the
+# editor. Anything else in the universe folder (README, images, notes) is the author's.
+_SOURCE_FOLDERS = ("entities", "events", "items", "locations", "lore", "rules", "setup", "stats", "types")
+_SOURCE_SUFFIXES = (".toml", ".md")
+
+
+def universe_name_taken(library_dir: str | Path, name: str) -> bool:
+    """True if a universe of that name exists, as a folder or as a `.db`: both forms share
+    one saves folder, so two universes cannot have the same name."""
+    root = Path(library_dir)
+    return (root / name).exists() or (root / f"{name}.db").exists()
+
 
 def sync_source_if_any(db_path: str | Path) -> bool:
     """After a definition write (Creator Studio, Populate): when the `.db` is
@@ -361,7 +373,7 @@ def sync_source_from_db(db_path: str | Path, src_dir: str | Path) -> None:
 
 
 def _mirror_tree(new_tree: Path, dest: Path) -> None:
-    """Aligne `dest` sur `new_tree` (copie + purge des orphelins), hors zones protégées."""
+    """Aligne `dest` sur `new_tree` : copie, et purge des textes supprimés. Les autres fichiers restent."""
     import shutil
 
     new_files = {
@@ -370,6 +382,8 @@ def _mirror_tree(new_tree: Path, dest: Path) -> None:
     }
     for rel in new_files:
         target = dest / rel
+        if rel.name == ".gitignore" and target.exists():
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(new_tree / rel, target)
 
@@ -377,9 +391,10 @@ def _mirror_tree(new_tree: Path, dest: Path) -> None:
         rel = p.relative_to(dest)
         if rel.parts and rel.parts[0] in _PROTECTED_TOP_LEVEL:
             continue
-        if p.is_file() and rel not in new_files:
+        owned = rel.parts[0] in _SOURCE_FOLDERS
+        if p.is_file() and owned and p.suffix.lower() in _SOURCE_SUFFIXES and rel not in new_files:
             p.unlink()
-        elif p.is_dir():
+        elif owned and p.is_dir():
             try:
                 p.rmdir()  # ne supprime que les dossiers devenus vides
             except OSError:

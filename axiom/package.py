@@ -64,7 +64,8 @@ def pack_universe(src_dir: str | Path, output_path: str | Path) -> Path:
     if not (src_dir / _V2_MARKER).exists():
         raise PackageError(f"Invalid source tree (no universe.toml): {src_dir}")
 
-    compile_universe(src_dir)  # garantit un cache à jour à embarquer
+    from axiom.dev import ensure_compiled
+    ensure_compiled(src_dir)  # garantit un cache à jour à embarquer, sans perdre ses parties
     cache_rel = f"{CACHE_DIRNAME}/{CACHE_DB_NAME}"
 
     output_path = Path(output_path)
@@ -78,6 +79,8 @@ def pack_universe(src_dir: str | Path, output_path: str | Path) -> Path:
                 if not path.is_file():
                     continue
                 rel = path.relative_to(src_dir).as_posix()
+                if path.resolve() == output_path.resolve() or path.suffix.lower() == ".axiom":
+                    continue
                 if rel.split("/", 1)[0] == ".git":
                     continue
                 if rel.endswith(("-wal", "-shm")):
@@ -85,6 +88,8 @@ def pack_universe(src_dir: str | Path, output_path: str | Path) -> Path:
                 if rel == cache_rel:
                     zf.write(clean_db, rel)
                     continue
+                if rel.startswith(f"{CACHE_DIRNAME}/") and path.name != CACHE_HASH_NAME:
+                    continue  # safety copies of the cache: private play history
                 zf.write(path, rel)
     return output_path
 
@@ -244,7 +249,8 @@ def _unique_name(dest_root: Path, stem: str) -> str:
     """
     name = stem
     counter = 1
-    while (dest_root / name).exists():
+    from axiom.library import universe_name_taken
+    while universe_name_taken(dest_root, name):
         name = f"{stem}_{counter}"
         counter += 1
     return name

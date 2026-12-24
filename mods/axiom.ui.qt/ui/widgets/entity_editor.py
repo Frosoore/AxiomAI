@@ -254,9 +254,9 @@ class EntityEditorWidget(QWidget):
         type_combo = QComboBox()
         for t in self._ENTITY_TYPES:
             type_combo.addItem(tr(f"entity_{t}"), t)
-        idx = type_combo.findData(etype)
-        if idx >= 0:
-            type_combo.setCurrentIndex(idx)
+        if type_combo.findData(etype) < 0:
+            type_combo.addItem(etype, etype)  # a type of this universe
+        type_combo.setCurrentIndex(type_combo.findData(etype))
         type_combo.currentIndexChanged.connect(self._on_type_combo_changed)
         
         it_name = QTableWidgetItem(ent.get("name", ""))
@@ -360,10 +360,15 @@ class EntityEditorWidget(QWidget):
                 val = float(params.get("min", 0))
                 
             spin.setValue(val)
+            if initial_val not in (None, "", "{}"):
+                # The box rounds and clamps: what the user did not touch is saved as it was.
+                spin.setProperty("untouched", [spin.value(), str(initial_val)])
             set_cell_widget(self._stats_table, row, 1, spin)
         elif vtype == "categorical":
             cb = QComboBox()
-            options = params.get("options", [])
+            options = list(params.get("options", []))
+            if initial_val and initial_val not in options:
+                options.insert(0, initial_val)
             cb.addItems(options)
             if initial_val in options: cb.setCurrentText(initial_val)
             set_cell_widget(self._stats_table, row, 1, cb)
@@ -379,7 +384,10 @@ class EntityEditorWidget(QWidget):
             val_w = self._stats_table.cellWidget(r, 1)
             
             key = key_w.currentText() if isinstance(key_w, QComboBox) else ""
-            if isinstance(val_w, QDoubleSpinBox): val = str(val_w.value())
+            if isinstance(val_w, QDoubleSpinBox):
+                number, untouched = val_w.value(), val_w.property("untouched")
+                if untouched and untouched[0] == number: val = untouched[1]
+                else: val = str(int(number)) if number.is_integer() else str(number)
             elif isinstance(val_w, QComboBox): val = val_w.currentText()
             else: val = val_w.text() if hasattr(val_w, "text") else ""
             

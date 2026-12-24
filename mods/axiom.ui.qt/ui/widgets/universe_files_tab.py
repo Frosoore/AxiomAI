@@ -139,6 +139,7 @@ class UniverseFilesTabWidget(QWidget):
         if not self._confirm_discard():
             return
         selected = self._current_rel
+        self._current_rel = None  # forces the file to be read again
         self._populate_tree()
         if selected and (self._src_dir / selected).is_file():
             self._select_rel(selected)

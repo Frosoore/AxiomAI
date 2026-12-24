@@ -565,3 +565,34 @@ def load_defined_stat_names(db_path: str) -> set[str]:
         return set()
     return {str(r[0]).lower() for r in rows if r[0]} | {str(r[1]).lower() for r in rows if r[1]}
 
+
+def replace_map(conn: sqlite3.Connection, locations: list[dict], connections: list[dict]) -> None:
+    """Replace the universe map with what an editor sends, in any order.
+
+    Parents are written before their children; a location whose parent is gone (or which is
+    its own ancestor) becomes a root; connections to missing locations are dropped and a
+    repeated pair keeps its last distance.
+    """
+    conn.execute("DELETE FROM Location_Connections;")
+    conn.execute("DELETE FROM Locations;")
+    waiting = {str(loc["location_id"]): loc for loc in locations}
+    written: set[str] = set()
+    while waiting:
+        ready = [i for i, loc in waiting.items() if (loc.get("parent_id") or None) not in waiting]
+        for loc_id in ready or list(waiting)[:1]:
+            loc = waiting.pop(loc_id)
+            parent = loc.get("parent_id")
+            conn.execute(
+                "INSERT INTO Locations (location_id, name, scale, parent_id, description, x, y) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?);",
+                (loc_id, loc["name"], loc["scale"], parent if parent in written else None,
+                 loc.get("description") or "", loc.get("x") or 0, loc.get("y") or 0),
+            )
+            written.add(loc_id)
+    for link in connections:
+        if link["source_id"] in written and link["target_id"] in written:
+            conn.execute(
+                "INSERT OR REPLACE INTO Location_Connections (source_id, target_id, distance_km) "
+                "VALUES (?, ?, ?);",
+                (link["source_id"], link["target_id"], int(link.get("distance_km") or 0)),
+            )

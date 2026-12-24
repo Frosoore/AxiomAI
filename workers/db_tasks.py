@@ -1113,16 +1113,19 @@ class SaveFullUniverseTask(BaseDbTask):
         ensure_universe_migrations(self.db_path)
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.execute("PRAGMA foreign_keys=ON;")
-            conn.execute("DELETE FROM Entity_Stats;")
-            conn.execute("DELETE FROM Entities;")
+            # The editor only shows the active entities: the others stay as they are.
+            conn.execute(
+                "DELETE FROM Entity_Stats WHERE entity_id IN (SELECT entity_id FROM Entities WHERE is_active = 1);"
+            )
+            conn.execute("DELETE FROM Entities WHERE is_active = 1;")
             for e in self.entities:
                 eid = e.get("entity_id", "").strip()
                 if not eid:
                     continue
-                conn.execute("INSERT INTO Entities (entity_id, entity_type, name, description, is_active) VALUES (?, ?, ?, ?, 1);",
+                conn.execute("INSERT OR REPLACE INTO Entities (entity_id, entity_type, name, description, is_active) VALUES (?, ?, ?, ?, 1);",
                            (eid, e.get("entity_type", "npc"), e.get("name", ""), e.get("description", "")))
                 for sk, sv in e.get("stats", {}).items():
-                    conn.execute("INSERT INTO Entity_Stats (entity_id, stat_key, stat_value) VALUES (?, ?, ?);", (eid, str(sk), str(sv)))
+                    conn.execute("INSERT OR REPLACE INTO Entity_Stats (entity_id, stat_key, stat_value) VALUES (?, ?, ?);", (eid, str(sk), str(sv)))
 
             conn.execute("DELETE FROM Rules;")
             for r in self.rules:
@@ -1202,20 +1205,8 @@ class SaveFullUniverseTask(BaseDbTask):
                         (ss["setup_id"], ss["question"], ss["type"], json.dumps(ss.get("options", [])), ss.get("max_selections", 1), ss.get("priority", 0))
                     )
 
-            conn.execute("DELETE FROM Location_Connections;")
-            conn.execute("DELETE FROM Locations;")
-            if self.locations:
-                for l in self.locations:
-                    conn.execute(
-                        "INSERT INTO Locations (location_id, name, scale, parent_id, description, x, y) VALUES (?, ?, ?, ?, ?, ?, ?);",
-                        (l["location_id"], l["name"], l["scale"], l.get("parent_id"), l.get("description", ""), l.get("x", 0), l.get("y", 0))
-                    )
-            if self.connections:
-                for c in self.connections:
-                    conn.execute(
-                        "INSERT INTO Location_Connections (source_id, target_id, distance_km) VALUES (?, ?, ?);",
-                        (c["source_id"], c["target_id"], int(c["distance_km"]))
-                    )
+            from axiom.db_helpers import replace_map
+            replace_map(conn, self.locations or [], self.connections or [])
             conn.commit()
         # TICKET-027 : univers-dossier → l'arbo texte reste la vérité.
         self._sync_definition_source()

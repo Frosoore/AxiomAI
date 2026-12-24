@@ -204,6 +204,9 @@ class HubView(QWidget):
             self._grid_layout.addWidget(card, row, col)
 
         # 3. Placeholder if empty
+        if getattr(self, "_placeholder", None) is not None:
+            self._placeholder.deleteLater()
+            self._placeholder = None
         if not universes:
             # Clear layout manually
             while self._grid_layout.count():
@@ -211,7 +214,7 @@ class HubView(QWidget):
                 if item.widget():
                     item.widget().deleteLater()
                 
-            placeholder = QLabel(tr("no_universes_placeholder"))
+            placeholder = self._placeholder = QLabel(tr("no_universes_placeholder"))
             placeholder.setAlignment(Qt.AlignCenter)
             placeholder.setStyleSheet("color: gray; font-size: 14px;")
             self._grid_layout.addWidget(placeholder, 0, 0)
@@ -260,7 +263,7 @@ class HubView(QWidget):
 
         self._progress_dialog = QProgressDialog(
             tr("importing_st", default="Importing SillyTavern card..."),
-            tr("cancel"), 0, 4, self
+            None, 0, 4, self  # no "Cancel": an import cannot be stopped halfway
         )
         self._progress_dialog.setWindowModality(Qt.WindowModal)
         self._progress_dialog.setValue(0)
@@ -291,7 +294,7 @@ class HubView(QWidget):
 
         self._progress_dialog = QProgressDialog(
             tr("importing_universe", default="Importing universe..."),
-            tr("cancel"), 0, 4, self
+            None, 0, 4, self  # no "Cancel": an import cannot be stopped halfway
         )
         self._progress_dialog.setWindowModality(Qt.WindowModal)
         self._progress_dialog.setValue(0)
@@ -453,6 +456,10 @@ class HubView(QWidget):
         from axiom.schema import create_universe_db
 
         safe = "".join(c if c.isalnum() or c == "_" else "_" for c in name)
+        from axiom.library import universe_name_taken
+        base, n = safe, 1
+        while universe_name_taken(self._LIBRARY_DIR, safe):
+            safe, n = f"{base}_{n}", n + 1
         db_path = str(Path(self._LIBRARY_DIR) / f"{safe}.db")
         try:
             create_universe_db(db_path)

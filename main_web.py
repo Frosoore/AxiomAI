@@ -336,6 +336,23 @@ def _validate_store_repo_url(repo: str | None) -> tuple[bool, str]:
     return True, ""
 
 
+def _populate_preview_path(uni_path: str) -> Path:
+    """Where the proposal of the AI waits for "Apply": outside the universe, which would
+    otherwise take it for its own database. Any other edit of the universe discards it."""
+    import hashlib
+    from axiom import paths
+    name = hashlib.sha256(str(Path(uni_path).resolve()).encode("utf-8")).hexdigest()[:16]
+    return paths.get_app_cache_dir() / "populate_preview" / f"{name}.db"
+
+
+def _copy_db(source: Path, target: Path) -> None:
+    """Copy a database with its last writes (a plain file copy misses the `-wal`)."""
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(str(source))) as src, closing(sqlite3.connect(str(target))) as dst:
+        src.backup(dst)
+
+
 def _mod_creator_or_error(handler):
     """The mod creator service, or None (error already sent) without its mod."""
     from axiom.kernel.loader import get_kernel_registry
@@ -1620,7 +1637,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 universes_dir = get_universes_dir()
                 universes_dir.mkdir(parents=True, exist_ok=True)
                 db_path = universes_dir / f"{safe_name}.db"
-                if db_path.exists():
+                from axiom.library import universe_name_taken
+                if universe_name_taken(universes_dir, safe_name):
                     self.send_error_json(409, f"Universe '{safe_name}' already exists")
                     return
                 create_universe_db(str(db_path))
@@ -2674,6 +2692,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             try:
                 from axiom.schema import ENTITY_ROLES, ensure_entity_type, migrate_schema
                 migrate_schema(str(db_path))
+                _populate_preview_path(uni_path).unlink(missing_ok=True)
                 # Write changes back to SQLite database
                 with get_connection(str(db_path)) as conn:
                     # Sync metadata
@@ -2745,14 +2764,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                                          (ent["entity_id"], sk, str(sv)))
                             
                     # Sync Map
-                    conn.execute("DELETE FROM Locations;")
-                    conn.execute("DELETE FROM Location_Connections;")
-                    for loc in payload.get("locations", []):
-                        conn.execute("INSERT INTO Locations (location_id, name, scale, parent_id, description, x, y) VALUES (?, ?, ?, ?, ?, ?, ?);",
-                                     (loc["location_id"], loc["name"], loc["scale"], loc.get("parent_id"), loc.get("description", ""), loc.get("x", 0.0), loc.get("y", 0.0)))
-                    for c in payload.get("connections", []):
-                        conn.execute("INSERT INTO Location_Connections (source_id, target_id, distance_km) VALUES (?, ?, ?);",
-                                     (c["source_id"], c["target_id"], c.get("distance_km", 1)))
+                    from axiom.db_helpers import replace_map
+                    replace_map(conn, payload.get("locations") or [], payload.get("connections") or [])
 
                     # Sync Rules
                     conn.execute("DELETE FROM Rules;")
@@ -2782,8 +2795,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
                 # If folder-backed, decompile database back into text files
                 if is_folder:
-                    from axiom.decompile import decompile_universe
-                    decompile_universe(str(db_path), uni_path)
+                    from axiom.library import sync_source_from_db
+                    sync_source_from_db(str(db_path), uni_path)
 
                 self.send_json({"status": "success"})
             except Exception as exc:
@@ -2865,14 +2878,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 # Support preview/diff on both folder universes and flat .db files
                 temp_db = str(db_path)
                 if preview:
-                    import shutil
-                    temp_path = (
-                        Path(uni_path) / ".axiom-cache" / "temp_populate.db"
-                        if is_folder
-                        else Path(str(db_path) + ".temp_populate.db")
-                    )
+                    temp_path = _populate_preview_path(uni_path)
                     temp_path.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(str(db_path), str(temp_path))
+                    temp_path.unlink(missing_ok=True)
+                    _copy_db(db_path, temp_path)
                     temp_db = str(temp_path)
 
                 pop_mode = "custom" if (prompt or "").strip() else "auto"
@@ -2893,8 +2902,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 else:
                     # Save and decompile if folder
                     if is_folder:
-                        from axiom.decompile import decompile_universe
-                        decompile_universe(str(db_path), uni_path)
+                        from axiom.library import sync_source_from_db
+                        sync_source_from_db(str(db_path), uni_path)
                     self.send_json({"status": "success"})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
@@ -2910,19 +2919,14 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             try:
                 is_folder = Path(uni_path).is_dir()
                 db_path = (Path(uni_path) / ".axiom-cache" / "universe.db") if is_folder else Path(uni_path)
-                temp_db = (
-                    (Path(uni_path) / ".axiom-cache" / "temp_populate.db")
-                    if is_folder
-                    else Path(str(db_path) + ".temp_populate.db")
-                )
+                temp_db = _populate_preview_path(uni_path)
                 if temp_db.exists():
-                    import shutil
-                    shutil.copyfile(str(temp_db), str(db_path))
+                    _copy_db(temp_db, db_path)
                     temp_db.unlink()
                     
                     if is_folder:
-                        from axiom.decompile import decompile_universe
-                        decompile_universe(str(db_path), uni_path)
+                        from axiom.library import sync_source_from_db
+                        sync_source_from_db(str(db_path), uni_path)
                         
                     self.send_json({"status": "success"})
                 else:

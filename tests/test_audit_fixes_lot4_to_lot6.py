@@ -503,6 +503,9 @@ def test_lot6_web_apply_convert_and_store_confinement(tmp_path: Path):
         captured: dict = {}
 
         class _FakeHandler:
+            def _reject_if_turn_busy(self):
+                return False
+
             def send_json(self, data, status=200):
                 captured.clear()
                 captured.update(status=status, data=data)

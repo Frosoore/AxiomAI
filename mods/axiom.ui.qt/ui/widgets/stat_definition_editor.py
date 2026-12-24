@@ -147,16 +147,22 @@ class StatDefinitionEditorWidget(QWidget):
                 vtype_display = item_type.text().strip() if item_type else ""
                 vtype = "numeric" if vtype_display == tr("numeric") else "categorical"
             
-            params = {}
+            # The cell only shows the bounds or the options: the other settings (start value,
+            # temporary stat...) are kept as loaded.
+            loaded = (item_id.data(Qt.UserRole) if item_id else None) or {}
+            params = {k: v for k, v in loaded.items() if k not in ("min", "max", "options")}
             if vtype == "numeric":
-                # Try to parse "min:X, max:Y"
-                try:
-                    p_parts = [p.split(":") for p in params_raw.split(",") if ":" in p]
-                    p_dict = {k.strip().lower(): v.strip() for k, v in p_parts}
-                    params["min"] = float(p_dict.get("min", 0))
-                    params["max"] = float(p_dict.get("max", 100))
-                except (ValueError, TypeError):
-                    params = {"min": 0, "max": 100}
+                for part in params_raw.split(","):
+                    key, _, value = part.partition(":")
+                    key = key.strip().lower()
+                    if key not in ("min", "max"):
+                        continue
+                    try:
+                        number = float(value)
+                    except ValueError:
+                        number = loaded.get(key)  # unreadable: what it was, if anything
+                    if number is not None:
+                        params[key] = int(number) if float(number).is_integer() else number
             else:
                 options = [o.strip() for o in params_raw.split(",") if o.strip()]
                 params["options"] = options
@@ -223,6 +229,7 @@ class StatDefinitionEditorWidget(QWidget):
             }
 
         it_id = QTableWidgetItem(stat.get("stat_id", ""))
+        it_id.setData(Qt.UserRole, dict(stat.get("parameters") or {}))
         it_id.setIcon(self.style().standardIcon(self.style().StandardPixmap.SP_FileDialogDetailedView))
         it_name = QTableWidgetItem(stat.get("name", ""))
         
@@ -240,9 +247,7 @@ class StatDefinitionEditorWidget(QWidget):
         params = stat.get("parameters", {})
         if vtype == "numeric":
             from core.localization import fmt_num
-            p_min = fmt_num(params.get('min', 0))
-            p_max = fmt_num(params.get('max', 100))
-            params_str = f"min:{p_min}, max:{p_max}"
+            params_str = ", ".join(f"{k}:{fmt_num(params[k])}" for k in ("min", "max") if k in params)
         else:
             params_str = ", ".join(params.get("options", []))
         it_params = QTableWidgetItem(params_str)

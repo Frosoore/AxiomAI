@@ -512,8 +512,9 @@ class ModsDialog(QDialog):
 
     def _mod_creator(self) -> Any:
         """The service of `axiom.mod_creator`, None when that mod is off."""
-        from axiom.kernel.loader import get_kernel_registry
-        return get_kernel_registry().get_service("mod_creator")
+        from axiom.kernel.registry import get_active_registry
+        registry = get_active_registry()
+        return registry.get_service("mod_creator") if registry is not None else None
 
     def _turn_running(self) -> bool:
         worker = getattr(getattr(self.parent(), "_tabletop_view", None), "_narrative_worker", None)
