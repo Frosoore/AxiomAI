@@ -3013,6 +3013,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     "mod_id": result.mod_id,
                     "staged_dir": str(result.staged_dir),
                     "tests_passed": result.tests_passed,
+                    "has_code": result.has_code,
                     "file_diffs": result.file_diffs,
                     "error_report": result.error_report,
                     "manifest": {
@@ -3034,6 +3035,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             creator = _mod_creator_or_error(self)
             if creator is None:
                 return
+            if self._reject_if_turn_busy():  # the mod starts at once
+                return
             resolved_staged = Path(staged_dir).resolve()
             staged_root = creator.get_default_staged_mods_dir().resolve()
             if (
@@ -3053,8 +3056,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     str(resolved_staged),
                     expected_mod_id=expected_mod_id,
                 )
+                outcome, reason = creator.start_applied_mod(Path(installed_path).name)
                 self.send_json({
                     "status": "success",
+                    "outcome": outcome,
+                    "reason": reason,
                     "installed_path": str(installed_path),
                     "axmod_path": str(axmod_path) if axmod_path else None,
                 })

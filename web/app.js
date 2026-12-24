@@ -5951,15 +5951,12 @@ async function generateModFromWeb() {
   const applyBtn = document.getElementById('mod-gen-apply-btn');
   const genBtn = document.getElementById('mod-gen-btn');
   const prompt = (promptEl && promptEl.value || '').trim();
-  if (!prompt) {
-    alert('Please describe the mod you want to generate.');
-    return;
-  }
+  if (!prompt) return;
   if (genBtn) genBtn.disabled = true;
   if (applyBtn) applyBtn.classList.add('hidden');
   if (previewEl) previewEl.classList.add('hidden');
   STATE.generatedModStagedDir = null;
-  if (statusEl) statusEl.textContent = 'Generating mod with AI and running static validation (no code executed yet)…';
+  if (statusEl) statusEl.textContent = tr('mod_creator_working');
 
   try {
     const res = await fetch('/api/mods/generate', {
@@ -5969,17 +5966,16 @@ async function generateModFromWeb() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (statusEl) statusEl.textContent = `Error: ${data.error || res.statusText}`;
+      if (statusEl) statusEl.textContent = tr('mod_creator_error', { reason: String(data.error || res.statusText).slice(0, 800) });
       return;
     }
     STATE.generatedModStagedDir = data.staged_dir;
     const m = data.manifest || {};
+    STATE.generatedModName = m.name || data.mod_id;
     document.getElementById('mod-gen-manifest').innerHTML = `
       <strong>${escapeHtml(m.name || data.mod_id)}</strong> (<code>${escapeHtml(data.mod_id)}</code> v${escapeHtml(m.version || '0.1.0')})<br>
       <span>${escapeHtml(m.description || '')}</span><br>
-      <span class="mods-badge ${data.tests_passed ? 'ok' : 'off'}" style="margin-top:6px;display:inline-block;">
-        ${data.tests_passed ? '✔ Validation passed' : '✕ Validation failed'}
-      </span>
+      <em>${escapeHtml(tr(data.has_code ? 'mod_creator_has_code' : 'mod_creator_no_code'))}</em>
       ${data.error_report ? `<pre style="margin-top:6px;color:var(--red);white-space:pre-wrap;">${escapeHtml(data.error_report)}</pre>` : ''}
     `;
     const diffs = data.file_diffs || {};
@@ -5990,11 +5986,11 @@ async function generateModFromWeb() {
     if (previewEl) previewEl.classList.remove('hidden');
     if (applyBtn && data.tests_passed) applyBtn.classList.remove('hidden');
     if (statusEl) statusEl.textContent = data.tests_passed
-      ? 'Review the generated files below, then click Install Mod.'
-      : 'Generated mod has validation errors (cannot install automatically).';
+      ? tr('mod_creator_ready')
+      : tr('mod_creator_invalid');
   } catch (err) {
     console.error(err);
-    if (statusEl) statusEl.textContent = 'Network error generating mod.';
+    if (statusEl) statusEl.textContent = tr('mod_creator_error', { reason: 'network' });
   } finally {
     if (genBtn) genBtn.disabled = false;
   }
@@ -6005,7 +6001,7 @@ async function applyGeneratedModFromWeb() {
   const statusEl = document.getElementById('mod-gen-status');
   const applyBtn = document.getElementById('mod-gen-apply-btn');
   if (applyBtn) applyBtn.disabled = true;
-  if (statusEl) statusEl.textContent = 'Installing mod…';
+  if (statusEl) statusEl.textContent = tr('mod_creator_installing');
   try {
     const res = await fetch('/api/mods/apply', {
       method: 'POST',
@@ -6014,14 +6010,16 @@ async function applyGeneratedModFromWeb() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      alert(data.error || 'Failed to install generated mod.');
-      if (statusEl) statusEl.textContent = `Install failed: ${data.error || ''}`;
+      if (statusEl) statusEl.textContent = tr('mod_creator_error', { reason: String(data.error || res.statusText).slice(0, 800) });
       return;
     }
     STATE.generatedModStagedDir = null;
     if (applyBtn) applyBtn.classList.add('hidden');
-    if (statusEl) statusEl.textContent = `Installed to ${data.installed_path}. Restart the server to load the new mod.`;
+    if (statusEl) statusEl.textContent = data.outcome === 'failed'
+      ? tr('mods_enable_failed', { mod_id: STATE.generatedModName, reason: data.reason })
+      : tr(`mod_creator_installed_${data.outcome}`, { name: STATE.generatedModName });
     await refreshModsOverview();
+    applyWebModVisibility();
     renderModsManager();
   } catch (err) {
     console.error(err);

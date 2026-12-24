@@ -1442,16 +1442,15 @@
 
         <!-- Tab 2: AI Mod Creator -->
         <div id="mods-panel-generate" class="mods-tab-panel hidden">
-          <p class="hint">Describe the mechanic or extension you want. The AI generates a mod in a preparation folder and runs static validation before you confirm installation.</p>
+          <p class="hint" data-tr="mod_creator_intro"></p>
           <div class="form-group">
-            <label>Mod instruction</label>
-            <textarea id="mod-gen-prompt" rows="4" placeholder="E.g. Add a thirst mechanic that rises when exploring deserts..."></textarea>
+            <textarea id="mod-gen-prompt" rows="4" data-tr-placeholder="mod_creator_placeholder"></textarea>
           </div>
           <div style="display:flex; gap:8px; margin-bottom:12px;">
-            <button type="button" id="mod-gen-btn" class="btn-primary">Generate Mod</button>
-            <button type="button" id="mod-gen-apply-btn" class="btn-primary hidden">Install Mod</button>
+            <button type="button" id="mod-gen-btn" class="btn-primary" data-tr="mod_creator_generate">Generate Mod</button>
+            <button type="button" id="mod-gen-apply-btn" class="btn-primary hidden" data-tr="mod_creator_install">Install Mod</button>
           </div>
-          <div id="mod-gen-status" class="save-meta" style="margin-bottom:8px;"></div>
+          <div id="mod-gen-status" class="save-meta" style="white-space:pre-wrap; margin-bottom:8px;"></div>
           <div id="mod-gen-preview" class="hidden">
             <div id="mod-gen-manifest" class="mods-detail-box"></div>
             <pre id="mod-gen-diffs" class="mods-diff-box"></pre>

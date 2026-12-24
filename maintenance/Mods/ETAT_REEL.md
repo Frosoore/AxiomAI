@@ -29,7 +29,7 @@ encore été essayé en conditions réelles.** Constat du 2026-10-03 (« pas mer
 **Manque par rapport à la vision :**
 - mods sans code : faits pour le lore, les stats, les règles et les consignes, pas pour les objets, personnages et lieux (TICKET-152) ;
 - l'interface web reste hors de son mod (TICKET-154) ;
-- créateur par IA absent de l'application de bureau (TICKET-155), petits outils (TICKET-156) ;
+- petits outils (TICKET-156) ;
 - store : le client existe, aucun catalogue n'est publié, pas de commande de désinstallation.
 
 **Jamais vérifié :** une partie avec une vraie IA, le créateur de mods avec une vraie IA, l'application de bureau à
@@ -136,7 +136,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 
 | # | Point | Statut | Ce qui est mal / manque (vérifié le 2026-10-16) | Pourquoi c'est un problème | Comment bien faire | Correction |
 |---|---|---|---|---|---|---|
-| C1 | Confirmation | ✅ | Validation statique AST avant confirmation, `_safe_relative_path`, staging/backup atomique (`mods/axiom.mod_creator/creator.py`) ; web et terminal seulement (TICKET-155) | — | — | ✔ vérifié |
+| C1 | Confirmation | ✅ | Validation statique AST avant confirmation, `_safe_relative_path`, staging/backup atomique (`mods/axiom.mod_creator/creator.py`) ; bureau, web et terminal | — | — | ✔ vérifié |
 | C2 | Hooks enseignés | ✅ | Catalogue unique `PUBLIC_HOOKS` / `PUBLIC_SLOTS` dans `axiom/kernel/api.py:23-83` | — | — | ✔ vérifié |
 | C3 | `axiom mod test` | ✅ | Joue une partie scriptée, la copie, la rembobine et compare (`axiom/testing/mod_game.py`, 2026-12-24) | — | — | ✔ corrigé |
 | C4 | Créateur dans le noyau | ✅ | Mod `axiom.mod_creator` (service `mod_creator`) | — | TICKET-111 (2026-12-24) | — |

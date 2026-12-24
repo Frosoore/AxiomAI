@@ -96,7 +96,8 @@
 - [x] `axiom mod test` — joue aussi une courte partie scriptée [C3]
 - [x] `axiom mod dev` (rechargement à chaud en dev)
 - [x] Créateur LLM : aucune exécution avant confirmation, écriture confinée (lot C, vérifié par l'audit) [C1]
-- [ ] Créateur LLM dans l'application de bureau, et essai avec une vraie IA (TICKET-155)
+- [x] Créateur LLM dans l'application de bureau (TICKET-155)
+- [ ] Essai du créateur avec une vraie IA
 - [ ] Détection d'état caché en mode dev, inspecteur de prompt (TICKET-156)
 - [x] Créateur LLM sorti du noyau (mod) [C4] → `axiom.mod_creator`
 

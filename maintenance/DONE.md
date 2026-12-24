@@ -1656,9 +1656,10 @@ sont aussi à compléter.
 
 ---
 
-## TICKET-153 et 158 — demandés par l'utilisateur le 2026-12-24
+## TICKET-153, 155 et 158 — demandés par l'utilisateur le 2026-12-24
 
 | Ticket | Sujet | Statut |
 |---|---|---|
 | TICKET-153| **Installation « tous / aucun / au choix » (DOC §4.4) absente** : tous les mods officiels sont actifs au premier lancement, on décoche ensuite | ✅ résolu (2026-12-24 : une question au premier lancement, dans l'application, le navigateur et le terminal ; `axiom mods preset all|minimal`) |
 | TICKET-158| **Règles : une stat absente vaut 0** (`axiom/rules.py`) → « Health <= 0 » (`mortal_collapse` de Myria, cible `*`) se déclenche aussi pour une faction ou un PNJ sans vie définie, dès qu'une de ses stats change | ✅ résolu (2026-12-24 : une condition sur une stat que le personnage n'a pas n'est jamais vraie, `!=` compris) |
+| TICKET-155| **Créateur de mods par IA absent de l'application de bureau** (web et terminal seulement) ; jamais essayé avec une vraie IA | ✅ résolu (2026-12-24 : bouton dans le gestionnaire de mods ; le mod installé démarre sans redémarrage, web compris) ; l'essai avec une vraie IA reste à faire |

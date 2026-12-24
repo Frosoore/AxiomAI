@@ -87,7 +87,7 @@ class ModsDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(tr("mods_manager_title"))
         self.setMinimumSize(850, 580)
-        self.resize(920, 640)
+        self.resize(1160, 680)
 
         # State
         self._cfg = load_config()
@@ -145,6 +145,9 @@ class ModsDialog(QDialog):
         filter_bar.addWidget(self._btn_filter_disabled)
 
         filter_bar.addStretch()
+        self._create_btn = QPushButton(f"✨ {tr('mod_creator_button')}")
+        self._create_btn.clicked.connect(self._open_mod_creator)
+        filter_bar.addWidget(self._create_btn)
         layout.addLayout(filter_bar)
         self._filter_mode = "all"
 
@@ -505,6 +508,42 @@ class ModsDialog(QDialog):
             self._empty_label.show()
             self._content_widget.hide()
         self._update_priority_buttons()
+        self._create_btn.setVisible(self._mod_creator() is not None)
+
+    def _mod_creator(self) -> Any:
+        """The service of `axiom.mod_creator`, None when that mod is off."""
+        from axiom.kernel.loader import get_kernel_registry
+        return get_kernel_registry().get_service("mod_creator")
+
+    def _turn_running(self) -> bool:
+        worker = getattr(getattr(self.parent(), "_tabletop_view", None), "_narrative_worker", None)
+        return worker is not None and hasattr(worker, "isRunning") and worker.isRunning()
+
+    @Slot()
+    def _open_mod_creator(self) -> None:
+        from .mod_creator_dialog import ModCreatorDialog
+        dialog = ModCreatorDialog(self._mod_creator(), self, self._turn_running)
+        dialog.exec()
+        if dialog.installed_id is None:
+            return
+        self._cfg = load_config()  # written by the installation
+        self._refresh_parent()
+        self._installed_mods = discover_installed_mods()
+        self._current_manifest = next(
+            (m for m, _p in self._installed_mods if m.id == dialog.installed_id), self._current_manifest
+        )
+        self._apply_filter()
+
+    def _refresh_parent(self) -> None:
+        """The other views show or hide what depends on the active mods."""
+        parent = self.parent()
+        if parent is not None:
+            if hasattr(parent, "_tabletop_view") and hasattr(parent._tabletop_view, "update_mod_visibility"):
+                parent._tabletop_view.update_mod_visibility(self._cfg)
+            if hasattr(parent, "_hub_view") and hasattr(parent._hub_view, "update_mod_visibility"):
+                parent._hub_view.update_mod_visibility(self._cfg)
+            if hasattr(parent, "update_mod_visibility"):
+                parent.update_mod_visibility(self._cfg)
 
     def _set_filter_mode(self, mode: str) -> None:
         self._filter_mode = mode
@@ -713,10 +752,7 @@ class ModsDialog(QDialog):
         if not self._current_manifest:
             return
         # Guard against hot-toggling mods while a narrative turn is in progress.
-        parent = self.parent()
-        tabletop = getattr(parent, "_tabletop_view", None) if parent is not None else None
-        nav_worker = getattr(tabletop, "_narrative_worker", None) if tabletop is not None else None
-        if nav_worker is not None and hasattr(nav_worker, "isRunning") and nav_worker.isRunning():
+        if self._turn_running():
             QMessageBox.warning(
                 self,
                 tr("mods_manager_title"),
@@ -798,15 +834,7 @@ class ModsDialog(QDialog):
                     tr("mods_dependents_disabled", mod_id=mod_id, dependents=", ".join(dependents)),
                 )
 
-        # Notify parent UI if available
-        parent = self.parent()
-        if parent is not None:
-            if hasattr(parent, "_tabletop_view") and hasattr(parent._tabletop_view, "update_mod_visibility"):
-                parent._tabletop_view.update_mod_visibility(self._cfg)
-            if hasattr(parent, "_hub_view") and hasattr(parent._hub_view, "update_mod_visibility"):
-                parent._hub_view.update_mod_visibility(self._cfg)
-            if hasattr(parent, "update_mod_visibility"):
-                parent.update_mod_visibility(self._cfg)
+        self._refresh_parent()
 
         # Refresh UI
         self._apply_filter()

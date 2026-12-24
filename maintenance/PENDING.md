@@ -25,7 +25,6 @@
 | TICKET-151| **`axiom play` affiche toutes les introductions à la suite, avec la ligne `---VARIANT---`** (Myria en a deux), au lieu de la première | ouvert — mineur |
 | TICKET-152| Mods sans code : lore, stats, règles et consignes sont lus depuis `data/` (fait le 2026-12-24) ; **objets, personnages, lieux et événements ne le sont pas encore** | ouvert — reste, à faire si le besoin se confirme |
 | TICKET-154| **L'interface web n'est pas vraiment un mod** : `axiom.ui.web` (192 lignes) ne fait qu'autoriser `main_web.py` et `web/`, restés à la racine ; `workers/` et `core/` servent à Qt depuis la racine | ouvert — dette d'architecture |
-| TICKET-155| **Créateur de mods par IA absent de l'application de bureau** (web et terminal seulement) ; jamais essayé avec une vraie IA | ouvert |
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |
 | TICKET-157| **Refaire toutes les interfaces** (web, bureau) : jugées trop ardues, pas assez claires (utilisateur, 2026-12-24) | ouvert — à terme ; à grouper avec TICKET-154 |
 
@@ -360,4 +359,3 @@ sur le corpus lore figé ; négligeable sur petits volumes. À ne faire que si u
   objets, personnages, lieux et événements : les retirer d'une partie en cours demande de ne rien casser de ce que le joueur en a fait.
 - **154** : déplacer `main_web.py` et `web/` dans `mods/axiom.ui.web/`, puis `workers/` et les parties Qt de `core/`
   dans `mods/axiom.ui.qt/`. Déplacement mécanique, mais large.
-- **155** : `ModsDialog` (Qt) n'appelle pas le service `mod_creator`.

@@ -1,5 +1,10 @@
 # CHANGELOG — Phase 4 : Outillage de création & Créateur de mods par LLM
 
+## 2026-12-24 — Application de bureau (TICKET-155)
+- Bouton « Créer un mod avec l'IA » dans le gestionnaire de mods ; caché si `axiom.mod_creator` est éteint. L'écran dit si le mod contient du code.
+- `start_applied_mod` : démarrage immédiat, commun au bureau et au web (le web demandait un redémarrage). Installation refusée pendant un tour.
+- Textes du créateur web traduits dans les 10 langues.
+
 ## [Phase 4] - 2026-09-27
 
 ### Ajouts

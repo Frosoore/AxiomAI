@@ -193,6 +193,14 @@ class ModGenerationResult:
         """Backward-compatible alias of `validation_passed` (static validation, nothing executed)."""
         return self.validation_passed
 
+    @property
+    def has_code(self) -> bool:
+        """True if installing it brings Python that will run in the game (its tests aside)."""
+        return any(
+            path.endswith(".py") and not path.startswith("tests/") and "+++ /dev/null" not in diff
+            for path, diff in self.file_diffs.items()
+        )
+
 
 def get_default_staged_mods_dir() -> Path:
     """Return the default root of the preparation folders (one per generated mod)."""
@@ -506,3 +514,21 @@ def apply_generated_mod(
 
     logger.info("Applied generated mod '%s' to %s (axmod: %s)", manifest.id, dest_dir, axmod_path)
     return dest_dir, axmod_path
+
+
+def start_applied_mod(mod_id: str) -> tuple[str, str]:
+    """Start in this process a mod just installed by `apply_generated_mod`.
+
+    Returns (outcome, reason): "now", "next_launch" (it needs a restart, e.g. its previous
+    version is running) or "failed" with the reason.
+    """
+    from axiom.kernel.loader import enable_mod_hot, get_mod_status, is_mod_active
+
+    if is_mod_active(mod_id):
+        return "next_launch", ""
+    outcome = enable_mod_hot(mod_id, config=load_config())
+    if outcome == "now":
+        return "now", ""
+    if outcome == "failed":
+        return "failed", getattr(get_mod_status(mod_id), "reason", "") or outcome
+    return "next_launch", ""

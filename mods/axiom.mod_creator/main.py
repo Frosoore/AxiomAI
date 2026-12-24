@@ -10,6 +10,6 @@ from mods.axiom.mod_creator import creator
 
 
 def init(ctx: ModContext) -> None:
-    """Service `mod_creator`: `generate_mod`, `apply_generated_mod`,
+    """Service `mod_creator`: `generate_mod`, `apply_generated_mod`, `start_applied_mod`,
     `get_default_staged_mods_dir`, `ModTestsFailedError` (see creator.py)."""
     ctx.register_service("mod_creator", creator)

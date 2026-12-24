@@ -64,7 +64,7 @@ The modding system is built around three core principles:
 | **`axiom.turn`** | Full narrative pipeline, correction loop, canonization, and tool-call routing. | Hooks `execute_step`, `regenerate_step`; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`. | `events` (`Event_Log`) |
 | **`axiom.minimal_chat`** | Lightweight chat-only fallback pipeline (**disabled by default**, auto-promoted when `axiom.turn` is off or faults). | Hooks `axiom.kernel:execute_step`, `axiom.kernel:regenerate_step`. | None |
 | **`axiom.companion`** | Companion mode: a hero played by the AI decides its own action every turn. | Hook `axiom.kernel:collect_intents`. | None |
-| **`axiom.mod_creator`** | Writes a mod with AI from a request, then installs it once confirmed (`axiom mods generate`, web UI). | Service `mod_creator`. | None |
+| **`axiom.mod_creator`** | Writes a mod with AI from a request, then installs it once confirmed (desktop and web mods manager, `axiom mods generate`). | Service `mod_creator`. | None |
 | **`core.stat_dynamics`** | Temporary stat modifiers, temporal decay, and rest/fatigue dynamics. | Hooks `gather_context`, `arbitrate_stats`, `after_step`. | `step_keyed_table` (`Modifier_Snapshots`) |
 | **`axiom.time`** | Diegetic clock, Timekeeper, Timeline, scheduled events, and off-screen Chronicler. | Hook `after_step`; Service `time`; Slot `output_fields` (`elapsed_minutes`). | `step_keyed_table` (`Timeline`, `Fired_Scheduled_Events`) |
 | **`axiom.inventory`** | Nested item and container tree (maximum depth 5). | Service `inventory`; Slot `output_fields` (`inventory_changes`). | `step_keyed_table` (`Inventory_Snapshots`) |

@@ -37,3 +37,6 @@
 - [x] Suite de tests dédiée (`tests/test_mod_creator.py`)
   - [x] 14 tests couvrant échafaudage, validation structurelle, imports interdits (D4), tests unitaires, archives `.axmod`, hot-reload, génération LLM staged, CLI et Web API
   - [x] 100% au vert sur l'ensemble des 10 suites de tests du projet (71/71 tests passants)
+- [x] Application de bureau : décrire, lire, installer (`mod_creator_dialog.py`)
+- [x] Le mod installé démarre tout de suite, sauf si une version précédente tourne
+- [ ] Essai avec une vraie IA
