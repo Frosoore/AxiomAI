@@ -23,6 +23,7 @@ import json
 from dataclasses import dataclass, field
 
 from axiom.backends.base import LLMBackend, LLMMessage
+from axiom.textfmt import guess_language
 try:
     from .facts import Fact
     from .observations import Observation
@@ -181,6 +182,9 @@ def _build_messages(
     parts.append("")
     parts.append("New facts this batch:")
     parts.extend(_fact_line(f) for f in new_facts)
+    language = guess_language(" ".join(f.statement for f in new_facts))
+    if language:
+        parts.append(f"\n(Write every statement in {language}.)")
     return [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {"role": "user", "content": "\n".join(parts)},

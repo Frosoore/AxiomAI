@@ -13,6 +13,7 @@ from axiom.schema import create_universe_db, get_connection
 from mods.axiom.living_memory import living_memory as lm
 from mods.axiom.living_memory.facts import Fact, get_facts, insert_facts
 from mods.axiom.living_memory.observations import get_observations
+from mods.axiom.living_memory.story import get_story, put_story
 
 
 @pytest.fixture
@@ -66,6 +67,10 @@ def test_an_edited_turn_is_read_again_even_an_old_one(game, monkeypatch):
         return [Fact(statement=text)]
 
     monkeypatch.setattr(lm, "extract_facts", extract)
+    told = []
+    monkeypatch.setattr(lm, "tell_story", lambda _llm, _story, turns, **kw: told.append(
+        ([t for t, _ in turns], kw["rewritten"])) or "The story.")
+    put_story(db, save_id, 3, "The story.")
     acc = lm.LivingMemoryAccumulator()
     EventSourcer(db).update_event_payload(save_id, 1, "narrative_text", {"text": "New one."})
     acc.turn_edited(db, save_id, 1)
@@ -80,3 +85,5 @@ def test_an_edited_turn_is_read_again_even_an_old_one(game, monkeypatch):
     assert run() == others | {(1, "Newer one.")}
     run()
     assert read == ["New one.", "Newer one."]
+    assert told == [([1], {1}), ([1], {1})]
+    assert get_story(db, save_id) == (3, "The story.")

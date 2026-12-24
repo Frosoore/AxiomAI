@@ -147,6 +147,14 @@ entirely). {py:attr}`axiom.config.AppConfig.memory_fact_model` overrides the
 model used (empty = reuse the configured game backend), so a cheaper, faster
 model can do the extraction.
 
+## The story so far (living mode)
+
+The narrator only sees the last turns word for word. Every few turns one more LLM call
+rewrites a single text: what happened, who counts, what was hidden or promised, what is
+still open. It goes in every narrator prompt, next to the facts closest to what the player
+just said. Each pass is a row of `Story_So_Far` stamped with its last turn, so a rewind
+finds the text as it was.
+
 ## Beliefs (living mode, opt-in)
 
 Facts are immutable observations of single moments. On top of them, Axiom can

@@ -74,6 +74,17 @@ CREATE TABLE IF NOT EXISTS Mental_Models (
 );
 """
 
+# The story so far (story.py): one row per pass, the last one at or before a turn counts.
+_DDL_STORY = """
+CREATE TABLE IF NOT EXISTS Story_So_Far (
+    story_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    save_id     TEXT NOT NULL,
+    turn_id     INTEGER NOT NULL,
+    text        TEXT NOT NULL DEFAULT '',
+    FOREIGN KEY (save_id) REFERENCES Saves(save_id) ON DELETE CASCADE
+);
+"""
+
 
 def ensure_facts_table(conn: sqlite3.Connection) -> None:
     conn.execute(_DDL_FACTS)
@@ -92,3 +103,8 @@ def ensure_mental_models_table(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_mental_models_save_turn ON Mental_Models(save_id, updated_turn_id);"
     )
+
+
+def ensure_story_table(conn: sqlite3.Connection) -> None:
+    conn.execute(_DDL_STORY)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_story_save_turn ON Story_So_Far(save_id, turn_id);")

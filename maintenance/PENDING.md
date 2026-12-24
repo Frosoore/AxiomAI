@@ -19,8 +19,6 @@
 | TICKET-067| Suite de tests : **segfault** quand `test_ambiance_manager.py` (Qt multimédia) précède `test_arbitrator.py` (import torch→triton) — `pytest tests/` plante, chaque moitié passe seule | ouvert — fiabilité de la suite, environnement (Python 3.14/Fedora) |
 | TICKET-069| **Validation Windows sur machine réelle** : 🔄 **gros lot fait les 2026-06-14** (crash WinError 32 résolu, classe connexion-non-fermée corrigée moteur+app, suite 753✅, **`run.bat`/startup_check OK + `main.py` atteint la boucle d'événements sans crash**, **audio requalifié quasi nul** : Ogg/FLAC/AAC supportés sur Win11 + aucun asset audio embarqué — cf. `TICKET-062-windows-support/CHANGELOG.md`). Reste : **un vrai tour de jeu GUI** + génération d'images locale | ouvert — bien allégé |
 | TICKET-070| **torch ne charge pas sous Windows** (`OSError WinError 126`) : **VC++ Redistributable x64 manquant**. App dégradée gracieusement (no-op + warning) ; **diagnostic FAIL actionnable** (`_check_embedding_runtime`) **+ alerte GUI au lancement** avec lien de téléchargement (`ui/runtime_check.py`, i18n ×10, marqueur « ne plus afficher »). `requirements.txt` impossible (composant système, pas un paquet pip). Reste action utilisateur → **installer vc_redist.x64.exe** | ouvert — environnement (code côté app = FAIT) |
-| TICKET-083| **Croyances : fuite temporelle au rewind** (`created_turn_id = min(tours des sources)` → une croyance survit à un rembobinage avant qu'elle ait été consolidée) | ouvert — QA Hindsight 2 (2026-06-19), sévérité basse-moyenne |
-| TICKET-084| **Budget de prompt `living` = jusqu'à 3× `rag_chunk_count`** (croyances + faits + chunks narratifs cumulés) | ouvert — QA Hindsight 2 (2026-06-19), coût tokens |
 | TICKET-085| **Cache BM25 : `collection.get()` plein corpus tourne encore au cache-hit** (seul le build d'index est caché) | ouvert — QA Hindsight 2 (2026-06-19), micro-opt mineure |
 | TICKET-154| **`workers/` reste hors du mod de l'interface de bureau** : ces fichiers ne servent qu'à Qt mais sont à la racine ; `core/` (traductions, univers fournis) est partagé par les deux interfaces. Le web, lui, est rangé dans `axiom.ui.web` (2026-12-24) | ouvert — mineur, à grouper avec TICKET-157 |
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |
@@ -294,46 +292,6 @@ tourner en premier par un testeur pour remonter un rapport.
 
 ---
 
-## TICKET-083 — Croyances : fuite temporelle au rewind (`created_turn_id`)
-
-**Découvert le 2026-06-19** (2ᵉ passe QA du chantier Hindsight).
-
-`axiom/observations.py::apply_consolidation` (branche CREATE) stampe
-`created_turn_id = min(tours des sources)`, **pas le tour T où la consolidation a tourné**. Or le
-rollback (`rollback_observations`) supprime sur `created_turn_id > target`. Donc une croyance
-consolidée au tour T à partir de faits plus anciens **survit à un rembobinage à un tour situé entre
-sa plus vieille source et T**, alors que la passe de consolidation n'avait pas encore eu lieu à ce
-moment-là → fuite de « connaissance future » vers le passé, bornée à ~l'intervalle de consolidation
-(`memory_fact_interval`).
-
-**Piste.** Soit stamper `created_turn_id = turn_id` (le tour de consolidation) — la croyance
-disparaît alors proprement si on rembobine avant sa formation ; soit assumer le comportement actuel et
-le documenter. Vérifier l'effet sur les sources : les `sources` restent turn-keyed et sont déjà
-filtrées correctement au rewind, donc seul le critère de suppression de la croyance entière est en jeu.
-
-**Priorité :** basse-moyenne — incohérence de rewind dans un cas de bord (croyance bâtie sur faits
-anciens + rembobinage). Aucun impact hors mode « living » + croyances.
-
----
-
-## TICKET-084 — Budget de prompt `living` = jusqu'à 3× `rag_chunk_count`
-
-**Découvert le 2026-06-19** (2ᵉ passe QA Hindsight).
-
-`mods/axiom.turn/arbitrator.py` (~l.367-386, mode living) injecte **trois** blocs dimensionnés chacun par
-`cfg.rag_chunk_count` : croyances (si activées) + faits + chunks narratifs. L'utilisateur qui règle
-`rag_chunk_count` s'attend probablement à un **total**, pas à un triplement du contexte (coût tokens
-×3 dans le pire cas, mode « living » + croyances).
-
-**Piste.** Soit un budget partagé (répartir `rag_chunk_count` entre les trois sources), soit des
-sous-quotas explicites/configurables (ex. `memory_belief_count`, `memory_fact_count`), soit documenter
-clairement que le total grimpe en living. À arbitrer avec la qualité de rappel (les trois niveaux sont
-complémentaires : croyances synthétiques → faits atomiques → prose brute).
-
-**Priorité :** basse — coût/clarté, pas un bug. Pertinent seulement en mode « living ».
-
----
-
 ## TICKET-085 — Cache BM25 : `collection.get()` plein corpus encore exécuté au cache-hit
 
 **Découvert le 2026-06-19** (2ᵉ passe QA Hindsight).
@@ -364,3 +322,23 @@ Une entrée venue d'une carte SillyTavern n'est donnée à l'IA que si un de ses
 des mots-clés anglais (« Drowned Bell ») et un joueur français (« la Cloche Noyée »), elle ne l'est jamais : l'IA invente.
 Le filtre strict est voulu (ne pas parler de personnages que personne n'a nommés). Piste : accepter aussi les entrées très
 proches par le sens (mod de recherche), ou faire traduire les mots-clés à l'import. À décider.
+
+## TICKET-163 — Les morts guérissent (relevé le 2026-12-24)
+
+Un personnage mort à 0 de santé remonte tout seul (0,02, 0,1…) : la guérison naturelle ne connaît pas la mort. Bloquer à 0
+bloquerait aussi le mana et l'énergie : il faut un vrai état « mort ». Voisin : santé affichée « 85.00074405 », à arrondir.
+
+## TICKET-164 — IA locales (Ollama) : fenêtre trop petite (relevé le 2026-12-24)
+
+`axiom/backends/ollama.py` demande une fenêtre de 8 192 jetons. Une demande au narrateur en fait 11 000 à 18 000 : le début
+de la conversation est coupé sans prévenir. Agrandir coûte de la mémoire vidéo : à essayer sur une vraie machine, puis à
+rendre réglable.
+
+## TICKET-165 — Petits restes des essais du 2026-12-24
+
+- `community.survival` compte le sommeil et l'attente comme un effort (« 176 h of sustained exertion »).
+- Mort en mode Hardcore : aucune règle de Myria n'émet `Player_Death`, donc on n'y meurt jamais. Décision de l'utilisateur.
+- Mémoire : le résumé de l'histoire n'est pas visible dans l'interface ; croyances et profils font peut-être double emploi.
+- Carte SillyTavern : une fiche n'est trouvée que par ses mots exacts ; envoyer tout le lore quand il est court.
+- Fenêtre « Populate » du bureau : pas de case « carte ».
+- La vitesse de guérison de Myria est devinée par l'IA à chaque partie : à fixer dans l'univers.

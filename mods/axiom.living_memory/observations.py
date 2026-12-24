@@ -365,6 +365,13 @@ def rollback_observations(conn, save_id: str, target_turn_id: int) -> dict[str, 
             h for h in raw_history
             if not (isinstance(h, dict) and isinstance(h.get("turn"), (int, float)) and int(h["turn"]) > target_turn_id)
         ]
+        born = next((h["turn"] for h in raw_history if isinstance(h, dict) and h.get("action") == "create"
+                     and isinstance(h.get("turn"), (int, float))), 0)
+        if born > target_turn_id and len(live) < len(sources):
+            # Written after the target from facts of undone turns too: no older text to go back to.
+            conn.execute("DELETE FROM Observations WHERE observation_id = ?;", (obs_id,))
+            deleted += 1
+            continue
         clamp_needed = updated_tid > target_turn_id
         history_trimmed = len(live_history) != len(raw_history)
         if len(live) == len(sources) and not clamp_needed and not history_trimmed:

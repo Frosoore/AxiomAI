@@ -66,6 +66,9 @@ def _hero_memories(step: TurnStepContext, mod_ctx: ModContext, hero_name: str) -
     if memory is not None:
         try:
             known = memory.facts_about(step.db_path, step.save_id, step.turn_id, said)
+            story = getattr(memory, "story_so_far", lambda *_a: "")(step.db_path, step.save_id, step.turn_id)
+            if story:
+                known = [f"The story so far: {story}", *known]
         except Exception:
             logger.debug("[axiom.companion] Living memory failed.", exc_info=True)
     search = step.vector_memory or mod_ctx.get_service("rag")

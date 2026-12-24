@@ -32,18 +32,22 @@ _SYSTEM_PROMPT = """\
 You are a fact-extraction engine for a narrative game. From the passage you are \
 given, extract the atomic, verifiable facts a memory system should remember.
 
+Keep only what the story may need fifty turns later, when nobody remembers this scene:
+- what the player says about themselves, promises, decides, hides or leaves somewhere;
+- deals, debts, appointments, threats, passwords, prices agreed, secrets and clues;
+- who a character is, what they know, want, did or feel towards someone;
+- something found, given, lost, broken, learned; a place discovered and how to reach it.
+A passage of gestures and small talk has none: fewer facts is better, none is fine.
+
 Rules:
-- One fact = one self-contained idea. Split compound statements.
-- Only what the passage states or clearly implies. No speculation, no invention.
-- Do not perform arithmetic or invent numbers.
-- Prefer concrete, durable facts (who did what, where, why; states that changed).
-- What the player says, confides, promises, decides, hides or leaves somewhere matters \
-most: keep it with its names and details ("The player's sister is called Ann").
-- Write "statement", "what" and "why" in the language of the passage.
-- Skip pure mood/atmosphere with no informational content.
+- One fact = one self-contained sentence, understood alone: names instead of "he", "it" or "the woman", what was \
+agreed AND in exchange for what, where exactly.
+- Never a gesture, a look, a tone, the weather or the decor. Never the same thing twice.
+- Only what the passage states. No speculation, no invention, no arithmetic.
 - Do NOT write analysis, chain-of-thought, or preamble. Output JSON only.
 
 For each fact provide:
+- "turn": the number written above the part of the passage it comes from, if any.
 - "type": one of "world" (about the world/NPCs), "experience" (something the \
 player lived through), "assistant" (something only narrated/hinted).
 - "who", "what", "when", "where", "why": short strings ("" when not applicable).
@@ -51,7 +55,7 @@ player lived through), "assistant" (something only narrated/hinted).
 - "statement": the fact as one clear sentence (this is the canonical form).
 
 Reply with ONLY a JSON object of the form:
-{"facts": [ {"type": "...", "who": "...", "what": "...", "when": "...", \
+{"facts": [ {"turn": 1, "type": "...", "who": "...", "what": "...", "when": "...", \
 "where": "...", "why": "...", "entities": ["..."], "statement": "..."} ]}
 If the passage contains no rememberable fact, reply {"facts": []}."""
 
@@ -61,8 +65,12 @@ def _build_messages(
     known_entities: list[str] | None,
     when_hint: str | None,
     max_facts: int,
+    player: str = "",
+    language: str | None = None,
 ) -> list[LLMMessage]:
     hints: list[str] = [f"Extract at most {max_facts} facts."]
+    if player:
+        hints.append(f'The player ("You", "[The player]") is called {player}: use that name.')
     if when_hint:
         hints.append(f'Current in-game time: "{when_hint}" (use it for "when").')
     if known_entities:
@@ -70,6 +78,8 @@ def _build_messages(
         if names:
             hints.append(f"Known entity names (prefer these spellings): {names}.")
     user = "\n".join(hints) + "\n\nPassage:\n" + narrative_text.strip()
+    if language:
+        user += f"\n\n(Write the facts in {language}.)"
     return [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {"role": "user", "content": user},
@@ -154,6 +164,13 @@ def _payload_to_items(resp) -> list[dict]:
     return []
 
 
+def _turn_of(item: dict) -> int | None:
+    try:
+        return int(item.get("turn"))
+    except (TypeError, ValueError):
+        return None
+
+
 def _coerce_facts(items: list[dict], max_facts: int) -> list[Fact]:
     out: list[Fact] = []
     for item in items:
@@ -177,6 +194,7 @@ def _coerce_facts(items: list[dict], max_facts: int) -> list[Fact]:
             where=str(item.get("where", "") or "").strip(),
             why=str(item.get("why", "") or "").strip(),
             entities=entities,
+            turn_id=_turn_of(item),
         ))
         if len(out) >= max_facts:
             break
@@ -190,7 +208,9 @@ def extract_facts(
     known_entities: list[str] | None = None,
     when_hint: str | None = None,
     max_facts: int = _MAX_FACTS_DEFAULT,
-    max_tokens: int | None = 4096,
+    max_tokens: int | None = 6000,
+    player: str = "",
+    language: str | None = None,
     raise_on_error: bool = False,
 ) -> list[Fact]:
     """Extract structured facts from ``narrative_text`` using ``llm``.
@@ -203,7 +223,7 @@ def extract_facts(
     """
     if not narrative_text or not narrative_text.strip():
         return []
-    messages = _build_messages(narrative_text, known_entities, when_hint, max_facts)
+    messages = _build_messages(narrative_text, known_entities, when_hint, max_facts, player, language)
     try:
         resp = llm.complete(
             messages,

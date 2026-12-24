@@ -102,3 +102,12 @@
     message du joueur ; le héros Compagnon y a accès ; il est raconté à la troisième personne.
 - Inventaire en partie réelle : objet repris = déplacé et non dédoublé (TICKET-162) ; accroché à la ceinture = accepté (l'IA
   recevait l'ordre de raconter un échec) ; cachette créée dans le lieu ; destination à moitié donnée comprise.
+- Quatre agents ont joué et mesuré avec une vraie IA (récit, mémoire, création, monde). Intégré après relecture :
+  - récit : les consignes qui comptent sont collées à l'action du joueur (elles étaient ignorées après) ; l'action n'est plus
+    répétée, 20 tours de conversation au lieu de 10, tutoiement stable, une faction n'est plus « le personnage principal » ;
+  - mémoire : résumé de l'histoire réécrit tous les 5 tours (`story.py`), aucun tour sauté, souvenirs choisis selon la
+    question ; à 200 tours, 20 réponses justes sur 24 et 0 fausse (9 et 10 avant) ;
+  - monde : la vie descend bien à 0, l'horloge suit une nuit racontée, nouvelles du monde et événements prévus connus du
+    narrateur, tous les lieux de la carte donnés, faux échecs supprimés, « Régénérer » garde les résultats du tour ;
+  - création : univers peuplé par l'IA jouable (joueur avec stats et lieu, personnages placés, règles possibles, événements
+    étalés), relance sans doublons, vrai aperçu dans le web, `axiom populate -t all` ; le Mini-Dico garde les secrets.

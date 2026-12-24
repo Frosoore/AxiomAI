@@ -18,6 +18,7 @@ Design rules (same as :mod:`axiom.factextract` / :mod:`axiom.consolidate`):
 from __future__ import annotations
 
 from axiom.backends.base import LLMBackend, LLMMessage
+from axiom.textfmt import guess_language
 try:
     from .observations import Observation
 except (ImportError, ValueError):
@@ -81,6 +82,9 @@ def _build_messages(subject: str, beliefs: list[Observation], mission: str) -> l
         f"Guidance — what to capture: {mission}\n\n"
         f"Beliefs currently held about {who}:\n" + "\n".join(lines)
     )
+    language = guess_language(" ".join(o.statement for o in beliefs))
+    if language:
+        user += f"\n\n(Write the profile in {language}.)"
     return [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {"role": "user", "content": user},

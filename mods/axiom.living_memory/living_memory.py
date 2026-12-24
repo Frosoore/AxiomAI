@@ -12,6 +12,8 @@ import threading
 from typing import Any, Callable
 
 from axiom.backends.base import LLMBackend
+from axiom.logger import logger
+from axiom.textfmt import guess_language
 try:
     from .consolidate import consolidate
     from .factextract import extract_facts
@@ -20,6 +22,7 @@ try:
     from .missions import get_belief_missions, get_universe_mission
     from .mental_models import stale_subjects, upsert_mental_model
     from .reflect import affected_subjects, reflect
+    from .story import get_story, put_story, tell_story
 except (ImportError, ValueError):
     from mods.axiom.living_memory.consolidate import consolidate
     from mods.axiom.living_memory.factextract import extract_facts
@@ -28,6 +31,7 @@ except (ImportError, ValueError):
     from mods.axiom.living_memory.missions import get_belief_missions, get_universe_mission
     from mods.axiom.living_memory.mental_models import stale_subjects, upsert_mental_model
     from mods.axiom.living_memory.reflect import affected_subjects, reflect
+    from mods.axiom.living_memory.story import get_story, put_story, tell_story
 
 # Cap on how many subjects get a (costly LLM) mental-model refresh in one pass.
 _MAX_MODEL_REFRESH = 3
@@ -139,6 +143,33 @@ def distil_narrative_to_memory(
         return empty
 
 
+# One request reads several turns, up to this many characters.
+_PART_CHARS = 16000
+
+
+def _parts(turns: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
+    parts: list[list[tuple[int, str]]] = [[]]
+    for turn in turns:
+        if parts[-1] and sum(len(x) for _t, x in parts[-1]) + len(turn[1]) > _PART_CHARS:
+            parts.append([])
+        parts[-1].append(turn)
+    return parts
+
+
+def _who(db_path: str, save_id: str) -> tuple[str, list[str]]:
+    """The player's name and the names of the characters of the universe."""
+    from axiom.schema import get_connection
+
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT player_name FROM Saves WHERE save_id = ?;", (save_id,)).fetchone()
+        names = [r[0] for r in conn.execute("SELECT name FROM Entities WHERE is_active = 1 LIMIT 60;")]
+    return (str(row[0] or "") if row else ""), [n for n in names if n and n.lower() != "player"]
+
+
+def _turns_with_facts(db_path: str, save_id: str) -> set[int]:
+    return {int(f.turn_id) for f in get_facts(db_path, save_id) if f.turn_id is not None}
+
+
 def distil_turns_to_memory(
     llm: LLMBackend,
     db_path: str,
@@ -147,7 +178,7 @@ def distil_turns_to_memory(
     *,
     known_entities: list[str] | None = None,
     when_hint: str | None = None,
-    max_facts_per_turn: int = 6,
+    max_facts_per_turn: int = 3,
     consolidate_beliefs: bool = False,
     refresh_mental_models: bool = False,
     raise_on_error: bool = False,
@@ -155,61 +186,72 @@ def distil_turns_to_memory(
     epoch: int | None = None,
     epoch_checker: Callable[[], int] | None = None,
 ) -> dict[str, int]:
-    """Extract facts **one turn at a time** then optionally consolidate once.
-
-    Catch-up / auto extract used to glue 5–12 long narratives into one prompt.
-    Reasoning models (deepseek-v4, etc.) then spent the whole token budget on
-    CoT and returned empty/truncated JSON → silent 0 facts for the whole
-    window. Per-turn extraction is slower but reliable.
-    """
+    """Read the turns (oldest first) a few at a time: their facts, the story so far with
+    them in it, then once the beliefs. Read together, a scene gives fewer and better facts
+    than turn by turn, for one request. A part that fails is read again at the next pass."""
     totals = {"facts_stored": 0, "beliefs_touched": 0, "models_refreshed": 0}
-    if not turn_texts:
+    # Oldest first; cap so one background job cannot run forever: the next pass goes on.
+    batch = [(int(t), x.strip()) for t, x in turn_texts if (x or "").strip()][:max_turns]
+    if not batch:
         return totals
-    # Oldest first; cap so one background job cannot run forever.
-    batch = list(turn_texts)[-max_turns:]
-    all_new_facts = []
     last_turn = batch[-1][0]
     stale_hit = False
-    for tid, text in batch:
-        text = (text or "").strip()
-        if not text:
-            continue
+    player, names = _who(db_path, save_id)
+
+    def is_stale() -> bool:
+        if epoch is None:
+            return False
+        from axiom.epoch import get_session_epoch_manager
+        return (epoch_checker() if epoch_checker else get_session_epoch_manager(save_id).current) != epoch
+
+    for part in _parts(batch):
         # Stop immediately before spending more LLM calls if epoch already bumped.
-        if epoch is not None:
-            if epoch_checker is not None:
-                curr_ep = epoch_checker()
-            else:
-                from axiom.epoch import get_session_epoch_manager
-                curr_ep = get_session_epoch_manager(save_id).current
-            if curr_ep != epoch:
-                stale_hit = True
-                break
+        if is_stale():
+            stale_hit = True
+            break
         try:
-            result = distil_narrative_to_memory(
+            language = guess_language("\n".join(text for _t, text in part))
+            # After a rewind, turns read before keep their facts: only the story needs them again.
+            known = _turns_with_facts(db_path, save_id)
+            new = [(t, text) for t, text in part if t not in known]
+            facts = [] if not new else extract_facts(
                 llm,
-                db_path,
-                save_id,
-                int(tid),
-                text,
-                known_entities=known_entities,
+                "\n\n".join(f"[Turn {t}]\n{text}" for t, text in new) if len(new) > 1 else new[0][1],
+                known_entities=[*(known_entities or []), *names],
                 when_hint=when_hint,
-                max_facts=max_facts_per_turn,
-                # Defer consolidation until the full batch is stored.
-                consolidate_beliefs=False,
-                refresh_mental_models=False,
-                raise_on_error=raise_on_error,
-                epoch=epoch,
-                epoch_checker=epoch_checker,
+                max_facts=max_facts_per_turn * len(new),
+                player=player,
+                language=language,
+                raise_on_error=True,
             )
-            if result.get("_stale"):
+            of_turn: dict[int, list[Any]] = {}
+            for fact in facts:
+                of_turn.setdefault(fact.turn_id if fact.turn_id in dict(new) else new[-1][0], []).append(fact)
+            for t, found in of_turn.items():
+                ids = _epoch_guarded(
+                    save_id, epoch, epoch_checker, lambda t=t, found=found: insert_facts(db_path, save_id, t, found)
+                )
+                if ids is _STALE:
+                    stale_hit = True
+                    break
+                totals["facts_stored"] += len(ids)
+            if stale_hit:
+                break
+            told, story = get_story(db_path, save_id)
+            story = tell_story(
+                llm, story, part, player=player, language=language, rewritten=frozenset(t for t, _ in part if t <= told)
+            )
+            if story and _epoch_guarded(
+                save_id, epoch, epoch_checker,
+                lambda: put_story(db_path, save_id, max(told, part[-1][0]), story),
+            ) is _STALE:
                 stale_hit = True
                 break
-            totals["facts_stored"] += int(result.get("facts_stored", 0) or 0)
-            last_turn = int(tid)
         except Exception:
             if raise_on_error:
                 raise
-            continue
+            logger.warning("Living memory: turns %s not read, tried again later.", [t for t, _ in part], exc_info=True)
+            break  # the story keeps its place: the next pass starts here
 
     if consolidate_beliefs and not stale_hit and totals["facts_stored"] > 0:
         try:
@@ -392,7 +434,7 @@ def _refresh_models(
 
 def _catch_up(cfg: Any) -> int:
     """How many unread turns one pass reads: at least all those between two passes."""
-    return max(8, int(getattr(cfg, "memory_fact_interval", 0) or 0))
+    return max(24, 2 * int(getattr(cfg, "memory_fact_interval", 0) or 0))
 
 
 def recent_narratives_since(
@@ -689,11 +731,11 @@ class LivingMemoryAccumulator:
                 turn_pairs: list[tuple[int, str]] = []
                 if force_catchup:
                     try:
-                        after = last_fact_turn(db_path, save_id)
+                        after = get_story(db_path, save_id)[0]
                         pairs = recent_narratives_since(
                             db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
                         )
-                        turn_pairs = self._take_edited(db_path, save_id, turn_id, pairs[-_catch_up(cfg):])
+                        turn_pairs = self._take_edited(db_path, save_id, turn_id, pairs[:_catch_up(cfg)])
                     except Exception:
                         from axiom.logger import logger
                         logger.exception("Living-memory Event_Log catch-up failed")
@@ -813,11 +855,11 @@ class LivingMemoryAccumulator:
         try:
             turn_pairs: list[tuple[int, str]] = []
             if force_catchup:
-                after = last_fact_turn(db_path, save_id)
+                after = get_story(db_path, save_id)[0]
                 turn_pairs = recent_narratives_since(
                     db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
                 )
-                turn_pairs = self._take_edited(db_path, save_id, turn_id, turn_pairs[-_catch_up(cfg):])
+                turn_pairs = self._take_edited(db_path, save_id, turn_id, turn_pairs[:_catch_up(cfg)])
             if not turn_pairs and pending:
                 turn_pairs = [(turn_id, "\n\n".join(pending))]
 

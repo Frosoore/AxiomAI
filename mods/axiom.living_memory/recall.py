@@ -17,12 +17,11 @@ import re
 import unicodedata
 from typing import Any, Callable, Iterable
 
+from axiom.prompts import HISTORY_TURN_CAP
 from mods.axiom.living_memory.facts import get_facts
 from mods.axiom.living_memory.mental_models import get_mental_models
 from mods.axiom.living_memory.observations import get_observations
-
-# Trends worth telling the narrator (an intensifying belief vs a fading one, TICKET-081).
-_SIGNAL_TRENDS = ("strengthening", "weakening", "stale")
+from mods.axiom.living_memory.story import get_story
 
 
 def _pick(
@@ -70,41 +69,62 @@ def relevant_facts(db_path: str, save_id: str, max_turn_id: int, on_scene: list[
 
 def _words(text: str) -> set[str]:
     """Words worth searching: long enough, without accents, cut so that a plural matches."""
-    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    text = text.lower().replace("œ", "oe").replace("æ", "ae")
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
     return {w[:6] for w in re.findall(r"[^\W_]+", plain) if len(w) > 3 or not w.isascii()}
 
 
-def facts_about(db_path: str, save_id: str, max_turn_id: int, question: str, limit: int) -> list[str]:
-    """Fact statements that share words with what the player just said, however old: the
-    rarest words first, then the most recent facts."""
-    facts = list(dict.fromkeys(f.statement for f in get_facts(db_path, save_id, max_turn_id=max_turn_id)))
-    wanted = _words(question)
-    if limit <= 0 or not wanted or not facts:
+def _closest(statements: list[str], limit: int, question: str, scene: str = "") -> list[str]:
+    """The statements that share words with ``question``, rarest words first; a third of the
+    places go to those that share words with ``scene``, what was just told ("and him, where
+    is he?" names nobody)."""
+    statements = list(dict.fromkeys(x for x in statements if x))
+    words = [_words(x) for x in statements]
+
+    def ranked(text: str) -> list[str]:
+        weight: dict[str, float] = {}
+        for w in _words(text):
+            n = sum(w in ws for ws in words)
+            if n:  # squared: a name said twice in the game counts more than three common verbs
+                weight[w] = math.log((len(words) + 1) / (n + 0.5)) ** 2
+        # A long statement shares more words by chance.
+        scored = [(sum(weight.get(w, 0) for w in ws) / math.sqrt(8 + len(ws)), -i) for i, ws in enumerate(words)]
+        return [statements[-i] for score, i in sorted(scored, reverse=True) if score > 0]
+
+    if limit <= 0 or not statements:
         return []
-    words = [_words(statement) for statement in facts]
-    weight = {w: math.log((len(facts) + 1) / (n + 0.5)) for w in wanted if (n := sum(w in ws for ws in words))}
-    scored = [(sum(weight.get(w, 0) for w in ws), -i) for i, ws in enumerate(words)]
-    return [facts[-i] for score, i in sorted(scored, reverse=True)[:limit] if score > 0]
+    asked = ranked(question)
+    around = [x for x in (ranked(scene) if scene else []) if x not in asked[: limit - limit // 3]]
+    first = asked[: limit - min(limit // 3, len(around))]
+    return (first + around + asked[len(first):])[:limit] if around else first
 
 
-def relevant_beliefs(db_path: str, save_id: str, max_turn_id: int, on_scene: list[str], limit: int) -> list[str]:
-    """Belief statements (with their trend when it carries a signal): about an on-scene
-    character first, then the most recently updated."""
-    def render(o: Any) -> str:
-        trend = o.trend(max_turn_id)
-        return f"{o.statement} ({trend})" if trend in _SIGNAL_TRENDS else o.statement
+def facts_about(
+    db_path: str, save_id: str, max_turn_id: int, question: str, limit: int, scene: str = ""
+) -> list[str]:
+    """Fact statements closest to what the player just said, however old."""
+    facts = get_facts(db_path, save_id, max_turn_id=max_turn_id)
+    return _closest([f.statement for f in facts], limit, question, scene)
 
+
+def relevant_beliefs(
+    db_path: str, save_id: str, max_turn_id: int, on_scene: list[str], limit: int, question: str = ""
+) -> list[str]:
+    """Belief statements: closest to what the player said, then about an on-scene
+    character, then the most recently updated."""
     beliefs = [
         o for o in get_observations(db_path, save_id, max_turn_id=max_turn_id)
         if not getattr(o, "stale", 0) and (o.statement or "").strip()
     ]
-    return _pick(
+    about = _closest([o.statement for o in beliefs], (limit + 1) // 2, question)
+    others = _pick(
         beliefs,
         limit, on_scene,
         key=lambda o: o.statement,
         about_scene=lambda o, names: (o.subject or "").strip().lower() in names,
-        render=render,
+        render=lambda o: o.statement,
     )
+    return list(dict.fromkeys(about + others))[:limit]
 
 
 def relevant_mental_models(db_path: str, save_id: str, max_turn_id: int, on_scene: list[str], limit: int) -> list[str]:
@@ -139,12 +159,24 @@ def recall_lines(ctx: Any, cfg: Any) -> list[str]:
     turn_id = getattr(ctx, "state_turn_id", ctx.turn_id)
     on_scene = list(getattr(ctx, "local_character_names", []) or [])
     limit = int(getattr(cfg, "rag_chunk_count", 5) or 0)
+    if limit <= 0:
+        return []
+    said = getattr(ctx, "combined_intents_text", "") or ""
+    history = [m for m in getattr(ctx, "history", None) or [] if m.get("role") == "assistant"]
+    # The last turns are in the conversation word for word: remember what came before.
+    before = max(0, turn_id - 1 - min(len(history), HISTORY_TURN_CAP))
     lines: list[str] = []
+    _told, story = get_story(db_path, save_id, turn_id)
+    if story:
+        lines.append("The story so far (exact, never contradict it): " + " ".join(story.split()))
     if memory_mental_models_active(cfg):
         lines += [f"Profile: {s}" for s in relevant_mental_models(db_path, save_id, turn_id, on_scene, min(limit, 4))]
     if memory_beliefs_active(cfg):
-        lines += [f"Belief: {s}" for s in relevant_beliefs(db_path, save_id, turn_id, on_scene, limit)]
-    about = facts_about(db_path, save_id, turn_id, getattr(ctx, "combined_intents_text", "") or "", limit)
-    recent = relevant_facts(db_path, save_id, turn_id, on_scene, limit)
-    lines += [f"Known fact: {s}" for s in dict.fromkeys(about + recent)]
+        lines += [f"Belief: {s}" for s in relevant_beliefs(db_path, save_id, turn_id, on_scene, limit, said)]
+    scene = str(history[-1].get("content", "")) if history else ""
+    about = facts_about(db_path, save_id, before, said, 2 * limit, scene)
+    if len(about) < limit:
+        about += [s for s in relevant_facts(db_path, save_id, before, on_scene, limit) if s not in about]
+        about = about[:limit]
+    lines += [f"Known fact: {s}" for s in about]
     return lines

@@ -169,13 +169,13 @@ class TestArbitratorBeliefInjection:
     def test_empty_when_no_beliefs(self, db_path: str) -> None:
         assert recall.relevant_beliefs(db_path, "s1", max_turn_id=10, on_scene=["Merchant"], limit=5) == []
 
-    def test_annotates_directional_trend(self, db_path: str) -> None:
-        # A belief whose only evidence is far in the past → stale at turn 100.
+    def test_an_old_truth_is_not_called_stale(self, db_path: str) -> None:
+        # A belief whose only evidence is far in the past → still true at turn 100.
         observations.insert_observation(db_path, "s1", Observation(
             statement="An old debt to the smith", subject="Smith",
             sources=[_src(1, 5)], created_turn_id=5, updated_turn_id=5))
         lines = recall.relevant_beliefs(db_path, "s1", max_turn_id=100, on_scene=["Smith"], limit=5)
-        assert lines == ["An old debt to the smith (stale)"]
+        assert lines == ["An old debt to the smith"]
 
 
 class TestConfigGate:
