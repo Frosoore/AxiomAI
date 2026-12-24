@@ -188,7 +188,7 @@ def test_belief_text_is_restored_by_rewind(game_env):
 # ── 4. TICKET-135 ──────────────────────────────────────────────────────────────
 
 def test_web_mutations_refused_during_a_turn(monkeypatch):
-    import main_web
+    from mods.axiom.ui.web import server as main_web
 
     sent: list[tuple[int, str]] = []
     handler = SimpleNamespace(send_error_json=lambda code, msg: sent.append((code, msg)))

@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `mods`/`web` · refactor: the web interface lives in its mod — server in `mods/axiom.ui.web/server.py`, pages in `static/`; `main_web.py` is now just the launcher (same command). Web and desktop interfaces now pass `axiom mod test`.
 - **2026-12-24** · `docs`/`tests` · docs: hostile review, part 5 — wrong commands and examples fixed, the docs site builds again without warnings, hollow tests made to fail when the code is broken.
 - **2026-12-24** · `mods`/`tools`/`web` · fix: hostile review, part 4 — real mod updates, honest enable/disable messages, archives reused, failed imports cleaned, bag contents and calendar on the desktop, web form and map fixes.
 - **2026-12-24** · `engine`/`mods`/`ui` · fix: hostile review, part 3 — the story is no longer cut or replaced by the player's message, Stop works with every provider, regeneration knows the world, items can leave a bag, non-Latin item names work.

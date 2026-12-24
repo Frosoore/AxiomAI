@@ -58,7 +58,7 @@ def _http_json(url: str, payload: dict | None = None) -> tuple[int, dict | list]
 
 def test_all_10_locales_parse_and_cover_web_html_keys():
     """All 10 TOML locales parse cleanly and cover every data-tr key in web/index.html."""
-    html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    html = (REPO_ROOT / "mods" / "axiom.ui.web" / "static" / "index.html").read_text(encoding="utf-8")
     tr_keys = sorted(set(re.findall(r'data-tr(?:-placeholder)?="([^"]+)"', html)))
     required_new = [
         "mods_priority_label",
@@ -87,9 +87,9 @@ def test_all_10_locales_parse_and_cover_web_html_keys():
 
 def test_web_static_html_js_css_integrity():
     """Verify zero duplicate HTML IDs, zero missing static DOM IDs, zero known P0 JS/CSS bugs."""
-    html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    js = (REPO_ROOT / "web" / "app.js").read_text(encoding="utf-8")
-    css = (REPO_ROOT / "web" / "style.css").read_text(encoding="utf-8")
+    html = (REPO_ROOT / "mods" / "axiom.ui.web" / "static" / "index.html").read_text(encoding="utf-8")
+    js = (REPO_ROOT / "mods" / "axiom.ui.web" / "static" / "app.js").read_text(encoding="utf-8")
+    css = (REPO_ROOT / "mods" / "axiom.ui.web" / "static" / "style.css").read_text(encoding="utf-8")
 
     # No duplicate HTML IDs
     html_ids = re.findall(r'\bid="([^"]+)"', html)
@@ -209,7 +209,7 @@ def test_web_ui_mod_robustness():
 
 def test_web_server_end_to_end_mods_and_fixes():
     """Spin up main_web ThreadingHTTPServer and verify Mods API, Settings, Universes, Creator, Edit, Illustrate."""
-    import main_web
+    from mods.axiom.ui.web import server as main_web
     from axiom.db_helpers import provision_blank_universe
     from axiom.kernel.loader import get_kernel_registry, reset_kernel_registry
     from axiom.schema import create_universe_db, get_connection

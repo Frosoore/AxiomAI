@@ -28,7 +28,7 @@ def web_server():
     port = get_free_port()
     
     # Import handlers
-    from main_web import ThreadingHTTPServer, AxiomWebHandler
+    from mods.axiom.ui.web.server import ThreadingHTTPServer, AxiomWebHandler
     
     # Create server instance
     server = ThreadingHTTPServer(("127.0.0.1", port), AxiomWebHandler)
@@ -79,12 +79,12 @@ class _TimeStub:
         return True
 
 def test_no_qt_imports():
-    """Verify that main_web.py does not leak any Qt/PySide6 dependency,
+    """Verify that the web interface does not leak any Qt/PySide6 dependency,
     maintaining the engine's strict headless mandate.
     """
     # Verify main_web is loadable without PySide6
     # Let's inspect the file content
-    main_web_path = PROJECT_ROOT / "main_web.py"
+    main_web_path = PROJECT_ROOT / "mods" / "axiom.ui.web" / "server.py"
     content = main_web_path.read_text(encoding="utf-8")
     assert "PySide6" not in content
     assert "PyQt" not in content
@@ -728,7 +728,7 @@ def test_audio_track_picks_and_serves_bundled_file(web_server, tmp_path, monkeyp
     """When ambiance tracks ARE present under assets/audio/<tag>/, the endpoint
     picks one and it's servable from /audio/<tag>/<file>.
     """
-    import main_web
+    from mods.axiom.ui.web import server as main_web
 
     audio_root = tmp_path / "assets" / "audio"
     (audio_root / "combat").mkdir(parents=True)
@@ -824,7 +824,7 @@ def test_is_player_death_triggered():
     ui/tabletop_hardcore.py::HardcoreMixin._check_for_player_death's detection
     (case-insensitive match on a trigger_event action's 'event' field).
     """
-    from main_web import is_player_death_triggered
+    from mods.axiom.ui.web.server import is_player_death_triggered
 
     class _FakeResult:
         def __init__(self, triggered_rules):
@@ -1071,7 +1071,7 @@ def test_settings_update_reloads_active_session_llm(web_server):
             assert status == 200
             
             # Verify that the server rebuilt the LLM backend on the active session
-            import main_web
+            from mods.axiom.ui.web import server as main_web
             assert main_web.ACTIVE_SESSION is not None
             assert main_web.ACTIVE_SESSION._llm is rebuilt
     finally:
@@ -1484,7 +1484,7 @@ def test_canonize_apply_save_scope_writes_lore_to_save(web_server):
             })
             assert status == 200, data
             assert data.get("scope") == "save"
-            from main_web import ACTIVE_SESSION
+            from mods.axiom.ui.web.server import ACTIVE_SESSION
             with get_connection(ACTIVE_SESSION._db_path) as conn:
                 row = conn.execute(
                     "SELECT name, keywords FROM Session_Lore "
@@ -1864,7 +1864,7 @@ def test_first_choice_of_mods_is_asked_once(web_server):
     ("/api/mods/toggle", {"mod_id": "axiom.time"}),
 ])
 def test_nothing_is_changed_while_a_turn_runs(web_server, monkeypatch, route, payload):
-    import main_web
+    from mods.axiom.ui.web import server as main_web
 
     monkeypatch.setattr(main_web, "ACTIVE_SESSION", object())
     monkeypatch.setattr(main_web, "TURN_BUSY", True)

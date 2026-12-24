@@ -131,12 +131,12 @@ def test_5_worker_guard_when_disabled(monkeypatch):
 
 def test_6_web_api_guard_when_disabled(tmp_path: Path, monkeypatch):
     """Verify that POST /api/universes/import-st returns 403 when mod is disabled."""
-    from main_web import AxiomWebHandler
+    from mods.axiom.ui.web.server import AxiomWebHandler
     from unittest.mock import MagicMock
 
     cfg = AppConfig()
     cfg.mod_settings["axiom.sillytavern"] = {"enabled": False}
-    monkeypatch.setattr("main_web.load_config", lambda: cfg)
+    monkeypatch.setattr("mods.axiom.ui.web.server.load_config", lambda: cfg)
 
     handler = MagicMock(spec=AxiomWebHandler)
     handler.send_error_json = MagicMock()

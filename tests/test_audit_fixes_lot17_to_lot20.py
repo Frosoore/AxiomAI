@@ -741,7 +741,7 @@ def test_lot20_web_security_extensions_store_repo_and_bundled_protection(tmp_pat
     3. /api/universe/params rejects bundled universes with 403.
     4. /api/session/inventory/move & /api/session/canonize return 409 when TURN_BUSY.
     """
-    import main_web
+    from mods.axiom.ui.web import server as main_web
 
     ok, _ = main_web._validate_store_repo_url("file:///etc/passwd")
     assert ok is False
@@ -777,10 +777,10 @@ def test_lot20_web_security_extensions_store_repo_and_bundled_protection(tmp_pat
     assert captured["status"] == 403
 
     # Bundled universe rejected on mutating /api/universe/params
-    bundled = Path(main_web.__file__).resolve().parent / "universes" / "Myria"
-    if bundled.exists():
-        h.handle_api_post("/api/universe/params", {"universe_path": str(bundled), "llm_temperature": 0.9})
-        assert captured["status"] == 403
+    bundled = main_web.PROJECT_ROOT / "universes" / "Myria"
+    assert bundled.is_dir()
+    h.handle_api_post("/api/universe/params", {"universe_path": str(bundled), "llm_temperature": 0.9})
+    assert captured["status"] == 403
 
     # TURN_BUSY returns 409 on mutating endpoints
     old_session = main_web.ACTIVE_SESSION

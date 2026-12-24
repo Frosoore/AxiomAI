@@ -1,13 +1,14 @@
 """mods/axiom.ui.web/main.py
 
-Implementation of official Web UI mod for Axiom AI.
-Provides the public 'web_ui' service and manages UI slots for side panels,
-settings tabs, and action buttons.
+The web interface of Axiom AI. This file provides the public 'web_ui' service
+(start, stop, and the slots other mods fill: side panels, settings tabs, action
+buttons); `server.py` answers the browser and `static/` holds the pages.
 """
 
 from __future__ import annotations
 
 import threading
+import webbrowser
 from typing import Any
 
 from axiom.kernel.context import ModContext
@@ -148,10 +149,10 @@ class WebUIService:
 
     def start_server(self, port: int = 8000, background: bool = True) -> Any:
         """Launch the web UI HTTP server."""
-        from http.server import ThreadingHTTPServer
-        import main_web
+        # Imported on demand: a game in the terminal or on the desktop does not need it.
+        from mods.axiom.ui.web import server as web
 
-        server = ThreadingHTTPServer(("127.0.0.1", port), main_web.AxiomWebHandler)
+        server = web.ThreadingHTTPServer(("127.0.0.1", port), web.AxiomWebHandler)
         self._server = server
 
         if background:
@@ -165,6 +166,26 @@ class WebUIService:
             logger.info("Web UI server starting synchronously on http://127.0.0.1:%d", port)
             server.serve_forever()
             return server
+
+    def run(self, port: int = 8000) -> int:
+        """Serve the interface until Ctrl+C, and open it in the browser."""
+        from mods.axiom.ui.web import server as web
+
+        self._server = server = web.ThreadingHTTPServer(("127.0.0.1", port), web.AxiomWebHandler)
+        url = f"http://127.0.0.1:{port}/"
+        print("================================================================")
+        print(f" Axiom AI Web Server running on: {url}")
+        print(" Close this terminal (Ctrl+C) to stop the server.")
+        print("================================================================")
+        threading.Thread(target=lambda: webbrowser.open(url), daemon=True).start()
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nShutting down server...")
+        finally:
+            server.server_close()
+            self._server = None
+        return 0
 
     def _stop_on_cleanup(self, server: Any) -> None:
         self._ctx.stop_event.wait()

@@ -308,7 +308,7 @@ def test_cli_mods_search_and_install(tmp_path: Path, capsys) -> None:
 
 def test_web_api_store_endpoints(tmp_path: Path) -> None:
     """Test Web API endpoints GET /api/store/search and POST /api/store/install."""
-    from main_web import AxiomWebHandler
+    from mods.axiom.ui.web.server import AxiomWebHandler
 
     mod_src = tmp_path / "web_store_src"
     scaffold_mod("community.testpack", target_dir=mod_src)

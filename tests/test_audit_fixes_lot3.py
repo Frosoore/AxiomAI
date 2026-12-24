@@ -286,7 +286,7 @@ def test_mods_dialog_promoted_mod_consistency():
 
 
 def test_web_apply_returns_422_on_mod_tests_failed(tmp_path):
-    """main_web.py /api/mods/apply returns real HTTP 422 over ThreadingHTTPServer when mod tests fail."""
+    """mods.axiom.ui.web.server.py /api/mods/apply returns real HTTP 422 over ThreadingHTTPServer when mod tests fail."""
     import json
     import socket
     import threading
@@ -294,7 +294,7 @@ def test_web_apply_returns_422_on_mod_tests_failed(tmp_path):
     import urllib.error
     import urllib.request
     import axiom.paths
-    import main_web
+    from mods.axiom.ui.web import server as main_web
     from mods.axiom.mod_creator.creator import get_default_staged_mods_dir
 
     axiom.paths.configure(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")

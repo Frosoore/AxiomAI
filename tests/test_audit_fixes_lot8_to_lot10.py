@@ -171,7 +171,7 @@ def test_a_modifier_is_not_written_into_the_value_it_changes(tmp_path: Path) -> 
 def test_lot8_c4_web_path_confinement(tmp_path: Path) -> None:
     """C4: main_web.py rejects paths outside universes / saves directories with HTTP 403."""
     import axiom.paths
-    import main_web
+    from mods.axiom.ui.web import server as main_web
 
     axiom.paths.configure(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")
     try:
@@ -715,7 +715,7 @@ def test_lot10_mods_gemini_illustrations_inventory_world_time_and_loader(tmp_pat
 def test_lot10_web_and_qt_guards(tmp_path: Path) -> None:
     """Web 404 on unknown mod toggle, 400 on turn_id <= 0 edit-message; Qt SettingsDialog cloud mode preserved."""
     import axiom.paths
-    import main_web
+    from mods.axiom.ui.web import server as main_web
     from axiom.config import AppConfig
 
     axiom.paths.configure(config_dir=tmp_path / "cfg", data_dir=tmp_path / "data")

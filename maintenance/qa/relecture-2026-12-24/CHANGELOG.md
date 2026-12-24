@@ -62,6 +62,5 @@ partie web rejouée avec une fausse IA, et texte non perdu, coupure, carte et me
 - **Tests creux** : 11 tests repris, puis vérifiés en cassant exprès une copie du code : chacun échoue bien.
 - **Promesses de la vision** protégées par `tests/test_mod_promises.py` : régénérer ne rejoue pas les effets
   des mods, les données d'un mod éteint reviennent, aucun mod officiel ne modifie le code d'un autre.
-- **Non touché** : deux phrases de `maintenance/Mods/DOC.md` (document validé par l'utilisateur, son accord
-  est attendu) : §10.6 (les mods actifs fournissent leurs consignes à la régénération) et `--safe-mode`
-  (démarre avec les mods de secours officiels, pas « sans aucun mod »).
+- **Vision** (`maintenance/Mods/DOC.md`) : deux phrases corrigées avec l'accord de l'utilisateur (`--safe-mode`,
+  §10.6 sur la régénération).

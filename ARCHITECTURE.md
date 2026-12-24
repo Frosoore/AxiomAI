@@ -54,7 +54,7 @@ mods/                 ← LES MODS OFFICIELS & TIERS (`.axmod` ou dossiers).
   ├── axiom.providers/      ← Pilotes LLM (Ollama/Universal + 6 providers cloud).
   ├── axiom.illustrations/  ← Génération d'illustrations (SD/ComfyUI/Gemini).
   ├── axiom.ui.qt/ui/       ← Interface Qt6/PySide6 (vues, dialogues, ModsDialog, style).
-  ├── axiom.ui.web/         ← Mod pont pour l'interface Web (le code reste dans `main_web.py` et `web/`, TICKET-154).
+  ├── axiom.ui.web/         ← Interface Web : `server.py` (serveur HTTP local, API JSON) et `static/` (pages : `index.html`, `app.js`, `style.css`).
   ├── axiom.cli/            ← Mod pont pour `axiom play`.
   ├── axiom.mod_creator/    ← Création de mods par IA (service `mod_creator`).
   ├── axiom.help_system/    ← Infobulles, F1 « Expliquer cette page », annuaire d'aide.
@@ -64,7 +64,7 @@ workers/              ← Le PONT threading Qt. QThread/QRunnable qui exécutent
                         moteur hors du thread principal et relaient la progression en signaux Qt.
 core/                 ← Utilitaires applicatifs partagés (localization `core/locales/*.toml`,
                         univers embarqués). NON-moteur.
-web/ + main_web.py    ← Serveur HTTP local & SPA Web.
+main_web.py           ← Lanceur de l'interface Web (démarre via `axiom.ui.web`).
 main.py               ← Point d'entrée GUI Qt (démarre via `axiom.ui.qt`).
 ```
 
@@ -84,7 +84,7 @@ sess.take_turn("J'ouvre la porte.", on_token=print)   # streaming
 
 ## Comment marche un tour (le pipeline)
 
-`Session.take_turn(...)` est **la seule « machine à jouer un tour »**, partagée par le GUI Qt, le serveur Web (`main_web.py` + `web/app.js`) et le CLI :
+`Session.take_turn(...)` est **la seule « machine à jouer un tour »**, partagée par le GUI Qt, le serveur Web (`mods/axiom.ui.web/`) et le CLI :
 
 1. reconstruit l'historique depuis l'`Event_Log` (source canonique) ;
 2. laisse les mods ajouter l'action des personnages qu'ils jouent (hook `axiom.kernel:collect_intents`, ex. le héros d'`axiom.companion`) ;
@@ -92,7 +92,7 @@ sess.take_turn("J'ouvre la porte.", on_token=print)   # streaming
 4. renvoie un `TurnResult`.
 
 Côté GUI Qt, `workers/narrative_worker.py` (`NarrativeWorker`) **enveloppe** cet appel dans un QThread.
-Côté Web, `main_web.py` l'appelle sur un serveur HTTP local avec streaming SSE vers `web/app.js`.
+Côté Web, `mods/axiom.ui.web/server.py` l'appelle sur un serveur HTTP local avec streaming SSE vers `static/app.js`.
 Côté CLI, `axiom/cli/play.py` l'appelle directement. **Même code moteur**, trois frontends.
 
 ### Progression : callbacks, pas signaux Qt
@@ -112,7 +112,7 @@ pour toute logique longue.
   → Branche l'UI dans `mods/axiom.ui.qt/ui/` (widgets + connexions de signaux).
 
 - **Pure présentation (widget, dialogue, style, layout) ?**
-  → `mods/axiom.ui.qt/ui/` (ou `web/`) uniquement. Pas de logique de jeu dedans.
+  → `mods/axiom.ui.qt/ui/` (ou `mods/axiom.ui.web/`) uniquement. Pas de logique de jeu dedans.
 
 ### Exemple — le patron worker-coquille (à copier)
 
@@ -202,7 +202,7 @@ Les anciens modules monolithiques ont été déplacés dans `axiom/` ou extraits
 
 ## Pourquoi tout ça ?
 
-- **Réutilisable** : le moteur tourne en GUI Qt (`main.py`), en serveur/web (`main_web.py` / `web/`), en CLI (`axiom play`), ou en script Python — même code, sans Qt.
+- **Réutilisable** : le moteur tourne en GUI Qt (`main.py`), en serveur/web (`main_web.py`), en CLI (`axiom play`), ou en script Python — même code, sans Qt.
 - **Testable** : pas de `QApplication`, les tests moteur sont rapides et déterministes.
 - **Cleanup pas cher** : tant que la logique reste dans `axiom/` (et pas éparpillée dans l'UI),
   reprendre/refondre/déplacer une feature est trivial.

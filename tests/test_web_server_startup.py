@@ -16,18 +16,19 @@ import pytest
 
 def test_run_server_bootstraps_mods(monkeypatch):
     import main_web
+    from mods.axiom.ui.web import main as web_mod, server as web_server
     from axiom.kernel import registry as kernel_registry
 
     started: list = []
 
-    class _CapturingServer(main_web.ThreadingHTTPServer):
+    class _CapturingServer(web_server.ThreadingHTTPServer):
         def __init__(self, address, handler):
             # Port 0 : l'OS choisit un port libre.
             super().__init__((address[0], 0), handler)
             started.append(self)
 
-    monkeypatch.setattr(main_web, "ThreadingHTTPServer", _CapturingServer)
-    monkeypatch.setattr(main_web.webbrowser, "open", lambda *a, **k: True)
+    monkeypatch.setattr(web_server, "ThreadingHTTPServer", _CapturingServer)
+    monkeypatch.setattr(web_mod.webbrowser, "open", lambda *a, **k: True)
     kernel_registry.set_active_registry(None)
 
     errors: list = []

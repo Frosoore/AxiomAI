@@ -153,10 +153,10 @@ Status legend: `[ ]` To Do · `[~]` In Progress · `[x]` Done
 - [x] 18.6 — Maintenance: Restore full test coverage (Fix Arbitrator tests)
 
 ## Phase 19: Web Application Interface
-- [x] 19.1 — Web API Gateway & Threading Server (`main_web.py`)
-- [x] 19.2 — HTML5 SPA Layout (`web/index.html`)
-- [x] 19.3 — Theme & Styles (`web/style.css`)
-- [x] 19.4 — JS Client Controllers & Interactive Map (`web/app.js`)
+- [x] 19.1 — Web API Gateway & Threading Server (`mods/axiom.ui.web/server.py`)
+- [x] 19.2 — HTML5 SPA Layout (`mods/axiom.ui.web/static/index.html`)
+- [x] 19.3 — Theme & Styles (`mods/axiom.ui.web/static/style.css`)
+- [x] 19.4 — JS Client Controllers & Interactive Map (`mods/axiom.ui.web/static/app.js`)
 - [x] 19.5 — API Testing (`tests/test_web_server.py`)
 - [x] 19.6 — Launcher Integration: Add `--web` flag support to `run.sh` / `run.bat`
 - [x] 19.7 — Save Editing: Implement materialized save state TOML edits in web mode

@@ -73,7 +73,8 @@
   - [x] Utilisation de `is_mod_usable` (runtime + config) dans les 7 vues Qt et `axiom.help_system`, et cohérence `ModsDialog` (Lot 3)
   - [x] Repli par défaut `default=` sur `tr()` et ajout de `no_narrative_to_illustrate` dans les 10 fichiers de locales
   - [x] Écran Web Mod Manager (`web/index.html`, `web/app.js`, `main_web.py`) + UI d'ordre de priorité & conflits exclusifs dans Qt `ModsDialog` + corrections mode Web (`mods-ui-web-and-qt-order`)
-  - [ ] Sortir `main_web.py` et `web/` vers `axiom.ui.web`, `workers/` vers `axiom.ui.qt` (TICKET-154)
+  - [x] Serveur et pages web dans `axiom.ui.web` (2026-12-24) ; `main_web.py` n'est plus qu'un lanceur
+  - [ ] `workers/` vers `axiom.ui.qt` (TICKET-154)
 - [x] Mods sans code : lore, stats, règles, consignes (`phase-2-mods-sans-code/`)
   - [ ] Objets, personnages, lieux, événements (TICKET-152)
 - [x] Installation tous / aucun / au choix (TICKET-153, 2026-12-24)

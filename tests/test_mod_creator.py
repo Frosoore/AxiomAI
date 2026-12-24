@@ -176,7 +176,7 @@ def test_mod_tester_allowed_ui_import_when_declared(tmp_path: Path) -> None:
     mod_toml.write_text(content, encoding="utf-8")
 
     main_py = dest / "main.py"
-    main_py.write_text("from main_web import WEB_DIR\n\ndef init(ctx):\n    pass\n", encoding="utf-8")
+    main_py.write_text("from mods.axiom.ui.web.server import WEB_DIR\n\ndef init(ctx):\n    pass\n", encoding="utf-8")
 
     res = test_mod(dest)
     # UI import violation should NOT be raised
@@ -390,7 +390,7 @@ name = "Test Gen"
 def test_web_api_mod_endpoints(tmp_path: Path, monkeypatch) -> None:
     """Test Web API endpoints /api/mods (GET), /api/mods/generate (POST), and /api/mods/apply (POST)."""
     import io
-    from main_web import AxiomWebHandler
+    from mods.axiom.ui.web.server import AxiomWebHandler
 
     mock_payload = {
         "mod_id": "community.web_mod",

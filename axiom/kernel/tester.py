@@ -180,8 +180,11 @@ def validate_mod_static(target_dir: Path | str) -> ModTestResult:
 
 
 def _check_ui_imports(target_dir: Path, manifest: ModManifest) -> list[str]:
-    """Rule D4: no UI import unless an explicit UI mod dependency is declared."""
+    """Rule D4: no UI import unless an explicit UI mod dependency is declared.
+    A mod that is itself an interface (`provides = ["user_interface"]`) needs none."""
     errors: list[str] = []
+    if "user_interface" in manifest.ordering.provides:
+        return errors
     has_ui_dep = any(dep_id.startswith("axiom.ui.") for dep_id in manifest.dependencies)
     if has_ui_dep:
         return errors

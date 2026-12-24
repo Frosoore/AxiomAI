@@ -495,7 +495,7 @@ def test_lot6_gemini_driver_empty_fallback_and_prompt_cache():
 
 
 def test_lot6_web_apply_convert_and_store_confinement(tmp_path: Path):
-    import main_web
+    from mods.axiom.ui.web import server as main_web
     from mods.axiom.mod_creator.creator import get_default_staged_mods_dir
 
     axiom.paths.configure(data_dir=tmp_path / "data")

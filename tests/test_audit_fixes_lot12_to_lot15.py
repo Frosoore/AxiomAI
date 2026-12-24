@@ -394,7 +394,7 @@ def test_lot14_c12_web_confinement_and_turn0_edit_and_import_no_double_nesting(t
     does not double-nest; turn 0 narrative_text edit is allowed."""
     from http.server import ThreadingHTTPServer
 
-    import main_web
+    from mods.axiom.ui.web import server as main_web
     from axiom import paths
     from axiom.db_helpers import provision_blank_universe
     from axiom.package import pack_universe

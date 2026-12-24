@@ -5,6 +5,22 @@ from axiom.kernel import loader
 from tests.test_review_saves import _session, save  # noqa: F401  (fixture)
 
 
+def test_each_interface_is_a_complete_mod(tmp_path):
+    """The web server and its pages travel with the mod; an interface may import its toolkit."""
+    import zipfile
+    from pathlib import Path
+
+    from axiom.kernel.archive import pack_mod
+    from axiom.kernel.tester import test_mod as check_mod
+
+    mods = Path(__file__).resolve().parent.parent / "mods"
+    archive = pack_mod(mods / "axiom.ui.web", tmp_path / "web.axmod")
+    names = set(zipfile.ZipFile(archive).namelist())
+    assert {"main.py", "server.py", "static/index.html", "static/app.js", "static/style.css"} <= names
+    for interface in ("axiom.ui.web", "axiom.ui.qt"):
+        assert check_mod(mods / interface).errors == []
+
+
 def test_no_official_mod_patches_the_code_of_another():
     """D9: official mods use the public points, never a patch or raw code."""
     official = [m for m, _ in loader.discover_mods() if m.id.startswith(("axiom.", "core."))]

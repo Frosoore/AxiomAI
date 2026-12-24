@@ -23,7 +23,7 @@
 | TICKET-084| **Budget de prompt `living` = jusqu'à 3× `rag_chunk_count`** (croyances + faits + chunks narratifs cumulés) | ouvert — QA Hindsight 2 (2026-06-19), coût tokens |
 | TICKET-085| **Cache BM25 : `collection.get()` plein corpus tourne encore au cache-hit** (seul le build d'index est caché) | ouvert — QA Hindsight 2 (2026-06-19), micro-opt mineure |
 | TICKET-152| Mods sans code : lore, stats, règles et consignes sont lus depuis `data/` (fait le 2026-12-24) ; **objets, personnages, lieux et événements ne le sont pas encore** | ouvert — reste, à faire si le besoin se confirme |
-| TICKET-154| **L'interface web n'est pas vraiment un mod** : `axiom.ui.web` (192 lignes) ne fait qu'autoriser `main_web.py` et `web/`, restés à la racine ; `workers/` et `core/` servent à Qt depuis la racine | ouvert — dette d'architecture |
+| TICKET-154| **`workers/` reste hors du mod de l'interface de bureau** : ces fichiers ne servent qu'à Qt mais sont à la racine ; `core/` (traductions, univers fournis) est partagé par les deux interfaces. Le web, lui, est rangé dans `axiom.ui.web` (2026-12-24) | ouvert — mineur, à grouper avec TICKET-157 |
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |
 | TICKET-157| **Refaire toutes les interfaces** (web, bureau) : jugées trop ardues, pas assez claires (utilisateur, 2026-12-24) | ouvert — à terme ; à grouper avec TICKET-154 |
 | TICKET-159| **Version française de la doc incomplète** : 37 paragraphes (mémoire, sauvegardes, format des univers) s'affichent en anglais | ouvert — mineur |

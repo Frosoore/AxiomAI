@@ -157,7 +157,7 @@ Le noyau contient **uniquement** ce qui ne peut pas être un mod. Il ne connaît
 | **Config des mods** | Une section par mod (`[mods.<id>]`), préservée telle quelle, jamais effacée. |
 | **Migrations de schéma** | Version de schéma **par mod**, stockée dans la save, avec un exécuteur de migrations. |
 | **Modpack** | La save enregistre ses mods + versions ; les exports embarquent cette liste. |
-| **Mode sans échec + gestion CLI** | `--safe-mode` (démarrer sans aucun mod) et `axiom mods list / enable / disable / patches`, **utilisables sans aucune UI** (puisque toutes les UI sont des mods). |
+| **Mode sans échec + gestion CLI** | `--safe-mode` (démarrer avec les seuls mods officiels de secours : interfaces, fournisseurs d'IA, chat minimal) et `axiom mods list / enable / disable / patches`, **utilisables sans aucune UI** (puisque toutes les UI sont des mods). |
 
 **Décision (§14, D-3) : le noyau connaît un « step » générique et un journal d'événements
 générique, et rien de plus.** Il faut une unité de temps pour rembobiner ; « step » (et non « tour »)
@@ -429,8 +429,9 @@ La liste à cocher l'**affiche clairement** (« prendra effet au prochain lancem
 
 ### 10.6 Variantes (régénération)
 
-Une variante est **purement textuelle** : régénérer une narration ne rappelle pas les mods et ne
-rejoue pas leurs effets. C'est le modèle « multivers » existant (TICKET-011), assumé.
+Une variante est **purement textuelle** : les mods actifs fournissent leurs consignes à l'IA comme
+au tour d'origine, mais leurs effets ne sont **pas rejoués** (rien ne change dans le monde).
+C'est le modèle « multivers » existant (TICKET-011), assumé.
 
 ---
 
