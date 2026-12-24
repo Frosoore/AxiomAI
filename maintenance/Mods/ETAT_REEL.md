@@ -50,7 +50,12 @@ du tour n'est enregistré ; rappel ajouté (2 blocs sur 3 essais, contre 0 sur 3
   Cinq demandes, cinq mods installables, dont trois sans correction.
 - Limite constatée : l'IA oublie parfois de noter une arrivée ; le joueur reste alors au lieu précédent.
 
-**Jamais vérifié :** une partie de plusieurs dizaines de tours avec une vraie IA, une vraie génération d'image, le mod de
+**Longues parties réelles (2026-12-24) :** 40 tours en mode normal, 30 en Compagnon (DeepSeek V4 Flash, environ 0,10 $
+et 5 minutes chacune), 30 avec Mistral Small, avec retour en arrière et réouverture au milieu. Aucun tour perdu. Un
+secret confié au 2e tour et une corde cachée au 8e sont retrouvés après plus de 30 tours (non avant correction).
+Restent des oublis de l'IA : arrivées ou objets non notés, objet repris compté deux fois (TICKET-162).
+
+**Jamais vérifié :** une partie de plusieurs centaines de tours, une vraie génération d'image, le mod de
 recherche avec son modèle réel, un essai à la main par un joueur, Windows, un mod écrit par quelqu'un d'extérieur.
 
 **Fusion dans `main` :** pas faite. La branche contient tout `main` et tout `mods`.

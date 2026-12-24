@@ -12,6 +12,9 @@ the living memory.
 
 from __future__ import annotations
 
+import math
+import re
+import unicodedata
 from typing import Any, Callable, Iterable
 
 from mods.axiom.living_memory.facts import get_facts
@@ -63,6 +66,25 @@ def relevant_facts(db_path: str, save_id: str, max_turn_id: int, on_scene: list[
         about_scene=lambda f, names: any(str(e).strip().lower() in names for e in (f.entities or [])),
         render=lambda f: f.statement,
     )
+
+
+def _words(text: str) -> set[str]:
+    """Words worth searching: long enough, without accents, cut so that a plural matches."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    return {w[:6] for w in re.findall(r"[^\W_]+", plain) if len(w) > 3 or not w.isascii()}
+
+
+def facts_about(db_path: str, save_id: str, max_turn_id: int, question: str, limit: int) -> list[str]:
+    """Fact statements that share words with what the player just said, however old: the
+    rarest words first, then the most recent facts."""
+    facts = list(dict.fromkeys(f.statement for f in get_facts(db_path, save_id, max_turn_id=max_turn_id)))
+    wanted = _words(question)
+    if limit <= 0 or not wanted or not facts:
+        return []
+    words = [_words(statement) for statement in facts]
+    weight = {w: math.log((len(facts) + 1) / (n + 0.5)) for w in wanted if (n := sum(w in ws for ws in words))}
+    scored = [(sum(weight.get(w, 0) for w in ws), -i) for i, ws in enumerate(words)]
+    return [facts[-i] for score, i in sorted(scored, reverse=True)[:limit] if score > 0]
 
 
 def relevant_beliefs(db_path: str, save_id: str, max_turn_id: int, on_scene: list[str], limit: int) -> list[str]:
@@ -122,5 +144,7 @@ def recall_lines(ctx: Any, cfg: Any) -> list[str]:
         lines += [f"Profile: {s}" for s in relevant_mental_models(db_path, save_id, turn_id, on_scene, min(limit, 4))]
     if memory_beliefs_active(cfg):
         lines += [f"Belief: {s}" for s in relevant_beliefs(db_path, save_id, turn_id, on_scene, limit)]
-    lines += [f"Known fact: {s}" for s in relevant_facts(db_path, save_id, turn_id, on_scene, limit)]
+    about = facts_about(db_path, save_id, turn_id, getattr(ctx, "combined_intents_text", "") or "", limit)
+    recent = relevant_facts(db_path, save_id, turn_id, on_scene, limit)
+    lines += [f"Known fact: {s}" for s in dict.fromkeys(about + recent)]
     return lines

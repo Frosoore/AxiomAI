@@ -39,6 +39,13 @@ class LivingMemoryService:
     def get_models(self, db_path: str, save_id: str, max_turn_id: int | None = None) -> list[Any]:
         return get_mental_models(db_path, save_id, max_turn_id=max_turn_id)
 
+    def facts_about(self, db_path: str, save_id: str, turn_id: int, question: str, limit: int = 5) -> list[str]:
+        """What the story remembers about the words of ``question`` (living mode only)."""
+        from axiom.config import load_config, memory_mode_is_living
+        from mods.axiom.living_memory.recall import facts_about
+
+        return facts_about(db_path, save_id, turn_id, question, limit) if memory_mode_is_living(load_config()) else []
+
     def extract_now(
         self,
         db_path: str,

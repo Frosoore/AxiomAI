@@ -382,7 +382,8 @@ def apply_to_save(save_db: str | Path, registry: Any = None) -> bool:
             "entity_stats": [list(row) for row in wanted.entity_stats],
             "hidden_entities": sorted({*before.get("entities", []), *before.get("hidden_entities", [])} - known),
             "places": [row[0] for row in wanted.places],
-            "items": [row[0] for row in wanted.items] + kept_items,
+            # Remembered once gone: a rewind may bring one back, without its description.
+            "items": sorted({row[0] for row in wanted.items} | {*kept_items, *before.get("items", [])}),
             "kept_items": kept_items,
         }
         conn.execute(
@@ -489,6 +490,11 @@ def _read_state(conn: sqlite3.Connection) -> dict[str, Any]:
     except (sqlite3.Error, ValueError):
         return {}
     return state if isinstance(state, dict) else {}
+
+
+def ids_from_mods(conn: sqlite3.Connection, kind: str) -> list[str]:
+    """Ids of the ``entities``, ``places`` or ``items`` that mods brought to this game."""
+    return [str(i) for i in _read_state(conn).get(kind, [])]
 
 
 def hide_gauges_of_absent_mods(

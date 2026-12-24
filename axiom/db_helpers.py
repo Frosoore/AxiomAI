@@ -399,9 +399,16 @@ def get_current_time(db_path: str, save_id: str) -> int:
 
 
 def _place_words(text: str) -> frozenset[str]:
-    plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
-    words = re.findall(r"[a-z0-9]+", plain.replace("'s", ""))
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+    words = re.findall(r"[^\W_]+", plain.replace("'s", ""))
     return frozenset(w for w in words if w not in {"the", "of", "a", "le", "la", "les", "l", "de", "du", "des", "d", "s"})
+
+
+# Words that name a part of a place, not another place.
+_PLACE_DETAILS = frozenset(
+    "street streets city town village inside interior entrance center centre area main rue rues ville centre interieur "
+    "entree quartier".split()
+)
 
 
 def resolve_location_id(db_path: str, value: str) -> str:
@@ -417,7 +424,7 @@ def resolve_location_id(db_path: str, value: str) -> str:
         return value
     tests = (
         lambda place: words in place,
-        lambda place: any(words < known or (known and known < words) for known in place),
+        lambda place: any(words < known or (known and known < words and words - known <= _PLACE_DETAILS) for known in place),
     )
     for test in tests:
         found = [place_id for place_id, name in places if test((_place_words(place_id), _place_words(name)))]

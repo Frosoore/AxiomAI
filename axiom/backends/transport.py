@@ -34,12 +34,25 @@ _CONNECT_TIMEOUT_S: float = 5.0
 
 
 def system_proxy(url: str) -> bool:
-    """True if this address is reached through a proxy (company or school network)."""
+    """True if this address is reached through a proxy (company or school network). Never for a
+    server of this computer or of the local network: the text of the game would leave it."""
+    import ipaddress
+    from importlib.util import find_spec
     from urllib.parse import urlsplit
     from urllib.request import getproxies, proxy_bypass
 
     parts = urlsplit(url)
+    host = parts.hostname or ""
+    if "." not in host and ":" not in host or host.endswith((".localhost", ".local", ".lan")):
+        return False
+    try:
+        if ipaddress.ip_address(host).is_private:
+            return False
+    except ValueError:  # a name
+        pass
     proxies = getproxies()
+    if find_spec("socksio") is None and any(str(p).lower().startswith("socks") for p in proxies.values()):
+        return False  # httpx cannot use it: connect directly, as before
     return bool(proxies.get(parts.scheme) or proxies.get("all")) and not proxy_bypass(parts.hostname or "")
 
 

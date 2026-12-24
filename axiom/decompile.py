@@ -164,17 +164,21 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
         except sqlite3.Error:
             entity_types = []
 
+        from axiom.mod_data import ids_from_mods
+        mod_places, mod_items = (set(ids_from_mods(conn, kind)) for kind in ("places", "items"))
         locations = [
             dict(r) for r in conn.execute(
                 "SELECT location_id, name, scale, parent_id, description, x, y "
                 "FROM Locations ORDER BY location_id;"
             )
+            if r["location_id"] not in mod_places
         ]
         connections = [
             dict(r) for r in conn.execute(
                 "SELECT source_id, target_id, distance_km FROM Location_Connections "
                 "ORDER BY source_id, target_id;"
             )
+            if not mod_places & {r["source_id"], r["target_id"]}
         ]
 
         lore = [
@@ -186,7 +190,7 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
         events = [
             dict(r) for r in conn.execute(
                 "SELECT event_id, trigger_minute, title, description "
-                "FROM Scheduled_Events ORDER BY event_id;"
+                "FROM Scheduled_Events WHERE event_id NOT LIKE 'mod:%' ORDER BY event_id;"
             )
         ]
         setup = [
@@ -217,6 +221,7 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
                     "FROM Item_Definitions ORDER BY item_id;"
                 )
             ]
+        items = [item for item in items if item["item_id"] not in mod_items]
 
     return {
         "meta": meta,

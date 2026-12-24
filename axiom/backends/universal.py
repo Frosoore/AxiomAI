@@ -212,7 +212,7 @@ class UniversalClient(LLMBackend):
             floor = _REASONING_TOKEN_FLOOR
             if response_format == "json":
                 floor = max(floor, 4096)
-            if not self.allow_local_samplers:
+            if not self.allow_local_samplers or self.model_name in _SEEN_REASONING:
                 floor = max(floor, budget + _REASONING_TOKEN_RESERVE)
             budget = max(budget, floor)
         eff_temp = temperature
@@ -418,6 +418,7 @@ class UniversalClient(LLMBackend):
                     response.raise_for_status()
                     self.last_finish_reason = "stop"
                     finished = answered = ask_again = False
+                    blank = ""  # held back: the answer may be only that
                     for line in response.iter_lines():
                         self._check_cancelled()
                         if not line:
@@ -446,8 +447,11 @@ class UniversalClient(LLMBackend):
                                 delta = choice.get("delta") or {}
                                 content = delta.get("content", "")
                                 ask_again = self._spent_on_reasoning(delta, payload) or ask_again
-                                if content:
-                                    answered = True
+                                if content and not answered:
+                                    content = blank + content
+                                    answered = bool(content.strip())
+                                    blank = "" if answered else content
+                                if content and answered:
                                     yield content
                             except (json.JSONDecodeError, KeyError, IndexError):
                                 continue

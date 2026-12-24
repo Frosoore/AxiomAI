@@ -6,6 +6,7 @@ entity stats, macros) stay in `axiom.prompts`.
 """
 
 import json
+import re
 
 from axiom.textfmt import guess_language
 from axiom.backends.base import LLMMessage
@@ -38,8 +39,9 @@ CRITICAL RULES:
 """
 
 
-# Past answers shown to the narrator with their data block.
-SHOWN_DATA_BLOCKS = 6
+# Past answers shown to the narrator with their data block: all of them. As soon as one has
+# none, models start forgetting it (seen on a game of 40 turns).
+SHOWN_DATA_BLOCKS = HISTORY_TURN_CAP
 
 
 @patchable("mods.axiom.turn.narrative_prompt:build_narrative_prompt")
@@ -300,7 +302,7 @@ def build_narrative_prompt(
     if mode == "Multiplayer":
         remind_actors = f"Assume the players' actions have ALREADY happened. Respond immediately with the NPCs' actions, dialogue, and the outcome. NPCs MUST actively perform actions requested by the players to drive the scene forward. NEVER invent new dialogue or decisions for {actors_str}. Stop when it is their turn to act."
     elif mode == "Companion" and hero_entity_id:
-        remind_actors = f"Assume the player's action has ALREADY happened. Start your response IMMEDIATELY with {hero_entity_id}'s actions, the NPC's reaction, and the outcome. CRITICAL PACING: Step-by-step realism. NPCs must react only to the EXACT current action. NEVER resolve multi-step conditions or future promises in advance. If a condition requires two separate physical actions, perform ONLY the first action and STOP. Wait for the player's next input before proceeding to the outcome. NEVER write new dialogue or internal decisions for 'You' ({player_id}). Stop as soon as it is {player_id}'s turn to reply."
+        remind_actors = f"Assume the player's action has ALREADY happened. Tell what {hero_entity_id} does in the THIRD person, by name: the words of their INTENT are in the first person, never copy that (no 'I' for {hero_entity_id} outside of dialogue). Start your response IMMEDIATELY with {hero_entity_id}'s actions, the NPC's reaction, and the outcome. CRITICAL PACING: Step-by-step realism. NPCs must react only to the EXACT current action. NEVER resolve multi-step conditions or future promises in advance. If a condition requires two separate physical actions, perform ONLY the first action and STOP. Wait for the player's next input before proceeding to the outcome. NEVER write new dialogue or internal decisions for 'You' ({player_id}). Stop as soon as it is {player_id}'s turn to reply."
     else:
         remind_actors = f"Assume the player's action has ALREADY happened. Respond immediately with the NPCs' actions, dialogue, and the outcome. CRITICAL PACING: Step-by-step realism. NPCs must react only to the EXACT current action. NEVER resolve multi-step conditions or future promises in advance. If a condition requires two separate physical actions, perform ONLY the first action and STOP. Wait for the player's next input before proceeding to the outcome. NEVER write new dialogue or internal decisions for 'You' ({player_id}), and stop as soon as it is {player_id}'s turn to reply."
 
@@ -311,7 +313,7 @@ def build_narrative_prompt(
     }
     cur_len = len_desc.get(verbosity_level.lower(), len_desc[DEFAULT_VERBOSITY_LEVEL])
 
-    language = _player_language(intents, capped)
+    language = _player_language(intents, capped, hero_entity_id)
     language_rule = (
         f"LANGUAGE: the player writes in {language}. Write the WHOLE story in {language}, narration and dialogue, "
         "even if everything above is in another language, and never comment on it. "
@@ -403,12 +405,19 @@ def format_story_setup_block(setup_answers: list[dict] | dict[str, str]) -> str:
 _BUTTON_MESSAGES = ("Continue. The player does not take a new action.", "I travel to ")
 
 
-def _player_language(intents: dict[str, str], turns: list[list[LLMMessage]]) -> str | None:
-    """The language the player writes in: this message, else the last ones, else the interface's."""
-    said = [turn[0]["content"] for turn in turns[-5:] if turn and turn[0]["role"] == "user"]
-    for texts in (intents.values(), said):
-        text = " ".join(t for t in texts if not t.startswith(_BUTTON_MESSAGES))
-        found = guess_language(text)
+def _player_language(intents: dict[str, str], turns: list[list[LLMMessage]], hero: str | None = None) -> str | None:
+    """The language the player writes in: this message, else with the last ones, else the
+    interface's. The hero of the Companion mode is an AI: its words do not count."""
+    def typed(message: str) -> list[str]:
+        if not message.startswith("[SIMULTANEOUS ACTIONS"):
+            return [message]
+        actions = re.findall(r"^\[([^\]\n]*)\] INTENT: (.*(?:\n(?!\[[^\]\n]*\] INTENT: ).*)*)", message, re.M)
+        return [text for name, text in actions if name != hero]
+
+    now = [text for name, text in intents.items() if name != hero]
+    before = [text for turn in turns[-5:] if turn and turn[0]["role"] == "user" for text in typed(turn[0]["content"])]
+    for texts in (now, now + before):
+        found = guess_language(" ".join(t for t in texts if not t.startswith(_BUTTON_MESSAGES)))
         if found:
             return found
     from axiom.config import load_config

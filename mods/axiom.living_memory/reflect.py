@@ -44,7 +44,7 @@ Rules:
 - 2 to 4 sentences, plain prose. No headers, no lists, no preamble.
 - Base it ONLY on the beliefs given. Do not invent facts or do arithmetic.
 - Capture relationships, goals, grudges, reputation and any change over time.
-- Write in the third person, present tense. Output ONLY the profile text."""
+- Write in the language of the beliefs, in the third person, present tense. Output ONLY the profile text."""
 
 
 def affected_subjects(actions) -> list[str]:

@@ -402,7 +402,7 @@ def recent_narratives_since(
     after_turn_id: int,
     up_to_turn_id: int | None = None,
 ) -> list[tuple[int, str]]:
-    """Load narrative_text payloads for turns ``after_turn_id < t <= up_to``.
+    """Load what the player did and what was told for turns ``after_turn_id < t <= up_to``.
 
     Returns list of ``(turn_id, plain_text)`` oldest-first. Used for catch-up
     extraction when the buffer is empty (e.g. after playing on web).
@@ -424,6 +424,14 @@ def recent_narratives_since(
     out: list[tuple[int, str]] = []
     with get_connection(db_path) as conn:
         rows = conn.execute(sql, params).fetchall()
+        actions: dict[int, list[str]] = {}
+        for row in conn.execute(sql.replace("'narrative_text'", "'user_input'"), params):
+            try:
+                said = str(json.loads(row["payload"]).get("text") or "").strip()
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if said:
+                actions.setdefault(int(row["turn_id"]), []).append(f"[The player] {said}")
     for row in rows:
         payload = row["payload"]
         text = ""
@@ -444,7 +452,7 @@ def recent_narratives_since(
             text = str(payload or "")
         text = text.strip()
         if text:
-            out.append((int(row["turn_id"]), text))
+            out.append((int(row["turn_id"]), "\n".join([*actions.get(int(row["turn_id"]), []), text])))
     return out
 
 

@@ -37,6 +37,9 @@ Rules:
 - Only what the passage states or clearly implies. No speculation, no invention.
 - Do not perform arithmetic or invent numbers.
 - Prefer concrete, durable facts (who did what, where, why; states that changed).
+- What the player says, confides, promises, decides, hides or leaves somewhere matters \
+most: keep it with its names and details ("The player's sister is called Ann").
+- Write "statement", "what" and "why" in the language of the passage.
 - Skip pure mood/atmosphere with no informational content.
 - Do NOT write analysis, chain-of-thought, or preamble. Output JSON only.
 

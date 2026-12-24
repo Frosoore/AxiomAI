@@ -99,6 +99,7 @@ Rules:
 - Prefer UPDATE over creating a near-duplicate. One belief = one facet.
 - Be conservative with DELETE: only on a clear contradiction or state change.
 - Do NOT do arithmetic or invent numbers. Do not invent facts.
+- Write each statement in the language of the facts.
 - A belief must be supported by the facts; never restate raw mood/atmosphere.
 
 Reply with ONLY a JSON object of the form:

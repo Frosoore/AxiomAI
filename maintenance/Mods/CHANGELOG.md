@@ -86,3 +86,17 @@
   - réponses en JSON coupées (carte, classement des stats, chroniqueur) ; ids et mots-clés de la création d'univers ;
   - mini-dico : connaît personnages, lieux et ce qui a été appris ; marche sans le mod de recherche.
 - Créateur de mods : faux jeu fourni pour les essais des mods (`axiom/testing/mod_fakes.py`), façon de changer une vraie stat.
+- Relecture hostile des essais avec de vraies IA (14 défauts, tous corrigés et testés) :
+  - langue : un seul mot commun ne suffit plus (« Tell me more » passait pour de l'espagnol) ; le héros IA ne compte pas ;
+  - un proxy du réseau n'est jamais utilisé pour une IA locale ; proxy SOCKS sans son module : connexion directe ;
+  - le bloc remontré à l'IA est celui qu'elle a écrit, sans les champs internes de l'inventaire ; coffre posé et rempli
+    dans la même réponse ; un numéro d'objet qui n'est pas le bon est ignoré ;
+  - un lieu inventé n'est plus pris pour un lieu existant (« thieves_guild_hall » ≠ « guild_hall »), noms non latins compris ;
+  - modèle local qui réfléchit : place gardée ; réponse faite de lignes vides redemandée ;
+  - créateur de mods : un fichier refusé ne bloque plus les essais suivants ; faux magasin fidèle au vrai (JSON) ;
+  - mini-dico : dernière version d'une note, personnages des mods ; objet d'un mod qui revient avec sa description ;
+  - univers extrait d'une sauvegarde : sans le contenu des mods.
+- Longues parties réelles (30 et 40 tours, normal et Compagnon), jouées avant et après correction :
+  - bloc de données oublié un tour sur deux dès le 9e tour → un sur dix en normal, un sur cinq en Compagnon (tout l'historique est remontré avec son bloc) ;
+  - mémoire : elle lit aussi ce que dit le joueur, écrit dans la langue du récit et retrouve les vieux souvenirs liés au
+    message du joueur ; le héros Compagnon y a accès ; il est raconté à la troisième personne.

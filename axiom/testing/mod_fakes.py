@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+import copy
+import json
 from types import SimpleNamespace
 from typing import Any, Callable
 
@@ -23,10 +25,10 @@ class FakeStore:
         self.values: dict[str, Any] = {}
 
     def get(self, turn_ctx: Any, key: str, default: Any = None) -> Any:
-        return self.values.get(key, default)
+        return copy.deepcopy(self.values[key]) if key in self.values else default
 
     def set(self, turn_ctx: Any, key: str, value: Any) -> None:
-        self.values[key] = value
+        self.values[key] = json.loads(json.dumps(value))  # JSON only, as in a real save
 
     def delete(self, turn_ctx: Any, key: str) -> None:
         self.values.pop(key, None)

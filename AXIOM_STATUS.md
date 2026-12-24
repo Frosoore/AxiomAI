@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-24** · `engine`/`mods` · fix: hostile review of the real-AI work (14 defects) and real games of 30-40 turns — memory reads the player and finds old facts again, Companion hero remembers, data block rarely forgotten, local AIs never go through a proxy.
 - **2026-12-24** · `engine`/`mods` · fix: whole game played with five real AIs — forgotten data block asked again, player's language, carried objects, online temperature and reasoning models, Mini-Dico; `axiom.testing.mod_fakes` for the tests of mods.
 - **2026-12-24** · `mods` · fix: played with a real AI — the narrator is reminded of the data block (turns were not recorded), JSON Schema output fields of mods are shown as examples.
 - **2026-12-24** · `mods`/`engine` · fix: AI mod creator tried with a real AI — longer answers, the AI corrects its own mods (web, desktop, CLI), dice results and web panels of mods work; network proxy honoured; new default Fireworks model.

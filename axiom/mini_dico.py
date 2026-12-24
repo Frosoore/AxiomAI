@@ -7,10 +7,12 @@ save + prompt encyclopédique + appel LLM. Zéro dépendance Qt.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 from axiom.backends.base import LLMBackend
 from axiom.db_helpers import get_connection
+from axiom.mod_data import ids_from_mods
 from axiom.prompts import build_mini_dico_prompt
 
 
@@ -20,8 +22,9 @@ def known_in_play(db_path: str, save_id: str) -> list[dict]:
         with get_connection(db_path) as conn:
             people = conn.execute(
                 "SELECT name, description FROM Entities WHERE entity_role != 'player' AND is_active = 1 "
-                "AND (origin = 'definition' OR entity_id IN (SELECT entity_id FROM State_Cache WHERE save_id = ?)) "
-                "ORDER BY name;", (save_id,),
+                "AND (origin = 'definition' OR entity_id IN (SELECT entity_id FROM State_Cache WHERE save_id = ?) "
+                "OR entity_id IN (SELECT value FROM json_each(?))) ORDER BY name;",
+                (save_id, json.dumps(ids_from_mods(conn, "entities"))),
             ).fetchall()
             learnt = conn.execute(
                 "SELECT category, name, content FROM Session_Lore WHERE save_id = ? ORDER BY origin_turn, rowid;", (save_id,)
@@ -29,7 +32,8 @@ def known_in_play(db_path: str, save_id: str) -> list[dict]:
             places = conn.execute("SELECT name, description FROM Locations ORDER BY name;").fetchall()
     except (sqlite3.Error, FileNotFoundError):
         return []
-    return [dict(row) for row in learnt] + [
+    latest = {str(row["name"]).strip().lower(): dict(row) for row in learnt}  # as the narrator is told
+    return list(latest.values()) + [
         {"category": category, "name": row["name"], "content": row["description"]}
         for category, rows in (("Characters", people), ("Places", places))
         for row in rows if (row["description"] or "").strip()

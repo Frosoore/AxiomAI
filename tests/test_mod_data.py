@@ -328,3 +328,26 @@ def test_a_copy_and_an_export_keep_or_drop_the_right_things(world, config, tmp_p
     copy = unpack_save(archive, universe_db)
     db = prepare_save_for_play(universe_db, copy["save_id"])
     assert _ids(str(db), "SELECT entity_id FROM Entities ORDER BY 1") == ["guide", "player"]
+
+
+def test_a_rewound_object_gets_its_description_back_with_its_mod(world, config, tmp_path):
+    lantern = {"item_id": "silver_lantern", "entity_id": "player", "quantity": 1}
+    session, _ = _play(world, [
+        ("Taken.", {"inventory_changes": [{**lantern, "action": "add"}]}),
+        ("Lost.", {"inventory_changes": [{**lantern, "action": "remove"}]}), ("x", {}), ("y", {}),
+    ], tmp_path)
+    session.take_turn("a")
+    session.take_turn("b")
+    disable_mod_hot(MOD)
+    session.take_turn("c")
+    session.rewind(1)
+    enable_mod_hot(MOD, config=config)
+    session.take_turn("d")
+    assert "spectres" in _rows(session._db_path, "SELECT description FROM Item_Definitions WHERE item_id = 'silver_lantern'")[0][0]
+
+
+def test_a_universe_taken_from_a_save_leaves_the_content_of_the_mods(world, config, tmp_path):
+    session, _ = _play(world, [], tmp_path)
+    decompile_universe(session._db_path, tmp_path / "back")
+    text = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "back").rglob("*.toml"))
+    assert not [name for name in ("silver_lantern", "forgotten_crypt", "old_hermit", "mod:") if name in text]

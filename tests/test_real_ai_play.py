@@ -289,3 +289,157 @@ def test_the_stand_in_offers_what_the_real_context_does():
     assert told & public(ModContext) <= public(FakeContext)
     assert {"get", "set", "delete"} <= public(FakeStore) & public(ModStore)
     assert {"register_reducer", "emit", "state"} <= public(FakeJournal) & public(ModJournal)
+
+
+# --- Hostile review and games of 30 to 40 turns (2026-12-24) ---
+
+
+@pytest.mark.parametrize("text", ["Tell me more", "No, follow me", "Throw a stone as a distraction", "Die, monster!", "Cast a spell as a shield"])
+def test_a_shared_word_does_not_change_the_language(save, text):  # noqa: F811
+    answer = '...\n~~~json\n{"elapsed_minutes": 1}\n~~~'
+    narrator = Narrator([answer] * 2)
+    session = _play(save, narrator)
+    session.take_turn("I draw my sword and I look at the door")
+    session.take_turn(text)
+    assert "writes in English" in narrator.prompts[1][-1]["content"]
+
+
+def test_the_language_of_the_hero_does_not_count():
+    from mods.axiom.turn.narrative_prompt import _player_language
+
+    grouped = "[SIMULTANEOUS ACTIONS FOR THIS TICK]\n[Ann] INTENT: Je la suis dans la rue\n[Bob] INTENT: I will go with you and\nI do it"
+    turns = [[{"role": "user", "content": grouped}]]
+    assert _player_language({"Ann": "J'ouvre la porte avec mon épée", "Bob": "I look at the door and I wait"}, [], "Bob") == "French"
+    assert _player_language({"Ann": "Ok", "Bob": "I look at the door and I wait"}, turns, "Bob") == "French"
+
+
+@pytest.mark.parametrize("url, proxies, used", [
+    ("http://localhost:1234/v1", {"http": "http://proxy:8080"}, False),
+    ("http://192.168.1.20:5000", {"http": "http://proxy:8080"}, False),
+    ("https://api.example.com/v1", {"https": "http://proxy:8080"}, True),
+    ("https://api.example.com/v1", {"all": "socks5://127.0.0.1:1080"}, False),
+])
+def test_a_local_ai_is_never_reached_through_the_proxy(monkeypatch, url, proxies, used):
+    import importlib.util
+
+    from axiom.backends.transport import system_proxy
+
+    monkeypatch.setattr("urllib.request.getproxies", lambda: proxies)
+    monkeypatch.setattr("urllib.request.proxy_bypass", lambda _host: False)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
+    assert system_proxy(url) is used
+
+
+def test_the_block_shown_again_is_the_one_the_narrator_wrote(bag):
+    written = {"inventory_changes": [{"entity_id": "player", "item_id": "torch", "action": "add", "container_name": "sack"}],
+               "elapsed_minutes": 3}
+    _play(bag, Narrator([f"Taken.\n~~~json\n{json.dumps(written)}\n~~~"])).take_turn("I take the torch")
+    with closing(sqlite3.connect(bag[0])) as conn:
+        kept = conn.execute("SELECT payload FROM Event_Log WHERE event_type = 'narrator_data'").fetchone()[0]
+        assert conn.execute("SELECT COUNT(*) FROM Item_Instances WHERE item_id = 'torch'").fetchone() == (1,)
+    assert json.loads(kept) == written
+
+
+def test_every_past_answer_is_shown_with_a_block():
+    from mods.axiom.turn.narrative_prompt import HISTORY_TURN_CAP, SHOWN_DATA_BLOCKS
+    assert SHOWN_DATA_BLOCKS >= HISTORY_TURN_CAP
+
+
+def test_objects_copied_from_a_past_block_or_placed_this_turn(bag):
+    from mods.axiom.inventory.main import InventoryService
+
+    knife = InventoryService.add(*bag[:2], "knife", holder_id="player")
+    apple = InventoryService.add(*bag[:2], "apple", holder_id="player")
+    drop = {"item_id": "knife", "action": "move", "entity_id": "player", "instance_id": apple,
+            "dest_holder_kind": "location", "dest_holder_id": "inn"}
+    assert _holder(bag, drop)["instance_id"] == knife
+    statue = {"item_id": "statue", "action": "add", "entity_id": "player", "holder_kind": "location", "holder_id": "inn"}
+    assert _holder(bag, statue)["holder_kind"] == "location"
+    block = {"inventory_changes": [
+        {"item_id": "chest", "action": "add", "location_id": "inn", "is_container": True},
+        {"item_id": "gold", "action": "add", "entity_id": "player", "location_id": "inn", "container_name": "chest"},
+        {"item_id": "torch", "action": "add", "entity_id": "player",
+         "_pending_container": {"item_id": "chest", "name": "chest", "holder_kind": "location", "holder_id": "inn"}},
+    ], "elapsed_minutes": 1}
+    _play(bag, Narrator([f"Done.\n~~~json\n{json.dumps(block)}\n~~~"])).take_turn("I hide the gold")
+    with closing(sqlite3.connect(bag[0])) as conn:
+        chests = conn.execute("SELECT instance_id, holder_kind FROM Item_Instances WHERE item_id = 'chest'").fetchall()
+        where = dict(conn.execute("SELECT item_id, holder_id FROM Item_Instances WHERE item_id IN ('gold', 'torch')").fetchall())
+    assert len(chests) == 1 and chests[0][1] == "location"
+    assert where == {"gold": chests[0][0], "torch": "player"}
+
+
+@pytest.mark.parametrize("said", ["thieves_guild_hall", "road_to_highport", "ruins far from Highport", "宿屋2階", "Дом 5"])
+def test_an_improvised_place_is_not_another_one(places, said):
+    with closing(sqlite3.connect(places)) as conn, conn:
+        conn.executemany("INSERT INTO Locations (location_id, name, scale) VALUES (?, ?, 'building')",
+                         [("b2", "地下2階"), ("r5", "Район 5")])
+    assert resolve_location_id(places, said) == said
+
+
+def test_a_local_model_seen_reasoning_keeps_its_room(monkeypatch):
+    from axiom.backends import universal
+
+    client, _ = _online(monkeypatch, [])
+    client.allow_local_samplers = True
+    ask = [{"role": "user", "content": "x"}]
+    assert client._get_payload(ask, max_tokens=1400)["max_tokens"] == 1400
+    universal._SEEN_REASONING.add("plain-model")
+    assert client._get_payload(ask, max_tokens=1400)["max_tokens"] == 5496
+
+
+def test_blank_lines_are_not_an_answer(monkeypatch):
+    def lines(*deltas):
+        return {"text": "".join("data: " + json.dumps({"choices": [{"delta": d, "finish_reason": None}]}) + "\n\n" for d in deltas)
+                + 'data: {"choices": [{"delta": {}, "finish_reason": "length"}]}\n\ndata: [DONE]\n\n'}
+
+    client, asked = _online(monkeypatch, [lines({"reasoning": "Hmm"}, {"content": "\n\n"}),
+                                          lines({"reasoning": "Hmm"}, {"content": "\n"}, {"content": "Rain"}, {"content": " falls."})])
+    assert "".join(client.stream_tokens([{"role": "user", "content": "x"}], max_tokens=100)).strip() == "Rain falls."
+    assert len(asked) == 2
+
+
+def test_a_refused_file_does_not_block_the_next_tries(tmp_path):
+    from mods.axiom.mod_creator.creator import generate_mod
+
+    good = {"mod.toml": '[mod]\nid = "me.fog"\nversion = "0.1.0"\naxiom_api = 1\nname = "Fog"\n', "data/lore/fog.md":
+            '+++\nname = "Fog"\ncategory = "World"\nkeywords = "fog"\n+++\nThick.\n'}
+    answers = [{"mod_id": "me.fog", "files": {**good, "/data/lore/x.md": "x"}}, {"mod_id": "me.fog", "files": good}]
+
+    class AI:
+        def complete(self, _messages, **_kwargs):
+            return LLMResponse("", answers.pop(0), "stop")
+
+    done = generate_mod("fog", AI(), staged_mods_base_dir=tmp_path / "staged", target_mods_dir=tmp_path / "mods")
+    assert done.validation_passed and not answers
+
+
+def test_the_mini_dico_tells_the_latest_version(bag):
+    from axiom.mini_dico import known_in_play
+
+    with closing(sqlite3.connect(bag[0])) as conn, conn:
+        conn.executemany("INSERT INTO Session_Lore (entry_id, save_id, category, name, content, origin_turn) VALUES (?, ?, '', 'King', ?, ?)",
+                         [("a", bag[1], "He lives.", 1), ("b", bag[1], "He is dead.", 2)])
+        conn.execute("INSERT INTO Entities (entity_id, entity_type, name, description, origin) VALUES ('h', 'npc', 'Hermit', 'Old.', 'runtime')")
+        conn.execute("INSERT OR REPLACE INTO Save_Meta (key, value) VALUES ('mod_data', '{\"entities\": [\"h\"]}')")
+    told = {e["name"]: e["content"] for e in known_in_play(*bag[:2])}
+    assert told["King"] == "He is dead." and told["Hermit"] == "Old."
+    assert [e["name"] for e in known_in_play(*bag[:2])].count("King") == 1
+
+
+def test_the_memory_reads_the_player_and_finds_old_facts_again(save):  # noqa: F811
+    """After 35 turns the narrator had forgotten the name of the sister and where the rope was."""
+    from mods.axiom.living_memory.facts import Fact, insert_facts
+    from mods.axiom.living_memory.living_memory import recent_narratives_since
+    from mods.axiom.living_memory.recall import facts_about
+
+    _play(save, Narrator(["Elle hoche la tête.\n~~~json\n{\"elapsed_minutes\": 1}\n~~~"])).take_turn("Ma sœur s'appelle Élodie")
+    [(turn, text)] = recent_narratives_since(*save[:2], after_turn_id=0)
+    assert turn == 1 and text == "[The player] Ma sœur s'appelle Élodie\nElle hoche la tête."
+
+    insert_facts(*save[:2], 1, [Fact(statement="La sœur du joueur s'appelle Élodie."),
+                                Fact(statement="Le joueur a caché sa corde sous une dalle.")])
+    insert_facts(*save[:2], 20, [Fact(statement=f"Le joueur parle au marchand numéro {n}.") for n in range(20)])
+    assert facts_about(*save[:2], 30, "Te souviens-tu du nom de ma sœur ?", 5)[0] == "La sœur du joueur s'appelle Élodie."
+    assert facts_about(*save[:2], 30, "Où ai-je laissé ma corde ?", 5) == ["Le joueur a caché sa corde sous une dalle."]
+    assert facts_about(*save[:2], 0, "ma corde", 5) == []  # never from the future

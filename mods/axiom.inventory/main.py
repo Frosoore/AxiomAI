@@ -115,8 +115,10 @@ def validate_inventory_change(
     save_id: str,
     change: dict[str, Any],
     default_entity_id: str = "player",
+    placed: set[tuple[str, str]] | None = None,
 ) -> tuple[bool, str]:
-    """Validates an inventory mutation and normalizes holders/containers."""
+    """Validates an inventory mutation and normalizes holders/containers. ``placed``: the
+    (item, place) that earlier changes of the same turn leave somewhere."""
     item_id = change.get("item_id")
     action = change.get("action")
     if not item_id or action not in ("add", "remove", "move"):
@@ -133,14 +135,16 @@ def validate_inventory_change(
 
     holder_kind, holder_id = _resolve_inventory_holder(change, default_entity_id)
     owner = str(change.get("entity_id") or "")
-    if holder_kind == "location" and owner:
+    if holder_kind == "location" and owner and not (change.get("holder_kind") and change.get("holder_id")):
         # Narrators often give both, the place being where the scene happens: the object is
         # carried, unless only that place has it (or the container named).
         wanted = _slug_item_id(str(
             change.get("container_id") or change.get("container_name") or change.get("container") or ""
         )) if action == "add" else item_id
         with get_connection(db_path) as conn:
-            in_place = wanted and find_in_holder(conn, save_id, wanted, "location", holder_id)
+            in_place = wanted and (
+                (wanted, holder_id) in (placed or ()) or find_in_holder(conn, save_id, wanted, "location", holder_id)
+            )
             on_owner = wanted and find_in_holder(conn, save_id, wanted, "entity", owner)
             if (on_owner or not in_place) and _holder_exists(conn, "entity", owner, save_id=save_id):
                 holder_kind, holder_id = "entity", owner
@@ -184,6 +188,11 @@ def validate_inventory_change(
             else:
                 return False, "Move action missing destination container or holder."
 
+            if change.get("instance_id") and not conn.execute(
+                "SELECT 1 FROM Item_Instances WHERE save_id = ? AND instance_id = ? AND item_id = ?;",
+                (save_id, str(change["instance_id"]), item_id),
+            ).fetchone():
+                change.pop("instance_id")  # that of another object
             if not change.get("instance_id"):
                 inst_row = conn.execute(
                     "SELECT instance_id, quantity FROM Item_Instances "
@@ -303,11 +312,15 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     # (change to apply, its public form): each change is validated against the
     # state before the turn; the event is written only once it is really applied.
     valid_changes: list[tuple[dict[str, Any], dict[str, Any]]] = []
-    for change in raw_changes:
-        if not isinstance(change, dict):
+    placed: set[tuple[str, str]] = set()
+    for raw_change in raw_changes:
+        if not isinstance(raw_change, dict):
             continue
-        valid, reason = validate_inventory_change(db_path, save_id, change, default_player)
+        change = {k: v for k, v in raw_change.items() if not str(k).startswith("_")}  # "_": ours only
+        valid, reason = validate_inventory_change(db_path, save_id, change, default_player, placed)
         if valid:
+            if change["action"] == "add" and change["holder_kind"] == "location":
+                placed.add((change["item_id"], str(change["holder_id"])))
             clean_change = {k: v for k, v in change.items() if not str(k).startswith("_")}
             ctx.inventory_changes.append(clean_change)
             valid_changes.append((dict(change), clean_change))
@@ -496,6 +509,8 @@ def init(ctx: ModContext) -> None:
                 "container_name, never two. "
                 "To move an item, give container_name (put it in that container) or dest_holder_kind "
                 "(\"entity\" or \"location\") with dest_holder_id: take it out of a bag, drop it, give it. "
+                "An object left in a place or held by someone, then taken, is a \"move\" to the one who takes it, "
+                "never an \"add\": there would be two. "
                 "Mark bags, purses, drawers, boxes with is_container true."
             ),
             "handler": handle_inventory_changes,

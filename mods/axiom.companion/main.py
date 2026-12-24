@@ -60,18 +60,23 @@ def _resolve_hero_llm(step: TurnStepContext, mod_ctx: ModContext) -> Any:
 
 
 def _hero_memories(step: TurnStepContext, mod_ctx: ModContext, hero_name: str) -> list[str]:
-    if step.vector_memory:
-        found = step.vector_memory.query(step.save_id, hero_name, k=2)
-    else:
-        rag = mod_ctx.get_service("rag")
-        if rag is None:
-            return []
+    said = " ".join(step.intents.values())
+    known: list[str] = []
+    memory = mod_ctx.get_service("living_memory")
+    if memory is not None:
         try:
-            found = rag.query(step.save_id, hero_name, k=2)
+            known = memory.facts_about(step.db_path, step.save_id, step.turn_id, said)
         except Exception:
-            logger.debug("[axiom.companion] Memory query failed.", exc_info=True)
-            return []
-    return [r["text"] for r in found if r.get("chunk_type") != "lore"]
+            logger.debug("[axiom.companion] Living memory failed.", exc_info=True)
+    search = step.vector_memory or mod_ctx.get_service("rag")
+    if search is None:
+        return known
+    try:
+        found = search.query(step.save_id, hero_name, k=2)
+    except Exception:
+        logger.debug("[axiom.companion] Memory query failed.", exc_info=True)
+        return known
+    return known + [r["text"] for r in found if r.get("chunk_type") != "lore"]
 
 
 def decide_hero_action(

@@ -464,7 +464,19 @@ def _generate(
             answer = _ask(llm_backend, messages)
             changed = answer.get("files")
             if isinstance(changed, dict):
-                files = {path: text for path, text in {**files, **changed}.items() if text is not None}
+                refused = ""
+                for path, text in changed.items():  # a refused file must not stay for the next tries
+                    try:
+                        _safe_relative_path(path)
+                        if text is not None and not isinstance(text, str):
+                            raise ValueError(f"Content of '{path}' must be a string.")
+                    except ValueError as err:
+                        refused = refused or str(err)
+                        continue
+                    files = {**files, path: text}
+                files = {path: text for path, text in files.items() if text is not None}
+                if refused:
+                    raise ValueError(refused)
             mod_id = answer.get("mod_id") or mod_id
             result = _stage({"mod_id": mod_id, "files": files}, staged_mods_base_dir, target_mods_dir)
             if result.validation_passed or attempt == _ATTEMPTS:

@@ -364,3 +364,10 @@ Une entrée venue d'une carte SillyTavern n'est donnée à l'IA que si un de ses
 des mots-clés anglais (« Drowned Bell ») et un joueur français (« la Cloche Noyée »), elle ne l'est jamais : l'IA invente.
 Le filtre strict est voulu (ne pas parler de personnages que personne n'a nommés). Piste : accepter aussi les entrées très
 proches par le sens (mod de recherche), ou faire traduire les mots-clés à l'import. À décider.
+
+## TICKET-162 — Objet repris compté deux fois (relevé le 2026-12-24)
+
+Partie réelle de 40 tours : une corde cachée au tour 8 est reprise au tour 39, l'IA écrit « add » au lieu de « move » ; il y
+en a alors deux (une dans la cachette, une sur le joueur). Même chose avec un médaillon pris dans la poche d'un personnage.
+La consigne de l'inventaire le dit maintenant, sans garantie. Piste : montrer à l'IA les objets laissés dans le lieu, et
+déplacer l'objet quand elle « ajoute » sans paiement un objet qui existe déjà en un seul exemplaire dans la scène.

@@ -20,6 +20,7 @@ hints of turn N) and is undone by a rewind like any other event.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+import copy
 import json
 import re
 import sqlite3
@@ -112,6 +113,7 @@ class TurnContext:
     prompt_messages: list[dict[str, str]] = field(default_factory=list)
     raw_llm_response: str = ""
     parsed_tool_call: dict[str, Any] = field(default_factory=dict)
+    data_block: dict[str, Any] = field(default_factory=dict)  # the same as the narrator wrote it
 
     # Staging des mutations (cf. TurnWriteBatch de la phase 0d)
     write_batch: TurnWriteBatch = field(default_factory=TurnWriteBatch)
@@ -704,6 +706,8 @@ class ArbitratorEngine:
             ctx.parsed_tool_call = llm_response.tool_call
         else:
             ctx.parsed_tool_call = self._ask_data_block(ctx) if ctx.narrative_text.strip() else {}
+        # The mods complete their part (ids, holders...): the narrator must not learn from that.
+        ctx.data_block = copy.deepcopy(ctx.parsed_tool_call)
 
     def _ask_data_block(self, ctx: TurnContext) -> dict[str, Any]:
         """The narrator told the story without its data block (forgotten, cut or unreadable):
@@ -796,8 +800,8 @@ class ArbitratorEngine:
                 {"hint": " ".join(ctx.correction_hints)},
             ))
 
-        if ctx.parsed_tool_call:
-            _pending_events.append((ctx.save_id, ctx.turn_id, DATA_EVENT, "system", ctx.parsed_tool_call))
+        if ctx.data_block:
+            _pending_events.append((ctx.save_id, ctx.turn_id, DATA_EVENT, "system", ctx.data_block))
         _pending_events.append((
             ctx.save_id, ctx.turn_id, "narrative_text", "system",
             {"active": 0, "variants": [ctx.narrative_text]},
