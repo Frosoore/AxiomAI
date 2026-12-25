@@ -20,6 +20,7 @@ import os
 from pathlib import Path, PurePosixPath
 import shutil
 import tempfile
+import tomllib
 from typing import Any
 
 from axiom.backends.base import LLMBackend, LLMMessage
@@ -33,6 +34,10 @@ from axiom.mod_data import check_mod
 
 class ModTestsFailedError(RuntimeError):
     """Raised by apply_generated_mod when the mod's tests fail (nothing is installed)."""
+
+
+class ModRefusedError(ValueError):
+    """The AI will not write what was asked; the message is its reason, for the player."""
 
 
 class ModTooLongError(ValueError):
@@ -158,6 +163,14 @@ if health is not None:  # not every world has it
 ```
 Count by the time elapsed (`elapsed_minutes`), not by the turn: a turn lasts from a minute to several days.
 
+### A setting the player can choose
+Only when the request asks for one. Slot `axiom.ui.web:settings_tab`; the value is read each time it is needed:
+```python
+ctx.contribute_slot("axiom.ui.web:settings_tab", {"id": "<mod_id>", "title": "Pirate voice", "fields": [
+    {"key": "strength", "label": "Strength, from 1 to 3", "type": "number", "default": 2}]})  # or "text", "bool"
+strength = ctx.config.get("strength", 2)  # the player may have typed anything: check it
+```
+
 ### What costs a lot, the player may turn down
 Long instructions sent at every turn, one more request to the AI, heavy work: declare each as an option in `init`, and
 read it every time it is needed. Most mods have none: add no option for a short prompt section.
@@ -181,6 +194,10 @@ if option_value("<author>.<name>:long_weather", True): ...
   use, never let it raise (`try: n = int(value) except (TypeError, ValueError): return`).
 - Worlds differ: the money or health stat may have another name or not exist. Look it up in `turn_ctx.all_stats`
   without assuming it, and when it is missing keep your own count or say so in the panel.
+- A way of telling (an accent, a mood): the story is told in the player's own language, so describe the voice (whose it is,
+  its rhythm, its images, its oaths "in the language of the story") and never list English words. Say that the narration
+  itself takes it in every paragraph, even if the story so far was told otherwise, and give one short example. Return it as
+  `("in_chat", 0, text)`, next to the player's action: among the long instructions of the beginning, it is not followed.
 - Things that happen "at" an amount or a date must happen by themselves: tell the narrator, in a prompt section,
   what to make happen now.
 - A panel's `render(session)` and a button's `on_click(session)` have no date, stats or turn: only
@@ -195,6 +212,9 @@ if option_value("<author>.<name>:long_weather", True): ...
   an output field that says exactly when to fill it, with examples ("-15 for a theft, -5 for a lie, 10 for a favour;
   0 when nobody is concerned"); never guess it from the name of a place.
 - Nothing is shown that the mod does not really count.
+- A mod stays in its game: no network, no file, no other program, nothing about the player's other games or their
+  person. When the request asks for that, leave it out and say so in the description; when nothing else is left, answer
+  only {"refused": "<one plain sentence that says why, in the language of the request>"}.
 - What is used once (a dice roll, a warning) is deleted by the turn that used it.
 - A button's `on_click(session)` saves with `ctx.store.set(session, ...)` and returns a short sentence. In tests:
   `ctx.slots["axiom.ui.web:action_button"][0]["on_click"](turn)`.
@@ -264,6 +284,8 @@ You MUST respond with a single valid JSON object containing:
   }
 }
 (a mod without code has "data/..." files instead of main.py and tests)
+or, for a request that a mod may not do, this object alone, without mod_id nor files:
+{"refused": "<one plain sentence that says why, in the language of the request>"}
 Do NOT wrap the JSON in commentary or extra text outside the JSON.
 """
 
@@ -305,6 +327,12 @@ class ModGenerationResult:
 _MAX_TOKENS = 32000  # a reasoning model spends most of it before writing
 _SMALLER_MAX_TOKENS = 16000  # the most that some models accept
 _ATTEMPTS = 3
+_LANGUAGE = (  # said next to the request: in the long instructions alone, the AI forgets it
+    "Whatever the player will read (name, description, titles, panel lines, settings, buttons, messages, names of things) "
+    "and whatever the mod tells the narrator must be in "
+    "the language of the request above, not in English unless the request is in English. A request that only wants what a mod "
+    'may not do (Internet, files, other games) gets {"refused": "<why, in that language>"} and no mod.'
+)
 _MAX_PROBLEM = 6000
 #: The mods shipped as examples: the only shipped ones the player may ask to change (as a copy).
 _EXAMPLES = "community."
@@ -315,17 +343,18 @@ def _ask(llm: LLMBackend, messages: list[LLMMessage]) -> dict[str, Any]:
     from axiom.backends.base import LLMConnectionError
 
     # A whole mod is long: the default limit of some backends (1024) always cuts it.
-    try:
-        resp = llm.complete(messages, temperature=0.2, max_tokens=_MAX_TOKENS)
-    except LLMConnectionError as err:
-        if "token" not in str(err).lower():
-            raise
-        resp = llm.complete(messages, temperature=0.2, max_tokens=_SMALLER_MAX_TOKENS)
-    if getattr(resp, "finish_reason", "") == "length":
-        raise ModTooLongError(
-            "The AI stopped before the end of the mod (answer too long for this model). "
-            "Ask for something smaller, or choose another model."
-        )
+    for _ in range(2):  # an AI that goes round in circles once usually answers the next time
+        try:
+            resp = llm.complete(messages, temperature=0.2, max_tokens=_MAX_TOKENS)
+        except LLMConnectionError as err:
+            if "token" not in str(err).lower():
+                raise
+            resp = llm.complete(messages, temperature=0.2, max_tokens=_SMALLER_MAX_TOKENS)
+        if getattr(resp, "finish_reason", "") != "length":
+            break
+    else:
+        from core.localization import tr
+        raise ModTooLongError(tr("mod_creator_too_long"))
     raw_content = resp.content or resp.narrative_text or ""
 
     # Real LLM backends (GeminiClient, UniversalClient, OllamaClient) run
@@ -339,7 +368,8 @@ def _ask(llm: LLMBackend, messages: list[LLMMessage]) -> dict[str, Any]:
         data = _parse_llm_json(raw_content)
     except Exception as err:
         if isinstance(tool_call, dict) and tool_call:
-            return tool_call
+            # A last brace forgotten by the AI: only the inner object, the files, could be read.
+            return {"files": tool_call} if all("." in str(name) for name in tool_call) else tool_call
         raise ValueError(f"LLM returned invalid or unparseable JSON: {err}\nRaw output:\n{raw_content}") from err
     if not isinstance(data, dict):
         raise ValueError("The answer of the LLM is not a JSON object.")
@@ -350,8 +380,9 @@ def _fix_request(problem: str) -> str:
     return (
         f"This mod does not pass the checks of Axiom:\n{problem[-_MAX_PROBLEM:]}\n\n"
         "Find the cause and correct it: the mod when it is wrong, the test when the test is wrong. Do not remove a test "
-        'to hide a real fault. Answer with the same JSON object; "files" may hold only the files that change '
-        "(complete content), and null for a file to delete."
+        "to hide a real fault. Answer with the same JSON object, beginning with \"cause\": two or three sentences that follow "
+        "the failing line step by step in main.py (which value it gives, where it was saved or not) and say what must change. "
+        'Then "files" holds only the files that change (complete content; leave out the others), and null for a file to delete.'
     )
 
 
@@ -473,7 +504,7 @@ def generate_mod(
     """
     messages: list[LLMMessage] = [
         {"role": "system", "content": system_prompt or build_system_prompt()},
-        {"role": "user", "content": f"Generate an Axiom AI mod for this specification:\n{prompt}"},
+        {"role": "user", "content": f"Generate an Axiom AI mod for this specification:\n{prompt}\n\n{_LANGUAGE}"},
     ]
     return _generate(messages, {}, None, llm_backend, staged_mods_base_dir, target_mods_dir)
 
@@ -552,7 +583,7 @@ def change_mod(
             {"role": "system", "content": build_system_prompt()},
             {"role": "user", "content": "Here is an Axiom AI mod that the player uses:\n"
                 + json.dumps({"mod_id": new_id, "files": texts}, ensure_ascii=False)
-                + f"\n\nChange it as the player asks:\n{prompt}\n\n"
+                + f"\n\nChange it as the player asks:\n{prompt}\n\n{_LANGUAGE} "
                 "Change only what the request needs and keep the rest as it is. Keep the mod_id. Raise the version. Games in "
                 "progress use this mod: keep the names of its [storage] entries, of its store keys and of its events, and "
                 "accept the values already saved. Update its description and its tests when they are no longer true, and its "
@@ -561,6 +592,13 @@ def change_mod(
         ]
         return _generate(messages, texts, new_id, llm_backend, staged_mods_base_dir, target_mods_dir, kept,
                          changed_from=folder)
+
+
+def _id_in(files: dict[str, Any]) -> str | None:
+    try:
+        return str(tomllib.loads(files["mod.toml"])["mod"]["id"])
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def _generate(
@@ -584,6 +622,8 @@ def _generate(
         answer: Any = None
         try:
             answer = _ask(llm_backend, messages)
+            if answer.get("refused") and not answer.get("files"):
+                raise ModRefusedError(str(answer["refused"])[:600])
             changed = answer.get("files")
             if isinstance(changed, dict):
                 refused = ""
@@ -600,12 +640,12 @@ def _generate(
                 if refused:
                     raise ValueError(refused)
             if changed_from is None:
-                mod_id = answer.get("mod_id") or mod_id
+                mod_id = answer.get("mod_id") or mod_id or _id_in(files)
             result = _stage({"mod_id": mod_id, "files": files}, staged_mods_base_dir, target_mods_dir, kept, changed_from)
             if result.validation_passed or attempt == _ATTEMPTS:
                 return result
             problem = result.error_report or ""
-        except ModTooLongError:
+        except (ModTooLongError, ModRefusedError):
             raise
         except ValueError as err:
             if attempt == _ATTEMPTS:

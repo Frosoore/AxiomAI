@@ -286,3 +286,39 @@ def test_an_example_is_changed_as_a_copy_that_takes_its_place(tmp_path, ai, crea
 def test_an_official_mod_is_not_rewritten(creator):
     with pytest.raises(ValueError, match="official"):
         creator.change_mod("axiom.time", "x")
+
+
+def test_the_ai_may_refuse_with_its_reason_or_lose_its_way_once(tmp_path):
+    """A refusal is told as it is and not asked again; an answer cut once is asked again."""
+    from axiom.backends.base import LLMResponse
+    from mods.axiom.mod_creator import creator
+
+    class Llm:
+        def __init__(self, *answers):
+            self.answers, self.asked = list(answers), []
+
+        def complete(self, messages, **_kwargs):
+            self.asked.append(messages)
+            return self.answers.pop(0)
+
+    refusal = LLMResponse('{"refused": "Un mod ne touche pas à Internet."}', None, "stop")
+    llm = Llm(LLMResponse("", None, "length"), refusal)
+    with pytest.raises(creator.ModRefusedError, match="^Un mod ne touche pas à Internet.$"):
+        creator.generate_mod("Envoie mon nom", llm_backend=llm, staged_mods_base_dir=tmp_path / "staged")
+    assert len(llm.asked) == 2 and not (tmp_path / "staged").exists()
+    assert "in the language of the request" in creator.build_system_prompt() and "language of the request" in llm.asked[0][-1]["content"]
+
+
+def test_a_forgotten_last_brace_does_not_lose_the_mod(tmp_path):
+    """Seen with a real AI: the answer lacks its last brace, so only the inner object could be read."""
+    from axiom.backends.base import LLMResponse
+    from axiom.backends.universal import UniversalClient
+    from mods.axiom.mod_creator import creator
+
+    toml = '[mod]\nid = "community.steps"\nversion = "0.1.0"\naxiom_api = 1\nname = "Pas"\ndescription = "Compte les pas."\n'
+    main, test = "def init(ctx):\n    pass\n", "def test_ok():\n    assert True\n"
+    whole = json.dumps({"mod_id": "community.steps", "files": {"mod.toml": toml, "main.py": main, "tests/test_a.py": test}})
+    text, call = UniversalClient.parse_tool_call(whole[:-1])
+    llm = type("Llm", (), {"complete": lambda *_a, **_k: LLMResponse(text, call, "stop")})()
+    made = creator.generate_mod("Compte mes pas", llm_backend=llm, staged_mods_base_dir=tmp_path / "staged")
+    assert made.mod_id == "community.steps" and made.validation_passed, made.error_report

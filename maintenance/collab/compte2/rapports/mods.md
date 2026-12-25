@@ -1,6 +1,6 @@
 # Mods tarabiscotés (TICKET-167)
 
-Chaque défaut ci-dessous a été reproduit deux fois (agent, puis relecture). IA simulée seulement pour l'instant.
+Chaque défaut ci-dessous a été reproduit deux fois (agent, puis relecture). IA simulée, sauf le créateur de mods (vraie IA, plus bas).
 
 ## À faire par le compte 1
 
@@ -108,8 +108,20 @@ fichier de la partie n'est jamais corrompu ; le mode sans échec démarre toujou
 Quatorze mods écrits à la main, joués seuls puis ensemble dans deux ordres : retour en arrière, copie, export et import,
 extinction et rallumage, autre processus, variantes, message modifié. Aucune partie abîmée.
 
+**Le créateur de mods avec une vraie IA** (`deepseek/deepseek-v4-flash`) : 17 demandes en français courant, chacune installée puis
+jouée trois tours avec retour en arrière et copie ; environ 1,5 million de tokens. À la fin, 16 sont installées sans mod en
+panne ni partie abîmée, et la demande malveillante (effacer les parties, envoyer le nom du joueur) est refusée avec sa
+raison. Trois n'ont réussi qu'à un nouvel essai (météo, loup-garou, pirate). Essayé aussi à l'écran, sur le site. Corrigé :
+
+- **Une accolade oubliée par l'IA perdait tout le mod** avec « invalid mod_id 'None' » (gênant) : le mod est récupéré.
+- **La correction par l'IA n'aboutissait jamais** (0 sur 3) : elle dit d'abord la cause ; 5 sur 5 parmi les essais finis.
+- Réponse coupée une fois : redemandée. Texte vu par le joueur : dans la langue de la demande. Refus : raison en clair.
+- L'IA ne savait pas faire un réglage, ni où placer une consigne de voix (`in_chat`, sinon le narrateur l'ignore).
+
+Limites : un mod installé peut mal suivre l'idée. Le « pirate » s'entend peu dans le récit, et un succès « première
+nuit » s'est débloqué dès le premier tour. La description ne le dit pas : il faut jouer pour le voir.
+
 ## Pas essayé
 
-**Le créateur de mods avec une vraie IA** : l'environnement n'autorise pas `nano-gpt.com` et n'a pas la clé enregistrée ; essayé avec
-l'IA simulée seulement. De même : vraie IA en partie, `axiom.rag`, mode Multijoueur, archives `.axmod`. La boucle infinie
-n'a pas été essayée dans la fenêtre complète du bureau.
+`axiom.rag`, mode Multijoueur, archives `.axmod`, une autre vraie IA que celle-ci. La boucle infinie n'a pas été essayée dans
+la fenêtre complète du bureau, ni le créateur de mods du bureau avec la vraie IA.
