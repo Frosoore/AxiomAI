@@ -1293,6 +1293,9 @@ function placeName(id) {
   return (STATE.names && STATE.names.places[id]) || words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// A name of the world (object, state, stat) in the player's language, when its author gave it.
+const wordOf = (name) => ((STATE.names && STATE.names.words) || {})[name] || name;
+
 function statInfo(key) {
   const stats = (STATE.names && STATE.names.stats) || {};
   const low = String(key).toLowerCase();
@@ -1355,8 +1358,8 @@ function entityCard(ent) {
     const row = document.createElement('div');
     row.className = 'entity-stat-row';
     row.title = info.description || '';
-    row.innerHTML = `<span>${escapeHtml(info.name || k)}${hint ? ` <span class="stat-mod-hint">${escapeHtml(hint)}</span>` : ''}</span>
-      <span class="val">${escapeHtml(fmtNum(value))}${gauge ? `<span class="val-max"> / ${escapeHtml(fmtNum(info.max))}</span>` : ''}</span>`;
+    row.innerHTML = `<span>${escapeHtml(info.label || wordOf(k))}${hint ? ` <span class="stat-mod-hint">${escapeHtml(hint)}</span>` : ''}</span>
+      <span class="val">${escapeHtml(wordOf(fmtNum(value)))}${gauge ? `<span class="val-max"> / ${escapeHtml(fmtNum(info.max))}</span>` : ''}</span>`;
     box.appendChild(row);
     if (gauge) {
       const low = Number(info.min || 0);
@@ -1417,8 +1420,9 @@ async function refreshTabletopState() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn-secondary btn-sm w-100';
-    btn.textContent = Number(n.distance_km) > 0 ? `${n.name} (${fmtNum(n.distance_km)} km)` : n.name;
-    btn.onclick = () => sendTravelIntent(n.location_id, n.name);
+    const name = placeName(n.location_id);
+    btn.textContent = Number(n.distance_km) > 0 ? `${name} (${fmtNum(n.distance_km)} km)` : name;
+    btn.onclick = () => sendTravelIntent(n.location_id, name);
     travelOps.appendChild(btn);
   });
   if (!travelOps.children.length) travelOps.innerHTML = `<span class="save-meta">${escapeHtml(tr('web_no_way'))}</span>`;
@@ -1446,7 +1450,7 @@ async function refreshTabletopState() {
 // ── What a turn changed: compared before and after, shown under the text ──
 function flatItems(nodes, holder, out) {
   (nodes || []).forEach(n => {
-    const key = `${holder}|${n.name || n.item_id}`;
+    const key = `${holder}|${wordOf(n.name || n.item_id)}`;
     out[key] = (out[key] || 0) + (Number(n.quantity) || 1);
     flatItems(n.contents, holder, out);
   });
@@ -1474,7 +1478,7 @@ function describeChanges(before, after) {
       const a = fmtNum(old.stats[k]);
       const b = fmtNum(p.stats[k]);
       if (a === b) return;
-      const label = statInfo(k).name || k;
+      const label = statInfo(k).label || wordOf(k);
       const delta = Number(p.stats[k]) - Number(old.stats[k]);
       const numeric = a !== '' && b !== '' && !isNaN(delta);
       if (numeric && Math.abs(delta) < 0.5) return; // slow healing: not news
@@ -1593,7 +1597,7 @@ function renderInvNodes(nodes, parent) {
     const row = document.createElement(n.instance_id ? 'button' : 'div');
     if (n.instance_id) row.type = 'button';
     row.className = 'inv-tree-item' + (RARITIES.includes(rarity) ? ` rarity-${rarity}` : '');
-    row.innerHTML = `<span class="inv-name">${escapeHtml(n.name || n.item_id)}</span>
+    row.innerHTML = `<span class="inv-name">${escapeHtml(wordOf(n.name || n.item_id))}</span>
       <span class="val">${n.quantity && n.quantity !== 1 ? `×${escapeHtml(fmtNum(n.quantity))}` : ''}</span>
       ${n.description ? `<span class="save-meta">${escapeHtml(n.description)}</span>` : ''}`;
     if (n.instance_id) {
@@ -1613,7 +1617,7 @@ function renderInvNodes(nodes, parent) {
 function containersIn(nodes, skip, out) {
   (nodes || []).forEach(n => {
     if (n.instance_id === skip) return;  // an item does not go into itself
-    if (n.is_container && n.instance_id) out.push([`instance:${n.instance_id}`, tr('web_in', { name: n.name || n.item_id })]);
+    if (n.is_container && n.instance_id) out.push([`instance:${n.instance_id}`, tr('web_in', { name: wordOf(n.name || n.item_id) })]);
     containersIn(n.contents, skip, out);
   });
   return out;

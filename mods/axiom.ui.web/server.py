@@ -3456,12 +3456,14 @@ def build_memory_snapshot() -> dict:
 
 def session_names(db_path: str) -> dict:
     """What the page needs to show names instead of ids: places, characters, stats."""
-    names: dict = {"places": {}, "entities": {}, "stats": {}}
+    from axiom.translations import translated_names
+    words = translated_names(db_path)
+    names: dict = {"places": {}, "entities": {}, "stats": {}, "words": words}
     with get_connection(db_path) as conn:
         for row in conn.execute("SELECT entity_id, name FROM Entities;"):
             names["entities"][row["entity_id"]] = row["name"]
         for row in conn.execute("SELECT location_id, name FROM Locations;"):
-            names["places"][row["location_id"]] = row["name"]
+            names["places"][row["location_id"]] = words.get(row["name"], row["name"])
         for row in conn.execute("SELECT stat_id, name, description, parameters FROM Stat_Definitions;"):
             try:
                 params = json.loads(row["parameters"] or "{}")
@@ -3469,7 +3471,7 @@ def session_names(db_path: str) -> dict:
                 params = {}
             params = params if isinstance(params, dict) else {}
             names["stats"][row["stat_id"]] = {
-                "name": row["name"], "description": row["description"] or "",
+                "name": row["name"], "label": words.get(row["name"], row["name"]), "description": row["description"] or "",
                 "min": params.get("min"), "max": params.get("max"),
             }
     return names

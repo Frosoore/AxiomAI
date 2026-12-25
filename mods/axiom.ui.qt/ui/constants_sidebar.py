@@ -153,7 +153,8 @@ class ConstantsSidebar(QWidget):
             entity_id: str = snap.get("entity_id", "unknown")
             name: str = snap.get("name", entity_id)
             entity_type: str = snap.get("entity_type", "")
-            stats: dict = snap.get("stats") or {} 
+            stats: dict = {k: v for k, v in (snap.get("stats") or {}).items() if not str(k).startswith("__")}
+            words: dict = snap.get("words") or {}  # names in the player's language
 
             group_title = f"{name}"
             if entity_type:
@@ -174,7 +175,7 @@ class ConstantsSidebar(QWidget):
             if stats:
                 for stat_key, stat_value in stats.items():
                     # Use stat_fmt if available
-                    label_text = tr("stat_fmt", stat=stat_key, val="").rstrip(":").rstrip(" :").rstrip("：")
+                    label_text = tr("stat_fmt", stat=words.get(stat_key, tr("stat_location") if stat_key == "Location" else stat_key), val="").rstrip(":").rstrip(" :").rstrip("：")
                     from axiom.config import load_config
                     lang = getattr(load_config(), "language", "en")
                     colon = "：" if lang in ("zh", "ja") else ":"
@@ -183,7 +184,7 @@ class ConstantsSidebar(QWidget):
                     key_label = QLabel(label_text + colon)
                     key_label.setStyleSheet("font-size: 11px;")
                     shown = snap.get("location_name") if stat_key == "Location" else None
-                    val_label = QLabel(shown or fmt_num(stat_value))
+                    val_label = QLabel(shown or words.get(str(stat_value), fmt_num(stat_value)))
                     val_label.setWordWrap(True)
                     val_label.setStyleSheet("font-size: 11px; font-weight: bold;")
                     form.addRow(key_label, val_label)

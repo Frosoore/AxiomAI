@@ -70,7 +70,7 @@ def test_a_shipped_universe_is_playable(name, tmp_path):
     for entity in entities:
         sheet = dict(entity.get("stats", {}))
         assert sheet.pop("Location", next(iter(ids))) in ids, entity["entity_id"]
-        assert set(sheet) <= set(stats), entity["entity_id"]
+        assert {k for k in sheet if not k.startswith("__")} <= set(stats), entity["entity_id"]
     assert sum(e["entity_type"] == "player" for e in entities) == 1
     companion = _toml(src / "universe.toml")["companion"]
     assert companion["enabled"] and companion["hero_id"] in {e["entity_id"] for e in entities}
@@ -198,3 +198,24 @@ def test_a_moved_data_folder_receives_the_universes(tmp_path, monkeypatch):
     monkeypatch.setenv("AXIOM_CONFIG_DIR", str(tmp_path / "config"))
     assert install_bundled_universes() == SHIPPED
     assert (tmp_path / "data" / "universes" / "Myria" / "universe.toml").is_file()
+
+
+@pytest.mark.parametrize("name", SHIPPED)
+def test_the_names_shown_are_translated(name, tmp_path, monkeypatch):
+    """Places, stats, their states and objects: in the 9 languages, the game keeps its own names."""
+    from axiom.decompile import decompile_universe
+    from axiom.translations import translated_names
+
+    src, db = BUNDLED_ROOT / name, str(_db(name, tmp_path))
+    stats = _toml(src / "stats" / "definitions.toml")["definitions"]
+    shown = {p["name"] for p in _toml(src / "locations" / "map.toml")["locations"]} | {s["name"] for s in stats}
+    shown |= {o for s in stats for o in s["parameters"].get("options", [])}
+    shown |= {_toml(p)["name"] for p in (src / "items").glob("*.toml")}
+    for language in LANGUAGES:
+        names = translated_names(db, language)
+        assert set(names) == shown, language
+        assert all(v.strip() for v in names.values())
+    assert translated_names(db, "en") == {}
+    decompile_universe(db, tmp_path / "again")  # the studio writes the files again
+    again = compile_universe(tmp_path / "again", tmp_path / "again.db", force=True)
+    assert translated_names(str(again), "fr") == translated_names(db, "fr")

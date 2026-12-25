@@ -36,10 +36,12 @@ def _entity_items(db_path: str, save_id: str, entity_id: str) -> list[dict]:
     if inventory is None:
         return []
     items: list[dict] = []
+    from axiom.translations import translated_names
+    words = translated_names(db_path)
 
     def add(nodes: list[dict], depth: int) -> None:  # what is in a bag is listed under it
         for node in nodes:
-            items.append({**node, "name": "\u2003" * depth + str(node.get("name") or node.get("item_id"))})
+            items.append({**node, "name": "\u2003" * depth + words.get(str(node.get("name")), str(node.get("name") or node.get("item_id")))})
             add(node.get("contents") or [], depth + 1)
 
     for holder in inventory.load_tree(db_path, save_id):
@@ -961,7 +963,11 @@ def _add_location_names(db_path: str, snapshots: list[dict]) -> None:
             names = {r[0]: r[1] for r in conn.execute("SELECT location_id, name FROM Locations;")}
     except sqlite3.Error:
         return
+    from axiom.translations import translated_names
+    words = translated_names(db_path)
+    names = {place: words.get(name, name) for place, name in names.items()}
     for snap in snapshots:
+        snap["words"] = words
         name = names.get((snap.get("stats") or {}).get("Location"))
         if name:
             snap["location_name"] = name

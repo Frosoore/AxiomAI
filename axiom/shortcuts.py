@@ -10,12 +10,12 @@ from __future__ import annotations
 SHORTCUTS: dict[str, str] = {
     "continue": "Continue. The player does not take a new action. Advance the scene from here and narrate what happens next.",
     "evening": (
-        "Skip to this evening. The player lets the hours go by, carefully, and does nothing important. Tell in two or "
+        "Skip to this evening, about 19:00. The player lets the hours go by, carefully, and does nothing important. Tell in two or "
         "three sentences how the time passed, what the others did meanwhile, then the evening: where the player is, and "
         "what happens now that asks for an answer."
     ),
     "morning": (
-        "Skip to the next morning. The player ends the day and sleeps. Tell in two or three sentences how the night "
+        "Skip to the next morning, about 07:00. The player ends the day and sleeps. Tell in two or three sentences how the night "
         "passed and what changed in it, then the morning: where the player is, and what happens now that asks for an answer."
     ),
     "ending": (

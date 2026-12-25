@@ -2,7 +2,9 @@
 
 The narrator already answers in the player's language; the opening text, the setup
 questions and the description of the card are written by the author. A universe may
-carry them translated, one file per language (`translations/fr.toml`).
+carry them translated, one file per language (`translations/fr.toml`). Its table `[names]`
+gives the names of the places, stats, objects and states ("The Galley" = "Le réfectoire"):
+only shown, the game and the narrator keep the original ones.
 
 A translation remembers the original it was made for (`made_for`): once the author
 changes the original, the original is shown again.
@@ -44,6 +46,8 @@ def pack_translation(data: dict[str, Any], originals: dict[str, str],
         out["questions"][qid] = {"question": str(entry.get("question", "")),
                                  "options": [str(o) for o in entry.get("options", [])]}
         made_for.setdefault(qid, _question_mark(*questions.get(qid, ("", []))))
+    if data.get("names"):
+        out["names"] = {str(k): str(v) for k, v in data["names"].items()}
     return json.dumps(out, ensure_ascii=False, sort_keys=True)
 
 
@@ -67,6 +71,17 @@ def translated_text(conn: sqlite3.Connection, key: str, original: str,
     if data.get(key) and data.get("made_for", {}).get(key) == _mark(original):
         return str(data[key])
     return original
+
+
+def translated_names(db_path: str, language: str | None = None) -> dict[str, str]:
+    """Original name -> name in the player's language, for those the author translated."""
+    from axiom.schema import get_connection
+    try:
+        with get_connection(db_path) as conn:
+            names = _load(conn, language).get("names")
+    except (sqlite3.Error, FileNotFoundError):
+        return {}
+    return names if isinstance(names, dict) else {}
 
 
 def translate_questions(conn: sqlite3.Connection, questions: list[dict[str, Any]],

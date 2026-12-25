@@ -694,10 +694,11 @@ _MAX_WORLD_OBJECTS = 30
 
 
 def _objects_of_the_world(db_path: str) -> str:
-    """The objects written by the universe or by a mod (those born in play have no description)."""
+    """The objects written by the universe or by a mod (those born in play have no description).
+    Not those of the category "secret": the lore brings them in, or narrators hand them over at once."""
     with get_connection(db_path) as conn:
         rows = conn.execute(
-            "SELECT item_id, name, description FROM Item_Definitions WHERE description != '' "
+            "SELECT item_id, name, description FROM Item_Definitions WHERE description != '' AND lower(category) != 'secret' "
             "ORDER BY item_id LIMIT ?;", (_MAX_WORLD_OBJECTS,)
         ).fetchall()
     return "\n".join(f"- {r[1]} ({r[0]}): {' '.join(str(r[2]).split())[:200]}" for r in rows)

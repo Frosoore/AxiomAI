@@ -240,11 +240,14 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
         if not stats:
             out.write("(no materialized stats)\n")
         names = _entity_names(session)
+        from axiom.translations import translated_names
+        words = translated_names(getattr(session, "_db_path", ""))
         player = _resolve_player_id(getattr(session, "_db_path", ""))
         for entity_id, kv in sorted(stats.items(), key=lambda item: item[0] != player):
             out.write(f"{names.get(entity_id, entity_id)}:\n")
             for key, value in kv.items():
-                out.write(f"  {key} = {value}\n")
+                if not str(key).startswith("__"):
+                    out.write(f"  {words.get(key, key)} = {words.get(str(value), value)}\n")
         out.flush()
         return "continue"
 
