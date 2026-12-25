@@ -1845,6 +1845,9 @@ textarea {
 }
 .mods-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .mods-detail-header h3 { margin: 0; font-size: 17px; }
+.new-world-page { border: 0; padding: 0; margin: 0; min-width: 0; }
+.new-world-page:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+.new-world-page h3 { margin: 0; }
 .mods-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .mods-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .mods-badge {

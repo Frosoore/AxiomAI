@@ -748,6 +748,31 @@ function showScreen(screenId) {
   document.querySelectorAll('.screen-view').forEach(view => view.classList.toggle('active', view.id === screenId));
 }
 
+// The "Back" button of the browser closes what is open, then goes to the home page. One entry
+// of the history stands for "somewhere else than on the bare home page".
+function setupBackButton() {
+  let ours = false;  // the next step back is made by the page itself
+  const away = () => !!document.querySelector('.modal-overlay.show, .screen-view.active:not(#view-hub)');
+  const sync = () => {
+    const marked = !!(history.state && history.state.away);
+    if (away() && !marked) history.pushState({ away: true }, '');
+    else if (!away() && marked && !ours) { ours = true; history.back(); }
+  };
+  window.addEventListener('popstate', async () => {
+    if (!ours) {
+      if (STATE.closeAsk) STATE.closeAsk(null);
+      else if (document.querySelector('.modal-overlay.show')) {
+        if (!document.getElementById('modal-first-mods').classList.contains('show')) await leaveModal();
+      } else if (away()) await goHome();
+    }
+    ours = false;
+    sync();
+  });
+  const watch = new MutationObserver(sync);
+  document.querySelectorAll('.modal-overlay, .screen-view').forEach(el => watch.observe(el, { attributeFilter: ['class'] }));
+  sync();
+}
+
 // Every way back to the home page. A creator with unsaved work is asked first.
 async function goHome() {
   if (!(await leaveCreator())) return;
@@ -2781,6 +2806,55 @@ async function leaveCreator() {
   return what === 'drop' || saveCreatorChanges();
 }
 
+// ── A new world, one question at a time. Only the name is needed ──
+const newWorldPages = () => [...document.querySelectorAll('.new-world-page')];
+const newWorldStep = () => newWorldPages().findIndex(p => !p.hidden);
+
+function showNewWorldStep(step) {
+  const pages = newWorldPages();
+  pages.forEach((page, i) => { page.hidden = i !== step; });
+  document.getElementById('new-world-step').textContent = tr('new_world_step', { step: step + 1, count: pages.length });
+  document.getElementById('new-world-back').hidden = step === 0;
+  document.getElementById('new-world-next').textContent = tr(step === pages.length - 1 ? 'web_create_world' : 'new_world_next');
+  pages[step].querySelector('input, textarea').focus({ preventScroll: true });
+}
+
+async function createWorld() {
+  const field = (id) => document.getElementById(`new-world-${id}`);
+  const name = field('name').value.trim();
+  const answers = { health: field('health').checked, money: field('money').checked };
+  ['description', 'world', 'place', 'opening', 'person', 'who'].forEach(id => { answers[id] = field(id).value.trim(); });
+  const button = document.getElementById('new-world-next');
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/universes/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, answers })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      await failed(res.status === 409 ? tr('web_world_exists', { name }) : data);
+      if (res.status === 409) showNewWorldStep(0);
+      return;
+    }
+    closeAllModals();
+    await refreshHub();
+    await openCreatorStudio(data.path);
+    if (!answers.opening) {  // still empty: the AI can write the rest
+      document.querySelector('#view-creator [data-target="studio-tab-populate"]').click();
+      const prompt = document.getElementById('pop-prompt');
+      if (!prompt.value) prompt.value = [answers.description, answers.world].filter(Boolean).join('\n');
+      prompt.focus();
+    }
+  } catch (err) {
+    console.error(err);
+    await failed(err);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 // The id of a new thing, made from its name when none is typed ("La Taverne" -> "la_taverne").
 function newId(typed, name, taken, prefix) {
   if (typed) return typed;
@@ -4344,6 +4418,7 @@ document.addEventListener('error', (e) => {
 }, true);
 
 function setupModalHandlers() {
+  setupBackButton();
   document.querySelectorAll('.modal-close').forEach(btn => { btn.onclick = () => closeAllModals(); });
   document.querySelectorAll('.modal-overlay').forEach(overlay => {
     const box = overlay.querySelector('.modal-box');
@@ -4356,7 +4431,7 @@ function setupModalHandlers() {
     }
   });
   // A dialog that holds typed text is not lost by a click beside it.
-  const KEEP = ['modal-settings', 'modal-edit-save', 'modal-edit-message', 'modal-edit-stat', 'modal-ask', 'modal-first-mods', 'modal-mods'];
+  const KEEP = ['modal-settings', 'modal-edit-save', 'modal-edit-message', 'modal-edit-stat', 'modal-ask', 'modal-first-mods', 'modal-mods', 'modal-new-world'];
   window.addEventListener('click', (e) => {
     if (e.target.classList.contains('modal-overlay') && !KEEP.includes(e.target.id)) closeAllModals();
     // Menus: open on click, closed by any other click (a slider or a box of the menu keeps it open)
@@ -4404,7 +4479,7 @@ const modalPicture = (overlay) => JSON.stringify([...overlay.querySelectorAll('i
 // Escape: nothing typed is lost without a question.
 async function leaveModal() {
   const open = document.querySelector('.modal-overlay.show:not(#modal-ask)');
-  const guarded = open && ['modal-edit-message', 'modal-edit-save', 'modal-settings'].includes(open.id);
+  const guarded = open && ['modal-edit-message', 'modal-edit-save', 'modal-settings', 'modal-new-world'].includes(open.id);
   if (guarded && modalPicture(open) !== STATE.modalOpened && !(await uiConfirm(tr('web_drop_typed_q'), tr('web_unsaved_drop')))) return;
   closeAllModals();
 }
@@ -5089,28 +5164,19 @@ function setupUIEventListeners() {
   document.getElementById('files-convert-btn').onclick = convertLegacyUniverse;
 
   // New Universe creation
-  document.getElementById('hub-create-btn').onclick = async () => {
-    const name = await uiPrompt(tr('web_world_name_q'));
-    if (!name) return;
-    try {
-      const res = await fetch('/api/universes/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        await refreshHub();
-        // An empty world cannot be played: one goes straight to writing it.
-        await openCreatorStudio(data.path);
-        document.querySelector('#view-creator [data-target="studio-tab-populate"]').click();
-        document.getElementById('pop-prompt').focus();
-      } else {
-        await failed(res.status === 409 ? tr('web_world_exists', { name }) : data);
-      }
-    } catch(err) {
-      console.error(err);
-    }
+  document.getElementById('hub-create-btn').onclick = () => {
+    const form = document.getElementById('new-world-form');
+    form.reset();
+    document.getElementById('new-world-health').checked = true;
+    showNewWorldStep(0);
+    openModal('modal-new-world');
+  };
+  document.getElementById('new-world-back').onclick = () => showNewWorldStep(newWorldStep() - 1);
+  document.getElementById('new-world-form').onsubmit = (e) => {
+    e.preventDefault();
+    if (!document.getElementById('new-world-name').value.trim()) return showNewWorldStep(0);
+    if (newWorldStep() < newWorldPages().length - 1) showNewWorldStep(newWorldStep() + 1);
+    else createWorld();
   };
 
   // Import .axiom

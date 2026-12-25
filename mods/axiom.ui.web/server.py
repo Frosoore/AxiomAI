@@ -1778,6 +1778,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     return
                 create_universe_db(str(db_path))
                 provision_blank_universe(str(db_path), name)
+                if isinstance(payload.get("answers"), dict):
+                    from workers.new_world import write_start
+                    write_start(str(db_path), payload["answers"])
                 self.send_json({"status": "success", "path": str(db_path)})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
