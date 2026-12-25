@@ -105,6 +105,25 @@ def _kv_write(
     )
 
 
+def _last_played(conn: sqlite3.Connection, save_id: str) -> int:
+    """Last turn written in the file (0 before the first one)."""
+    return int(conn.execute(
+        "SELECT COALESCE(MAX(turn_id), 0) FROM Event_Log WHERE save_id = ?;", (save_id,)
+    ).fetchone()[0])
+
+
+def _check_played(conn: sqlite3.Connection, save_id: str, step: int) -> None:
+    """Refuse a write outside a turn dated after the last played one: it would block or renumber
+    the turns to come (a job that ends after a rewind, or before its own turn is written)."""
+    last = _last_played(conn, save_id)
+    if step > last:
+        raise ValueError(
+            f"Turn {step} is not in this game (last turn: {last}): it is not written yet, or the player "
+            "went back. During a turn, write with the turn context; start a job that writes from "
+            "`turn_ctx.write_batch.post_commit_callbacks`."
+        )
+
+
 def _decode(raw: Any, default: Any) -> Any:
     if raw is None:
         return default
@@ -126,6 +145,11 @@ def _turn_fields(turn_ctx: Any, *, writing: bool = False) -> tuple[str, str, int
     batch = getattr(turn_ctx, "write_batch", None)
     if not writing and step is None:
         step = 0  # only used to write
+    if writing and batch is None and db_path and save_id and getattr(turn_ctx, "intents", None) is not None:
+        raise TypeError(
+            "Nothing can be saved before the turn starts (hook axiom.kernel:collect_intents): "
+            "write in a hook of the turn, such as axiom.step:after_step."
+        )
     if not db_path or not save_id or step is None or (writing and batch is None):
         raise TypeError(
             "ctx.store.get/set/delete take the turn context a hook receives "
@@ -166,7 +190,7 @@ class ModStore:
         """Stage ``key = value`` from this turn's step (committed with the turn). Given the
         session (a button of the interface), the value is written at once, as of the last turn."""
         if _is_session(turn_ctx):
-            self.set_at(turn_ctx.db_path, turn_ctx.save_id, key, value, step=turn_ctx.turn_id)
+            self._write_now(turn_ctx.db_path, turn_ctx.save_id, key, json.dumps(value, ensure_ascii=False), None)
             return
         _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
         batch.stage_kv(self.mod_id, key, json.dumps(value, ensure_ascii=False), step)
@@ -174,7 +198,7 @@ class ModStore:
     def delete(self, turn_ctx: Any, key: str) -> None:
         """Stage the deletion of ``key`` from this turn's step (at once, given the session)."""
         if _is_session(turn_ctx):
-            self.delete_at(turn_ctx.db_path, turn_ctx.save_id, key, step=turn_ctx.turn_id)
+            self._write_now(turn_ctx.db_path, turn_ctx.save_id, key, None, None)
             return
         _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
         batch.stage_kv(self.mod_id, key, None, step)
@@ -244,7 +268,9 @@ class ModStore:
             return []
         return [r[0] for r in rows]
 
-    def _write_now(self, db_path: str, save_id: str, key: str, value_json: str | None, step: int) -> None:
+    def _write_now(self, db_path: str, save_id: str, key: str, value_json: str | None, step: int | None) -> None:
+        """``step=None``: the last step played in the file. A session may be behind it, when the
+        same game is open in another window."""
         from axiom.schema import ensure_mod_kv_table, get_connection
 
         with get_connection(db_path) as conn:  # commits (or rolls back) on exit
@@ -252,4 +278,7 @@ class ModStore:
             # Serialize concurrent out-of-turn writers so SELECT + INSERT cannot collide on PK.
             if not conn.in_transaction:
                 conn.execute("BEGIN IMMEDIATE;")
+            if step is None:
+                step = _last_played(conn, save_id)
+            _check_played(conn, save_id, step)
             _kv_write(conn, save_id, self.mod_id, key, value_json, step)

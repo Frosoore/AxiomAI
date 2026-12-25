@@ -56,7 +56,7 @@ COUNT = {"n": 0}
 
 def after(ctx):
     COUNT["n"] += 1
-    CTX.store.set_at(ctx.db_path, ctx.save_id, "n", COUNT["n"], step=1)
+    CTX.store.set_at(ctx.db_path, ctx.save_id, "n", COUNT["n"], step=0)
 
 def init(ctx):
     global CTX

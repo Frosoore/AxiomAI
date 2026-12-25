@@ -24,7 +24,7 @@ import json
 import re
 from typing import Any, Callable
 
-from axiom.kernel.kv_store import _past_step, _turn_fields
+from axiom.kernel.kv_store import _check_played, _past_step, _turn_fields
 
 _TYPE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
@@ -78,6 +78,8 @@ class ModJournal:
         from axiom.schema import get_connection
 
         with get_connection(db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE;")
+            _check_played(conn, save_id, int(step))
             conn.execute(
                 "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
                 "VALUES (?, ?, ?, ?, ?);",

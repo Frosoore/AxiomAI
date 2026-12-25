@@ -583,14 +583,15 @@ def check_manifest_schema(manifest: ModManifest) -> None:
         )
 
 
-def declare_mod_storage(manifest: ModManifest, root: Path) -> list[Any]:
+def declare_mod_storage(manifest: ModManifest, root: Path, run_code: bool = True) -> list[Any]:
     """Register the save data declared by a mod's `[storage]` (idempotent).
 
     Called for every installed mod, enabled or not: ``step_keyed_table`` data is
     rewound/forked generically, ``custom`` data by the handlers the manifest names
     (``rewind`` / ``fork`` / ``snapshot``). ``events`` / ``versioned_kv`` live in
     kernel tables. A table already registered differently or by another owner is a
-    conflict (ModLoadError, nothing registered for that mod).
+    conflict (ModLoadError, nothing registered for that mod). ``run_code=False`` (safe mode)
+    declares only what needs none of the mod's code: its step-keyed tables still follow rewinds.
     """
     from axiom.storage_registry import (
         StoragePolicy,
@@ -606,7 +607,7 @@ def declare_mod_storage(manifest: ModManifest, root: Path) -> list[Any]:
     try:
         for name, decl in (manifest.storage or {}).items():
             policy = decl["policy"]
-            if policy in ("events", "versioned_kv"):
+            if policy in ("events", "versioned_kv") or (policy == "custom" and not run_code):
                 continue
             if policy == "custom" and not any(
                 h in decl for h in ("rewind", "fork", "snapshot", "state", "load", "diff", "time_provider", "create")
@@ -615,9 +616,9 @@ def declare_mod_storage(manifest: ModManifest, root: Path) -> list[Any]:
             table = decl.get("table") or name
             existing = find_storage_spec(table)
             time_provider = None
-            if "time_provider" in decl:
+            if "time_provider" in decl and run_code:
                 time_provider = _resolve_storage_handler(manifest, root, decl["time_provider"])
-            create_table = _resolve_storage_handler(manifest, root, decl["create"]) if "create" in decl else None
+            create_table = _resolve_storage_handler(manifest, root, decl["create"]) if "create" in decl and run_code else None
             if policy == "step_keyed_table":
                 if existing is not None and existing.owner is None and existing.policy is StoragePolicy.STEP_KEYED \
                         and (existing.step_column or "").lower() == decl["step_column"].lower():
@@ -1027,6 +1028,11 @@ class ModLoadState:
             return True
         return False
 
+    def refresh_settings(self, config: ModSettings) -> None:
+        """Give the running mods the settings just saved by an interface (`ctx.config`)."""
+        for mid, ctx in self.contexts.items():
+            ctx.config.update(config.mod_settings.get(mid, {}))
+
     def _apply_order(self) -> None:
         """Rank hooks, slots and patches after a change of `load_order`."""
         from axiom.kernel.patcher import set_patch_mod_order
@@ -1069,6 +1075,11 @@ class ModLoadState:
         if planned is not None and planned.state == STATE_REJECTED:
             st.state, st.reason = STATE_REJECTED, planned.reason  # a restart would not help
             return "failed"
+
+        if any(st.state == STATE_ACTIVE and plan.statuses[m].state == STATE_REJECTED
+               and not st.manifest.ordering.fallback_for
+               for m, st in self.statuses.items() if m in plan.statuses and st.manifest):
+            return "next_launch"  # it takes the place of a mod in use
 
         # What can start right now, in plan order: idle mods without patches nor raw code
         # whose dependencies run or start too. A mod that crashed waits for the next launch.
@@ -1333,12 +1344,12 @@ def bootstrap_all_mods(
         key=lambda item: (0 if item[0].id in load_rank else 1, load_rank.get(item[0].id, 0), item[0].id),
     )
     for manifest, path in ordered_installed:
-        if is_safe_mode() and path.resolve().parent != get_official_mods_dir():
-            continue  # the recovery mode runs no code of a third-party mod
+        # The recovery mode runs no code of a third-party mod.
+        run_code = not is_safe_mode() or path.resolve().parent == get_official_mods_dir()
         st = plan.statuses.get(manifest.id)
         try:
             root = path if path.is_dir() else _extract_archive(path, manifest)
-            declare_mod_storage(manifest, root)
+            declare_mod_storage(manifest, root, run_code)
         except Exception as err:
             logger.error("Storage of mod '%s' could not be declared: %s", manifest.id, err)
             if st is not None and st.state == STATE_ENABLED:

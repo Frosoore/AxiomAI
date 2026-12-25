@@ -154,3 +154,54 @@ def test_fallback_must_be_provided(tmp_path):
     _mod(tmp_path, "x.bad", '[ordering]\nfallback_for = ["weather"]\n')
     with pytest.raises(ManifestError, match="provides"):
         load_manifest(tmp_path / "x.bad" / "mod.toml")
+
+
+_RIVALS = ('[ordering]\nprovides = ["weather"]\n', '[ordering]\nprovides = ["weather"]\nfallback_for = ["weather"]\nconflicts = ["weather"]\n')
+
+
+def test_turning_everything_on_keeps_the_real_mod(mods_dir):
+    """`a.spare` comes first in the alphabet: it used to replace the real one at the next launch."""
+    from axiom.kernel.loader import enable_mod_hot, set_mod_enabled
+
+    _mod(mods_dir, "x.main", _RIVALS[0])
+    _mod(mods_dir, "a.spare", _RIVALS[1], default=False)
+    config = AppConfig()
+    st = _state(config)
+    set_mod_enabled(config, "a.spare", True)
+    assert enable_mod_hot("a.spare", config, st.registry) == "failed"
+    assert "x.main" in st.get_status("a.spare").reason  # says who is in its place
+    assert _state(config).get_status("x.main").state == STATE_ACTIVE
+
+    # Ranked first by the user, it is their choice: it takes effect at the next launch.
+    order = ["a.spare", "x.main"]
+    st = _state(_off("a.spare"), user_order=order)
+    assert enable_mod_hot("a.spare", AppConfig(mod_settings={"a.spare": {"enabled": True}}), st.registry) == "next_launch"
+    assert st.get_status("x.main").state == STATE_ACTIVE
+    assert _state(config, user_order=order).get_status("a.spare").state == STATE_ACTIVE
+
+
+def test_safe_mode_still_rewinds_the_tables_of_the_mods(tmp_path, monkeypatch):
+    """No code of the mod runs there, but its table must follow: it used to keep turns that no
+    longer exist, and block the game at the next normal launch."""
+    from axiom.storage_registry import find_storage_spec, get_mod_tables
+
+    monkeypatch.setenv("AXIOM_DATA_DIR", str(tmp_path))
+    from axiom.kernel.loader import get_user_mods_dir
+
+    _mod(get_user_mods_dir(), "z.notes",
+         '[storage]\nnotes = { policy = "step_keyed_table", table = "Z_Notes", step_column = "turn_id", '
+         'columns = ["save_id", "turn_id"], create = "main:create" }\n', code='raise RuntimeError("run")\n')
+    set_safe_mode(True)
+    try:
+        _state()
+        assert find_storage_spec("Z_Notes").step_column == "turn_id"
+        assert "Z_Notes" not in get_mod_tables()  # its `create` is code: not run
+    finally:
+        set_safe_mode(False)
+
+
+def test_a_running_mod_reads_the_settings_just_saved(mods_dir):
+    _mod(mods_dir, "x.main")
+    st = _state()
+    st.refresh_settings(AppConfig(mod_settings={"x.main": {"tone": "warm"}}))
+    assert st.contexts["x.main"].config["tone"] == "warm"

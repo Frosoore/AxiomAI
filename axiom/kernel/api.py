@@ -107,8 +107,12 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.turn:llm_backend": ("exclusive", "LLM backend instance or factory."),
     "axiom.providers:drivers": ("collect", "LLM provider drivers."),
     "axiom.world:custom_rules": ("collect", "Extra arbitration rules."),
-    "axiom.ui.qt:sidebar_widget": ("collect", "PySide6 QWidget instance, class or factory (desktop app only)."),
-    "axiom.ui.qt:settings_tab": ("collect", "PySide6 settings tabs (desktop app only)."),
+    "axiom.ui.qt:sidebar_widget": (
+        "collect",
+        "A PySide6 QWidget CLASS, a (title, class) pair or {'title', 'widget': class | 'factory': fn(config)} (desktop "
+        "app only). Never a widget already built in `init`: without the desktop app, Qt stops the whole process.",
+    ),
+    "axiom.ui.qt:settings_tab": ("collect", "Same as `axiom.ui.qt:sidebar_widget`, in the settings window."),
     "axiom.ui.web:side_panel": (
         "collect",
         "{'id', 'title', 'render': fn(session) -> str, 'order'}: a panel of the web page. PLAIN TEXT "
@@ -122,7 +126,7 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.ui.web:action_button": (
         "collect",
         "{'id', 'label', 'on_click': fn(session) -> str | None (message shown), 'order'}: a button of the web page. "
-        "To write data there: `ctx.store.set_at(session.db_path, session.save_id, key, value, step=session.turn_id)`.",
+        "To write data there: `ctx.store.set(session, key, value)`.",
     ),
     "axiom.help_system:contributions": ("collect", "In-app help system contributions."),
 }
