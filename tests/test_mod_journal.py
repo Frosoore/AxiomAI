@@ -98,6 +98,7 @@ def test_rewriting_a_past_turn_reads_the_state_of_that_time(game, journal):
 
 
 def test_names(game, journal):
+    _play(ModJournal("x.y"), game, 1, 1)
     longer = ModJournal("a.b.c")
     longer.register_reducer("n", lambda n, e: n + 1, 0)
     longer.emit_at(*game, "x", step=1)

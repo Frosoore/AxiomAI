@@ -5395,7 +5395,7 @@ async function openCheckpointDialog() {
   // Each turn is known by what the player did.
   const said = {};
   (STATE.activeSession.history || []).forEach(ev => {
-    if (ev.event_type !== 'user_input') return;
+    if (ev.event_type !== 'user_input' || ev.turn_id in said) return;  // the first one: the others come from mods
     const text = (ev.payload && ev.payload.text) || (typeof ev.payload === 'string' ? ev.payload : '');
     said[ev.turn_id] = ev.shortcut ? tr(SHORTCUTS[ev.shortcut]) : text;
   });
@@ -5429,7 +5429,7 @@ async function applyCheckpointRewind() {
 async function undoLastTurn() {
   const turn = STATE.activeSession && STATE.activeSession.turn_id;
   if (!turn) return;
-  const last = (STATE.activeSession.history || []).filter(ev => ev.event_type === 'user_input' && ev.turn_id === turn).pop();
+  const last = (STATE.activeSession.history || []).filter(ev => ev.event_type === 'user_input' && ev.turn_id === turn)[0];  // then those added by mods
   const text = last && last.payload && last.payload.text;
   if (!(await rewindTo(turn - 1, tr('web_undo_q')))) return;
   const input = document.getElementById('chat-input');

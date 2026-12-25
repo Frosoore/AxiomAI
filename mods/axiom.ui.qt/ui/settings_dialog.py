@@ -539,6 +539,10 @@ class SettingsDialog(QDialog):
         try:
             save_config(config)
             self._config = config
+            from axiom.kernel.registry import get_active_registry
+            registry = get_active_registry()
+            if registry is not None and registry.load_state is not None:
+                registry.load_state.refresh_settings(config)
         except Exception as err:
             QMessageBox.critical(self, tr("error"), f"{tr('error')}: {err}")
             return

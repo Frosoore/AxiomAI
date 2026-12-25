@@ -2139,6 +2139,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 cfg = load_config()
                 web.save_settings(str(payload.get("id", "")), dict(payload.get("values") or {}), cfg)
                 save_config(cfg)
+                from axiom.kernel.loader import get_kernel_registry
+                get_kernel_registry().load_state.refresh_settings(cfg)
                 self.send_json({"status": "success"})
             except KeyError:
                 self.send_error_json(404, "Unknown settings tab")

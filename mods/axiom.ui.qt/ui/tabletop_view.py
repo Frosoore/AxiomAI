@@ -1398,7 +1398,8 @@ class TabletopView(HardcoreMixin, QWidget):
             QMessageBox.information(self, tr("rewind"), tr("no_checkpoints"))
             return
 
-        actions = {e.get("turn_id"): (e.get("payload") or {}) for e in self._history
+        # The first action of a turn is the player's; the others come from mods.
+        actions = {e.get("turn_id"): (e.get("payload") or {}) for e in reversed(self._history)
                    if e.get("event_type") == "user_input"}
         labels = {t: str(p.get("text", "")) if isinstance(p, dict) else str(p) for t, p in actions.items()}
         dialog = CheckpointDialog(turn_ids, parent=self, labels=labels)

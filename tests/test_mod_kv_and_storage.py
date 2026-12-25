@@ -31,11 +31,26 @@ from axiom.storage_registry import (
 )
 
 
+def _played(db_file: Path, save_id: str, last: int) -> None:
+    """A game whose turns 1 to ``last`` were played."""
+    with get_connection(str(db_file)) as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO Saves (save_id, player_name, difficulty, last_updated) "
+            "VALUES (?, 'P', 'Normal', '2026');", (save_id,),
+        )
+        for turn in range(1, last + 1):
+            conn.execute(
+                "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                "VALUES (?, ?, 'user_input', 'player', '{}');", (save_id, turn),
+            )
+
+
 def test_mod_kv_crud(tmp_path: Path):
     db_file = tmp_path / "game.db"
     create_universe_db(str(db_file))
     save_id = "s_crud"
 
+    _played(db_file, save_id, 3)
     store = ModStore("community.hunger")
     assert store.get_at(str(db_file), save_id, "hunger") is None
     assert store.get_at(str(db_file), save_id, "hunger", default=100) == 100
@@ -78,6 +93,7 @@ def test_mod_kv_rewind(tmp_path: Path):
         )
 
     store = ModStore("community.hunger")
+    _played(db_file, save_id, 5)
     store.set_at(str(db_file), save_id, "thirst", 100, step=0)
     store.set_at(str(db_file), save_id, "thirst", 80, step=2)
     store.set_at(str(db_file), save_id, "thirst", 50, step=5)
@@ -109,6 +125,7 @@ def test_mod_kv_fork(tmp_path: Path):
             (dst_save_id,),
         )
 
+    _played(db_file, src_save_id, 8)
     store = ModStore("community.reputation")
     store.set_at(str(db_file), src_save_id, "guild_rep", 10, step=1)
     store.set_at(str(db_file), src_save_id, "guild_rep", 25, step=3)
@@ -151,6 +168,7 @@ def _kv_rows(db_file: Path, key: str) -> list[tuple]:
 def test_mod_kv_set_delete_set_same_step(tmp_path: Path):
     db_file = tmp_path / "game.db"
     create_universe_db(str(db_file))
+    _played(db_file, "S", 5)
     store = ModStore("m")
     store.set_at(str(db_file), "S", "k", 1, step=5)
     store.delete_at(str(db_file), "S", "k", step=5)
@@ -162,6 +180,7 @@ def test_mod_kv_set_delete_set_same_step(tmp_path: Path):
 def test_mod_kv_step_is_required_and_never_goes_backwards(tmp_path: Path):
     db_file = tmp_path / "game.db"
     create_universe_db(str(db_file))
+    _played(db_file, "S", 5)
     store = ModStore("m")
     with pytest.raises(TypeError):
         store.set_at(str(db_file), "S", "k", 1)  # no implicit "since the beginning"
@@ -313,15 +332,7 @@ def test_a_click_in_a_window_left_behind_is_written_at_the_last_turn(tmp_path: P
 
     db = str(tmp_path / "game.db")
     create_universe_db(db)
-    with get_connection(db) as conn:
-        conn.execute(
-            "INSERT INTO Saves (save_id, player_name, difficulty, last_updated) VALUES ('s', 'P', 'Normal', '2026');"
-        )
-        for turn in (1, 2, 3):
-            conn.execute(
-                "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
-                "VALUES ('s', ?, 'user_input', 'player', '{}');", (turn,),
-            )
+    _played(tmp_path / "game.db", "s", 3)
     store = ModStore("a.click")
     store.set_at(db, "s", "n", 1, step=3)
     behind = SimpleNamespace(take_turn=lambda _t: None, db_path=db, save_id="s", turn_id=1)
@@ -333,3 +344,32 @@ def test_a_click_in_a_window_left_behind_is_written_at_the_last_turn(tmp_path: P
 
     store.delete(behind, "n")
     assert store.get(behind, "n") is None
+
+
+def test_a_late_write_outside_a_turn_never_blocks_the_game(tmp_path: Path):
+    """A job that ends after a rewind used to write at a turn that no longer exists: every turn
+    to come failed (values) or was renumbered (journal)."""
+    from types import SimpleNamespace
+
+    from axiom.db_helpers import get_max_turn_id
+    from axiom.kernel.journal import ModJournal
+
+    db = str(tmp_path / "game.db")
+    create_universe_db(db)
+    _played(tmp_path / "game.db", "s", 2)
+    store, journal = ModStore("a.slow"), ModJournal("a.slow")
+    for late in (
+        lambda: store.set_at(db, "s", "k", 1, step=6),
+        lambda: store.delete_at(db, "s", "k", step=6),
+        lambda: journal.emit_at(db, "s", "k", step=6),
+    ):
+        with pytest.raises(ValueError, match="went back"):
+            late()
+    assert store.list_keys(db, "s") == [] and get_max_turn_id(db, "s") == 2
+    store.set_at(db, "s", "k", 1, step=2)
+    journal.emit_at(db, "s", "k", step=1)
+
+    # Before the turn starts nothing can be written, and the reason says where to do it.
+    intents = SimpleNamespace(db_path=db, save_id="s", step_id=3, intents={"player": "I go"})
+    with pytest.raises(TypeError, match="after_step"):
+        store.set(intents, "k", 2)

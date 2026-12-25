@@ -49,10 +49,11 @@ class ResolutionReport:
     cycles: list[list[str]] = field(default_factory=list)
 
 
-def _rank_key(user_order: list[str] | None):
+def _rank_key(user_order: list[str] | None, last: frozenset[str] = frozenset()):
+    """Order of the mods: the user's, then alphabetical with those of ``last`` at the end."""
     pref_rank = {mod_id: i for i, mod_id in enumerate(user_order or [])}
     default_rank = len(pref_rank)
-    return lambda n: (pref_rank.get(n, default_rank), n)
+    return lambda n: (pref_rank.get(n, default_rank), n in last, n)
 
 
 def resolve_load_order(
@@ -83,7 +84,9 @@ def resolve_load_order(
     unavailable = dict(unavailable or {})
     all_known_manifests: dict[str, ModManifest] = dict(unavailable_manifests or {})
     all_known_manifests.update(manifests)
-    rank = _rank_key(user_order)
+    # A stand-in (`fallback_for`) never takes the place of the real one unless the user ranked it first.
+    stand_ins = frozenset(mid for mid, m in manifests.items() if m.ordering.fallback_for)
+    rank = _rank_key(user_order, stand_ins)
     active: dict[str, ModManifest] = {}
 
     # 0. Kernel API version (D12)
