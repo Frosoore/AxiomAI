@@ -18,6 +18,9 @@ from PySide6.QtWidgets import (
     QGroupBox, QFormLayout, QLineEdit, QSplitter, QApplication, QTextEdit, QPlainTextEdit
 )
 from core.localization import tr, format_time
+from ..theme import look
+from .advanced_section import AdvancedSection
+from .record_view import Field, RecordView, cell_text
 from .table_context import selected_rows, set_cell_widget
 
 class ScheduledEventsEditorWidget(QWidget):
@@ -36,10 +39,10 @@ class ScheduledEventsEditorWidget(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        splitter = QSplitter(Qt.Vertical)
+        layout.setContentsMargins(0, 0, 0, 0)
 
         # --- Top: Calendar Config ---
-        self._cal_group = QGroupBox("Universe Calendar & Adventure Start")
+        self._cal_group = QWidget()
         cal_layout = QHBoxLayout(self._cal_group)
         
         left_form = QFormLayout()
@@ -102,11 +105,11 @@ class ScheduledEventsEditorWidget(QWidget):
         # --- Bottom: Events Table ---
         bot_widget = QWidget()
         bot_layout = QVBoxLayout(bot_widget)
-        bot_layout.setContentsMargins(0, 10, 0, 0)
+        bot_layout.setContentsMargins(0, 0, 0, 0)
         
         toolbar = QHBoxLayout()
         self._add_btn = QPushButton(f"{tr('add_event')} +")
-        self._add_btn.setStyleSheet("background-color: #27ae60; font-weight: bold;")
+        look(self._add_btn, "primary")
         self._add_btn.setToolTip("Create a new scheduled world event (Enter)")
         self._add_btn.clicked.connect(self._on_add_clicked)
         toolbar.addWidget(self._add_btn)
@@ -136,17 +139,34 @@ class ScheduledEventsEditorWidget(QWidget):
         self._del_btn.clicked.connect(self._on_delete_clicked)
         bot_layout.addWidget(self._del_btn)
 
-        splitter.addWidget(self._cal_group)
-        splitter.addWidget(bot_widget)
-        splitter.setSizes([150, 450])
-        layout.addWidget(splitter)
+        self.view = RecordView(
+            self._table, bot_widget, "tab_events",
+            (Field("name", 3), Field("day", 0, "number"), Field("hour", 1, "number", beside=True),
+             Field("minute", 2, "number", beside=True), Field("web_cr_content", 4, "text")),
+            self._on_add_clicked, self._on_delete_clicked,
+            title=lambda row: cell_text(self._table, row, 3),
+            about=lambda row: cell_text(self._table, row, 4),
+            side=self._when,
+            about_key="web_cr_events_d",
+        )
+        layout.addWidget(self.view, 1)
+        self._calendar_section = AdvancedSection(title_key="web_cr_calendar")
+        self._calendar_section.form.addRow(self._cal_group)
+        layout.addWidget(self._calendar_section)
+
+    def _when(self, row: int) -> str:
+        spins = [self._table.cellWidget(row, column) for column in range(3)]
+        if not all(spins):
+            return ""
+        day, hour, minute = (spin.value() for spin in spins)
+        return f"{tr('day')} {day}, {hour:02d}:{minute:02d}"
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
     def retranslate_ui(self) -> None:
-        self._cal_group.setTitle(tr("calendar_config"))
+        self._calendar_section.retranslate()
         self._mph_label.setText(tr("minutes_per_hour"))
         self._hpd_label.setText(tr("hours_per_day"))
         self._start_day_label.setText(tr("start_day"))
@@ -162,6 +182,7 @@ class ScheduledEventsEditorWidget(QWidget):
             tr("day"), tr("hour"), tr("minute"), 
             tr("title_preview"), tr("description")
         ])
+        self.view.retranslate()
 
     def set_events_and_calendar(self, events: list[dict], meta: dict) -> None:
         """Populate the UI with event and calendar data from Universe_Meta."""

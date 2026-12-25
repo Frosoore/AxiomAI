@@ -40,7 +40,7 @@ class PopulateTabWidget(QWidget):
         layout = QVBoxLayout(self)
         layout.setSpacing(15)
 
-        self._header = QLabel(f"<b>{tr('populate')}</b>")
+        self._header = QLabel(f"<b>{tr('web_cr_ai')}</b>")
         self._header.setStyleSheet("font-size: 18px;")
         layout.addWidget(self._header)
 
@@ -50,14 +50,14 @@ class PopulateTabWidget(QWidget):
 
         self._check_all = QCheckBox(tr("populate_all"))
         self._check_all.setStyleSheet("font-weight: bold;")
-        self._check_meta = QCheckBox(tr("tab_meta"))
+        self._check_meta = QCheckBox(tr("web_cr_basics"))
         self._check_stats = QCheckBox(tr("stats"))
-        self._check_entities = QCheckBox(tr("tab_entities"))
+        self._check_entities = QCheckBox(tr("web_tab_people"))
         self._check_entities.setChecked(True)
         self._check_rules = QCheckBox(tr("tab_rules"))
         self._check_events = QCheckBox(tr("tab_events"))
-        self._check_lore = QCheckBox(tr("tab_lore"))
-        self._check_map = QCheckBox(tr("tab_map"))
+        self._check_lore = QCheckBox(tr("web_cr_lore"))
+        self._check_map = QCheckBox(tr("studio_places"))
         
         # Four per row, so the button below stays on screen.
         for i, box in enumerate((self._check_all, *self._target_boxes())):
@@ -105,22 +105,22 @@ class PopulateTabWidget(QWidget):
         self._warning_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(self._warning_label)
 
-        self._start_btn = QPushButton(f"{tr('start_generation')} ✨")
+        self._start_btn = QPushButton(f"{tr('start_generation')}")
         self._start_btn.setMinimumHeight(50)
         self._start_btn.setStyleSheet("background-color: #89b4fa; color: #11111b; font-weight: bold; font-size: 14px;")
         self._start_btn.clicked.connect(self._on_start_clicked)
         layout.addWidget(self._start_btn)
 
     def retranslate_ui(self) -> None:
-        self._header.setText(f"<b>{tr('populate')}</b>")
+        self._header.setText(f"<b>{tr('web_cr_ai')}</b>")
         self._target_group.setTitle(tr("generation_target"))
-        self._check_meta.setText(tr("tab_meta"))
+        self._check_meta.setText(tr("web_cr_basics"))
         self._check_stats.setText(tr("stats"))
-        self._check_entities.setText(tr("tab_entities"))
+        self._check_entities.setText(tr("web_tab_people"))
         self._check_rules.setText(tr("tab_rules"))
         self._check_events.setText(tr("tab_events"))
-        self._check_lore.setText(tr("tab_lore"))
-        self._check_map.setText(tr("tab_map"))
+        self._check_lore.setText(tr("web_cr_lore"))
+        self._check_map.setText(tr("studio_places"))
         self._check_all.setText(tr("populate_all"))
         
         self._source_group.setTitle(tr("generation_source"))
@@ -129,7 +129,7 @@ class PopulateTabWidget(QWidget):
         
         self._custom_text.setPlaceholderText(tr("populate_example_placeholder"))
         self._warning_label.setText(f"<i>{tr('populate_warning')}</i>")
-        self._start_btn.setText(f"{tr('start_generation')} ✨")
+        self._start_btn.setText(f"{tr('start_generation')}")
         self._preview_check.setText(tr("populate_preview_check"))
 
     @Slot()

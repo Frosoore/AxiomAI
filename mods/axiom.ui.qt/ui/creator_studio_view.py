@@ -2,7 +2,7 @@
 ui/creator_studio_view.py
 
 Creator Studio screen for Axiom AI.
-Provides a spreadsheet-like interface for building universe content.
+The pages are on the left; each one is a list and a form (widgets/record_view.py).
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDoubleSpinBox,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -30,9 +31,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .theme import look
+from .widgets.advanced_section import AdvancedSection
 from .widgets.entity_editor import EntityEditorWidget
 from .widgets.lore_book_editor import LoreBookEditorWidget
 from .widgets.rule_editor import RuleEditorWidget
+from .widgets.side_nav import SideNav
 from .widgets.stat_definition_editor import StatDefinitionEditorWidget
 from .widgets.story_setup_editor import StorySetupEditorWidget
 from .widgets.populate_tab import PopulateTabWidget
@@ -61,6 +65,16 @@ def _service(name: str):
     return get_kernel_registry().get_service(name)
 
 
+# The pages, in the list on the left.
+_PAGES = (
+    ("web_cr_world", ("creator_meta", "creator_map", "creator_lore")),
+    ("studio_people", ("creator_entities",)),
+    ("studio_rules", ("creator_stats", "creator_rules", "creator_events")),
+    ("studio_beginning", ("creator_setup",)),
+    ("mods_group_tools", ("creator_populate", "creator_files")),
+)
+
+
 class CreatorStudioView(QWidget):
     """The universe builder screen."""
 
@@ -86,22 +100,24 @@ class CreatorStudioView(QWidget):
         layout.setSpacing(12)
 
         # Header
-        header = QHBoxLayout()
-        self._universe_label = QLabel(tr("creator_studio"))
-        self._universe_label.setStyleSheet("font-size: 24px; font-weight: bold;")
-        header.addWidget(self._universe_label)
-        header.addStretch()
-
         from .help_bridge import doc, doc_tab, make_help_button
 
-        self._save_btn = doc(QPushButton(f"{tr('save_changes')} (Ctrl+S)"), "creator.save")
-        self._back_btn = doc(QPushButton(tr("hub")), "creator.back")
+        header = QHBoxLayout()
+        self._back_btn = look(doc(QPushButton(f"← {tr('hub')}"), "creator.back"), "small")
+        self._universe_label = look(QLabel(), "title")
+        self._studio_label = look(QLabel(tr("creator_studio")), "muted")
+        header.addWidget(self._back_btn)
+        header.addWidget(self._universe_label)
+        header.addWidget(self._studio_label)
+        header.addStretch()
+
+        self._save_btn = look(doc(QPushButton(tr("save")), "creator.save"), "primary")
+        self._save_btn.setToolTip("Ctrl+S")
         self._check_btn = doc(QPushButton(tr("world_check_btn")), "creator.check")
         self._check_btn.clicked.connect(self._on_check_clicked)
         self._checking = False
         header.addWidget(self._check_btn)
         header.addWidget(self._save_btn)
-        header.addWidget(self._back_btn)
         # Tab-aware: the Information button explains the tab you're on, not the
         # whole Studio (Metadata, Stats, Rules… each have their own page).
         self._help_btn = make_help_button(self.current_doc_page, self)
@@ -110,7 +126,6 @@ class CreatorStudioView(QWidget):
 
         # Tabs
         self._tabs = QTabWidget()
-        self._tabs.setUsesScrollButtons(True)
         self._entity_editor = EntityEditorWidget()
         self._rule_editor = RuleEditorWidget()
         self._stat_editor = StatDefinitionEditorWidget()
@@ -127,10 +142,11 @@ class CreatorStudioView(QWidget):
 
         self._meta_tab = self._build_lore_tab()
         self._tab_specs: list[tuple[QWidget, str, str, str]] = [
-            (self._meta_tab, "tab_meta", "creator.tab_meta", "creator_meta"),
+            (self._meta_tab, "web_cr_basics", "creator.tab_meta", "creator_meta"),
+            (self._map_editor, "studio_places", "creator.tab_map", "creator_map"),
+            (self._lore_book_editor, "web_cr_lore", "creator.tab_lore", "creator_lore"),
+            (self._entity_editor, "web_tab_people", "creator.tab_entities", "creator_entities"),
             (self._stat_editor, "stats", "creator.tab_stats", "creator_stats"),
-            (self._entity_editor, "tab_entities", "creator.tab_entities", "creator_entities"),
-            (self._map_editor, "tab_map", "creator.tab_map", "creator_map"),
             (self._rule_editor, "tab_rules", "creator.tab_rules", "creator_rules"),
         ]
         if self._scheduled_events_editor is not None:
@@ -138,18 +154,20 @@ class CreatorStudioView(QWidget):
                 (self._scheduled_events_editor, "tab_events", "creator.tab_events", "creator_events")
             )
         self._tab_specs.extend([
-            (self._story_setup_editor, "tab_setup", "creator.tab_setup", "creator_setup"),
-            (self._lore_book_editor, "tab_lore", "creator.tab_lore", "creator_lore"),
-            (self._populate_tab, "populate", "creator.tab_populate", "creator_populate"),
+            (self._story_setup_editor, "web_cr_questions", "creator.tab_setup", "creator_setup"),
+            (self._populate_tab, "web_cr_ai", "creator.tab_populate", "creator_populate"),
             (self._files_tab, "tab_files", "creator.tab_files", "creator_files"),  # TICKET-029
         ])
         for idx, (widget, title_key, doc_ref, _page_id) in enumerate(self._tab_specs):
             self._tabs.addTab(widget, tr(title_key))
             doc_tab(self._tabs, idx, doc_ref)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(self._tabs)
-        layout.addWidget(scroll)
+        names = {widget: page_id for widget, _title, _ref, page_id in self._tab_specs}
+        self._nav = doc(SideNav(self._tabs, _PAGES, lambda page: names.get(page, "")), "creator.pages")
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        body.addWidget(self._nav)
+        body.addWidget(self._tabs, 1)
+        layout.addLayout(body, 1)
 
         # Connections
         self._tabs.currentChanged.connect(self._on_tab_changed)
@@ -178,27 +196,36 @@ class CreatorStudioView(QWidget):
             ev_idx = self._tabs.indexOf(self._scheduled_events_editor)
             if ev_idx != -1:
                 self._tabs.setTabVisible(ev_idx, is_mod_usable("axiom.time", cfg))
+                self._nav.sync()
 
     def _setup_shortcuts(self) -> None:
         self._save_shortcut = QShortcut(QKeySequence("Ctrl+S"), self)
         self._save_shortcut.activated.connect(self._on_save_clicked)
         
-        # Tab Navigation (Ctrl+1 to Ctrl+7)
-        for i in range(7):
+        # Page navigation (Ctrl+1 to Ctrl+9)
+        for i in range(9):
             shortcut = QShortcut(QKeySequence(f"Ctrl+{i+1}"), self)
             shortcut.activated.connect(lambda idx=i: self._tabs.setCurrentIndex(idx))
 
     def _build_lore_tab(self) -> QWidget:
         from .help_bridge import doc
 
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
+        inner = QWidget()
+        layout = QVBoxLayout(inner)
+        layout.setContentsMargins(0, 0, 12, 0)
+        layout.setSpacing(14)
+        tab = QScrollArea()
+        tab.setWidgetResizable(True)
+        tab.setFrameShape(QFrame.Shape.NoFrame)
+        tab.setWidget(inner)
+        self._advanced = AdvancedSection()
 
-        self._lore_group = QGroupBox(tr("world_lore"))
+        self._lore_group = QGroupBox(tr("web_cr_world"))
         lore_layout = QVBoxLayout(self._lore_group)
         self._lore_edit = doc(QPlainTextEdit(), "creator_meta.world_lore")
         self._lore_edit.setPlaceholderText(tr("global_lore_placeholder"))
         lore_layout.addWidget(self._lore_edit)
+        self._lore_edit.setMinimumHeight(170)
         layout.addWidget(self._lore_group)
 
         self._desc_group = QGroupBox(tr("universe_description_title"))
@@ -213,7 +240,7 @@ class CreatorStudioView(QWidget):
         prompt_layout = QVBoxLayout(self._prompt_group)
         self._system_prompt_edit = doc(QPlainTextEdit(), "creator_meta.system_prompt")
         self._system_prompt_edit.setPlaceholderText(tr("system_prompt_placeholder"))
-        self._system_prompt_edit.setMinimumHeight(80)
+        self._system_prompt_edit.setMinimumHeight(130)
         prompt_layout.addWidget(self._system_prompt_edit)
         layout.addWidget(self._prompt_group)
 
@@ -221,7 +248,7 @@ class CreatorStudioView(QWidget):
         first_msg_layout = QVBoxLayout(self._first_msg_group)
         self._first_message_edit = doc(QPlainTextEdit(), "creator_meta.first_message")
         self._first_message_edit.setPlaceholderText(tr("first_msg_placeholder"))
-        self._first_message_edit.setMinimumHeight(80)
+        self._first_message_edit.setMinimumHeight(130)
         first_msg_layout.addWidget(self._first_message_edit)
         layout.addWidget(self._first_msg_group)
 
@@ -234,7 +261,7 @@ class CreatorStudioView(QWidget):
         self._belief_missions_edit.setPlaceholderText(tr("belief_missions_placeholder"))
         self._belief_missions_edit.setMinimumHeight(60)
         bm_layout.addWidget(self._belief_missions_edit)
-        layout.addWidget(self._belief_missions_group)
+        self._advanced.form.addRow(self._belief_missions_group)
         # Memory styles drive the axiom.living_memory consolidator: shown with it only.
         self._belief_missions_group.setVisible(_service("living_memory") is not None)
 
@@ -243,20 +270,20 @@ class CreatorStudioView(QWidget):
         self._tension_spin = doc(QDoubleSpinBox(), "creator_meta.tension")
         self._tension_spin.setRange(0.0, 1.0)
         self._tension_spin.setSingleStep(0.05)
-        self._tension_label_row = QLabel(f"{tr('tension')} (0.0-1.0):")
+        self._tension_label_row = QLabel(tr("web_cr_tension_d"))
         tension_form.addRow(self._tension_label_row, self._tension_spin)
 
         self._temp_spin = doc(QDoubleSpinBox(), "creator_meta.llm_temp")
         self._temp_spin.setRange(0.0, 1.0)
         self._temp_spin.setSingleStep(0.05)
         self._temp_label_row = QLabel(tr("llm_temp"))
-        tension_form.addRow(self._temp_label_row, self._temp_spin)
+        self._advanced.form.addRow(self._temp_label_row, self._temp_spin)
 
         self._top_p_spin = doc(QDoubleSpinBox(), "creator_meta.llm_top_p")
         self._top_p_spin.setRange(0.0, 1.0)
         self._top_p_spin.setSingleStep(0.05)
         self._top_p_label_row = QLabel(tr("llm_top_p"))
-        tension_form.addRow(self._top_p_label_row, self._top_p_spin)
+        self._advanced.form.addRow(self._top_p_label_row, self._top_p_spin)
 
         from PySide6.QtWidgets import QComboBox, QCheckBox
         self._verbosity_combo = doc(QComboBox(), "creator_meta.verbosity")
@@ -281,6 +308,7 @@ class CreatorStudioView(QWidget):
         layout.addWidget(self._companion_group)
 
         layout.addWidget(self._tension_group)
+        layout.addWidget(self._advanced)
         layout.addStretch()
         return tab
 
@@ -330,24 +358,27 @@ class CreatorStudioView(QWidget):
         return "creator"
 
     def retranslate_ui(self) -> None:
-        self._universe_label.setText(tr("creator_studio"))
-        self._save_btn.setText(f"{tr('save_changes')} (Ctrl+S)")
+        self._studio_label.setText(tr("creator_studio"))
+        self._save_btn.setText(tr("save"))
         self._check_btn.setText(tr("world_check_btn"))
-        self._back_btn.setText(tr("hub"))
+        self._back_btn.setText(f"← {tr('hub')}")
+        self._advanced.retranslate()
         for widget, title_key, _doc_ref, _page_id in getattr(self, "_tab_specs", []):
             idx = self._tabs.indexOf(widget)
             if idx != -1:
                 self._tabs.setTabText(idx, tr(title_key))
+        self._nav.sync()
+        self._map_editor.retranslate_ui()
         self._files_tab.retranslate_ui()
 
-        self._lore_group.setTitle(tr("world_lore"))
+        self._lore_group.setTitle(tr("web_cr_world"))
         self._desc_group.setTitle(tr("universe_description_title"))
         self._prompt_group.setTitle(tr("sys_prompt_override"))
         self._first_msg_group.setTitle(tr("init_narrative"))
         self._belief_missions_group.setTitle(tr("belief_missions_title"))
         self._belief_missions_edit.setPlaceholderText(tr("belief_missions_placeholder"))
         self._tension_group.setTitle(tr("world_tension_level"))
-        self._tension_label_row.setText(f"{tr('tension')} (0.0-1.0):")
+        self._tension_label_row.setText(tr("web_cr_tension_d"))
         self._temp_label_row.setText(tr("llm_temp"))
         self._top_p_label_row.setText(tr("llm_top_p"))
         self._verbosity_label_row.setText(f"{tr('verbosity')}:")
@@ -554,7 +585,7 @@ class CreatorStudioView(QWidget):
 
     def _on_meta_loaded(self, meta: dict) -> None:
         name = meta.get("universe_name", "Universe")
-        self._universe_label.setText(f"{tr('creator_studio')} - {name}")
+        self._universe_label.setText(name)
         self._lore_edit.setPlainText(meta.get("global_lore", ""))
         self._description_edit.setPlainText(meta.get("universe_description", ""))
         self._system_prompt_edit.setPlainText(meta.get("system_prompt", ""))

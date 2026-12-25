@@ -111,6 +111,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     # "Information" button / F1, which follows the active tab. This is why
     # pressing Information on the Stats tab no longer dumps the whole Studio.
     "creator": (
+        "pages",
         "save",
         "check",
         "back",

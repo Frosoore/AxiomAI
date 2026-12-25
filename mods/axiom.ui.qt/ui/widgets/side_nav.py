@@ -30,6 +30,7 @@ class SideNav(QListWidget):
         look(self, "nav")
         self.setFixedWidth(230)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        look(tabs, "pages")
         tabs.tabBar().hide()
         tabs.currentChanged.connect(self._follow)
         self.currentItemChanged.connect(self._open)
@@ -39,7 +40,8 @@ class SideNav(QListWidget):
         """Read the pages again: a mod added one, or the language changed."""
         self.blockSignals(True)
         self.clear()
-        pages = {self._tab_id(self._tabs.widget(i)): i for i in range(self._tabs.count())}
+        pages = {self._tab_id(self._tabs.widget(i)): i for i in range(self._tabs.count())
+                 if self._tabs.isTabVisible(i)}
         listed = {page for _, ids in self._groups for page in ids}
         for heading, ids in (*self._groups, ("menu_mods", [p for p in pages if p not in listed])):
             found = [pages[p] for p in ids if p in pages and self._matches(self._tabs.widget(pages[p]), pages[p])]

@@ -19,6 +19,7 @@ def _widget(qtbot, n=4):
 
 def test_click_on_type_combo_selects_row_then_delete(qtbot) -> None:
     w = _widget(qtbot)
+    w.view.table_btn.setChecked(True)
     QTest.mouseClick(w._table.cellWidget(2, 1), Qt.LeftButton)
     assert w._table.currentRow() == 2
     w._del_btn.click()

@@ -32,6 +32,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
 )
 from core.localization import tr
+from ..theme import look
+from .record_view import Field, RecordView, cell_text
 from .table_context import selected_rows, set_cell_widget
 
 
@@ -54,21 +56,11 @@ class EntityEditorWidget(QWidget):
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        layout = QHBoxLayout(self)
-        splitter = QSplitter(Qt.Horizontal)
-
         # --- LEFT: ENTITY TABLE ---
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
         
-        header_row = QHBoxLayout()
-        self._header = QLabel(f"<b>{tr('tab_entities')}</b>")
-        header_row.addWidget(self._header)
-        header_row.addStretch()
-        
-        left_layout.addLayout(header_row)
-
         # Input Row (Write before Add)
         input_group = QHBoxLayout()
         self._in_id = QLineEdit()
@@ -87,7 +79,7 @@ class EntityEditorWidget(QWidget):
         self._in_name.returnPressed.connect(self._on_add_clicked)
         
         self._add_btn = QPushButton(f"{tr('add')} +")
-        self._add_btn.setStyleSheet("background-color: #27ae60; font-weight: bold;")
+        look(self._add_btn, "primary")
         self._add_btn.setToolTip("Add this entity to the universe (Enter)")
         self._add_btn.clicked.connect(self._on_add_clicked)
 
@@ -120,9 +112,6 @@ class EntityEditorWidget(QWidget):
         left_layout.addWidget(self._del_btn)
 
         # --- RIGHT: STATS FOR SELECTED ENTITY ---
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        
         self._stats_group = QGroupBox(tr("initial_stats"))
         stats_layout = QVBoxLayout(self._stats_group)
 
@@ -152,20 +141,30 @@ class EntityEditorWidget(QWidget):
         self._add_all_stats_btn.clicked.connect(self._on_add_all_stats)
         self._rem_stat_btn.clicked.connect(self._on_remove_stat_row)
 
-        right_layout.addWidget(self._stats_group)
-        right_layout.addStretch()
-
-        splitter.addWidget(left)
-        splitter.addWidget(right)
-        splitter.setSizes([500, 300])
-        layout.addWidget(splitter)
+        self._stats_table.setMinimumHeight(200)
+        self._stats_table.verticalHeader().hide()
+        self._stats_table.verticalHeader().setDefaultSectionSize(38)
+        self.view = RecordView(
+            self._table, left, "web_tab_people",
+            (Field("name", 2), Field("type", 1, "choice"), Field("description", 3, "text"),
+             Field("studio_code", 0, advanced=True)),
+            self._on_add_clicked, self._on_delete_entity,
+            title=lambda row: cell_text(self._table, row, 2),
+            about=lambda row: cell_text(self._table, row, 3),
+            side=lambda row: cell_text(self._table, row, 1),
+            extra=(self._stats_group,),
+            about_key="web_cr_people_d",
+            wide_form=True,
+        )
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.view)
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
     def retranslate_ui(self) -> None:
-        self._header.setText(f"<b>{tr('tab_entities')}</b>")
         self._add_btn.setText(f"{tr('add')} +")
         self._del_btn.setText(tr("delete"))
         
@@ -206,6 +205,7 @@ class EntityEditorWidget(QWidget):
         self._add_all_stats_btn.setText(f"{tr('bulk_add_stats')}...")
         self._rem_stat_btn.setText(tr("remove_stat"))
         self._stats_table.setHorizontalHeaderLabels([tr("stat_name"), tr("initial_value")])
+        self.view.retranslate()
 
     @Slot(list)
     def populate(self, entities: list[dict]) -> None:

@@ -29,6 +29,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
 )
 from core.localization import tr
+from ..theme import look
+from .record_view import Field, RecordView, cell_text
 from .table_context import selected_rows, set_cell_widget
 
 
@@ -45,14 +47,9 @@ class LoreBookEditorWidget(QWidget):
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-
-        # Header
-        top_row = QHBoxLayout()
-        self._header = QLabel(f"<b>{tr('tab_lore')}</b>")
-        top_row.addWidget(self._header)
-        top_row.addStretch()
-        layout.addLayout(top_row)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
 
         # Input Row (Write before Add)
         input_group = QHBoxLayout()
@@ -73,7 +70,7 @@ class LoreBookEditorWidget(QWidget):
         self._in_name.returnPressed.connect(self._on_add_clicked)
         
         self._add_btn = QPushButton(f"{tr('add')} +")
-        self._add_btn.setStyleSheet("background-color: #27ae60; font-weight: bold;")
+        look(self._add_btn, "primary")
         self._add_btn.setToolTip("Add this entry to the lore book (Enter)")
         self._add_btn.clicked.connect(self._on_add_clicked)
 
@@ -84,9 +81,9 @@ class LoreBookEditorWidget(QWidget):
         layout.addLayout(input_group)
 
         # Lore Table
-        self._table = QTableWidget(0, 3)
+        self._table = QTableWidget(0, 4)
         self._table.setHorizontalHeaderLabels([
-            tr("type"), tr("name"), tr("description")
+            tr("web_cr_category"), tr("name"), tr("web_cr_content"), tr("web_cr_keywords")
         ])
         self._table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self._table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
@@ -106,27 +103,47 @@ class LoreBookEditorWidget(QWidget):
         
         bottom_row.addStretch()
         
-        self._populate_btn = QPushButton(f"{tr('populate')}")
-        self._populate_btn.setToolTip("Use AI to generate lore based on your current universe settings")
+        self._populate_btn = QPushButton(tr("web_cr_ai"))
         self._populate_btn.clicked.connect(lambda: self.populate_requested.emit("lore", None))
-        bottom_row.addWidget(self._populate_btn)
         
         layout.addLayout(bottom_row)
 
         self._del_btn.clicked.connect(self._on_delete_clicked)
+
+        self._new_cat_btn = look(QPushButton(tr("studio_new_category")), "link")
+        self._new_cat_btn.clicked.connect(self._on_add_category)
+        self.view = RecordView(
+            self._table, page, "web_cr_lore",
+            (Field("name", 1), Field("web_cr_category", 0, "choice"), Field("web_cr_content", 2, "text"),
+             Field("web_cr_keywords", 3)),
+            self._on_add_clicked, self._on_delete_clicked,
+            title=lambda row: cell_text(self._table, row, 1),
+            about=lambda row: cell_text(self._table, row, 2),
+            side=lambda row: cell_text(self._table, row, 0),
+            head=(self._populate_btn,),
+            extra=(self._new_cat_btn,),
+            about_key="web_cr_lore_d",
+        )
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.view)
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
     def retranslate_ui(self) -> None:
-        self._header.setText(f"<b>{tr('tab_lore')}</b>")
         self._add_btn.setText(f"{tr('add')} +")
         self._del_btn.setText(tr("delete"))
         self._in_name.setPlaceholderText(tr("name"))
         self._add_cat_btn.setText("+")
         self._add_cat_btn.setToolTip(tr("add_category_tooltip"))
-        self._table.setHorizontalHeaderLabels([tr("type"), tr("name"), tr("description")])
+        self._table.setHorizontalHeaderLabels([
+            tr("web_cr_category"), tr("name"), tr("web_cr_content"), tr("web_cr_keywords")
+        ])
+        self._populate_btn.setText(tr("web_cr_ai"))
+        self._new_cat_btn.setText(tr("studio_new_category"))
+        self.view.retranslate()
 
     def populate(self, entries: list[dict]) -> None:
         """Load lore data into the table."""
@@ -162,7 +179,8 @@ class LoreBookEditorWidget(QWidget):
                 "entry_id": eid,
                 "category": category,
                 "name": name,
-                "content": content
+                "content": content,
+                "keywords": self._table.item(r, 3).text().strip(),
             })
         return data
 
@@ -188,11 +206,12 @@ class LoreBookEditorWidget(QWidget):
         
         self._table.setItem(row, 1, it_name)
         self._table.setItem(row, 2, it_desc)
+        self._table.setItem(row, 3, QTableWidgetItem(str(ent.get("keywords") or "")))
 
     @Slot()
     def _on_add_clicked(self) -> None:
         cat = self._in_category.currentText()
-        name = self._in_name.text().strip() or "(unnamed)"
+        name = self._in_name.text().strip() or tr("studio_new_entry")
         
         new_ent = {
             "entry_id": uuid.uuid4().hex,
@@ -207,13 +226,18 @@ class LoreBookEditorWidget(QWidget):
 
     @Slot()
     def _on_add_category(self) -> None:
-        text, ok = QInputDialog.getText(self, "New Category", "Category Name:")
+        text, ok = QInputDialog.getText(self, tr("studio_new_category"), tr("web_cr_category"))
         if ok and text.strip():
             cat = text.strip()
             if cat not in self._categories:
                 self._categories.append(cat)
                 self._refresh_category_combos()
                 self._in_category.setCurrentText(cat)
+                for row in range(self._table.rowCount()):
+                    self._table.cellWidget(row, 0).addItem(cat)
+            if self._table.currentRow() >= 0:
+                self._table.cellWidget(self._table.currentRow(), 0).setCurrentText(cat)
+                self.view.show_row()
 
     def _refresh_category_combos(self) -> None:
         self._in_category.clear()

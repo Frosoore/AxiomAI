@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
 )
 from core.localization import tr
+from ..theme import look
+from .record_view import Field, RecordView, json_lines, cell_text
 from .table_context import selected_rows, set_cell_widget
 
 
@@ -44,11 +46,9 @@ class StorySetupEditorWidget(QWidget):
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-
-        # Header
-        self._header = QLabel(f"<b>{tr('tab_setup')}</b>")
-        layout.addWidget(self._header)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
 
         # Input Row
         input_group = QHBoxLayout()
@@ -62,10 +62,10 @@ class StorySetupEditorWidget(QWidget):
         self._in_question.setToolTip("The question shown to the player.")
         
         self._in_type = QComboBox()
-        self._in_type.addItems(self._TYPES)
+        self._fill_types(self._in_type)
         
         self._add_btn = QPushButton(f"{tr('add')} +")
-        self._add_btn.setStyleSheet("background-color: #27ae60; font-weight: bold;")
+        look(self._add_btn, "primary")
         self._add_btn.clicked.connect(self._on_add_clicked)
 
         input_group.addWidget(self._in_id, 1)
@@ -91,8 +91,26 @@ class StorySetupEditorWidget(QWidget):
         self._del_btn.clicked.connect(self._on_delete_clicked)
         layout.addWidget(self._del_btn)
 
+        self.view = RecordView(
+            self._table, page, "web_cr_questions",
+            (Field("web_cr_question", 1), Field("type", 2, "choice"), Field("studio_answers", 3, "lines"),
+             Field("max_choices", 4, "number", advanced=True), Field("priority", 5, "number", advanced=True, beside=True),
+             Field("setup_tag_placeholder", 0, advanced=True)),
+            self._on_add_clicked, self._on_delete_clicked,
+            title=lambda row: cell_text(self._table, row, 1) or cell_text(self._table, row, 0),
+            about=lambda row: " · ".join(json_lines(cell_text(self._table, row, 3)).splitlines()),
+            side=lambda row: cell_text(self._table, row, 2),
+            about_key="web_cr_questions_d",
+        )
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.view)
+
+    def _fill_types(self, combo: QComboBox) -> None:
+        for kind, key in zip(self._TYPES, ("web_cr_q_text", "web_cr_q_single", "web_cr_q_multi"), strict=True):
+            combo.addItem(tr(key), kind)
+
     def retranslate_ui(self) -> None:
-        self._header.setText(f"<b>{tr('tab_setup')}</b>")
         self._in_id.setPlaceholderText(tr("setup_tag_placeholder"))
         self._in_question.setPlaceholderText(tr("setup_question_placeholder"))
         self._add_btn.setText(f"{tr('add')} +")
@@ -102,6 +120,10 @@ class StorySetupEditorWidget(QWidget):
             tr("type"), 
             tr("answer_choices"), tr("max_choices"), tr("priority")
         ])
+        for combo in (self._in_type, *(self._table.cellWidget(r, 2) for r in range(self._table.rowCount()))):
+            for i, key in enumerate(("web_cr_q_text", "web_cr_q_single", "web_cr_q_multi")):
+                combo.setItemText(i, tr(key))
+        self.view.retranslate()
 
     @Slot(list)
     def populate(self, setup_data: list[dict]) -> None:
@@ -122,7 +144,7 @@ class StorySetupEditorWidget(QWidget):
             
             # Read from widgets in Type column
             type_w = self._table.cellWidget(r, 2)
-            stype = type_w.currentText() if isinstance(type_w, QComboBox) else "text"
+            stype = type_w.currentData() if isinstance(type_w, QComboBox) else "text"
             
             try:
                 options = json.loads(self._table.item(r, 3).text().strip() or "[]")
@@ -147,12 +169,12 @@ class StorySetupEditorWidget(QWidget):
         self._table.setItem(row, 1, QTableWidgetItem(s.get("question", "")))
         
         type_combo = QComboBox()
-        type_combo.addItems(self._TYPES)
-        type_combo.setCurrentText(s.get("type", "text"))
+        self._fill_types(type_combo)
+        type_combo.setCurrentIndex(max(0, type_combo.findData(s.get("type", "text"))))
         type_combo.currentIndexChanged.connect(lambda _: self.changed.emit())
         set_cell_widget(self._table, row, 2, type_combo)
         
-        self._table.setItem(row, 3, QTableWidgetItem(json.dumps(s.get("options", []))))
+        self._table.setItem(row, 3, QTableWidgetItem(json.dumps(s.get("options", []), ensure_ascii=False)))
         self._table.setItem(row, 4, QTableWidgetItem(str(s.get("max_selections", 1))))
         self._table.setItem(row, 5, QTableWidgetItem(str(s.get("priority", 0))))
 
@@ -163,7 +185,7 @@ class StorySetupEditorWidget(QWidget):
         new_s = {
             "setup_id": sid,
             "question": self._in_question.text().strip(),
-            "type": self._in_type.currentText(),
+            "type": self._in_type.currentData(),
             "options": [],
             "max_selections": 1,
             "priority": 0

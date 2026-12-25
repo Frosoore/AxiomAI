@@ -28,7 +28,12 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
 )
 from core.localization import tr
+from ..theme import look
+from .record_view import Field, RecordView, cell_text
 from .table_context import selected_rows, set_cell_widget
+
+
+_SIGNS = {"<=": "≤", ">=": "≥", "==": "=", "!=": "≠"}
 
 
 def _group_text(block: dict) -> str:
@@ -36,7 +41,32 @@ def _group_text(block: dict) -> str:
     if "clauses" in block:
         joint = f" {str(block.get('operator', 'AND')).upper()} "
         return "(" + joint.join(_group_text(c) for c in block["clauses"]) + ")"
-    return f"{block.get('stat', '')} {block.get('comparator', '==')} {block.get('value', '')}"
+    comparator = str(block.get("comparator", "=="))
+    return f"{block.get('stat', '')} {_SIGNS.get(comparator, comparator)} {block.get('value', '')}"
+
+
+def _amount(action: dict) -> object:
+    """How much, which value or which event: the last cell of an action."""
+    return next((action[k] for k in ("event", "delta", "value") if action.get(k) is not None), "")
+
+
+def _same(text: str, loaded: object) -> object:
+    """What was loaded when nobody changed it (25 stays a number), else the text."""
+    return loaded if loaded is not None and str(loaded) == text else text
+
+
+def _action_text(action: dict) -> str:
+    """`Health −10`, `Mood = calm`."""
+    value = _amount(action)
+    if action.get("type", "stat_change") != "stat_change":
+        if action.get("type") == "trigger_event":
+            return f"{tr('action_trigger_event')} {value}"
+        return f"{action.get('stat', '')} = {value}"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return f"{action.get('stat', '')} {value}"
+    return f"{action.get('stat', '')} {'−' if number < 0 else '+'}{abs(number):g}"
 
 
 class RuleEditorWidget(QWidget):
@@ -53,14 +83,13 @@ class RuleEditorWidget(QWidget):
         self._rules_data: list[dict] = []
         self._stat_defs: list[dict] = []
         self._selected_row: int = -1
+        self._loading = False  # the two small tables are being filled
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-
-        # Header
-        self._header = QLabel(f"<b>{tr('tab_rules')}</b>")
-        layout.addWidget(self._header)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
 
         # Input Row (Write before Add)
         input_group = QHBoxLayout()
@@ -79,7 +108,7 @@ class RuleEditorWidget(QWidget):
         self._in_target.returnPressed.connect(self._on_add_clicked)
         
         self._add_btn = QPushButton(f"{tr('add')} +")
-        self._add_btn.setStyleSheet("background-color: #27ae60; font-weight: bold;")
+        look(self._add_btn, "primary")
         self._add_btn.setToolTip("Add this rule to the universe (Enter)")
         self._add_btn.clicked.connect(self._on_add_clicked)
 
@@ -104,17 +133,13 @@ class RuleEditorWidget(QWidget):
         self._table.itemChanged.connect(self._on_item_changed)
         layout.addWidget(self._table, 2) # Give more space to main table
 
-        # Bottom Panels: Conditions and Actions
-        bottom_layout = QHBoxLayout()
-        
         # --- Conditions ---
-        self._cond_group = QGroupBox(tr("conditions"))
+        self._cond_group = QGroupBox(tr("web_cr_if"))
         cond_layout = QVBoxLayout(self._cond_group)
         
         op_row = QHBoxLayout()
-        op_row.addWidget(QLabel(tr("operator")))
         self._operator_combo = QComboBox()
-        self._operator_combo.addItems([tr("and"), tr("or")])
+        self._operator_combo.addItems([tr("studio_all_of"), tr("studio_one_of")])
         self._operator_combo.currentIndexChanged.connect(lambda _: self.changed.emit())
         op_row.addWidget(self._operator_combo)
         op_row.addStretch()
@@ -136,10 +161,9 @@ class RuleEditorWidget(QWidget):
         self._add_cond_btn.clicked.connect(self._on_add_cond_row)
         self._rem_cond_btn.clicked.connect(self._on_rem_cond_row)
         
-        bottom_layout.addWidget(self._cond_group)
 
         # --- Actions ---
-        self._act_group = QGroupBox(tr("actions"))
+        self._act_group = QGroupBox(tr("web_cr_then"))
         act_layout = QVBoxLayout(self._act_group)
         
         self._act_table = QTableWidget(0, 4)
@@ -158,9 +182,6 @@ class RuleEditorWidget(QWidget):
         self._add_act_btn.clicked.connect(self._on_add_act_row)
         self._rem_act_btn.clicked.connect(self._on_rem_act_row)
         
-        bottom_layout.addWidget(self._act_group)
-        
-        layout.addLayout(bottom_layout, 3)
 
         # Global delete
         self._del_rule_btn = QPushButton(tr("delete"))
@@ -168,12 +189,53 @@ class RuleEditorWidget(QWidget):
         self._del_rule_btn.clicked.connect(self._on_delete_rule)
         layout.addWidget(self._del_rule_btn)
 
+        for table in (self._cond_table, self._act_table):
+            table.setMinimumHeight(150)
+            table.verticalHeader().hide()
+            table.verticalHeader().setDefaultSectionSize(38)
+            table.itemChanged.connect(self._on_part_changed)
+        self.changed.connect(self._tell_rule)
+        self.view = RecordView(
+            self._table, page, "tab_rules",
+            (Field("name", 0), Field("target", 2, advanced=True),
+             Field("priority", 1, "number", advanced=True, beside=True)),
+            self._on_add_clicked, self._on_delete_rule,
+            title=lambda row: cell_text(self._table, row, 0),
+            about=self.sentence,
+            extra=(self._cond_group, self._act_group),
+            about_key="web_cr_rules_d",
+            wide_form=True,
+        )
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.view)
+
+    def sentence(self, row: int) -> str:
+        """The rule in words: "IF Air ≤ 0, THEN Health −10"."""
+        if not 0 <= row < len(self._rules_data):
+            return ""
+        rule = self._rules_data[row]
+        conditions = rule.get("conditions") or {}
+        if isinstance(conditions, list):
+            conditions = {"clauses": conditions}
+        joint = f" {tr('or' if str(conditions.get('operator', 'AND')).upper() == 'OR' else 'and')} "
+        when = joint.join(_group_text(c) for c in conditions.get("clauses", []))
+        then = ", ".join(_action_text(a) for a in rule.get("actions") or [])
+        return f"{tr('web_cr_if')} {when or '…'}, {tr('web_cr_then')} {then or '…'}"
+
+    def _on_part_changed(self, _item: QTableWidgetItem) -> None:
+        if not self._loading:
+            self.changed.emit()
+
+    def _tell_rule(self) -> None:
+        self._sync_subtables_from_ui()
+        self.view.refresh()
+
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
     def retranslate_ui(self) -> None:
-        self._header.setText(f"<b>{tr('tab_rules')}</b>")
         self._add_btn.setText(f"{tr('add')} +")
         self._del_rule_btn.setText(tr("delete"))
         
@@ -181,8 +243,11 @@ class RuleEditorWidget(QWidget):
         self._in_target.setPlaceholderText(tr("placeholder_target"))
         
         self._table.setHorizontalHeaderLabels([tr("rule_id"), tr("priority"), tr("target")])
-        self._cond_group.setTitle(tr("conditions"))
-        self._act_group.setTitle(tr("actions"))
+        self._cond_group.setTitle(tr("web_cr_if"))
+        self._act_group.setTitle(tr("web_cr_then"))
+        for i, key in enumerate(("studio_all_of", "studio_one_of")):
+            self._operator_combo.setItemText(i, tr(key))
+        self.view.retranslate()
         self._add_cond_btn.setText(f"{tr('add_condition')} +")
         self._add_act_btn.setText(f"{tr('add_action')} +")
         self._rem_cond_btn.setText(tr("remove"))
@@ -256,6 +321,13 @@ class RuleEditorWidget(QWidget):
     @Slot()
     def _on_row_selected(self) -> None:
         self._sync_subtables_from_ui()
+        self._loading = True
+        try:
+            self._fill_subtables()
+        finally:
+            self._loading = False
+
+    def _fill_subtables(self) -> None:
         row = self._table.currentRow()
         self._selected_row = row
         
@@ -311,6 +383,7 @@ class RuleEditorWidget(QWidget):
         
         # Value
         it_val = QTableWidgetItem(str(clause.get("value", "")))
+        it_val.setData(Qt.UserRole, clause.get("value"))
         self._cond_table.setItem(r, 2, it_val)
 
     def _add_act_table_row(self, action: dict) -> None:
@@ -336,11 +409,14 @@ class RuleEditorWidget(QWidget):
         if val_stat and val_stat not in stat_names: stat_names.insert(0, val_stat)
         stat_combo.addItems(stat_names)
         stat_combo.setCurrentText(val_stat)
+        if action.get("type") == "trigger_event" and not val_stat:
+            stat_combo.setCurrentIndex(-1)
         set_cell_widget(self._act_table, r, 2, stat_combo)
         stat_combo.currentTextChanged.connect(lambda _: self.changed.emit())
         
         # Value
-        it_val = QTableWidgetItem(str(action.get("delta", action.get("value", ""))))
+        it_val = QTableWidgetItem(str(_amount(action)))
+        it_val.setData(Qt.UserRole, dict(action))
         self._act_table.setItem(r, 3, it_val)
 
     def _sync_subtables_from_ui(self) -> None:
@@ -363,7 +439,7 @@ class RuleEditorWidget(QWidget):
                 clauses.append({
                     "stat": stat_w.currentText(),
                     "comparator": comp_w.currentText(),
-                    "value": val_it.text().strip()
+                    "value": _same(val_it.text().strip(), val_it.data(Qt.UserRole)),
                 })
         
         # Actions
@@ -376,14 +452,21 @@ class RuleEditorWidget(QWidget):
             
             if isinstance(type_w, QComboBox) and target_it and isinstance(stat_w, QComboBox) and val_it:
                 atype = type_w.currentData()
-                act = {
-                    "type": atype,
-                    "target": target_it.text().strip(),
-                    "stat": stat_w.currentText()
-                }
-                v = val_it.text().strip()
-                if atype == "stat_change": act["delta"] = float(v) if v else 0.0
-                else: act["value"] = v
+                loaded = val_it.data(Qt.UserRole) or {}
+                known = ("type", "target", "stat", "delta", "value", "event")
+                act = {k: v for k, v in loaded.items() if k not in known}
+                act["type"] = atype
+                for key, text in (("target", target_it.text().strip()), ("stat", stat_w.currentText())):
+                    if text or key in loaded or not loaded:
+                        act[key] = text
+                v = _same(val_it.text().strip(), _amount(loaded))
+                if atype == "stat_change":
+                    try:
+                        act["delta"] = v if isinstance(v, int | float) else float(v or 0)
+                    except ValueError:
+                        act["delta"] = 0.0
+                else:
+                    act["event" if atype == "trigger_event" else "value"] = v
                 actions.append(act)
                 
         self._rules_data[self._selected_row]["conditions"] = {
@@ -394,7 +477,9 @@ class RuleEditorWidget(QWidget):
 
     @Slot()
     def _on_add_cond_row(self) -> None:
+        self._loading = True
         self._add_cond_table_row({})
+        self._loading = False
         self.changed.emit()
 
     @Slot()
@@ -405,7 +490,9 @@ class RuleEditorWidget(QWidget):
 
     @Slot()
     def _on_add_act_row(self) -> None:
+        self._loading = True
         self._add_act_table_row({})
+        self._loading = False
         self.changed.emit()
 
     @Slot()

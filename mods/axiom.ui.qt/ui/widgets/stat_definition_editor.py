@@ -29,12 +29,22 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
 )
 from core.localization import tr
+from ..theme import look
+from .record_view import Field, RecordView, cell_text
 from .table_context import selected_rows, set_cell_widget
 
 try:
     from axiom.presets import STAT_PRESETS
 except ImportError:
     STAT_PRESETS = {}
+
+
+def _number(text: str) -> int | float | str:
+    try:
+        value = float(text.replace(",", "."))
+    except ValueError:
+        return text
+    return int(value) if value.is_integer() else value
 
 
 class StatDefinitionEditorWidget(QWidget):
@@ -47,22 +57,15 @@ class StatDefinitionEditorWidget(QWidget):
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-
-        # Header & Presets
-        top_row = QHBoxLayout()
-        self._header = QLabel(f"<b>{tr('stats')}</b>")
-        top_row.addWidget(self._header)
-        top_row.addStretch()
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
 
         self._preset_combo = QComboBox()
         self._preset_combo.addItems(list(STAT_PRESETS.keys()))
         self._preset_btn = QPushButton(tr("apply_preset"))
         self._preset_btn.setToolTip(tr("apply_preset_tooltip"))
-        top_row.addWidget(self._preset_combo)
-        top_row.addWidget(self._preset_btn)
         self._preset_btn.clicked.connect(self._on_apply_preset)
-        layout.addLayout(top_row)
 
         # Input Row (Write before Add)
         input_group = QHBoxLayout()
@@ -77,12 +80,12 @@ class StatDefinitionEditorWidget(QWidget):
         self._name_input.returnPressed.connect(self._on_add_clicked)
 
         self._type_combo = QComboBox()
-        self._type_combo.addItem(tr("numeric"), "numeric")
-        self._type_combo.addItem(tr("categorical"), "categorical")
+        self._type_combo.addItem(tr("web_cr_number"), "numeric")
+        self._type_combo.addItem(tr("web_cr_word"), "categorical")
         self._type_combo.setToolTip("Numeric (0-100) or Categorical (List of options)")
         
         self._add_btn = QPushButton(f"{tr('add')} +")
-        self._add_btn.setStyleSheet("background-color: #27ae60; font-weight: bold;")
+        look(self._add_btn, "primary")
         self._add_btn.setToolTip("Add this stat definition to the universe (Enter)")
         
         input_group.addWidget(self._id_input, 2)
@@ -119,6 +122,111 @@ class StatDefinitionEditorWidget(QWidget):
 
         self._del_btn.clicked.connect(self._on_delete_stat)
 
+        # What the table writes as "min:0, max:100" or "calm, afraid".
+        self._scale = QWidget()
+        scale = QVBoxLayout(self._scale)
+        scale.setContentsMargins(0, 0, 0, 0)
+        self._choices_label, self._choices = QLabel(), QLineEdit()
+        self._choices.textEdited.connect(lambda text: self._write_scale(text))
+        scale.addWidget(self._choices_label)
+        scale.addWidget(self._choices)
+        numbers = QHBoxLayout()
+        self._bounds: dict[str, tuple[QLabel, QLineEdit]] = {}
+        for name in ("min", "max", "start"):
+            label, edit = QLabel(), QLineEdit()
+            edit.textEdited.connect(lambda _text: self._write_scale())
+            box = QVBoxLayout()
+            box.setSpacing(4)
+            box.addWidget(label)
+            box.addWidget(edit)
+            numbers.addLayout(box)
+            self._bounds[name] = (label, edit)
+        scale.addLayout(numbers)
+
+        self.view = RecordView(
+            self._table, page, "stats",
+            (Field("name", 1), Field("web_cr_desc", 3, "text"), Field("studio_counted", 2, "choice"),
+             Field("studio_code", 0, advanced=True)),
+            self._on_add_clicked, self._on_delete_stat,
+            title=lambda row: cell_text(self._table, row, 1),
+            about=lambda row: cell_text(self._table, row, 3),
+            side=self._scale_text,
+            head=(self._preset_combo, self._preset_btn),
+            extra=(self._scale,),
+            about_key="web_cr_stats_d",
+        )
+        self.view.shown.connect(self._show_scale)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.view)
+        self._translate_scale()
+        self._show_scale(-1)
+
+    def _translate_scale(self) -> None:
+        self._choices_label.setText(tr("web_cr_choices"))
+        for name, key in (("min", "studio_from"), ("max", "studio_to"), ("start", "studio_at_start")):
+            self._bounds[name][0].setText(tr(key))
+
+    def _parameters(self, row: int) -> tuple[bool, dict]:
+        """(a number?, its parameters as the cells hold them)."""
+        combo, first = self._table.cellWidget(row, 2), self._table.item(row, 0)
+        numeric = not isinstance(combo, QComboBox) or combo.currentData() == "numeric"
+        params = dict((first.data(Qt.UserRole) if first else None) or {})
+        text = cell_text(self._table, row, 4)
+        if numeric:
+            shown = dict(part.split(":", 1) for part in text.split(",") if ":" in part)
+            params.update({k: "" for k in ("min", "max")}, **{k.strip(): v.strip() for k, v in shown.items()})
+        return numeric, params
+
+    def _scale_text(self, row: int) -> str:
+        if not isinstance(self._table.cellWidget(row, 2), QComboBox):
+            return ""
+        numeric, params = self._parameters(row)
+        if numeric:
+            low, high = params.get("min", ""), params.get("max", "")
+            return tr("studio_range", low=low, high=high) if low != "" and high != "" else tr("web_cr_number")
+        count = len([o for o in cell_text(self._table, row, 4).split(",") if o.strip()])
+        return tr("studio_choices", count=count) if count else tr("web_cr_q_text")
+
+    def _show_scale(self, row: int) -> None:
+        self._scale.setVisible(row >= 0)
+        if row < 0:
+            return
+        numeric, params = self._parameters(row)
+        self._choices_label.setVisible(not numeric)
+        self._choices.setVisible(not numeric)
+        for name in ("min", "max"):
+            for widget in self._bounds[name]:
+                widget.setVisible(numeric)
+        values = {name: str(params.get(name, "")) for name in self._bounds}
+        for name, (_label, edit) in self._bounds.items():
+            if edit.text() != values[name]:
+                edit.setText(values[name])
+        text = cell_text(self._table, row, 4)
+        if self._choices.text() != text:
+            self._choices.setText(text)
+
+    def _write_scale(self, choices: str | None = None) -> None:
+        row = self._table.currentRow()
+        if row < 0:
+            return
+        numeric, _params = self._parameters(row)
+        first, cell = self._table.item(row, 0), self._table.item(row, 4)
+        loaded = dict(first.data(Qt.UserRole) or {})
+        start = self._bounds["start"][1].text().strip()
+        if start:
+            loaded["start"] = _number(start) if numeric else start
+        else:
+            loaded.pop("start", None)
+        self._table.clearSelection()
+        first.setData(Qt.UserRole, loaded)
+        if numeric:
+            bounds = {n: self._bounds[n][1].text().strip().replace(",", ".") for n in ("min", "max")}
+            choices = ", ".join(f"{n}:{v}" for n, v in bounds.items() if v)
+        if choices is not None:
+            cell.setText(choices)
+        self.view.refresh()
+
     @Slot(list)
     def populate(self, stats: list[dict]) -> None:
         """Populate the table from a list of stat definitions."""
@@ -148,7 +256,7 @@ class StatDefinitionEditorWidget(QWidget):
             else:
                 item_type = self._table.item(row, 2)
                 vtype_display = item_type.text().strip() if item_type else ""
-                vtype = "numeric" if vtype_display == tr("numeric") else "categorical"
+                vtype = "numeric" if vtype_display == tr("web_cr_number") else "categorical"
             
             # The cell only shows the bounds or the options: the other settings (start value,
             # temporary stat...) are kept as loaded.
@@ -181,9 +289,9 @@ class StatDefinitionEditorWidget(QWidget):
 
     def retranslate_ui(self) -> None:
         """Refresh all UI text for the current language."""
-        self._header.setText(f"<b>{tr('stats')}</b>")
         self._add_btn.setText(f"{tr('add')} +")
         self._del_btn.setText(tr("delete"))
+        self._translate_scale()
         self._preset_btn.setText(tr("apply_preset"))
         
         self._id_input.setPlaceholderText(f"{tr('stat')} ID")
@@ -193,8 +301,8 @@ class StatDefinitionEditorWidget(QWidget):
         current_in = self._type_combo.currentData() or ("numeric" if self._type_combo.currentIndex() == 0 else "categorical")
         self._type_combo.blockSignals(True)
         self._type_combo.clear()
-        self._type_combo.addItem(tr("numeric"), "numeric")
-        self._type_combo.addItem(tr("categorical"), "categorical")
+        self._type_combo.addItem(tr("web_cr_number"), "numeric")
+        self._type_combo.addItem(tr("web_cr_word"), "categorical")
         idx = self._type_combo.findData(current_in)
         if idx >= 0:
             self._type_combo.setCurrentIndex(idx)
@@ -207,8 +315,8 @@ class StatDefinitionEditorWidget(QWidget):
                 cur_data = w.currentData()
                 w.blockSignals(True)
                 w.clear()
-                w.addItem(tr("numeric"), "numeric")
-                w.addItem(tr("categorical"), "categorical")
+                w.addItem(tr("web_cr_number"), "numeric")
+                w.addItem(tr("web_cr_word"), "categorical")
                 c_idx = w.findData(cur_data)
                 if c_idx >= 0:
                     w.setCurrentIndex(c_idx)
@@ -217,6 +325,7 @@ class StatDefinitionEditorWidget(QWidget):
         self._table.setHorizontalHeaderLabels([
             tr("id"), tr("name"), tr("type"), tr("description"), tr("options")
         ])
+        self.view.retranslate()
 
     def _add_row(self, stat: dict | None = None) -> None:
         row = self._table.rowCount()
@@ -238,8 +347,8 @@ class StatDefinitionEditorWidget(QWidget):
         
         vtype = stat.get("value_type", "numeric")
         type_combo = QComboBox()
-        type_combo.addItem(tr("numeric"), "numeric")
-        type_combo.addItem(tr("categorical"), "categorical")
+        type_combo.addItem(tr("web_cr_number"), "numeric")
+        type_combo.addItem(tr("web_cr_word"), "categorical")
         idx = type_combo.findData(vtype)
         if idx >= 0:
             type_combo.setCurrentIndex(idx)

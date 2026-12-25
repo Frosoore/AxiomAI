@@ -14,6 +14,7 @@ import uuid
 from PySide6.QtCore import Qt, QPointF, Signal, Slot, QRectF
 from PySide6.QtGui import QBrush, QColor, QPen, QPainter, QStandardItemModel, QStandardItem
 from PySide6.QtWidgets import (
+    QComboBox,
     QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsLineItem,
@@ -28,8 +29,10 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QDialogButtonBox,
     QLabel,
+    QLineEdit,
     QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QSplitter,
     QTreeView,
@@ -38,6 +41,8 @@ from PySide6.QtWidgets import (
 )
 
 from core.localization import tr
+
+from ..theme import look
 
 SCALES = ["universe", "galaxy", "world", "country", "zone", "city", "district", "building", "room", "poi"]
 
@@ -171,7 +176,7 @@ class ScientificDistanceEntryDialog(QDialog):
     def _update_preview(self):
         try:
             val = self.base_spin.value() * (10 ** self.exp_spin.value())
-            self.preview.setText(f"Result: {val:,} km")
+            self.preview.setText(f"= {val:,} km")
         except OverflowError:
             self.preview.setText("Result: Too Large!")
 
@@ -194,11 +199,21 @@ class MapEditorWidget(QWidget):
         self._locations: list[dict] = []
         self._connections: list[dict] = []
         self._selected_parent_id: str | None = None
+        self._filling = False
         
         self._setup_ui()
 
     def _setup_ui(self):
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        head = QHBoxLayout()
+        self._title_label = look(QLabel(), "heading")
+        head.addWidget(self._title_label)
+        head.addStretch()
+        layout.addLayout(head)
+        self._about_label = look(QLabel(), "muted")
+        self._about_label.setWordWrap(True)
+        layout.addWidget(self._about_label)
         
         splitter = QSplitter(Qt.Horizontal)
         
@@ -206,22 +221,33 @@ class MapEditorWidget(QWidget):
         left_widget = QWidget()
         left_layout = QVBoxLayout(left_widget)
         
-        header = QHBoxLayout()
-        self._hierarchy_label = QLabel(tr("hierarchy"))
-        header.addWidget(self._hierarchy_label)
-        
-        self._add_root_btn = QPushButton("+")
-        self._add_root_btn.setToolTip(tr("add_location"))
-        self._add_root_btn.setFixedWidth(40)
-        self._add_root_btn.setStyleSheet("font-weight: bold; font-size: 14px;")
-        header.addWidget(self._add_root_btn)
-        left_layout.addLayout(header)
-        
         self._tree = QTreeView()
         self._tree_model = QStandardItemModel()
         self._tree_model.setHorizontalHeaderLabels([tr("name"), tr("map_scale")])
         self._tree.setModel(self._tree_model)
-        left_layout.addWidget(self._tree)
+        self._tree.setHeaderHidden(True)
+        left_layout.addWidget(self._tree, 1)
+
+        # The chosen place, to read and correct without a dialog.
+        self._place = QWidget()
+        place = QVBoxLayout(self._place)
+        place.setContentsMargins(0, 8, 0, 0)
+        self._place_labels = {key: QLabel() for key in ("name", "map_scale", "description")}
+        self._place_name, self._place_scale, self._place_text = QLineEdit(), QComboBox(), QPlainTextEdit()
+        self._place_text.setTabChangesFocus(True)
+        self._place_text.setMaximumHeight(110)
+        for scale in SCALES:
+            self._place_scale.addItem(tr(f"scale_{scale}"), scale)
+        for key, widget in zip(self._place_labels, (self._place_name, self._place_scale, self._place_text), strict=True):
+            place.addWidget(self._place_labels[key])
+            place.addWidget(widget)
+        self._place_name.textEdited.connect(lambda text: self._write_place("name", text))
+        self._place_scale.activated.connect(lambda _i: self._write_place("scale", self._place_scale.currentData()))
+        self._place_text.textChanged.connect(lambda: self._write_place("description", self._place_text.toPlainText()))
+        self._delete_btn = look(QPushButton(), "danger")
+        self._delete_btn.clicked.connect(lambda: self._delete_location(self._selected_parent_id))
+        place.addWidget(self._delete_btn, 0, Qt.AlignLeft)
+        left_layout.addWidget(self._place)
         
         splitter.addWidget(left_widget)
         
@@ -230,18 +256,17 @@ class MapEditorWidget(QWidget):
         right_layout = QVBoxLayout(right_widget)
         
         toolbar = QHBoxLayout()
-        self._path_label = QLabel(f"{tr('editing_map_of')}: [Root]")
+        self._path_label = look(QLabel(), "muted")
         toolbar.addWidget(self._path_label, 1)
         
-        self._connect_btn = QPushButton(f"🔗 {tr('add_connection')}")
-        self._connect_btn.setToolTip("Connect two selected nodes (Shortcut: C)")
+        self._connect_btn = QPushButton()
         self._connect_btn.clicked.connect(self._add_connection)
-        toolbar.addWidget(self._connect_btn)
         
-        self._populate_btn = QPushButton(f"✨ {tr('populate')}")
-        self._populate_btn.setToolTip("Automatically generate locations and connections via AI")
+        self._populate_btn = QPushButton()
         self._populate_btn.clicked.connect(self._on_populate_clicked)
-        toolbar.addWidget(self._populate_btn)
+        self._add_root_btn = look(QPushButton(), "primary")
+        for button in (self._populate_btn, self._connect_btn, self._add_root_btn):
+            head.addWidget(button)
         
         right_layout.addLayout(toolbar)
         
@@ -255,7 +280,7 @@ class MapEditorWidget(QWidget):
         splitter.addWidget(right_widget)
         splitter.setStretchFactor(1, 3)
         splitter.setSizes([340, 660])
-        layout.addWidget(splitter)
+        layout.addWidget(splitter, 1)
         
         # Connections
         self._tree.selectionModel().selectionChanged.connect(self._on_tree_selection_changed)
@@ -270,6 +295,40 @@ class MapEditorWidget(QWidget):
         # Context Menu for Tree
         self._tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self._tree.customContextMenuRequested.connect(self._show_tree_context_menu)
+        self.retranslate_ui()
+        self._show_place()
+
+    def _show_place(self) -> None:
+        """Fill the form under the tree with the chosen place."""
+        place = next((p for p in self._locations if p["location_id"] == self._selected_parent_id), None)
+        self._place.setVisible(place is not None)
+        self._filling = True
+        if place is not None:
+            self._place_name.setText(place["name"])
+            self._place_scale.setCurrentIndex(self._place_scale.findData(place["scale"]))
+            self._place_text.setPlainText(place.get("description") or "")
+        self._filling = False
+
+    def _write_place(self, key: str, value: str) -> None:
+        place = next((p for p in self._locations if p["location_id"] == self._selected_parent_id), None)
+        if self._filling or place is None or place.get(key) == value:
+            return
+        place[key] = value
+        index = self._tree.currentIndex().siblingAtColumn(0)
+        self._tree_model.blockSignals(True)
+        if key == "name":
+            self._tree_model.itemFromIndex(index).setText(value)
+        elif key == "scale":
+            self._tree_model.itemFromIndex(index.siblingAtColumn(1)).setText(tr(f"scale_{value}"))
+        self._tree_model.blockSignals(False)
+        self._tree.viewport().update()
+        if key == "name":
+            self._tell_path()
+        self.data_changed.emit()
+
+    def _tell_path(self) -> None:
+        name = self._get_location_name(self._selected_parent_id)
+        self._path_label.setText(tr("studio_inside", place=name) if name else tr("studio_outside"))
 
     # ------------------------------------------------------------------
     # Data Population
@@ -351,7 +410,8 @@ class MapEditorWidget(QWidget):
     def _refresh_scene(self):
         self._store_positions()
         self._scene.clear()
-        self._path_label.setText(f"{tr('editing_map_of')}: " + (self._get_location_name(self._selected_parent_id) or "[Root]"))
+        self._tell_path()
+        self._show_place()
         
         # Find locations belonging to this parent
         filtered_locs = [l for l in self._locations if l.get("parent_id") == self._selected_parent_id]
@@ -390,7 +450,9 @@ class MapEditorWidget(QWidget):
 
     @Slot()
     def _on_add_root_clicked(self):
-        self._add_location(None, "universe")
+        """Inside the chosen place, or at the top when none is."""
+        inside = self._selected_parent_id
+        self._add_location(inside, self._get_next_scale(self._get_location_scale(inside)))
 
     def _add_location(self, parent_id: str | None, scale: str):
         name, ok = QInputDialog.getText(self, tr("add_location"), tr("location_name"))
@@ -482,7 +544,7 @@ class MapEditorWidget(QWidget):
         menu = QMenu()
         
         if isinstance(item, LocationNodeItem):
-            view_act = menu.addAction("View Content")
+            view_act = menu.addAction(tr("studio_look_inside"))
             edit_act = menu.addAction(tr("edit_description"))
             del_act = menu.addAction(tr("delete"))
             
@@ -495,7 +557,7 @@ class MapEditorWidget(QWidget):
                 self._delete_location(item.location_id)
                 
         elif isinstance(item, ConnectionEdgeItem):
-            edit_dist = menu.addAction("Edit Distance")
+            edit_dist = menu.addAction(tr("studio_distance"))
             del_act = menu.addAction(tr("delete"))
             
             action = menu.exec(self._view.mapToGlobal(pos))
@@ -539,7 +601,7 @@ class MapEditorWidget(QWidget):
             loc_id = index.data(Qt.UserRole)
             if not loc_id: return
             
-            add_child = menu.addAction("Add Child")
+            add_child = menu.addAction(tr("add_location"))
             del_act = menu.addAction(tr("delete"))
             
             action = menu.exec(self._tree.viewport().mapToGlobal(pos))
@@ -550,7 +612,7 @@ class MapEditorWidget(QWidget):
             elif action == del_act:
                 self._delete_location(loc_id)
         else:
-            add_root = menu.addAction("Add Root Universe")
+            add_root = menu.addAction(tr("add_location"))
             if menu.exec(self._tree.viewport().mapToGlobal(pos)) == add_root:
                 self._on_add_root_clicked()
 
@@ -605,5 +667,16 @@ class MapEditorWidget(QWidget):
                 self.data_changed.emit()
 
     def retranslate_ui(self):
-        # Future-proofing for localization
-        pass
+        self._title_label.setText(tr("studio_places"))
+        self._about_label.setText(f"{tr('web_cr_map_d')} {tr('studio_map_help')}")
+        self._add_root_btn.setText(tr("add"))
+        self._add_root_btn.setToolTip(tr("add_location"))
+        self._connect_btn.setText(tr("add_connection"))
+        self._connect_btn.setToolTip(f"{tr('studio_connect_tip')} (C)")
+        self._populate_btn.setText(tr("web_cr_ai"))
+        self._delete_btn.setText(tr("delete"))
+        for key, label in self._place_labels.items():
+            label.setText(tr(key))
+        for i in range(self._place_scale.count()):
+            self._place_scale.setItemText(i, tr(f"scale_{self._place_scale.itemData(i)}"))
+        self._tell_path()

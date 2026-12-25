@@ -215,7 +215,9 @@ QComboBox {
 }
 QComboBox::drop-down {
     border: none;
+    width: 26px;
 }
+QComboBox::down-arrow { image: url("CHEVRON"); width: 12px; height: 12px; }
 QComboBox QAbstractItemView {
     background-color: #181825;
     color: #cdd6f4;
@@ -287,12 +289,13 @@ QPushButton[look="quiet"]:hover { background-color: #313244; }
 QPushButton[look="small"] { padding: 4px 12px; font-size: 10pt; }
 QPushButton[look="way"] { text-align: left; padding: 5px 12px; }
 QListWidget[look="nav"], QListWidget[look="nav"]:focus { background: transparent; border: none; }
-QListWidget[look="rows"], QListWidget[look="rows"]:focus { background: transparent; border: none; }
+QTabWidget[look="pages"]::pane { border: none; }
+QListView[look="rows"], QListView[look="rows"]:focus { background: transparent; border: none; }
 QListWidget[look="nav"]::item { padding: 8px 12px; border-radius: 8px; color: #a6adc8; }
 QListWidget[look="nav"]::item:disabled { color: #7f849c; padding: 14px 12px 4px 12px; }
 QListWidget[look="nav"]::item:hover:!selected:!disabled { color: #cdd6f4; }
 QListWidget[look="nav"]::item:selected { background-color: #313244; color: #89b4fa; }
-QListWidget[look="nav"]:focus::item:selected { border: 1px solid #f9e2af; }
+QListWidget[look="nav"]::item:selected:focus { border: 1px solid #f9e2af; }
 QPushButton[look="choice"] { text-align: left; padding: 10px 14px; border-radius: 10px; background-color: #11111b; }
 QPushButton[look="choice"]:checked { background-color: #232840; border: 1px solid #89b4fa; color: #89b4fa; }
 QLabel[look="value"] { color: #a6e3a1; }
@@ -307,7 +310,7 @@ QPushButton[look="pill"], QPushButton[look="pill-off"] {
 QPushButton[look="pill-off"] { background-color: #3d3628; color: #f9e2af; }
 QPushButton:focus, QCheckBox:focus, QTabBar:focus { outline: none; }
 QPushButton:focus { border: 1px solid #f9e2af; }
-"""
+""".replace("CHEVRON", (Path(__file__).parent / "assets" / "chevron.svg").as_posix())
 
 
 def _install_exception_hook() -> None:
