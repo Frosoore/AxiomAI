@@ -1,4 +1,10 @@
 {
   "title": "Turn Engine & Arbitration",
-  "description": "Sequential LLM narration pipeline, Arbitrator validation, and correction loop."
+  "description": "Sequential LLM narration pipeline, Arbitrator validation, and correction loop.",
+  "option_axiom_turn_world": "What the AI is told of the world",
+  "option_axiom_turn_world_loses": "The AI knows less of what is far from the scene: history, distant powers, side characters.",
+  "option_axiom_turn_history": "Past turns read again by the AI",
+  "option_axiom_turn_history_loses": "Details of older turns come back only through the memory.",
+  "option_axiom_turn_second_reading": "Second reading of the story",
+  "option_axiom_turn_second_reading_loses": "Objects, payments and places are counted wrong more often (online AI only)."
 }

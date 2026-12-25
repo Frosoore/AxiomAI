@@ -1,4 +1,6 @@
 {
   "title": "Système Temporel & Chroniqueur",
-  "description": "Gestion du calendrier, estimation du temps des actions, journal Timeline et simulation hors-champ."
+  "description": "Gestion du calendrier, estimation du temps des actions, journal Timeline et simulation hors-champ.",
+  "option_axiom_time_chronicler": "Le monde vit loin du joueur",
+  "option_axiom_time_chronicler_loses": "Il ne se passe plus rien là où le joueur n'est pas, sauf les événements prévus."
 }

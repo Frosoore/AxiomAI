@@ -18,6 +18,7 @@ hooks = [
     "axiom.session:on_narrative_edited"
 ]
 slots = [
+    "axiom.options:entries",
     "axiom.turn:prompt_sections"
 ]
 

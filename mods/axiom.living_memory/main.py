@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
+from axiom.options import SLOT as OPTIONS
 from mods.axiom.living_memory.facts import get_facts
 from mods.axiom.living_memory.living_memory import get_living_memory_accumulator
 from mods.axiom.living_memory.mental_models import get_mental_models
@@ -181,6 +182,10 @@ def init(ctx: ModContext) -> None:
     svc = get_living_memory_service()
     svc.set_context(ctx)
     ctx.register_service("living_memory", svc)
+    ctx.contribute_slot(OPTIONS, {
+        "name": "facts", "title": "Long memory kept by the AI", "saves": ["requests"], "normal": True, "light": False,
+        "loses": "No summary of the story nor notes on the characters: old events come back less well (online AI, memory on automatic).",
+    })
 
     def _cleanup() -> None:
         svc.set_context(None)

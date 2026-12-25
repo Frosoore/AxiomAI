@@ -18,6 +18,8 @@ provides = ["inventory_system"]
 slots = [
     "axiom.turn:output_fields",
     "axiom.turn:prompt_sections",
+    "axiom.options:entries",
+    "axiom.turn:recorded_changes",
     "axiom.ui.qt:sidebar_widget"
 ]
 

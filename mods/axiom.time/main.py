@@ -21,6 +21,7 @@ from typing import Any
 
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
+from axiom.options import SLOT as OPTIONS, option_value
 from axiom.shortcuts import JUMP_HOURS, shortcut_of
 from mods.axiom.time.time_prompts import build_timekeeper_prompt
 from mods.axiom.time.time_system import CalendarConfig, TimeSystem, get_time_of_day_context
@@ -271,7 +272,7 @@ def on_after_step(ctx: Any) -> None:
         db_path=db_path,
         trigger_interval=getattr(load_config(), "chronicler_minutes_interval", _DEFAULT_TRIGGER_INTERVAL),
     )
-    if chronicler.should_trigger(ctx.new_time, ctx.total_mins):
+    if option_value("axiom.time:chronicler", True) and chronicler.should_trigger(ctx.new_time, ctx.total_mins):
         save_id, turn_id = ctx.save_id, ctx.turn_id
         captured_epoch = getattr(ctx, "epoch", None)
         epoch_checker = getattr(ctx, "epoch_checker", None)
@@ -373,6 +374,10 @@ def init(ctx: ModContext) -> None:
     ctx.contribute_slot("axiom.turn:output_fields", CLOCK_FIELD)
     ctx.contribute_slot("axiom.turn:prompt_sections", world_news_section)
     ctx.register_service("time", TimeService())
+    ctx.contribute_slot(OPTIONS, {
+        "name": "chronicler", "title": "The world lives away from the player", "saves": ["requests"], "normal": True,
+        "light": False, "loses": "Nothing happens any more where the player is not, except the planned events.",
+    })
     ctx.contribute_slot("axiom.turn:output_fields", ELAPSED_FIELD)
     ctx.contribute_slot("axiom.turn:prompt_sections", hour_note)
     ctx.register_hook("axiom.step:gather_context", on_gather_context)

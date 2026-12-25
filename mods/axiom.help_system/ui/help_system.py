@@ -186,6 +186,7 @@ PAGES: dict[str, tuple[str, ...]] = {
         "wallpaper",
         "basic_prompt",
         "negative_prompt",
+        "tab_options",
         "tab_memory",
         "memory_mode",
         "memory_interval",
@@ -266,7 +267,7 @@ SETTINGS_TAB_PAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("settings_memory", (
         "tab_memory", "memory_mode", "memory_interval", "memory_model",
         "memory_reranker", "memory_beliefs", "memory_mental_models",
-        "memory_prompt_cache", "extract_now",
+        "memory_prompt_cache", "extract_now", "tab_options",
     )),
 )
 SETTINGS_GENERAL_PAGE: tuple[str, tuple[str, ...]] = (

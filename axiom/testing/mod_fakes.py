@@ -17,6 +17,8 @@ import json
 from types import SimpleNamespace
 from typing import Any, Callable
 
+from axiom.turn_batch import TurnWriteBatch
+
 
 class FakeStore:
     """`ctx.store` in memory; `values` holds what the mod saved."""
@@ -39,6 +41,12 @@ class FakeStore:
     def set_at(self, db_path: str, save_id: str, key: str, value: Any, **_kw: Any) -> None:
         self.set(None, key, value)
 
+    def delete_at(self, db_path: str, save_id: str, key: str, **_kw: Any) -> None:
+        self.delete(None, key)
+
+    def list_keys(self, db_path: str, save_id: str, **_kw: Any) -> list[str]:
+        return sorted(self.values)
+
 
 class FakeJournal:
     """`ctx.journal` in memory; `events` holds the (type, payload) emitted."""
@@ -52,6 +60,12 @@ class FakeJournal:
 
     def emit(self, turn_ctx: Any, event_type: str, payload: dict[str, Any] | None = None, *, target: str = "") -> None:
         self.events.append((event_type, dict(payload or {})))
+
+    def emit_at(self, db_path: str, save_id: str, event_type: str, payload: Any = None, **_kw: Any) -> None:
+        self.emit(None, event_type, payload)
+
+    def state_at(self, db_path: str, save_id: str, name: str, **_kw: Any) -> Any:
+        return self.state(None, name)
 
     def state(self, turn_ctx: Any, name: str) -> Any:
         reducer, state = self._reducers[name]
@@ -71,6 +85,7 @@ class FakeContext:
         self.slots: dict[str, list[Any]] = {}
         self.services: dict[str, Any] = {}
         self.config: dict[str, Any] = {}
+        self.cleanups: list[Callable[[], Any]] = []
 
     def register_hook(self, hook_name: str, callback: Callable[..., Any]) -> None:
         self.hooks.setdefault(hook_name, []).append(callback)
@@ -83,6 +98,23 @@ class FakeContext:
 
     def get_slot(self, slot_name: str) -> list[Any]:
         return self.slots.get(slot_name, [])
+
+    def get_slot_entries(self, slot_name: str) -> list[tuple[str, Any]]:
+        return [(self.mod_id, contribution) for contribution in self.get_slot(slot_name)]
+
+    def apply_slot_chain(self, slot_name: str, value: Any, *args: Any, **kwargs: Any) -> Any:
+        for contribution in self.get_slot(slot_name):
+            value = contribution(value, *args, **kwargs)
+        return value
+
+    def get_faulted_mods(self) -> dict[str, str]:
+        return {}
+
+    def report_fault(self, mod_id: str, where: str, err: Exception) -> None:
+        raise err  # in the game the mod is turned off; a test must see it
+
+    def on_cleanup(self, callback: Callable[[], Any]) -> None:
+        self.cleanups.append(callback)
 
     def register_service(self, service_name: str, service: Any) -> None:
         self.services[service_name] = service
@@ -133,9 +165,10 @@ def fake_turn(**values: Any) -> SimpleNamespace:
         save_id="save", turn_id=1, player_entity_id="player", user_input="I wait", narrative_text="",
         elapsed_minutes=60, total_mins=480, db_path="",
         all_stats={"player": {"Health": "100", "Location": "start"}},
-        applied_changes=[], write_batch=SimpleNamespace(events=[], stage_op=lambda _op: None, post_commit_callbacks=[]),
+        applied_changes=[], write_batch=TurnWriteBatch(),
     )
     turn.__dict__.update(values)
+    turn.base_stats = lambda entity_id: dict(turn.all_stats.get(entity_id) or {})
     if "new_time" not in values:
         turn.new_time = turn.total_mins + turn.elapsed_minutes
     return turn
@@ -144,7 +177,8 @@ def fake_turn(**values: Any) -> SimpleNamespace:
 def stat_changes(turn_ctx: Any) -> dict[str, float]:
     """Sum of the `stat_change` events a mod added to the turn, per stat."""
     totals: dict[str, float] = {}
-    for _save, _turn, event_type, _target, payload in turn_ctx.write_batch.events:
+    for event in turn_ctx.write_batch.events:
+        event_type, payload = (event["event_type"], event["payload"]) if isinstance(event, dict) else (event[2], event[4])
         if event_type == "stat_change":
             totals[payload["stat_key"]] = totals.get(payload["stat_key"], 0) + payload["delta"]
     return totals

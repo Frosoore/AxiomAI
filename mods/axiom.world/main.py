@@ -12,7 +12,14 @@ from typing import Any
 from axiom.kernel.context import ModContext
 from axiom.rules import RulesEngine
 from axiom.schema import get_connection
-from axiom.db_helpers import load_defined_stat_names, load_entity_meta, resolve_entity_id, resolve_location_id
+from axiom.db_helpers import (
+    is_gauge,
+    load_defined_stat_names,
+    load_entity_meta,
+    resolve_entity_id,
+    resolve_location_id,
+    unpaid_amounts,
+)
 from axiom.textfmt import fmt_num
 
 
@@ -99,19 +106,11 @@ def _is_numeric_stat(db_path: str, stat_key: str) -> bool:
         return False
 
 
-def _is_gauge(db_path: str, stat_key: str) -> bool:
-    """True for a stat with a maximum (health, stamina): it stops at zero. Without one
-    (money, ammunition) it is something the character may not have enough of."""
-    import json
+def _amount(stat_key: str, delta: Any) -> tuple[str, float] | None:
     try:
-        with get_connection(db_path) as conn:
-            row = conn.execute(
-                "SELECT parameters FROM Stat_Definitions WHERE LOWER(name) = LOWER(?) OR LOWER(stat_id) = LOWER(?);",
-                (stat_key, stat_key),
-            ).fetchone()
-        return bool(row and row[0]) and json.loads(row[0]).get("max") is not None
-    except (sqlite3.Error, ValueError, AttributeError):
-        return False
+        return stat_key.lower(), float(delta)
+    except (TypeError, ValueError):
+        return None
 
 
 def _travel_distance(db_path: str, source_id: str, target_id: str) -> int:
@@ -238,6 +237,7 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
     hero_id = getattr(ctx, "hero_entity_id", None)
     companion = getattr(ctx, "mode", "Normal") == "Companion"
 
+    owed = {pair for debts in unpaid_amounts(db_path, raw_changes, all_stats)[0].values() for pair in debts}
     mutated_entities: set[str] = set()
     rejection_messages: list[str] = []
 
@@ -254,11 +254,14 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
             value = change["value"] = resolve_location_id(db_path, value)
 
         # A blow stronger than what is left brings to zero; refused, the character was immortal.
-        is_plot_armor = (companion and hero_id is not None and entity_id == hero_id) or _is_gauge(db_path, stat_key)
+        is_plot_armor = (companion and hero_id is not None and entity_id == hero_id) or is_gauge(db_path, stat_key)
         valid, reason = _validate_change(
             db_path, entity_id, stat_key, delta, value, all_stats, defined_stats,
             plot_armor=is_plot_armor,
         )
+        if valid and owed and _amount(stat_key, delta) in owed:  # the seller, for a price that nobody could pay
+            ctx.rejected_changes_detailed.append({**change, "reason": f"{entity_id}.{stat_key}: this money was never paid"})
+            continue
         if valid:
             payload: dict[str, Any] = {"entity_id": entity_id, "stat_key": stat_key}
             use_value = value is not None and (delta is None or (delta == 0 and str(value) != ""))

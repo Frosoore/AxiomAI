@@ -16,11 +16,13 @@ from axiom.turn_contract import TurnStepContext
 from axiom.logger import logger
 from axiom.prompts import DEFAULT_VERBOSITY_LEVEL, format_entity_stats_block
 from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext, fate_of, is_about_one_character, _filter_kwargs
+from mods.axiom.turn.economy import last_turns, world_of
 from mods.axiom.turn.narrative_prompt import NARRATIVE_TOOL_CALL_SCHEMA, build_narrative_prompt
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
     _apply_prompt_sections,
     _collect_prompt_sections,
+    filter_final_text,
 )
 
 # Replaces the state-change JSON instructions of the turn prompt: a variant is
@@ -115,7 +117,7 @@ def _recorded_facts(ctx: TurnContext) -> str:
         ).fetchall()
     for kind, target, raw in rows:
         data = json.loads(raw)
-        if data.get("source") == "dynamics" or data.get("source_rule"):
+        if data.get("undone") or data.get("source") == "dynamics" or data.get("source_rule"):
             continue
         who = ctx.id_to_name.get(data.get("entity_id") or target, data.get("entity_id") or target)
         if kind == "stat_change":
@@ -133,8 +135,8 @@ def _recorded_facts(ctx: TurnContext) -> str:
     )
 
 
-def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) -> list[dict[str, Any]]:
-    """Narration prompt of the turn, with the prose-only instruction instead of the JSON schema."""
+def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) -> TurnContext:
+    """The turn with its narration prompt (`prompt_messages`), with the prose-only instruction instead of the JSON schema."""
     intents = dict(step_context.intents)
     config = step_context.config
     ctx = TurnContext(
@@ -145,7 +147,7 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         hero_entity_id=step_context.hero_entity_id,
         verbosity=step_context.verbosity_level,
         intents=intents,
-        history=list(step_context.history or []),
+        history=last_turns(list(step_context.history or [])),
         universe_system_prompt=step_context.system_prompt or "",
         mode=step_context.mode,
         combined_intents_text=" ".join(intents.values()) or step_context.input,
@@ -178,15 +180,16 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         logger.warning("Regeneration without the moment of the turn.", exc_info=True)
     sections = _collect_prompt_sections(ctx, mod_ctx)
     _add_memory_sections(ctx, sections)
+    world = world_of(ctx)
     ctx.prompt_messages = build_narrative_prompt(
-        universe_system_prompt=ctx.universe_system_prompt,
+        universe_system_prompt=world["system"],
         entity_stats_block=format_entity_stats_block(
             [
                 {
                     "entity_id": eid,
                     "name": names.get(eid, eid),
                     "entity_type": ctx.id_to_type.get(eid, "unknown"),
-                    "description": ctx.id_to_description.get(eid, ""),
+                    "description": world["describe"](eid),
                     "stats": stats,
                 }
                 for eid, stats in ctx.relevant_stats.items()
@@ -198,8 +201,8 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         intents={names.get(eid, eid): text for eid, text in intents.items()},
         player_persona=ctx.player_persona,
         setup_answers=ctx.setup_answers,
-        lore_book=ctx.lore_book_subset,
-        global_lore=ctx.global_lore,
+        lore_book=world["entries"],
+        global_lore=world["lore"],
         hero_entity_id=names.get(ctx.hero_entity_id, ctx.hero_entity_id) if ctx.hero_entity_id else None,
         verbosity_level=ctx.verbosity,
         current_time_str=ctx.time_ctx or None,
@@ -222,14 +225,15 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
     _apply_prompt_sections(ctx, sections, tail_marker=_VARIANT_INSTRUCTION)
     if facts:
         ctx.prompt_messages.append({"role": "system", "content": facts})
-    return ctx.prompt_messages
+    return ctx
 
 
 def on_regenerate_step(step_context: TurnStepContext, mod_ctx: ModContext) -> None:
     """Hook: axiom.kernel:regenerate_step. Puts the new prose in `step_context.result`."""
     llm = step_context.llm
     on_token = step_context.stream_token_callback
-    prompt = _build_variant_prompt(step_context, mod_ctx)
+    turn = _build_variant_prompt(step_context, mod_ctx)
+    prompt = turn.prompt_messages
 
     stops = ["\nUser:", "\nPlayer:", "\n[User]", "<|eot_id|>"]
     for actor_id in step_context.intents:
@@ -288,5 +292,5 @@ def on_regenerate_step(step_context: TurnStepContext, mod_ctx: ModContext) -> No
 
     # A model that emits a JSON block anyway must not have it stored in the variant.
     narrative_text = strip_json_block(narrative_text)
-    filtered_final = mod_ctx.apply_slot_chain("axiom.turn:final_text_filter", narrative_text)
-    step_context.result = filtered_final if isinstance(filtered_final, str) else narrative_text
+    turn.narrative_text = narrative_text
+    step_context.result = filter_final_text(mod_ctx, narrative_text, turn)

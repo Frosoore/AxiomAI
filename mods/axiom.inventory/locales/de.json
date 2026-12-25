@@ -1,4 +1,6 @@
 {
   "title": "Emergentes Verschachteltes Inventar",
-  "description": "Verwaltung von Objekthierarchien und verschachtelten Behältern (max. Tiefe 5) mit Inventar-Snapshots."
+  "description": "Verwaltung von Objekthierarchien und verschachtelten Behältern (max. Tiefe 5) mit Inventar-Snapshots.",
+  "option_axiom_inventory_world_objects": "Liste der Gegenstände der Welt",
+  "option_axiom_inventory_world_objects_loses": "Die KI erfindet öfter Gegenstände, statt die des Universums zu verwenden."
 }

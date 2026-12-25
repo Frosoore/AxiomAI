@@ -21,7 +21,7 @@ class TimelineStorage:
         if isinstance(db_path_or_conn, sqlite3.Connection):
             try:
                 row = db_path_or_conn.execute(
-                    "SELECT MAX(in_game_time) FROM Timeline WHERE save_id = ?;",
+                    "SELECT in_game_time FROM Timeline WHERE save_id = ? ORDER BY turn_id DESC, in_game_time DESC LIMIT 1;",
                     (save_id,),
                 ).fetchone()
                 return int(row[0]) if row and row[0] is not None else 0
@@ -31,7 +31,7 @@ class TimelineStorage:
         try:
             with get_connection(str(db_path_or_conn)) as conn:
                 row = conn.execute(
-                    "SELECT MAX(in_game_time) FROM Timeline WHERE save_id = ?;",
+                    "SELECT in_game_time FROM Timeline WHERE save_id = ? ORDER BY turn_id DESC, in_game_time DESC LIMIT 1;",
                     (save_id,),
                 ).fetchone()
                 return int(row[0]) if row and row[0] is not None else 0
@@ -72,6 +72,15 @@ class TimelineStorage:
             "INSERT INTO Timeline (save_id, turn_id, in_game_time, description) "
             "VALUES (?, 0, ?, ?);",
             (save_id, int(in_game_minutes), description),
+        )
+
+    @staticmethod
+    def mark_past_events(conn: sqlite3.Connection, save_id: str, minute: int) -> None:
+        """The events that the world had planned up to that minute are already told."""
+        conn.execute(
+            "INSERT OR IGNORE INTO Fired_Scheduled_Events (save_id, event_id, fired_turn_id) "
+            "SELECT ?, event_id, 0 FROM Scheduled_Events WHERE trigger_minute <= ?;",
+            (save_id, int(minute)),
         )
 
 

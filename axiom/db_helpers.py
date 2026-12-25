@@ -691,3 +691,54 @@ def people_met(db_path: str, save_id: str, stats: dict[str, dict], player_id: st
         ):
             met.add(entity["entity_id"])
     return met
+
+
+def is_gauge(db_path: str, stat_key: str) -> bool:
+    """True for a stat with a maximum (health, stamina): it stops at zero. Without one
+    (money, ammunition) it is something the character may not have enough of."""
+    try:
+        with get_connection(db_path) as conn:
+            row = conn.execute(
+                "SELECT parameters FROM Stat_Definitions WHERE LOWER(name) = LOWER(?) OR LOWER(stat_id) = LOWER(?);",
+                (stat_key, stat_key),
+            ).fetchone()
+        return bool(row and row[0]) and json.loads(row[0]).get("max") is not None
+    except (sqlite3.Error, ValueError, AttributeError):
+        return False
+
+
+def unpaid_amounts(
+    db_path: str, changes: list[Any], all_stats: dict[str, dict[str, str]]
+) -> tuple[dict[str, list[tuple[str, float]]], set[str]]:
+    """Among the stat changes of a turn, what each character spends and does not have
+    ({entity_id: [(stat, amount)]}), and those who could pay something else."""
+    if not any(isinstance(c, dict) and str(c.get("delta") or "").strip().startswith("-") for c in changes):
+        return {}, set()
+    from axiom.events import resolve_stat_key, stat_key_aliases_from_definitions
+
+    with get_connection(db_path) as conn:
+        aliases = stat_key_aliases_from_definitions(conn)
+    meta = load_entity_meta(db_path)
+    left: dict[tuple[str, str], float] = {}
+    unpaid: dict[str, list[tuple[str, float]]] = {}
+    paid: set[str] = set()
+    for change in changes:
+        if not isinstance(change, dict):
+            continue
+        who = resolve_entity_id(str(change.get("entity_id") or ""), all_stats, meta)
+        own = all_stats.get(who, {})
+        stat = resolve_stat_key(str(change.get("stat_key") or "").strip(), own, aliases).lower()
+        try:
+            delta = float(change.get("delta") or 0)
+            if (who, stat) not in left:
+                left[who, stat] = float(next((v for k, v in own.items() if k.lower() == stat), "x"))
+        except (TypeError, ValueError):
+            continue
+        if left[who, stat] >= 0 and left[who, stat] + delta < 0:
+            if not is_gauge(db_path, stat):
+                unpaid.setdefault(who, []).append((stat, -delta))
+            continue
+        left[who, stat] += delta
+        if delta < 0 and not is_gauge(db_path, stat):
+            paid.add(who)
+    return unpaid, paid

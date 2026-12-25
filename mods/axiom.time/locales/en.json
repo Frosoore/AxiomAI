@@ -1,4 +1,6 @@
 {
   "title": "Time System & Chronicler",
-  "description": "Calendar management, action duration estimation, Timeline logging, and off-screen world simulation."
+  "description": "Calendar management, action duration estimation, Timeline logging, and off-screen world simulation.",
+  "option_axiom_time_chronicler": "The world lives away from the player",
+  "option_axiom_time_chronicler_loses": "Nothing happens any more where the player is not, except the planned events."
 }

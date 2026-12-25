@@ -24,7 +24,7 @@
 | TICKET-167| **Agent « créateur de mods »** avec code, y compris bizarres | ouvert — confié au compte 2 (`collab/compte2/PROMPT.md`) |
 | TICKET-170| **Agent « modpacks »** : ajouter, retirer et combiner des mods pendant de vraies parties | ouvert — confié au compte 2 (`collab/compte2/PROMPT.md`) |
 | TICKET-171| **Fonctions à refaire** : liste et raisons (carte en premier) | ouvert — ordre à choisir par l'utilisateur |
-| TICKET-173| **Options activables par mod, profils de performance, mode Léger** | ouvert — compte 1 |
+| TICKET-173| **Options activables par mod, profils de performance, mode Léger** | moteur et bureau faits, voir `DONE.md` ; reste le site et le créateur de mods IA (compte 2) |
 | TICKET-159| **Version française de la doc incomplète** : 37 paragraphes (mémoire, sauvegardes, format des univers) s'affichent en anglais | ouvert — mineur |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
@@ -310,8 +310,8 @@ Mods : un `mod.toml` mal écrit est ignoré sans message dans l'interface ; les 
 Quatre relecteurs (moteur, interfaces, joueur, mods), avec parties réelles. Le gros est corrigé (voir `Mods/CHANGELOG.md`). Il reste :
 
 Moteur :
-- achat impossible (pas assez d'argent) mais objet gardé quand le narrateur se trompe : lier le paiement et l'objet ;
-- montrer sous le récit ce qui a été compté, avec correction en un clic ;
+- montrer sous le récit ce qui a été compté, avec correction en un clic : moteur fait (`axiom/turn_changes.py`), écrans à faire
+  par le compte 2 ;
 - consignes plus courtes pour les petites IA locales (Myria ne tient pas dans 8 192 ; le message l'explique) ;
 - même partie dans deux fenêtres, avec modification d'un ancien message ; attente de 600 s possible hors du tour ;
 - réglage pour se passer de la seconde lecture des comptes ; mesure permanente de la tenue des comptes (récits piégés).
@@ -358,10 +358,10 @@ arrière avant et après un changement, partager une partie à quelqu'un qui n'a
 Mesures (un seul cœur, IA simulée, Myria, 300 tours) : 0,04 à 0,08 s par tour hors IA, 89 Mo de mémoire, partie de 1,2 Mo ;
 bureau ouvert : 209 Mo, en jeu 250 Mo ; mémoire par le sens : 764 Mo de plus rien qu'au chargement des bibliothèques.
 
-## TICKET-173 — Options activables par mod, profils de performance, mode Léger (demandé par l'utilisateur le 2026-12-25)
+## TICKET-173 — Options activables par mod, profils (demandé par l'utilisateur le 2026-12-25)
 
-- Un mod ajoute aux réglages un tableau d'options ; chaque mod y inscrit les siennes, avec ce qu'elles coûtent et ce qu'on perd.
-- Profils : Léger, Équilibré, Complet, et ceux du joueur. Sans ce mod, chaque option garde sa valeur normale.
-- Le créateur de mods IA déclare les options de ses mods, et peut proposer une version modifiée d'un mod existant, à valider.
-- Le mode Léger doit surtout raccourcir le monde : premier tour de Myria (38 400 caractères) = monde et ton 35 %,
-  personnages 22 %, règles et rappels contre les erreurs 21 %, reste 22 %. Mesurer chaque profil avec les récits piégés.
+Moteur et réglages du bureau faits (`DONE.md`). Reste :
+- le site (compte 2) ;
+- le créateur de mods IA déclare les options de ses mods, et propose une version modifiée d'un mod existant, à valider (compte 2) ;
+- en Léger, Myria demande encore 6 000 à 8 000 tokens par tour : trop pour une IA locale réglée sur 8 192 ;
+- le déplacement du joueur, que l'IA oublie de noter : seule la seconde lecture le rattrape.

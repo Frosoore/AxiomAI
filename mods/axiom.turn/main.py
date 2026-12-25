@@ -19,12 +19,15 @@ import weakref
 
 from axiom.kernel.context import ModContext
 from axiom.mini_dico import is_secret
+from axiom.options import SLOT as OPTIONS
 from axiom.turn_contract import TurnResult, TurnStepContext
 from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
+from mods.axiom.turn.economy import last_turns
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
     _apply_prompt_sections,
     _call_contribution,
+    filter_final_text,
     _collect_prompt_sections,
 )
 from mods.axiom.turn.regenerate import on_regenerate_step
@@ -251,7 +254,7 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
         player_entity_id=player_entity_id,
         verbosity=step_context.verbosity_level,
         intents=intents,
-        history=list(history),
+        history=last_turns(list(history)),
         universe_system_prompt=system_prompt,
         mode=step_context.mode,
         hero_entity_id=hero_entity_id,
@@ -305,11 +308,7 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
         raise failure("ai_empty")
     # The fields first: a mod may show in the text what it made of its field (a dice roll).
     _route_output_fields(ctx, mod_ctx)
-    filtered_text = mod_ctx.apply_slot_chain("axiom.turn:final_text_filter", ctx.narrative_text)
-    if isinstance(filtered_text, str):
-        ctx.narrative_text = filtered_text
-    elif filtered_text is not None:
-        ctx.narrative_text = str(filtered_text)
+    ctx.narrative_text = filter_final_text(mod_ctx, ctx.narrative_text, ctx)
     # The answer is read and routed: mods derive from it what arbitration needs
     # (e.g. axiom.time: elapsed minutes, Timekeeper fallback).
     mod_ctx.invoke_hook("axiom.step:response_parsed", ctx)
@@ -353,4 +352,18 @@ def init(ctx: ModContext) -> None:
     # Register the main turn execution hook (critical: its errors reach the caller).
     ctx.register_hook("axiom.kernel:execute_step", lambda step_ctx: on_execute_step(step_ctx, ctx))
     ctx.register_hook("axiom.kernel:regenerate_step", lambda step_ctx: on_regenerate_step(step_ctx, ctx))
+    ctx.contribute_slot(OPTIONS, {
+        "name": "world", "title": "What the AI is told of the world", "saves": ["prompt"],
+        "choices": ["all", "main", "minimum"], "normal": "all", "balanced": "main", "light": "minimum", "local": "minimum",
+        "loses": "The AI knows less of the background far from the scene: history, distant powers, side characters.",
+    })
+    ctx.contribute_slot(OPTIONS, {
+        "name": "history", "title": "Past turns read again by the AI", "saves": ["prompt"],
+        "min": 3, "max": 20, "normal": 20, "balanced": 12, "light": 6, "local": 8,
+        "loses": "Details of older turns come back only through the memory.",
+    })
+    ctx.contribute_slot(OPTIONS, {
+        "name": "second_reading", "title": "Second reading of the story", "saves": ["requests"], "normal": True, "light": False,
+        "loses": "Objects, payments and places are counted wrong more often (online AI only).",
+    })
     ctx.on_cleanup(_ENGINES.clear)

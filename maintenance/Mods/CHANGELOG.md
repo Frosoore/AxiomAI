@@ -136,3 +136,18 @@
 
 - **TICKET-172 clos — mémoire des tours passés** : passages, mots-clés toujours actifs, modèle sans PyTorch, téléchargement en
   arrière-plan, anciennes parties compatibles. Mesures avant/après dans `DONE.md`.
+- **TICKET-169, comptes du tour (moteur)** : `Session.turn_changes()` dit ce que le tour a compté et
+  `Session.set_change_counted(id, compté)` l'annule ou le remet (dernier tour ; copie, retour en arrière et tour suivant
+  suivent). Emplacement `axiom.turn:recorded_changes` pour les mods. Un objet que le joueur ne peut pas payer reste où il
+  était, et le vendeur ne reçoit pas l'argent.
+- **Défauts signalés par le compte 2** (`collab/compte2/rapports/mods.md`), les six corrigés : horloge qui recule ;
+  `inventory.add_in_turn`, `remove_in_turn`, `move_in_turn` ; `final_text_filter(text, turn_ctx)`, aussi à la régénération ;
+  `turn_ctx.base_stats(id)` ; faux jeu de test fidèle au vrai ; reprise d'une modification interrompue.
+- **Mods absents** (`collab/compte2/rapports/modpacks.md`) : la partie garde la liste des tables de ses mods ; un mod désinstallé
+  ou absent chez un ami ne bloque plus la partie et ses données suivent les retours, les copies et les doubles. Copie selon les
+  colonnes réelles. État exporté en TOML : événements passés non rejoués, en-tête disant ce que le fichier ne contient pas.
+  Avertissement « autre modpack » fondé sur les mods vraiment utilisés, sans les mods officiels mis à jour. Consignes sans les
+  champs des mods éteints. `axiom mod test` et `axiom mods enable` ne disent plus « réussi » à tort.
+
+## 2026-12-25 — Options des mods et profils (TICKET-173)
+- Mod officiel `axiom.options`, slot `axiom.options:entries`, `axiom.options.option_value` ; sept options, profils, onglet du bureau.

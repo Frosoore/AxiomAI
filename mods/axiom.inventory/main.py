@@ -15,6 +15,7 @@ from typing import Any
 import sqlite3
 
 from mods.axiom.inventory.inventory import (
+    MAX_NEST_DEPTH,
     _holder_exists,
     _slug_item_id,
     find_in_holder,
@@ -27,10 +28,11 @@ from mods.axiom.inventory.inventory import (
     remove_item,
     snapshot_present_inventory,
 )
-from axiom.db_helpers import load_entity_meta, resolve_entity_id, resolve_location_id
+from axiom.db_helpers import load_entity_meta, resolve_entity_id, resolve_location_id, unpaid_amounts
 from axiom.kernel.context import ModContext
 from axiom.kernel.registry import SlotRule
 from axiom.logger import logger
+from axiom.options import SLOT as OPTIONS, option_value
 from axiom.schema import get_connection
 
 
@@ -88,6 +90,114 @@ class InventoryService:
             )
             snapshot_present_inventory(conn, save_id)
             return inst
+
+    # During a turn (hooks, handlers of the AI's fields): written with the turn, or not at all
+    # when it fails. `add` and `move` are for the rest of the time (a button, an import).
+
+    @staticmethod
+    def add_in_turn(
+        turn_ctx: Any, item_id: str, quantity: int = 1, holder_id: str = "", *,
+        holder_kind: str = "entity", name: str = "", is_container: bool = False,
+    ) -> None:
+        holder = holder_id or turn_ctx.player_entity_id
+        _stage(turn_ctx, "add", item_id, quantity, holder_kind, holder, lambda conn, save: add_item(
+            conn, save, item_id, quantity=quantity, holder_kind=holder_kind, holder_id=holder, name=name,
+            is_container=is_container))
+
+    @staticmethod
+    def remove_in_turn(
+        turn_ctx: Any, item_id: str, quantity: int = 1, holder_id: str = "", *, holder_kind: str = "entity"
+    ) -> None:
+        holder = holder_id or turn_ctx.player_entity_id
+        _stage(turn_ctx, "remove", item_id, quantity, holder_kind, holder, lambda conn, save: remove_item(
+            conn, save, instance_id=find_in_holder(conn, save, _slug_item_id(item_id), holder_kind, holder), quantity=quantity))
+
+    @staticmethod
+    def move_in_turn(
+        turn_ctx: Any, item_id: str, dest_id: str, quantity: int = 1, holder_id: str = "", *,
+        holder_kind: str = "entity", dest_kind: str = "entity",
+    ) -> None:
+        holder = holder_id or turn_ctx.player_entity_id
+
+        def write(conn: sqlite3.Connection, save: str) -> None:
+            found = find_in_holder(conn, save, _slug_item_id(item_id), holder_kind, holder)
+            move_item(conn, save, found or "", dest_kind, dest_id, quantity=quantity)
+
+        _stage(turn_ctx, "move", item_id, quantity, holder_kind, holder, write,
+               dest_holder_kind=dest_kind, dest_holder_id=dest_id)
+
+
+def _stage(
+    turn_ctx: Any, action: str, item_id: str, quantity: int, holder_kind: str, holder_id: str, write: Any, **more: Any
+) -> None:
+    """Do ``write`` with the turn and record it, as for what the narrator says."""
+    batch = turn_ctx.write_batch
+    change = {"action": action, "item_id": _slug_item_id(item_id), "quantity": quantity, "entity_id": holder_id,
+              "holder_kind": holder_kind, "holder_id": holder_id, **more}
+
+    def op(conn: sqlite3.Connection, save_id: str, turn_id: int) -> None:
+        from mods.axiom.inventory.inventory import InventoryError
+        try:
+            write(conn, save_id)
+        except InventoryError as err:
+            logger.warning("[axiom.inventory] %s of %s asked by a mod refused: %s", action, item_id, err)
+            return
+        batch.events.append((save_id, turn_id, f"inventory_{action}", change["item_id"], change))
+
+    batch.stage_op(op)
+
+
+def _describe_change(conn: sqlite3.Connection, save_id: str, kind: str, change: dict[str, Any]) -> dict[str, Any]:
+    """One recorded change of an object, for the player (slot axiom.turn:recorded_changes)."""
+    def holder(holder_kind: Any, holder_id: Any) -> str:
+        for _ in range(MAX_NEST_DEPTH):  # the one who holds the bag
+            if holder_kind != "instance":
+                break
+            row = conn.execute("SELECT holder_kind, holder_id FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
+                               (save_id, holder_id)).fetchone()
+            if row is None:
+                return ""
+            holder_kind, holder_id = row
+        table, key = ("Locations", "location_id") if holder_kind == "location" else ("Entities", "entity_id")
+        row = conn.execute(f"SELECT name FROM {table} WHERE {key} = ?;", (holder_id,)).fetchone()
+        return str(row[0]) if row else str(holder_id or "")
+
+    action = kind.removeprefix("inventory_")
+    row = conn.execute("SELECT name FROM Item_Definitions WHERE item_id = ?;", (change.get("item_id"),)).fetchone()
+    here = holder(change.get("holder_kind") or "entity", change.get("holder_id") or change.get("entity_id"))
+    there = holder(change.get("dest_holder_kind"), change.get("dest_holder_id")) if action == "move" else ""
+    return {
+        "kind": "item", "action": action, "item_id": change.get("item_id"),
+        "item_name": str((row and row[0]) or change.get("name") or change.get("item_id")),
+        "quantity": int(change.get("quantity", 1) or 1),
+        "from_name": "" if action == "add" else here, "to_name": here if action == "add" else there,
+    }
+
+
+def _set_counted(conn: sqlite3.Connection, save_id: str, kind: str, change: dict[str, Any], counted: bool) -> None:
+    """Do again, or undo, a recorded change of an object of the last turn."""
+    from axiom.turn_changes import ChangeError
+    from mods.axiom.inventory.inventory import InventoryError
+
+    action, item, many = kind.removeprefix("inventory_"), str(change.get("item_id")), int(change.get("quantity", 1) or 1)
+    here = (str(change.get("holder_kind") or "entity"), str(change.get("holder_id") or change.get("entity_id")))
+    there = (str(change.get("dest_holder_kind") or ""), str(change.get("dest_holder_id") or ""))
+    if action == "move":
+        start, end = (here, there) if counted else (there, here)
+    else:
+        start, end = (None, here) if (action == "add") == counted else (here, None)
+    try:
+        found = find_in_holder(conn, save_id, item, *start) if start else None
+        if start and found is None:
+            raise InventoryError("Item not found in that holder.")
+        if start and end:
+            move_item(conn, save_id, found, *end, quantity=many)
+        elif start:
+            remove_item(conn, save_id, instance_id=found, quantity=many)
+        else:
+            add_item(conn, save_id, item, quantity=many, holder_kind=end[0], holder_id=end[1])
+    except InventoryError as err:
+        raise ChangeError("moved_on", str(err)) from err
 
 
 def _resolve_inventory_holder(change: dict[str, Any], default_entity_id: str) -> tuple[str, str]:
@@ -528,6 +638,34 @@ def _pass_on(change: dict[str, Any], accepted: list[tuple[dict[str, Any], dict[s
     return False
 
 
+def _bought_without_money(raw_changes: list[Any], ctx: Any) -> set[str]:
+    """The objects that somebody gets in a turn where they cannot pay: the narrator let them
+    buy what they cannot afford, and the object stays where it was."""
+    db_path, player = getattr(ctx, "db_path", ""), getattr(ctx, "player_entity_id", "player")
+    unpaid, paid = unpaid_amounts(db_path, getattr(ctx, "raw_state_changes", None) or [], getattr(ctx, "all_stats", None) or {})
+    broke = set(unpaid) - paid  # who also paid something else may well own it
+    if not broke:
+        return set()
+    meta = load_entity_meta(db_path)
+
+    def who(raw: Any) -> str:
+        return resolve_entity_id(str(raw or player), ctx.all_stats, meta)
+
+    got = set()
+    for change in raw_changes:
+        if not isinstance(change, dict):
+            continue
+        if change.get("action") == "add" and not (change.get("location_id") and not change.get("entity_id")):
+            buyer = who(change.get("entity_id"))
+        elif change.get("action") == "move" and change.get("dest_holder_id") and who(change.get("entity_id")) != who(change["dest_holder_id"]):
+            buyer = who(change["dest_holder_id"])
+        else:
+            continue
+        if buyer in broke:
+            got.add(_slug_item_id(str(change.get("item_id") or "")))
+    return got
+
+
 def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     """Slot handler for axiom.turn:output_fields 'inventory_changes'."""
     if not isinstance(raw_changes, list):
@@ -537,6 +675,16 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     default_player = getattr(ctx, "player_entity_id", "player")
 
     rejections: list[str] = []
+    unaffordable = _bought_without_money(raw_changes, ctx)
+    if unaffordable:
+        reason = f"it could not be paid for, so {', '.join(sorted(unaffordable))} stays where it was"
+        refused = [c for c in raw_changes if isinstance(c, dict) and _slug_item_id(str(c.get("item_id") or "")) in unaffordable]
+        raw_changes = [c for c in raw_changes if c not in refused]
+        detailed = getattr(ctx, "rejected_changes_detailed", None)
+        if detailed is not None:
+            detailed.extend({**c, "reason": reason} for c in refused)
+        if callable(getattr(ctx, "queue_correction", None)):
+            ctx.queue_correction(reason)
     # (change to apply, its public form): each change is validated against the
     # state before the turn; the event is written only once it is really applied.
     valid_changes: list[tuple[dict[str, Any], dict[str, Any]]] = []
@@ -732,7 +880,7 @@ def build_inventory_prompt_section(ctx: Any) -> dict[str, str] | None:
         parts = []
         if text and text.strip() != "(empty)":
             parts.append(f"INVENTORY (nested: on person / in containers / at locations):\n{text}")
-        objects = _objects_of_the_world(db_path)
+        objects = _objects_of_the_world(db_path) if option_value("axiom.inventory:world_objects", True) else ""
         if objects:
             parts.append("OBJECTS OF THIS WORLD (they exist somewhere, each under its item_id. An everyday one appears when the "
                          "story calls for it; a key, a clue, a letter, a secret thing is found LATE, by a player who looks "
@@ -815,6 +963,16 @@ def init(ctx: ModContext) -> None:
     )
     ctx.contribute_slot("axiom.turn:prompt_sections", build_inventory_prompt_section)
     ctx.contribute_slot("axiom.turn:prompt_sections", carried_note)
+
+    ctx.contribute_slot("axiom.turn:recorded_changes", {
+        "events": ["inventory_add", "inventory_remove", "inventory_move"], "part": "inventory",
+        "describe": _describe_change, "set_counted": _set_counted,
+    })
+
+    ctx.contribute_slot(OPTIONS, {
+        "name": "world_objects", "title": "List of the objects of the world", "saves": ["prompt"], "normal": True, "light": False,
+        "loses": "The AI invents objects more often, instead of using those of the universe.",
+    })
 
     # Contribute sidebar widget to axiom.ui.qt
     try:

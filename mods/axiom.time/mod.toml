@@ -22,6 +22,7 @@ hooks = [
     "axiom.step:after_step"
 ]
 slots = [
+    "axiom.options:entries",
     "axiom.turn:output_fields",
     "axiom.ui.qt:sidebar_widget"
 ]

@@ -416,8 +416,7 @@ class TestEmbeddingSingletonOffline:
         assert _FakeModel.built == 1
 
     def test_the_settings_can_refuse_the_model(self, monkeypatch) -> None:
-        from axiom.config import AppConfig
-        monkeypatch.setattr("axiom.config.load_config", lambda: AppConfig(memory_semantic_enabled=False))
+        monkeypatch.setattr("axiom.options.option_value", lambda option, normal: False if option == "axiom.rag:semantic" else normal)
         assert _EmbeddingSingleton.get() is None and _FakeModel.built == 0
 
 

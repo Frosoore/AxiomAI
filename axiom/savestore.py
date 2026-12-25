@@ -561,12 +561,10 @@ def prepare_save_for_play(universe_db: str | Path, save_id: str) -> str | None:
     try:
         migrate_schema(db_path)
     except Exception:
-        from axiom.logger import logger
         logger.exception("Schema migrate failed for %s; opening save as-is", db_path)
     try:
         refresh_save_definition(db_path)
     except Exception:
-        from axiom.logger import logger
         logger.exception("Definition refresh failed for %s; opening save as-is", db_path)
     return db_path
 
@@ -718,6 +716,12 @@ def get_save_modpack(save_db: str | Path) -> list[dict[str, str]]:
     return modpack if isinstance(modpack, list) else []
 
 
+def _comes_with_axiom(mod_id: str) -> bool:
+    from axiom.kernel.loader import get_mod_status, get_official_mods_dir
+    status = get_mod_status(mod_id)
+    return bool(status and status.path and status.path.resolve().parent == get_official_mods_dir())
+
+
 def check_save_modpack_compatibility(
     save_db: str | Path,
     current_modpack: list[dict[str, str]] | None = None,
@@ -752,7 +756,7 @@ def check_save_modpack_compatibility(
     result["missing_mods"] = [mid for mid in saved if mid not in curr]
     result["extra_mods"] = [mid for mid in curr if mid not in saved]
     for mid, rec in saved.items():
-        if mid not in curr:
+        if mid not in curr or _comes_with_axiom(mid):  # these change with every version of Axiom AI
             continue
         if rec.get("version", "") != curr[mid].get("version", ""):
             result["version_mismatches"].append({
@@ -789,7 +793,10 @@ def describe_missing_recommended_mods(save_db: str | Path, save_id: str, registr
 
 def describe_modpack_differences(compat: dict[str, Any]) -> str:
     """One line per difference of :func:`check_save_modpack_compatibility` (empty if none)."""
-    lines = [f"- missing: {mid}" for mid in compat.get("missing_mods", [])]
+    from axiom.kernel.loader import describe_missing_mods
+    missing = compat.get("missing_mods", [])
+    told = describe_missing_mods({mid: "*" for mid in missing}).splitlines()  # not installed, turned off...
+    lines = told or [f"- {mid}: not installed" for mid in missing]
     lines += [
         f"- {m['id']}: version {m['save_version']} in the save, {m['current_version']} now"
         for m in compat.get("version_mismatches", [])
@@ -1112,7 +1119,7 @@ def _reassign_save_id(db: Path, old_id: str, new_id: str) -> None:
         existing = {
             r[0].lower() for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table';")
         }
-        for table in get_runtime_tables():
+        for table in get_runtime_tables(conn):
             if table.lower() not in existing:
                 continue
             if old_id:
@@ -1144,7 +1151,7 @@ def _purge_mod_kv_for_save(conn: sqlite3.Connection, save_id: str, *, keep_only:
     try:
         from axiom.storage_registry import get_runtime_tables
         op = "!=" if keep_only else "="
-        for table in get_runtime_tables():
+        for table in get_runtime_tables(conn):
             if table.lower() in ("saves", "mod_kv", "mod_schema_versions", "save_meta"):
                 continue
             try:

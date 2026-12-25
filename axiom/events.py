@@ -565,6 +565,9 @@ class EventSourcer:
         event_type: str = event["event_type"]
         payload: dict[str, Any] = event["payload"]
 
+        if isinstance(payload, dict) and payload.get("undone"):
+            return cache  # the player no longer counts it (axiom.turn_changes)
+
         if event_type == "entity_create":
             entity_id: str = payload["entity_id"]
             if entity_id not in cache:

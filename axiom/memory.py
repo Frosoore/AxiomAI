@@ -108,8 +108,8 @@ class _EmbeddingSingleton:
     def get(cls):
         """The model, or None when it cannot be used now. Downloaded in the background."""
         if cls._instance is None and not cls._failed and cls._fetching is None:
-            from axiom.config import load_config
-            if not load_config().memory_semantic_enabled:
+            from axiom.options import option_value
+            if not option_value("axiom.rag:semantic", True):
                 return None
             try:
                 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2

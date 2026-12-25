@@ -18,6 +18,7 @@ from typing import Any
 
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
+from axiom.options import SLOT as OPTIONS
 from axiom.memory import VectorMemory, open_vector_memory
 
 
@@ -289,6 +290,10 @@ def init(ctx: ModContext) -> None:
     """Entry point for axiom.rag mod."""
     svc = get_rag_service()
     ctx.register_service("rag", svc)
+    ctx.contribute_slot(OPTIONS, {
+        "name": "semantic", "title": "Search memories by meaning", "saves": ["memory"], "normal": True, "light": False,
+        "loses": "Past turns are found by their words only; about 150 MB of memory less. Changes at the next start.",
+    })
 
     # Register prompt section contribution
     ctx.contribute_slot("axiom.turn:prompt_sections", lambda turn_ctx: build_rag_prompt_section(turn_ctx, ctx))

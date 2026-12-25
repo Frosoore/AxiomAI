@@ -1,4 +1,6 @@
 {
   "title": "Inventario Anidado Emergente",
-  "description": "Gestión del árbol de objetos y contenedores (profundidad máx. 5) y capturas de inventario."
+  "description": "Gestión del árbol de objetos y contenedores (profundidad máx. 5) y capturas de inventario.",
+  "option_axiom_inventory_world_objects": "Lista de los objetos del mundo",
+  "option_axiom_inventory_world_objects_loses": "La IA inventa objetos más a menudo, en lugar de usar los del universo."
 }

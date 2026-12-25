@@ -1,4 +1,6 @@
 {
   "title": "矢量记忆 (RAG)",
-  "description": "基于 ChromaDB 中的矢量嵌入进行语义索引与检索。"
+  "description": "基于 ChromaDB 中的矢量嵌入进行语义索引与检索。",
+  "option_axiom_rag_semantic": "按含义搜索记忆",
+  "option_axiom_rag_semantic_loses": "过去的回合只能按词语找到；内存约少用 150 MB。下次启动时生效。"
 }

@@ -43,8 +43,10 @@ from axiom.events import EventSourcer, resolve_stat_key
 from axiom.prompts import format_entity_stats_block
 from axiom.schema import get_connection
 from axiom.shortcuts import shortcut_of
+from axiom.textfmt import fmt_num
 from axiom.turn_contract import TurnResult
 from mods.axiom.turn import data_check
+from mods.axiom.turn.economy import world_of
 from mods.axiom.turn.narrative_prompt import SHOWN_DATA_BLOCKS, build_narrative_prompt
 
 #: Event_Log type of the narrator hint staged by a turn whose changes were rejected.
@@ -290,6 +292,14 @@ class TurnContext:
                 "nothing failed in it. If it is still true, give the corrected entry in the data block of this answer. "
                 "Do not mention this note.]"
             )
+
+    def base_stats(self, entity_id: str) -> dict[str, str]:
+        """The stats of a character without the effects that pass (blessing, poison): to be read by
+        a mod that writes a stat back, or the effect would stay for good. `all_stats` has them in."""
+        stats = dict(self.all_stats.get(entity_id) or {})
+        for key, delta in ((getattr(self, "_modifier_deltas", None) or {}).get(entity_id) or {}).items():
+            stats[key] = fmt_num(float(stats[key]) - delta)
+        return stats
 
     @property
     def turn_id(self) -> int:
@@ -701,13 +711,14 @@ class ArbitratorEngine:
 
     def step_2_build_prompt(self, ctx: TurnContext) -> None:
         """Step 2: Assemblage des sections de prompt (lore, persona, consignes, état du monde)."""
+        world = world_of(ctx)
         entity_block = format_entity_stats_block(
             [
                 {
                     "entity_id": eid,
                     "name": ctx.id_to_name.get(eid, eid),
                     "entity_type": ctx.id_to_type.get(eid, "unknown"),
-                    "description": ctx.id_to_description.get(eid, ""),
+                    "description": world["describe"](eid),
                     "stats": stats,
                     **ctx.entity_annotations.get(eid, {}),
                 }
@@ -739,7 +750,7 @@ class ArbitratorEngine:
         cfg = load_config()
 
         ctx.prompt_messages = build_narrative_prompt(
-            universe_system_prompt=ctx.universe_system_prompt,
+            universe_system_prompt=world["system"],
             entity_stats_block=entity_block,
             # Memories come from the memory mods' prompt sections ("rag" position).
             rag_chunks=ctx.memory_lines,
@@ -749,8 +760,8 @@ class ArbitratorEngine:
             player_persona=ctx.player_persona,
             setup_answers=ctx.setup_answers,
             stat_definitions=ctx.stat_definitions,
-            lore_book=ctx.lore_book_subset,
-            global_lore=ctx.global_lore,
+            lore_book=world["entries"],
+            global_lore=world["lore"],
             verbosity_level=ctx.verbosity,
             current_time_str=ctx.time_ctx,
             scheduled_events=ctx.triggered_events,

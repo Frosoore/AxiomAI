@@ -1,4 +1,6 @@
 {
   "title": "生きた記憶（Living Memory）",
-  "description": "エンティティの事実、進化する信念、メンタルモデルの記号的蒸留。"
+  "description": "エンティティの事実、進化する信念、メンタルモデルの記号的蒸留。",
+  "option_axiom_living_memory_facts": "AI がまとめる長期記憶",
+  "option_axiom_living_memory_facts_loses": "物語の要約や登場人物のメモがなくなり、昔の出来事を思い出しにくくなります（オンライン AI、記憶が自動の場合）。"
 }

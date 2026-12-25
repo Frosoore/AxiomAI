@@ -1,4 +1,6 @@
 {
   "title": "活态记忆系统",
-  "description": "实体事实、演化信念及心智模型的符号化提炼。"
+  "description": "实体事实、演化信念及心智模型的符号化提炼。",
+  "option_axiom_living_memory_facts": "由 AI 维护的长期记忆",
+  "option_axiom_living_memory_facts_loses": "不再有故事摘要和角色笔记：旧事更难被想起（在线 AI，记忆为自动）。"
 }

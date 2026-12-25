@@ -185,7 +185,7 @@ class CheckpointManager:
             conn.execute("DELETE FROM Saves WHERE save_id = ?;", (save_id,))
             try:
                 from axiom.storage_registry import get_runtime_tables
-                for table in get_runtime_tables():
+                for table in get_runtime_tables(conn):
                     if table.lower() == "saves":
                         continue
                     try:

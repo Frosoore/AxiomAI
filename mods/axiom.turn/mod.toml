@@ -20,7 +20,7 @@ hooks = [
     "axiom.kernel:execute_step",
     "axiom.kernel:regenerate_step"
 ]
-slots = []
+slots = ["axiom.options:entries"]
 patches = []
 
 [provides_slots]
@@ -28,6 +28,7 @@ patches = []
 "axiom.turn:output_fields" = { rule = "collect" }
 "axiom.turn:stream_filter" = { rule = "chain" }
 "axiom.turn:final_text_filter" = { rule = "chain" }
+"axiom.turn:recorded_changes" = { rule = "collect" }
 "axiom.turn:llm_backend" = { rule = "exclusive" }
 
 [storage]

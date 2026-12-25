@@ -1,4 +1,6 @@
 {
   "title": "ベクトルメモリ (RAG)",
-  "description": "ChromaDB のベクトル埋め込みによるセマンティックなインデックス付けと検索。"
+  "description": "ChromaDB のベクトル埋め込みによるセマンティックなインデックス付けと検索。",
+  "option_axiom_rag_semantic": "記憶を意味で検索する",
+  "option_axiom_rag_semantic_loses": "過去のターンは言葉だけで検索され、メモリ使用量が約 150 MB 減ります。次回の起動時に変わります。"
 }

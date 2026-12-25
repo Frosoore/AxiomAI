@@ -1,4 +1,6 @@
 {
   "title": "Living Memory",
-  "description": "Symbolic distillation of entity facts, evolving beliefs, and mental models."
+  "description": "Symbolic distillation of entity facts, evolving beliefs, and mental models.",
+  "option_axiom_living_memory_facts": "Long memory kept by the AI",
+  "option_axiom_living_memory_facts_loses": "No summary of the story nor notes on the characters: old events come back less well (online AI, memory on automatic)."
 }

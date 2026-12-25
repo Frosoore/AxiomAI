@@ -247,3 +247,22 @@ def _apply_prompt_sections(
             idx = max(1, base_len - max(0, sec["depth"])) + inserted_so_far
             messages.insert(idx, {"role": "system", "content": sec["text"]})
             inserted_so_far += 1
+
+
+def filter_final_text(mod_ctx: ModContext, text: str, ctx: TurnContext) -> str:
+    """The slot axiom.turn:final_text_filter; a filter that takes two values gets the turn."""
+    import inspect
+
+    where = "slot 'axiom.turn:final_text_filter'"
+    for mod_id, func in mod_ctx.get_slot_entries("axiom.turn:final_text_filter"):
+        if not callable(func) or mod_id in mod_ctx.get_faulted_mods():
+            continue
+        try:
+            inspect.signature(func).bind(text, ctx)
+            args = (text, ctx)
+        except (TypeError, ValueError):
+            args = (text,)
+        ok, value = _call_contribution(mod_ctx, mod_id, where, func, *args)
+        if ok and value is not None:
+            text = str(value)
+    return text

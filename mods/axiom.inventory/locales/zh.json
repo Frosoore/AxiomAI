@@ -1,4 +1,6 @@
 {
   "title": "涌现式嵌套物品栏",
-  "description": "物品树与嵌套容器管理（最大深度5）及物品栏回溯快照。"
+  "description": "物品树与嵌套容器管理（最大深度5）及物品栏回溯快照。",
+  "option_axiom_inventory_world_objects": "世界物品列表",
+  "option_axiom_inventory_world_objects_loses": "AI 会更常自行编造物品，而不是使用宇宙中的物品。"
 }

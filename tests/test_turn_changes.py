@@ -1,0 +1,172 @@
+"""What a turn counted: shown to the player, corrected in one click, and an object that
+could not be paid for stays where it was (TICKET-169)."""
+
+import pytest
+
+from axiom.compile import compile_universe
+from axiom.kernel import loader
+from axiom.savestore import create_save
+from axiom.schema import get_connection
+from axiom.session import Session
+from axiom.testing.golden_harness import ScriptedLLMBackend, ScriptedTurnResponse
+from axiom.turn_changes import ChangeError
+from pathlib import Path
+
+
+@pytest.fixture
+def play(tmp_path):
+    """play(told, stats, objects): one more turn of a game of Myria, where the hero has 50 Coin."""
+    uni = compile_universe(Path(__file__).resolve().parent.parent / "universes" / "Myria", tmp_path / "myria.db", force=True)
+    with get_connection(str(uni)) as conn:
+        conn.execute("INSERT OR REPLACE INTO Entities (entity_id, entity_type, entity_role, name, is_active) "
+                     "VALUES ('player', 'player', 'player', 'Hero', 1);")
+        conn.executemany("INSERT OR REPLACE INTO Entity_Stats (entity_id, stat_key, stat_value) VALUES ('player', ?, ?);",
+                         [("Health", "100"), ("Coin", "50"), ("Location", "gilded_compass")])
+        conn.commit()
+    loader.bootstrap_all_mods()
+    made = create_save(str(uni), "Hero", "Normal")
+    db, sid = made["db_path"], made["save_id"]
+    responses: list = []
+    llm = ScriptedLLMBackend(responses)
+
+    class Game:
+        session = Session(str(db), sid, llm=llm)
+
+        def __call__(self, told, stats=(), objects=()):
+            turn = ScriptedTurnResponse([told], {
+                "state_changes": [{"entity_id": e, "stat_key": k, "delta": d} for e, k, d in stats],
+                "inventory_changes": [{"quantity": 1, **o} for o in objects], "elapsed_minutes": 5})
+            llm.__init__([turn, turn])
+            self.result = self.session.take_turn("I act")
+            return self.session.turn_changes()
+
+        def owned(self, who="player"):
+            with get_connection(self.session.db_path) as conn:
+                return {r[0]: r[1] for r in conn.execute(
+                    "SELECT item_id, quantity FROM Item_Instances WHERE holder_id = ?;", (who,))}
+
+        def stat(self, key, who="player"):
+            return self.session.current_stats()[who][key]
+
+    return Game()
+
+
+SWORD = {"entity_id": "player", "item_id": "iron_sword", "action": "add"}
+
+
+def test_the_turn_says_what_it_counted(play):
+    changes = play("The hero buys a sword.", [("player", "Coin", -10)], [SWORD])
+    stat = next(c for c in changes if c["kind"] == "stat" and c["stat"] == "Coin")
+    item = next(c for c in changes if c["kind"] == "item")
+    assert (stat["before"], stat["after"], stat["entity_name"], stat["counted"]) == ("50", "40", "Hero", True)
+    assert (item["action"], item["item_id"], item["to_name"], item["can_change"]) == ("add", "iron_sword", "Hero", True)
+    assert play.session.get_state_snapshot()["turn_changes"] == changes
+
+
+def test_one_click_undoes_and_another_does_it_again(play):
+    changes = play("The hero buys a sword.", [("player", "Coin", -10)], [SWORD])
+    for change in changes:
+        play.session.set_change_counted(change["id"], False)
+    assert play.stat("Coin") == "50" and not play.owned()
+    again = play.session.turn_changes()
+    assert [c["counted"] for c in again] == [False] * len(changes)
+    assert (again[0]["before"], again[0]["after"]) == (changes[0]["before"], changes[0]["after"])
+    for change in changes:
+        play.session.set_change_counted(change["id"], True)
+    assert play.stat("Coin") == "40" and play.owned() == {"iron_sword": 1}
+    with get_connection(play.session.db_path) as conn:
+        assert not conn.execute("SELECT 1 FROM Event_Log WHERE event_type = 'correction_hint';").fetchone()
+
+
+def test_the_correction_lasts(play):
+    """The next turn, a copy of the game and a rewind all start from the corrected records."""
+    changes = play("The hero buys a sword.", [("player", "Coin", -10)], [SWORD])
+    for change in changes:
+        play.session.set_change_counted(change["id"], False)
+    play("Nothing.", [("player", "Coin", -5)])
+    assert play.stat("Coin") == "45"
+    with pytest.raises(ChangeError) as err:
+        play.session.set_change_counted(changes[0]["id"], True)
+    assert err.value.code == "too_old"
+    assert not play.session.turn_changes(1)[0]["can_change"]
+    play.session.rewind(1)
+    assert play.stat("Coin") == "50" and not play.owned()
+
+
+def test_an_object_given_away_comes_back(play):
+    play("Found.", objects=[SWORD])
+    with get_connection(play.session.db_path) as conn:
+        npc = conn.execute("SELECT entity_id FROM Entities WHERE entity_type = 'npc' LIMIT 1;").fetchone()[0]
+    changes = play("Given.", objects=[{**SWORD, "action": "move", "dest_holder_kind": "entity", "dest_holder_id": npc}])
+    assert play.owned(npc) == {"iron_sword": 1} and changes[0]["from_name"] == "Hero"
+    play.session.set_change_counted(changes[0]["id"], False)
+    assert play.owned() == {"iron_sword": 1} and not play.owned(npc)
+
+
+def test_what_cannot_be_paid_is_not_owned(play):
+    """The narrator let the hero buy for 80 a sword they cannot afford: neither side of the sale happens."""
+    with get_connection(play.session.db_path) as conn:
+        seller = conn.execute(
+            "SELECT s.entity_id FROM Entity_Stats s JOIN Entities e USING (entity_id) WHERE e.entity_type = 'npc' "
+            "AND s.stat_key = 'Coin' LIMIT 1;").fetchone()
+    stats = [("player", "Coin", -80)] + ([(seller[0], "Coin", 80)] if seller else [])
+    changes = play("The hero buys a sword.", stats, [SWORD])
+    assert changes == [] and not play.owned() and play.stat("Coin") == "50"
+    assert "iron_sword" in str(play.result.rejected_changes)
+
+
+def test_a_payment_refused_beside_one_accepted_takes_nothing_away(play):
+    play("Bought, then a too dear one.", [("player", "Coin", -10), ("player", "Coin", -80)], [SWORD])
+    assert play.owned() == {"iron_sword": 1} and play.stat("Coin") == "40"
+
+
+def test_the_player_learns_nothing_of_strangers(play):
+    with get_connection(play.session.db_path) as conn:
+        far = conn.execute(
+            "SELECT s.entity_id FROM Entity_Stats s JOIN Entities e USING (entity_id) WHERE e.entity_type = 'npc' AND "
+            "s.stat_key = 'Location' AND s.stat_value != 'gilded_compass' LIMIT 1;").fetchone()[0]
+    changes = play("Elsewhere.", [(far, "Health", -5), ("player", "Coin", -1)])
+    assert [c["entity_id"] for c in changes] == ["player"]
+
+
+def test_an_object_given_by_a_mod_goes_with_the_turn(play):
+    """`add_in_turn`: nothing is written when the turn fails."""
+    registry = play.session.kernel_registry
+    inventory = registry.get_service("inventory")
+    registry.add_hook("axiom.step:gather_context", "test.gift", lambda ctx: inventory.add_in_turn(ctx, "apple", 2))
+    try:
+        broken = play.session._llm.complete
+        play.session._llm.complete = lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("down"))
+        with pytest.raises(Exception):
+            play.session.take_turn("I act")
+        assert not play.owned()
+        play.session._llm.complete = broken
+        assert play("Here.")[0]["item_id"] == "apple" and play.owned() == {"apple": 2}
+    finally:
+        registry.purge_mod("test.gift")
+
+
+def test_the_clock_can_go_back(play):
+    """A mod may turn back time: the screen and the next turn follow it."""
+    from axiom.db_helpers import get_current_time
+
+    registry = play.session.kernel_registry
+    registry.add_hook("axiom.step:response_parsed", "test.clock", lambda ctx: setattr(ctx, "new_time", ctx.total_mins - 100))
+    try:
+        start = get_current_time(play.session.db_path, play.session.save_id)
+        play("Back."), play("Back.")
+        assert get_current_time(play.session.db_path, play.session.save_id) == start - 200
+    finally:
+        registry.purge_mod("test.clock")
+
+
+def test_a_final_filter_may_ask_for_the_turn(play):
+    registry = play.session.kernel_registry
+    registry.add_to_slot("axiom.turn:final_text_filter", "test.filter", lambda text, turn: f"{text} [{turn.turn_id}]")
+    registry.add_to_slot("axiom.turn:final_text_filter", "test.filter", lambda text: f"{text}!")
+    try:
+        play("Hello.")
+        assert play.result.narrative_text.endswith("Hello. [1]!")
+        assert play.session.regenerate_variant(1, [], "I act")
+    finally:
+        registry.purge_mod("test.filter")
