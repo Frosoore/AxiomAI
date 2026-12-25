@@ -138,3 +138,12 @@ def test_a_number_is_not_corrected_into_a_word(game):  # noqa: F811
     with pytest.raises(SaveError, match="abc"):
         apply_correction(*game, {"entities": {"player": {"Coin": "abc"}}})
     apply_correction(*game, {"entities": {"player": {"Coin": "12.5"}}})
+
+
+def test_a_game_opened_without_its_mode_keeps_it(game):  # noqa: F811
+    from axiom.session import Session
+
+    with closing(sqlite3.connect(game[0])) as conn, conn:
+        conn.execute("UPDATE Saves SET difficulty = 'Hardcore'")
+    assert Session(*game).get_state_snapshot()["hardcore_death"] is False
+    assert "hardcore_death" not in Session(*game, mode="Normal").get_state_snapshot()

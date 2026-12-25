@@ -132,3 +132,4 @@
   dans la langue du joueur ; survie narrative.
 - Raccourcis « La suite / Jusqu'au soir / Au lendemain matin / Conclure l'histoire » (site, bureau, terminal).
 - Gestionnaire de mods : « Installer depuis un fichier » et « Retirer ». Studio : « Vérifier mon monde ».
+- Bibliothèque Python : une partie ouverte sans préciser son mode garde le sien (une partie Hardcore se jouait en Normal).

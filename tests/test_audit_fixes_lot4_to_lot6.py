@@ -455,7 +455,9 @@ def test_lot6_world_delta_zero_and_plot_armor_clamp(tmp_path: Path):
                 },
             ),
         ])
-        sess = Session(info["db_path"], info["save_id"], llm=llm, time_llm=llm)
+        hero = ScriptedLLMBackend([ScriptedTurnResponse(narrative_chunks=["I follow."])])
+        sess = Session(info["db_path"], info["save_id"], llm=llm, time_llm=llm, hero_llm=hero)
+        assert sess.get_state_snapshot()["difficulty"] == "Companion"
         sess.take_turn("Head into the forest")
         stats = EventSourcer(info["db_path"]).get_current_stats(info["save_id"], "player")
         assert stats.get("Location") == "forest", f"Expected Location=forest, got {stats}"

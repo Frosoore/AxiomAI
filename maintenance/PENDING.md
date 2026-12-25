@@ -335,7 +335,7 @@ Moteur :
 Partie :
 - secrets par étapes, indices et gains définis par l'univers ; le narrateur parle parfois à la place du joueur ;
 - mode Compagnon : langue en retard d'un tour ; `Mental_Models` reste vide ; `Warmth` n'atteint pas 0 ;
-- mort Hardcore jamais jouée avec une vraie IA (seulement en test).
+- mort Hardcore jouée avec une vraie IA au moteur seulement : l’écran de fin (site, bureau) reste à voir en vrai.
 
 Interfaces :
 - anglais restant : préréglages, catégories, descriptions de stats, erreurs d'import, refus d'un mod, « À propos » du site ;

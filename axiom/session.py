@@ -184,7 +184,7 @@ class Session:
                         default vector folder when data_dir is None).
         data_dir:       Optional data root for path injection (only used for
                         the default VectorMemory).
-        mode:           Game mode ('Normal', 'Hardcore', 'Companion').
+        mode:           Game mode ('Normal', 'Hardcore', 'Companion'); that of the save by default.
         hero_llm:       Optional backend for the hero's decision (Companion
                         mode). If None, lazily built from the config (local
                         `extraction_model`), like the worker does.
@@ -198,7 +198,7 @@ class Session:
         llm: LLMBackend | None = None,
         vector_memory: Any | None = None,
         data_dir: str | Path | None = None,
-        mode: str = "Normal",
+        mode: str | None = None,
         hero_llm: LLMBackend | None = None,
         time_llm: LLMBackend | None = None,
         kernel_registry: Any | None = None,
@@ -226,7 +226,7 @@ class Session:
         # main narration backend if config/backend construction fails (TICKET-016).
         # (resolved below, once the mod registry is known)
         self._time_llm = time_llm or None
-        self._mode = mode
+        self._mode = mode or self._mode_of_the_save()
         self._hero_llm = hero_llm
 
         self.universe = Universe.load(self._db_path)
@@ -798,16 +798,7 @@ class Session:
         self._last_lore_hits = []
         self._last_game_state_tag = "exploration"
         self._intent_pool.clear()
-        try:
-            from axiom.schema import get_connection
-            with get_connection(self._db_path) as conn:
-                row = conn.execute(
-                    "SELECT difficulty FROM Saves WHERE save_id = ?;", (save_id,)
-                ).fetchone()
-                if row and row[0]:
-                    self._mode = str(row[0])
-        except Exception:
-            logger.debug("Could not refresh session mode on Session.load", exc_info=True)
+        self._mode = self._mode_of_the_save(self._mode)
         rag_svc = self._kernel_registry.get_service("rag") if self._kernel_registry else None
         if rag_svc is not None and hasattr(rag_svc, "get_vector_memory"):
             vector_base = (
@@ -1134,6 +1125,15 @@ class Session:
         except Exception:
             pass
         return cfg_default
+
+    def _mode_of_the_save(self, otherwise: str = "Normal") -> str:
+        from axiom.schema import get_connection
+        try:
+            with get_connection(self._db_path) as conn:
+                row = conn.execute("SELECT difficulty FROM Saves WHERE save_id = ?;", (self._save_id,)).fetchone()
+        except sqlite3.Error:  # a save that the first turn will report
+            row = None
+        return str(row[0]) if row and row[0] else otherwise
 
     def _died(self) -> bool:
         from axiom.schema import get_connection
