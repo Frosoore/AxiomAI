@@ -8,5 +8,7 @@
   "relation_neutral": "没有明确看法",
   "relation_likes": "喜欢你",
   "relation_trusts": "信任你",
-  "relation_devoted": "忠诚于你"
+  "relation_devoted": "忠诚于你",
+  "option_axiom_relations_behind": "朋友和敌人在你背后行动",
+  "option_axiom_relations_behind_loses": "恨你或爱你的人在你不在时什么也不做。"
 }

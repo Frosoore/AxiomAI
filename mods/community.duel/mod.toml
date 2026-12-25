@@ -1,0 +1,18 @@
+[mod]
+id = "community.duel"
+version = "1.0.0"
+axiom_api = 1
+name = "Dice duels"
+description = "Fights are decided by dice, and the narrator follows them. The roll is shown under the story."
+author = "Axiom Community"
+# Example mod: a result fixed before the story is written, a field of the answer, a line under the text.
+enabled_by_default = false
+
+[dependencies]
+"axiom.turn" = ">=1.0.0"
+
+[contributes]
+slots = ["axiom.turn:prompt_sections", "axiom.turn:output_fields", "axiom.turn:final_text_filter"]
+
+[storage]
+duels = { policy = "events" }

@@ -99,7 +99,7 @@ def test_nested_conditions_and_edited_bounds(qtbot):
                       "conditions": {"operator": "AND", "clauses": [group]}}])
     editor._table.setCurrentCell(0, 0)
     assert editor.collect_data()[0]["conditions"]["clauses"] == [group]
-    assert "Gold > 5 OR HP < 1" in editor._cond_table.item(0, 0).text()
+    assert "Gold > 5 or HP < 1" in editor._cond_table.item(0, 0).text()
 
     stats = StatDefinitionEditorWidget()
     stats.populate([{"stat_id": "coin", "name": "Coin", "value_type": "numeric", "description": "",

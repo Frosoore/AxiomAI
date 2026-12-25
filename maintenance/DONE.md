@@ -1735,3 +1735,10 @@ Essayé avec DeepSeek V4 Flash et Gemma 12B (sept tours) : bagarre, promesse et 
 d'abord le vol : elle peut maintenant ajouter, plus retirer. Une promesse trahie a été oubliée une fois sur trois.
 Seconde lecture, récits piégés avec DeepSeek : 36/48, 39/48 avant ; mêmes récits en échec, écart dans le bruit.
 Terminal : comptes du tour sous le récit, `/changes` et `/undo <numéro>`.
+
+**TICKET-171, rancunes hors champ** (2026-12-25). `mods/axiom.relations/behind.py`. Un personnage ou une faction qui en veut au joueur,
+ou lui doit beaucoup (20 points ou plus), et qui est séparé de lui depuis une heure de jeu, fait UNE chose avec ses moyens. Le joueur ne
+la voit pas : le narrateur la fait revenir par son premier signe (une lettre, un prix, des dockers), puis elle s'affiche sur la fiche.
+Au plus une demande courte à l'IA toutes les six heures de jeu, une action par jour et par personnage, deux en attente ; pressée après
+trois tours, abandonnée après quinze. Suit retours et copies. Option « Amis et ennemis agissent dans votre dos », éteinte en Léger.
+La liste d'un champ `only_adds` garde maintenant les deux avis de la seconde lecture : le premier compte (règle dans le mod).

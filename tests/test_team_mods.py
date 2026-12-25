@@ -104,6 +104,21 @@ def test_venice_images_and_the_reason_of_a_failure(tmp_path, monkeypatch) -> Non
     assert "Venice API key" in generator.last_error
 
 
+def test_titles_of_mods_follow_the_language() -> None:
+    from types import SimpleNamespace
+
+    from axiom.kernel.registry import KernelRegistry
+    from mods.axiom.ui.web.main import WebUIService
+
+    said = ["Market"]
+    registry = KernelRegistry()
+    registry.add_to_slot("axiom.ui.web:side_panel", "a.b", {"id": "a.b", "title": lambda: said[0], "render": lambda _s: "x"})
+    registry.add_to_slot("axiom.ui.web:action_button", "a.b", {"id": "a.b.c", "label": lambda: said[0], "on_click": print})
+    web = WebUIService(SimpleNamespace(get_slot_entries=registry.get_slot_entries))
+    said[0] = "Marché"
+    assert web.render_side_panels(None)[0]["title"] == web.get_action_buttons()[0]["label"] == "Marché"
+
+
 def test_the_example_mods_without_code_are_valid_and_off() -> None:
     from pathlib import Path
 
@@ -116,3 +131,40 @@ def test_the_example_mods_without_code_are_valid_and_off() -> None:
         assert check_mod(root) == []
         assert not (root / "main.py").exists()
         assert not is_enabled_by_default(parse_manifest_file(root / "mod.toml"))
+
+
+def test_another_version_of_a_turn_keeps_its_dice_and_its_warnings(tmp_path) -> None:
+    """What a mod writes under a story comes back under a new version of it, and is not counted twice."""
+    import importlib.util
+    import sqlite3
+    from contextlib import closing
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from axiom.kernel.context import ModContext
+    from axiom.kernel.manifest import parse_manifest_file
+    from axiom.kernel.registry import KernelRegistry
+    from axiom.schema import create_universe_db
+
+    db = str(tmp_path / "u.db")
+    create_universe_db(db)
+    turn = SimpleNamespace(db_path=db, save_id="s", turn_id=2, state_turn_id=1, is_regeneration=True)
+    for mod_id, state, event in (
+        ("community.duel", "duel", {"mine": 6, "theirs": 1}),
+        ("community.survival", "body", {"food": 0, "water": 900, "awake": 0}),
+    ):
+        root = Path(__file__).resolve().parent.parent / "mods" / mod_id
+        spec = importlib.util.spec_from_file_location(mod_id.replace(".", "_"), root / "main.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        registry = KernelRegistry()
+        ctx = ModContext(parse_manifest_file(root / "mod.toml"), registry)
+        module.init(ctx)
+        with closing(sqlite3.connect(db)) as conn, conn:
+            conn.execute("INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) VALUES ('s', 2, ?, 'player', ?)",
+                         (f"mod.{mod_id}.{state}", json.dumps(event)))
+        show = registry.get_slot_contributions("axiom.turn:final_text_filter")[0]
+        assert show("Again.", turn).startswith("Again.\n\n")
+        turn.turn_id = 3
+        assert show("Again.", turn) == "Again."
+        turn.turn_id = 2

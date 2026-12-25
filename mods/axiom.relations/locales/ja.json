@@ -8,5 +8,7 @@
   "relation_neutral": "特に意見なし",
   "relation_likes": "好意的",
   "relation_trusts": "信頼している",
-  "relation_devoted": "心から慕っている"
+  "relation_devoted": "心から慕っている",
+  "option_axiom_relations_behind": "味方も敵も見えない所で動く",
+  "option_axiom_relations_behind_loses": "あなたを憎む人も慕う人も、あなたがいない間は何もしません。"
 }

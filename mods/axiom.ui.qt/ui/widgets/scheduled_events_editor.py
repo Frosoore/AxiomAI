@@ -50,31 +50,26 @@ class ScheduledEventsEditorWidget(QWidget):
         self._mph_spin = QSpinBox()
         self._mph_spin.setRange(1, 9999)
         self._mph_spin.setValue(60)
-        self._mph_spin.setToolTip("How many minutes are in one game hour")
         
         self._hpd_label = QLabel("Hours per Day:")
         self._hpd_spin = QSpinBox()
         self._hpd_spin.setRange(1, 999)
         self._hpd_spin.setValue(24)
-        self._hpd_spin.setToolTip("How many hours are in one game day")
         
         self._start_day_label = QLabel("Adventure Start Day:")
         self._start_day_spin = QSpinBox()
         self._start_day_spin.setRange(1, 99999)
         self._start_day_spin.setValue(1)
-        self._start_day_spin.setToolTip("The day on which the adventure begins")
 
         self._start_hour_label = QLabel("Adventure Start Hour:")
         self._start_hour_spin = QSpinBox()
         self._start_hour_spin.setRange(0, 23)
         self._start_hour_spin.setValue(0)
-        self._start_hour_spin.setToolTip("The hour of the day on which the adventure begins")
 
         self._start_minute_label = QLabel("Adventure Start Minute:")
         self._start_minute_spin = QSpinBox()
         self._start_minute_spin.setRange(0, 59)
         self._start_minute_spin.setValue(0)
-        self._start_minute_spin.setToolTip("The minute of the hour on which the adventure begins")
 
         left_form.addRow(self._mph_label, self._mph_spin)
         left_form.addRow(self._hpd_label, self._hpd_spin)
@@ -87,7 +82,6 @@ class ScheduledEventsEditorWidget(QWidget):
         self._month_label = QLabel("Month Names:")
         self._month_edit = QLineEdit()
         self._month_edit.setPlaceholderText(tr("month_names_placeholder"))
-        self._month_edit.setToolTip("Comma-separated list of month names (e.g., 'Aries, Taurus, ...')")
         
         self._preview_start_title_label = QLabel("Preview Start:")
         self._preview_label = QLabel()
@@ -110,7 +104,6 @@ class ScheduledEventsEditorWidget(QWidget):
         toolbar = QHBoxLayout()
         self._add_btn = QPushButton(f"{tr('add_event')} +")
         look(self._add_btn, "primary")
-        self._add_btn.setToolTip("Create a new scheduled world event (Enter)")
         self._add_btn.clicked.connect(self._on_add_clicked)
         toolbar.addWidget(self._add_btn)
         

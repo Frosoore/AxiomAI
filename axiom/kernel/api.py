@@ -90,7 +90,7 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
         "(field_name, handler(value, turn_ctx)), or {field_name: handler}: routes a parsed LLM output field. "
         "'schema' is an EXAMPLE of the value the narrator fills in, e.g. [{'npc': '...', 'delta': 0}]. "
         "'check': True lets the second reading of the story correct this field (online AIs); {'only_adds': True, 'ask': "
-        "(key, question)}: it may only add entries (one by entity_id), after answering the question.",
+        "(key, question)}: it may only add entries (put last: the handler sorts out two that say the same), after answering the question.",
     ),
     "axiom.turn:stream_filter": ("chain", "callable(token) -> token, applied while streaming."),
     "axiom.turn:final_text_filter": (
@@ -129,7 +129,8 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.ui.web:side_panel": (
         "collect",
         "{'id', 'title', 'render': fn(session) -> str, 'order'}: a panel of the web page. PLAIN TEXT "
-        "(emoji and line breaks allowed), never HTML. Read this mod's data with `ctx.store.get(session, key, default)`.",
+        "(emoji and line breaks allowed), never HTML. `title` may be a function without argument, called each time it is "
+        "shown, for a translated text. Read this mod's data with `ctx.store.get(session, key, default)`.",
     ),
     "axiom.ui.web:settings_tab": (
         "collect",
@@ -139,6 +140,7 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.ui.web:action_button": (
         "collect",
         "{'id', 'label', 'on_click': fn(session) -> str | None (message shown), 'order'}: a button of the web page. "
+        "`label` may be a function without argument, as the title of a panel. "
         "To write data there: `ctx.store.set(session, key, value)`.",
     ),
     "axiom.help_system:contributions": ("collect", "In-app help system contributions."),

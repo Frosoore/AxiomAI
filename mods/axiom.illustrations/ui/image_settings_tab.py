@@ -59,7 +59,7 @@ class ImageSettingsTab(QWidget):
         self._image_backend_combo.addItem("Venice (cloud)", "venice")
 
         self._image_url = doc(QLineEdit(), "settings.image_url")
-        self._image_url.setPlaceholderText("e.g. http://127.0.0.1:7860")
+        self._image_url.setPlaceholderText("http://127.0.0.1:7860")
 
         self._image_gemini_model = doc(QLineEdit(), "settings.image_gemini_model")
         self._image_gemini_model.setPlaceholderText("gemini-2.5-flash-image")
@@ -90,7 +90,7 @@ class ImageSettingsTab(QWidget):
         self._image_timeout_spin.setValue(120)
 
         self._image_workflow = doc(QLineEdit(), "settings.image_workflow")
-        self._image_workflow.setPlaceholderText("Path to workflow JSON file or raw JSON template")
+        self._image_workflow.setPlaceholderText("workflow.json")
 
         self._image_backend_label = QLabel(tr("image_backend"))
         self._image_url_label = QLabel(tr("image_api_url"))

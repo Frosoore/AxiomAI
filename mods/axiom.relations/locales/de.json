@@ -8,5 +8,7 @@
   "relation_neutral": "keine feste Meinung",
   "relation_likes": "mag Sie",
   "relation_trusts": "vertraut Ihnen",
-  "relation_devoted": "ist Ihnen ergeben"
+  "relation_devoted": "ist Ihnen ergeben",
+  "option_axiom_relations_behind": "Freunde und Feinde handeln hinter Ihrem Rücken",
+  "option_axiom_relations_behind_loses": "Wer Sie hasst oder liebt, tut in Ihrer Abwesenheit nichts."
 }

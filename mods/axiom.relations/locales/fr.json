@@ -8,5 +8,7 @@
   "relation_neutral": "pas d'avis tranché",
   "relation_likes": "vous aime bien",
   "relation_trusts": "vous fait confiance",
-  "relation_devoted": "vous est dévoué"
+  "relation_devoted": "vous est dévoué",
+  "option_axiom_relations_behind": "Amis et ennemis agissent dans votre dos",
+  "option_axiom_relations_behind_loses": "Ceux qui vous détestent ou vous aiment ne font rien quand vous n'êtes pas là."
 }

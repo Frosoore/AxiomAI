@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QMenu,
     QMessageBox,
@@ -409,17 +408,17 @@ class HubView(QWidget):
 
     @Slot()
     def _on_create_new_clicked(self) -> None:
-        """Prompt for a universe name and transition to Creator Studio."""
-        name, ok = QInputDialog.getText(
-            self,
-            tr("web_create_world"),
-            tr("web_world_name_q"),
-        )
-        if not ok or not name.strip():
+        """A few questions, then the Creator Studio."""
+        from .new_world_dialog import NewWorldDialog
+        from workers.new_world import write_start
+
+        dialog = NewWorldDialog(self)
+        if not dialog.exec():
             return
-        # Provision a blank DB, then open Creator Studio
-        db_path = self._provision_blank_universe(name.strip())
+        answers = dialog.answers()
+        db_path = self._provision_blank_universe(answers["name"])
         if db_path:
+            write_start(db_path, answers)
             self._main_window.show_creator_studio(db_path)
 
     @Slot(str)

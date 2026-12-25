@@ -8,5 +8,7 @@
   "relation_neutral": "нет твёрдого мнения",
   "relation_likes": "относится хорошо",
   "relation_trusts": "доверяет вам",
-  "relation_devoted": "предан вам"
+  "relation_devoted": "предан вам",
+  "option_axiom_relations_behind": "Друзья и враги действуют за вашей спиной",
+  "option_axiom_relations_behind_loses": "Те, кто вас ненавидит или любит, ничего не делают в ваше отсутствие."
 }

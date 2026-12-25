@@ -15,7 +15,9 @@ after = ["axiom.world"]
 provides = ["relations"]
 
 [contributes]
+hooks = ["axiom.step:after_step"]
 slots = [
+    "axiom.options:entries",
     "axiom.turn:output_fields",
     "axiom.turn:prompt_sections",
     "axiom.turn:recorded_changes",

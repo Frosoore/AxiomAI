@@ -129,7 +129,9 @@ def test_failing_tests_install_nothing_and_replacement_is_clean(tmp_path):
                                   compile_axmod=False)
     assert not (dest / "obsolete.py").exists()
     assert parse_manifest_file(dest / "mod.toml").version == "0.1.0"
-    assert [p.name for p in installed.iterdir()] == ["community.repl"]  # no temp leftovers
+    # The previous version, hidden from the mod list, and no temp leftovers.
+    assert sorted(p.name for p in installed.iterdir()) == [".community.repl.replaced", "community.repl"]
+    assert (installed / ".community.repl.replaced" / "obsolete.py").exists()
 
 
 def test_single_catalogue_drives_prompt_scaffold_and_tester(tmp_path):

@@ -120,9 +120,6 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent
 _DOCS = [
     "README.md",
-    "docs/guides/mods.md",
-    "docs/guides/mods.en.md",
-    "docs/guides/mods.fr.md",
     "maintenance/Mods/SYNTHESE_ARCHITECTURE.md",
     "maintenance/Mods/SYNTHESIS_ARCHITECTURE.en.md",
 ]
@@ -136,6 +133,66 @@ def _published_example(doc: str) -> str:
     )
     assert m, f"canonical example not found in {doc}"
     return m.group(1)
+
+
+_GUIDES = ["docs/guides/mods.md", "docs/guides/mods.en.md", "docs/guides/mods.fr.md"]
+
+
+@pytest.mark.parametrize("doc", _GUIDES)
+def test_example_of_the_guide_works_in_real_turns(doc, tmp_path):
+    """The thirst example: told to the narrator, counted by the time elapsed, emptied when the player drinks."""
+    from axiom.backends.base import LLMResponse
+    from axiom.config import AppConfig
+    from axiom.db_helpers import create_new_save
+    from axiom.kernel import bootstrap_all_mods
+    from axiom.kernel.loader import forget_declared_storage, reset_kernel_registry
+    from axiom.schema import create_universe_db
+    from axiom.session import Session
+    from tests.test_turn_pipeline_b2 import _ScriptLLM
+
+    mod_dir = tmp_path / "mods" / "community.example"
+    mod_dir.mkdir(parents=True)
+    (mod_dir / "mod.toml").write_text(textwrap.dedent("""
+        [mod]
+        id = "community.example"
+        version = "1.0.0"
+        axiom_api = 1
+        name = "Example"
+        [dependencies]
+        "axiom.turn" = ">=1.0.0"
+        [contributes]
+        hooks = ["axiom.step:after_step"]
+        slots = ["axiom.turn:prompt_sections", "axiom.turn:output_fields", "axiom.ui.web:side_panel"]
+    """), encoding="utf-8")
+    code = _published_example(doc)
+    field = re.search(r'"name": "(\w+)"', code).group(1)  # translated in each guide
+    (mod_dir / "main.py").write_text(code, encoding="utf-8")
+    registry = bootstrap_all_mods(KernelRegistry(), AppConfig(), extra_dirs=[tmp_path / "mods"])
+    try:
+        db = str(tmp_path / "world.db")
+        create_universe_db(db)
+        save_id = create_new_save(db, player_name="Hero", difficulty="Normal")
+        llm = _ScriptLLM(LLMResponse("x", {"elapsed_minutes": 5}, "stop"))
+        session = Session(db, save_id, llm=llm, time_llm=llm, kernel_registry=registry)
+        panel = next(p for mod, p in registry.get_slot_entries("axiom.ui.web:side_panel") if mod == "community.example")
+
+        def turn(**fields):
+            llm.queue(LLMResponse("The sun burns.", {"elapsed_minutes": 300, **fields}, "stop"))
+            assert session.take_turn("I walk.").faulted_mods == {}
+            return panel["render"](session)
+
+        shown = turn(**{field: False})
+        prompt = llm.prompt_text(0)
+        assert re.search(r"\b0/100 \(100", prompt) and f'"{field}": false' in prompt
+        assert shown.startswith("20/100")
+        assert turn(**{field: "nonsense"}).startswith("40/100")
+        assert turn(**{field: True}).startswith("20/100")
+    finally:
+        if registry and getattr(registry, "load_state", None):
+            for c in list(registry.load_state.contexts.values()):
+                c.cleanup()
+        forget_declared_storage()
+        reset_kernel_registry()
 
 
 @pytest.mark.parametrize("doc", _DOCS)

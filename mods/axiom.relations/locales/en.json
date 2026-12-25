@@ -8,5 +8,7 @@
   "relation_neutral": "no strong opinion",
   "relation_likes": "likes you",
   "relation_trusts": "trusts you",
-  "relation_devoted": "devoted to you"
+  "relation_devoted": "devoted to you",
+  "option_axiom_relations_behind": "Friends and enemies act behind your back",
+  "option_axiom_relations_behind_loses": "Those who hate or love you do nothing while you are away."
 }

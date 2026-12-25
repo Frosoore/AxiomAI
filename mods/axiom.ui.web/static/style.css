@@ -1213,9 +1213,15 @@ textarea {
 }
 
 /* ── Rules Subpanels ── */
-.main-rules-table {
-  flex: 1 !important;
+.rule-cards { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.rule-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 12px;
+  background: var(--mantle); border: 1px solid var(--surface0); border-radius: 8px; color: var(--text); font: inherit; cursor: pointer;
 }
+.rule-card span { color: var(--subtext); }
+.rule-card:hover { border-color: var(--surface2); }
+.rule-card[aria-pressed="true"] { border-color: var(--blue); }
+#rule-detail .select-inline { width: auto; margin-left: auto; margin-right: 8px; }
 
 .rules-subpanels {
   height: 240px;
@@ -1845,6 +1851,10 @@ textarea {
 }
 .mods-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .mods-detail-header h3 { margin: 0; font-size: 17px; }
+.new-world-page { border: 0; padding: 0; margin: 0; min-width: 0; }
+.new-world-page:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+.new-world-page h3 { margin: 0; }
+.mods-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .mods-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .mods-badge {
   font-size: 11px;

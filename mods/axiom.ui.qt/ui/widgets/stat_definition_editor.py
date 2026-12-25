@@ -71,22 +71,18 @@ class StatDefinitionEditorWidget(QWidget):
         input_group = QHBoxLayout()
         self._id_input = QLineEdit()
         self._id_input.setPlaceholderText(f"{tr('stat')} ID")
-        self._id_input.setToolTip("Unique internal key for the stat (e.g., 'str', 'hp')")
         self._id_input.returnPressed.connect(self._on_add_clicked)
 
         self._name_input = QLineEdit()
         self._name_input.setPlaceholderText(tr("name"))
-        self._name_input.setToolTip("User-friendly name of the stat")
         self._name_input.returnPressed.connect(self._on_add_clicked)
 
         self._type_combo = QComboBox()
         self._type_combo.addItem(tr("web_cr_number"), "numeric")
         self._type_combo.addItem(tr("web_cr_word"), "categorical")
-        self._type_combo.setToolTip("Numeric (0-100) or Categorical (List of options)")
         
         self._add_btn = QPushButton(f"{tr('add')} +")
         look(self._add_btn, "primary")
-        self._add_btn.setToolTip("Add this stat definition to the universe (Enter)")
         
         input_group.addWidget(self._id_input, 2)
         input_group.addWidget(self._name_input, 3)

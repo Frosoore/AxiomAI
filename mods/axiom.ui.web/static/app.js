@@ -63,6 +63,7 @@ const STATE = {
   modsFilterMode: 'all',
   selectedModId: null,
   generatedModStagedDir: null,
+  modToChange: null,  // the installed mod the AI is asked to change; null: a new mod
 };
 
 // ── Application Initialization ──
@@ -745,6 +746,31 @@ async function populateSetupPersonaPicker() {
 // ── Screen Navigation Router ──
 function showScreen(screenId) {
   document.querySelectorAll('.screen-view').forEach(view => view.classList.toggle('active', view.id === screenId));
+}
+
+// The "Back" button of the browser closes what is open, then goes to the home page. One entry
+// of the history stands for "somewhere else than on the bare home page".
+function setupBackButton() {
+  let ours = false;  // the next step back is made by the page itself
+  const away = () => !!document.querySelector('.modal-overlay.show, .screen-view.active:not(#view-hub)');
+  const sync = () => {
+    const marked = !!(history.state && history.state.away);
+    if (away() && !marked) history.pushState({ away: true }, '');
+    else if (!away() && marked && !ours) { ours = true; history.back(); }
+  };
+  window.addEventListener('popstate', async () => {
+    if (!ours) {
+      if (STATE.closeAsk) STATE.closeAsk(null);
+      else if (document.querySelector('.modal-overlay.show')) {
+        if (!document.getElementById('modal-first-mods').classList.contains('show')) await leaveModal();
+      } else if (away()) await goHome();
+    }
+    ours = false;
+    sync();
+  });
+  const watch = new MutationObserver(sync);
+  document.querySelectorAll('.modal-overlay, .screen-view').forEach(el => watch.observe(el, { attributeFilter: ['class'] }));
+  sync();
 }
 
 // Every way back to the home page. A creator with unsaved work is asked first.
@@ -1726,10 +1752,16 @@ function syncVerbositySlider(level) {
   if (label) label.textContent = tr(VERBOSITY_LEVELS[slider.value] || 'talkative');
 }
 
+// A month the author did not name is said in the player's language ("Month 3").
+function monthWords(name) {
+  const m = /^Month (\d+)$/.exec(name);
+  return m ? tr('time_month_n', { n: m[1] }) : name;
+}
+
 // The engine writes the time in English, for the AI: "Year 1, Firstmelt 1, 08:14 (Morning)".
 function showClock(text) {
   const m = /^Year (\d+), (.+) (\d+), (\d+):(\d+) \((\w+)\)$/.exec(text);
-  return m ? tr('time_fmt', { year: m[1], month: m[2], day: m[3], hour: m[4], minute: m[5], phase: tr(m[6].toLowerCase()) }) : text;
+  return m ? tr('time_fmt', { year: m[1], month: monthWords(m[2]), day: m[3], hour: m[4], minute: m[5], phase: tr(m[6].toLowerCase()) }) : text;
 }
 
 async function refreshChroniclerTimeline() {
@@ -2317,6 +2349,7 @@ function stripHtml(html) {
 }
 
 async function handleHardcoreDeath() {
+  setGenerating(false);
   await uiAlert(stripHtml(tr('death_text')));
   stopAmbiance();
   try {
@@ -2783,6 +2816,55 @@ async function leaveCreator() {
   const what = await uiAsk(tr('web_unsaved_q'), { options: [['save', tr('web_unsaved_save')], ['drop', tr('web_unsaved_drop')]] });
   if (what === null) return false;
   return what === 'drop' || saveCreatorChanges();
+}
+
+// ── A new world, one question at a time. Only the name is needed ──
+const newWorldPages = () => [...document.querySelectorAll('.new-world-page')];
+const newWorldStep = () => newWorldPages().findIndex(p => !p.hidden);
+
+function showNewWorldStep(step) {
+  const pages = newWorldPages();
+  pages.forEach((page, i) => { page.hidden = i !== step; });
+  document.getElementById('new-world-step').textContent = tr('new_world_step', { step: step + 1, count: pages.length });
+  document.getElementById('new-world-back').hidden = step === 0;
+  document.getElementById('new-world-next').textContent = tr(step === pages.length - 1 ? 'web_create_world' : 'new_world_next');
+  pages[step].querySelector('input, textarea').focus({ preventScroll: true });
+}
+
+async function createWorld() {
+  const field = (id) => document.getElementById(`new-world-${id}`);
+  const name = field('name').value.trim();
+  const answers = { health: field('health').checked, money: field('money').checked };
+  ['description', 'world', 'place', 'opening', 'person', 'who'].forEach(id => { answers[id] = field(id).value.trim(); });
+  const button = document.getElementById('new-world-next');
+  button.disabled = true;
+  try {
+    const res = await fetch('/api/universes/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, answers })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      await failed(res.status === 409 ? tr('web_world_exists', { name }) : data);
+      if (res.status === 409) showNewWorldStep(0);
+      return;
+    }
+    closeAllModals();
+    await refreshHub();
+    await openCreatorStudio(data.path);
+    if (!answers.opening) {  // still empty: the AI can write the rest
+      document.querySelector('#view-creator [data-target="studio-tab-populate"]').click();
+      const prompt = document.getElementById('pop-prompt');
+      if (!prompt.value) prompt.value = [answers.description, answers.world].filter(Boolean).join('\n');
+      prompt.focus();
+    }
+  } catch (err) {
+    console.error(err);
+    await failed(err);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 // The id of a new thing, made from its name when none is typed ("La Taverne" -> "la_taverne").
@@ -3562,41 +3644,50 @@ function renderMapTreeNode(loc, allLocs) {
   return li;
 }
 
+// A rule in words, as the desktop studio says it: "When Air ≤ 0, then Health −10".
+const RULE_SIGNS = { '<=': '≤', '>=': '≥', '==': '=', '!=': '≠' };
+
+function conditionText(cond) {
+  if (cond.clauses) return `(${cond.clauses.map(conditionText).join(` ${tr(cond.operator === 'OR' ? 'or' : 'and')} `)})`;
+  const cmp = cond.comparator || cond.operator || '==';
+  return `${cond.stat || '…'} ${RULE_SIGNS[cmp] || cmp} ${cond.value ?? ''}`;
+}
+
+function effectText(act) {
+  const value = act.event ?? act.delta ?? act.value ?? '';
+  if (act.type === 'trigger_event') {
+    return String(value).toLowerCase() === 'player_death' ? tr('rule_player_dies') : `${tr('action_trigger_event')} ${value}`;
+  }
+  const number = Number(value);
+  if (act.type !== 'stat_change' || value === '' || isNaN(number)) return `${act.stat || '…'} ${act.type === 'stat_change' ? '' : '= '}${value}`;
+  return `${act.stat || '…'} ${number < 0 ? '−' : '+'}${Math.abs(number)}`;
+}
+
+function ruleSentence(rule) {
+  const group = Array.isArray(rule.conditions) ? { clauses: rule.conditions } : (rule.conditions || {});
+  const joint = ` ${tr(String(group.operator).toUpperCase() === 'OR' ? 'or' : 'and')} `;
+  const when = (group.clauses || []).map(conditionText).join(joint);
+  const then = (rule.actions || []).map(effectText).join(', ');
+  return `${tr('web_cr_if')} ${when || '…'}, ${tr('web_cr_then')} ${then || '…'}`;
+}
+
 function fillCreatorRules() {
-  const table = document.getElementById('table-rules').querySelector('tbody');
-  table.innerHTML = '';
+  const list = document.getElementById('rules-list');
   const rules = STATE.creatorData.rules || [];
-  
-  if (!rules.length) emptyRow(table, 4, 'web_cr_none');
-  rules.forEach((rule, rIdx) => {
-    const row = document.createElement('tr');
-    if (rule.rule_id === STATE.creatorActiveRuleId) row.className = 'selected';
-    row.innerHTML = `
-      <td><input type="text" value="${escapeHtml(rule.rule_id)}" readonly></td>
-      <td><input type="number" value="${rule.priority || 0}" data-key="priority" data-idx="${rIdx}"></td>
-      <td><input type="text" value="${escapeHtml(rule.target_entity || '*')}" data-key="target_entity" data-idx="${rIdx}"></td>
-      <td><button class="btn-table-del">&times;</button></td>
-    `;
-    row.onclick = (e) => {
-      if (e.target.className === 'btn-table-del' || STATE.creatorActiveRuleId === rule.rule_id) return;
+  if (!rules.some(r => r.rule_id === STATE.creatorActiveRuleId)) STATE.creatorActiveRuleId = rules.length ? rules[0].rule_id : null;
+  list.innerHTML = rules.length ? '' : `<p class="empty-state">${escapeHtml(tr('web_cr_none'))}</p>`;
+  rules.forEach(rule => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'rule-card';
+    card.setAttribute('aria-pressed', String(rule.rule_id === STATE.creatorActiveRuleId));
+    card.innerHTML = `<strong>${escapeHtml(rule.rule_id)}</strong><span>${escapeHtml(ruleSentence(rule))}</span>`;
+    card.onclick = () => {
       STATE.creatorActiveRuleId = rule.rule_id;
-      redrawAndRefocus('table-rules', e.target, fillCreatorRules);
-    };
-    row.querySelector('.btn-table-del').onclick = () => {
-      STATE.creatorData.rules.splice(rIdx, 1);
-      if (STATE.creatorActiveRuleId === rule.rule_id) STATE.creatorActiveRuleId = null;
       fillCreatorRules();
+      list.querySelector('[aria-pressed="true"]').focus();
     };
-    row.querySelectorAll('input').forEach(el => {
-      el.onchange = (e) => {
-        const key = e.target.getAttribute('data-key');
-        const idx = parseInt(e.target.getAttribute('data-idx'));
-        let val = e.target.value;
-        if (key === 'priority') val = parseInt(val) || 0;
-        STATE.creatorData.rules[idx][key] = val;
-      };
-    });
-    table.appendChild(row);
+    list.appendChild(card);
   });
 
   // Conditions & Actions subgrids
@@ -3605,16 +3696,24 @@ function fillCreatorRules() {
   condTable.innerHTML = '';
   actionTable.innerHTML = '';
 
-  const noRule = !rules.some(r => r.rule_id === STATE.creatorActiveRuleId);
-  document.getElementById('cond-add-btn').disabled = noRule;
-  document.getElementById('action-add-btn').disabled = noRule;
-  if (noRule) {
-    emptyRow(condTable, 4, 'web_cr_choose_rule');
-    emptyRow(actionTable, 4, 'web_cr_choose_rule');
-    return;
-  }
-
   const rule = rules.find(r => r.rule_id === STATE.creatorActiveRuleId);
+  document.getElementById('rule-detail').hidden = !rule;
+  if (!rule) return;
+  // Only the sentence is written again while one types: the field keeps the focus.
+  const retell = () => { list.querySelector('[aria-pressed="true"] span').textContent = ruleSentence(rule); };
+  document.getElementById('rule-detail-name').textContent = rule.rule_id;
+  document.getElementById('rule-delete-btn').onclick = () => {
+    rules.splice(rules.indexOf(rule), 1);
+    fillCreatorRules();
+  };
+  const target = document.getElementById('rule-target');
+  target.value = rule.target_entity || '*';
+  target.onchange = () => { rule.target_entity = target.value.trim() || '*'; };
+  const priority = document.getElementById('rule-priority');
+  priority.value = rule.priority || 0;
+  priority.onchange = () => { rule.priority = parseInt(priority.value) || 0; };
+
+  // Normalize  const rule = rules.find(r => r.rule_id === STATE.creatorActiveRuleId);
   if (!rule) return;
 
   // Normalize engine canonical conditions format: { operator: "AND", clauses: [...] }
@@ -3634,19 +3733,24 @@ function fillCreatorRules() {
     rule.conditions.clauses = [];
   }
 
+  const operator = document.getElementById('rule-operator');
+  operator.value = String(rule.conditions.operator || 'AND').toUpperCase();
+  operator.onchange = () => { rule.conditions.operator = operator.value; retell(); };
+
   // Fill conditions
   const conditions = rule.conditions.clauses;
   conditions.forEach((cond, cIdx) => {
     const cmp = cond.comparator || cond.operator || '==';
     const row = document.createElement('tr');
-    row.innerHTML = `
+    // A group written in the files of the world is shown, not edited here.
+    row.innerHTML = cond.clauses ? `<td colspan="3">${escapeHtml(conditionText(cond))}</td><td><button class="btn-table-del">&times;</button></td>` : `
       <td>${statSelectHtml(cond.stat || '', cIdx)}</td>
       <td>
         <select data-key="comparator" data-idx="${cIdx}">
-          <option value="==" ${cmp === '==' ? 'selected' : ''}>==</option>
-          <option value="!=" ${cmp === '!=' ? 'selected' : ''}>!=</option>
-          <option value="<=" ${cmp === '<=' ? 'selected' : ''}>&lt;=</option>
-          <option value=">=" ${cmp === '>=' ? 'selected' : ''}>&gt;=</option>
+          <option value="==" ${cmp === '==' ? 'selected' : ''}>=</option>
+          <option value="!=" ${cmp === '!=' ? 'selected' : ''}>≠</option>
+          <option value="<=" ${cmp === '<=' ? 'selected' : ''}>≤</option>
+          <option value=">=" ${cmp === '>=' ? 'selected' : ''}>≥</option>
           <option value="<" ${cmp === '<' ? 'selected' : ''}>&lt;</option>
           <option value=">" ${cmp === '>' ? 'selected' : ''}>&gt;</option>
         </select>
@@ -3664,6 +3768,7 @@ function fillCreatorRules() {
         const idx = parseInt(e.target.getAttribute('data-idx'));
         rule.conditions.clauses[idx][key] = e.target.value;
         if (key === 'comparator') delete rule.conditions.clauses[idx].operator;
+        retell();
       };
     });
     condTable.appendChild(row);
@@ -3727,11 +3832,11 @@ function fillCreatorRules() {
             else targetAct.value = String(cur);
           }
         }
+        retell();
       };
     });
     actionTable.appendChild(row);
   });
-  wireStudioFillDown(document.getElementById('table-rules'));
   wireStudioFillDown(document.getElementById('table-conditions'));
   wireStudioFillDown(document.getElementById('table-actions'));
 }
@@ -3860,7 +3965,7 @@ function fillCreatorLore() {
   // Repopulate Categories combo
   const catCombo = document.getElementById('lore-new-category');
   catCombo.innerHTML = '';
-  const cats = ["General", "Faction", "Location", "Character", "Magic"];
+  const cats = ['lore_general', 'lore_faction', 'lore_place', 'lore_character', 'lore_magic'].map(k => tr(k));
   (STATE.creatorData.lore || []).forEach(e => { if (e.category && !cats.includes(e.category)) cats.push(e.category); });
   cats.forEach(c => {
     const opt = document.createElement('option');
@@ -3873,7 +3978,7 @@ function fillCreatorLore() {
   lore.forEach((entry, rIdx) => {
     const row = document.createElement('tr');
     row.innerHTML = `
-      <td><input type="text" value="${escapeHtml(entry.category || 'General')}" data-key="category" data-idx="${rIdx}"></td>
+      <td><input type="text" value="${escapeHtml(entry.category || tr('lore_general'))}" data-key="category" data-idx="${rIdx}"></td>
       <td><input type="text" value="${escapeHtml(entry.name)}" data-key="name" data-idx="${rIdx}"></td>
       <td><input type="text" value="${escapeHtml(entry.keywords || '')}" data-key="keywords" data-idx="${rIdx}" class="${entry.keywords ? '' : 'warn-empty'}" placeholder="${escapeHtml(tr('web_cr_keywords_ph'))}"></td>
       <td><input type="text" value="${escapeHtml(entry.text || '')}" data-key="text" data-idx="${rIdx}"></td>
@@ -4348,6 +4453,7 @@ document.addEventListener('error', (e) => {
 }, true);
 
 function setupModalHandlers() {
+  setupBackButton();
   document.querySelectorAll('.modal-close').forEach(btn => { btn.onclick = () => closeAllModals(); });
   document.querySelectorAll('.modal-overlay').forEach(overlay => {
     const box = overlay.querySelector('.modal-box');
@@ -4360,7 +4466,7 @@ function setupModalHandlers() {
     }
   });
   // A dialog that holds typed text is not lost by a click beside it.
-  const KEEP = ['modal-settings', 'modal-edit-save', 'modal-edit-message', 'modal-edit-stat', 'modal-ask', 'modal-first-mods', 'modal-mods'];
+  const KEEP = ['modal-settings', 'modal-edit-save', 'modal-edit-message', 'modal-edit-stat', 'modal-ask', 'modal-first-mods', 'modal-mods', 'modal-new-world'];
   window.addEventListener('click', (e) => {
     if (e.target.classList.contains('modal-overlay') && !KEEP.includes(e.target.id)) closeAllModals();
     // Menus: open on click, closed by any other click (a slider or a box of the menu keeps it open)
@@ -4408,7 +4514,7 @@ const modalPicture = (overlay) => JSON.stringify([...overlay.querySelectorAll('i
 // Escape: nothing typed is lost without a question.
 async function leaveModal() {
   const open = document.querySelector('.modal-overlay.show:not(#modal-ask)');
-  const guarded = open && ['modal-edit-message', 'modal-edit-save', 'modal-settings'].includes(open.id);
+  const guarded = open && ['modal-edit-message', 'modal-edit-save', 'modal-settings', 'modal-new-world'].includes(open.id);
   if (guarded && modalPicture(open) !== STATE.modalOpened && !(await uiConfirm(tr('web_drop_typed_q'), tr('web_unsaved_drop')))) return;
   closeAllModals();
 }
@@ -4688,7 +4794,7 @@ function setupUIEventListeners() {
     if (!STATE.editingSaveState) return;
     if (!STATE.editingSaveState.session_lore) STATE.editingSaveState.session_lore = [];
     STATE.editingSaveState.session_lore.push({
-      entry_id: '', name: '', category: 'General', keywords: '', content: ''
+      entry_id: '', name: '', category: tr('lore_general'), keywords: '', content: ''
     });
     renderSaveLore();
   };
@@ -4917,12 +5023,10 @@ function setupUIEventListeners() {
     const id = newId('', typed, (STATE.creatorData.rules || []).map(r => r.rule_id), 'rule');
     if (!STATE.creatorData.rules) STATE.creatorData.rules = [];
     STATE.creatorActiveRuleId = id;
-    const priority = parseInt(document.getElementById('rules-new-priority').value) || 0;
-    const target = document.getElementById('rules-new-target').value.trim() || '*';
     STATE.creatorData.rules.push({
       rule_id: id,
-      priority,
-      target_entity: target,
+      priority: 0,
+      target_entity: '*',
       conditions: { operator: 'AND', clauses: [] },
       actions: []
     });
@@ -5093,28 +5197,19 @@ function setupUIEventListeners() {
   document.getElementById('files-convert-btn').onclick = convertLegacyUniverse;
 
   // New Universe creation
-  document.getElementById('hub-create-btn').onclick = async () => {
-    const name = await uiPrompt(tr('web_world_name_q'));
-    if (!name) return;
-    try {
-      const res = await fetch('/api/universes/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        await refreshHub();
-        // An empty world cannot be played: one goes straight to writing it.
-        await openCreatorStudio(data.path);
-        document.querySelector('#view-creator [data-target="studio-tab-populate"]').click();
-        document.getElementById('pop-prompt').focus();
-      } else {
-        await failed(res.status === 409 ? tr('web_world_exists', { name }) : data);
-      }
-    } catch(err) {
-      console.error(err);
-    }
+  document.getElementById('hub-create-btn').onclick = () => {
+    const form = document.getElementById('new-world-form');
+    form.reset();
+    document.getElementById('new-world-health').checked = true;
+    showNewWorldStep(0);
+    openModal('modal-new-world');
+  };
+  document.getElementById('new-world-back').onclick = () => showNewWorldStep(newWorldStep() - 1);
+  document.getElementById('new-world-form').onsubmit = (e) => {
+    e.preventDefault();
+    if (!document.getElementById('new-world-name').value.trim()) return showNewWorldStep(0);
+    if (newWorldStep() < newWorldPages().length - 1) showNewWorldStep(newWorldStep() + 1);
+    else createWorld();
   };
 
   // Import .axiom
@@ -5183,7 +5278,7 @@ function updateCalendarPreview() {
   const monthsStr = document.getElementById('cal-months').value;
   const months = monthsStr.split(',').map(s => s.trim()).filter(Boolean);
 
-  const monthName = months.length > 0 ? months[0] : '1';
+  const monthName = monthWords(months[0] || 'Month 1');
   document.getElementById('cal-preview-text').textContent = tr('time_fmt', {
     year: 1, month: monthName, day: startDay,
     hour: String(startHour).padStart(2, '0'), minute: String(startMinute).padStart(2, '0'), phase: ''
@@ -5787,7 +5882,7 @@ function renderCanonizePicker(data) {
       <input type="checkbox" id="${id}" data-kind="lore" data-idx="${i}" checked>
       <div>
         <strong>${escapeHtml(entry.name || '—')}</strong>
-        <span class="save-meta"> ${escapeHtml(entry.category || 'General')}${entry.keywords ? ' · ' + escapeHtml(entry.keywords) : ''}</span>
+        <span class="save-meta"> ${escapeHtml(entry.category || tr('lore_general'))}${entry.keywords ? ' · ' + escapeHtml(entry.keywords) : ''}</span>
         <div class="canon-pick-body">${escapeHtml(entry.content || '')}</div>
       </div>
     `;
@@ -6786,6 +6881,11 @@ function setupModsManagerListeners() {
     file.value = '';
   };
   document.getElementById('mods-remove-btn').onclick = () => removeSelectedMod();
+  document.getElementById('mods-change-btn').onclick = () => {
+    askModCreator(STATE.modsById[STATE.selectedModId]);
+    document.querySelector('[data-mods-tab="generate"]').click();
+  };
+  document.getElementById('mod-gen-new-btn').onclick = () => askModCreator(null);
 
   const genBtn = document.getElementById('mod-gen-btn');
   const applyBtn = document.getElementById('mod-gen-apply-btn');
@@ -6801,7 +6901,24 @@ async function openModsManager() {
   const searchEl = document.getElementById('mods-search-input');
   if (searchEl) searchEl.value = '';
   renderModsManager();
+  if (!STATE.generatedModStagedDir) askModCreator(null);
   openModal('modal-mods');
+}
+
+// What the second tab asks the AI: a new mod, or another version of `mod`.
+function askModCreator(mod) {
+  STATE.modToChange = mod ? { id: mod.id, name: mod.name } : null;
+  STATE.generatedModStagedDir = null;
+  const kind = mod ? 'mod_change' : 'mod_creator';
+  document.getElementById('mod-gen-change').classList.toggle('hidden', !mod);
+  document.getElementById('mod-gen-change-title').textContent = mod ? tr('mod_change_title', { name: mod.name }) : '';
+  document.getElementById('mod-gen-intro').textContent = tr(`${kind}_intro`);
+  document.getElementById('mod-gen-prompt').placeholder = tr(`${kind}_placeholder`);
+  document.getElementById('mod-gen-btn').textContent = tr(`${kind}_generate`);
+  document.getElementById('mod-gen-status').textContent = '';
+  document.getElementById('mod-gen-preview').classList.add('hidden');
+  document.getElementById('mod-gen-apply-btn').classList.add('hidden');
+  showModProblem('');
 }
 
 function _isModEffectivelyOn(m) {
@@ -6942,6 +7059,7 @@ function renderModDetails(m) {
   document.getElementById('mods-detail-title').textContent = `${m.category_icon || '🧩'} ${m.name}`;
 
   document.getElementById('mods-remove-btn').hidden = !m.removable;
+  document.getElementById('mods-change-btn').hidden = !m.changeable;
 
   let statusText = `○ ${tr('mods_status_disabled')}`;
   let statusCls = 'off';
@@ -7176,7 +7294,7 @@ async function generateModFromWeb(problem = '') {
     const res = await fetch(problem ? '/api/mods/fix' : '/api/mods/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(problem ? { staged_dir: stagedDir, problem } : { prompt })
+      body: JSON.stringify(problem ? { staged_dir: stagedDir, problem } : { prompt, mod_id: (STATE.modToChange || {}).id })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

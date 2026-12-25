@@ -8,5 +8,7 @@
   "relation_neutral": "뚜렷한 의견 없음",
   "relation_likes": "호의적",
   "relation_trusts": "신뢰함",
-  "relation_devoted": "헌신적"
+  "relation_devoted": "헌신적",
+  "option_axiom_relations_behind": "친구와 적이 보이지 않는 곳에서 움직임",
+  "option_axiom_relations_behind_loses": "당신을 미워하거나 아끼는 이들이 당신이 없을 때 아무것도 하지 않습니다."
 }

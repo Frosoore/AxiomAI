@@ -8,5 +8,7 @@
   "relation_neutral": "sem opinião firme",
   "relation_likes": "gosta de você",
   "relation_trusts": "confia em você",
-  "relation_devoted": "é leal a você"
+  "relation_devoted": "é leal a você",
+  "option_axiom_relations_behind": "Amigos e inimigos agem pelas suas costas",
+  "option_axiom_relations_behind_loses": "Quem odeia ou ama você não faz nada quando você não está."
 }

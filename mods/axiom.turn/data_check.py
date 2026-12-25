@@ -225,6 +225,5 @@ def check_data_block(llm: Any, ctx: Any, draft: dict[str, Any] | None) -> dict[s
     for field, options in _options(ctx).items():
         first, then = draft.get(field), kept.get(field)
         if options.get("only_adds") and isinstance(first, list) and isinstance(then, list):
-            told = {str(e.get("entity_id")).lower() for e in first if isinstance(e, dict)}
-            kept[field] = first + [e for e in then if isinstance(e, dict) and str(e.get("entity_id")).lower() not in told]
+            kept[field] = first + [e for e in then if e not in first]  # the handler of the field takes the first of two
     return {**draft, **kept}

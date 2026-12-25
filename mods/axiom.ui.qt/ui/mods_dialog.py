@@ -281,6 +281,9 @@ class ModsDialog(QDialog):
         self._toggle_btn = look(QPushButton(), "primary")
         self._toggle_btn.clicked.connect(self._toggle_current_mod)
         content_layout.addWidget(self._toggle_btn)
+        self._change_btn = QPushButton(tr("mod_change_button"))
+        self._change_btn.clicked.connect(self._change_current_mod)
+        content_layout.addWidget(self._change_btn)
         self._remove_btn = look(QPushButton(tr("mods_remove")), "danger")
         self._remove_btn.clicked.connect(self._remove_current_mod)
         content_layout.addWidget(self._remove_btn)
@@ -559,9 +562,13 @@ class ModsDialog(QDialog):
         self._reload(None)
 
     @Slot()
-    def _open_mod_creator(self) -> None:
+    def _change_current_mod(self) -> None:
+        if self._current_manifest is not None:
+            self._open_mod_creator(change=(self._current_manifest.id, self._current_manifest.localized_name()))
+
+    def _open_mod_creator(self, _checked: bool = False, change: tuple[str, str] | None = None) -> None:
         from .mod_creator_dialog import ModCreatorDialog
-        dialog = ModCreatorDialog(self._mod_creator(), self, self._turn_running)
+        dialog = ModCreatorDialog(self._mod_creator(), self, self._turn_running, change)
         dialog.exec()
         if dialog.installed_id is None:
             return
@@ -671,6 +678,8 @@ class ModsDialog(QDialog):
 
         from axiom.kernel.store import is_removable
         self._remove_btn.setVisible(is_removable(path))
+        creator = self._mod_creator()
+        self._change_btn.setVisible(creator is not None and creator.can_change(manifest.id, path))
 
         # Toggle button
         if currently_on:

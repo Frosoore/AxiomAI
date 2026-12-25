@@ -155,3 +155,4 @@
   tomber un autre mod.
 - Carte (TICKET-171), moteur : `axiom.world_map`, `turn_ctx.travel`, section et arrivée dans `axiom.world`.
 - Mod officiel `axiom.relations` ; emplacement `axiom.world:character_notes` ; `check` : `only_adds`, `ask`.
+- `axiom.relations` : actions hors champ (`behind.py`), option `axiom.relations:behind`.

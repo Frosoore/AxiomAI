@@ -43,7 +43,7 @@ class LoreBookEditorWidget(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._entries: list[dict] = []
-        self._categories: list[str] = ["General", "Faction", "Location", "Character", "Magic"]
+        self._categories: list[str] = [tr(f"lore_{kind}") for kind in ("general", "faction", "place", "character", "magic")]
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -57,7 +57,6 @@ class LoreBookEditorWidget(QWidget):
         self._in_category = QComboBox()
         self._in_category.addItems(self._categories)
         self._in_category.setEditable(False)
-        self._in_category.setToolTip("Select the category for the new lore entry")
         
         self._add_cat_btn = QPushButton("+")
         self._add_cat_btn.setToolTip(tr("add_category_tooltip"))
@@ -66,12 +65,10 @@ class LoreBookEditorWidget(QWidget):
         
         self._in_name = QLineEdit()
         self._in_name.setPlaceholderText(tr("name"))
-        self._in_name.setToolTip("Title or subject of the lore entry")
         self._in_name.returnPressed.connect(self._on_add_clicked)
         
         self._add_btn = QPushButton(f"{tr('add')} +")
         look(self._add_btn, "primary")
-        self._add_btn.setToolTip("Add this entry to the lore book (Enter)")
         self._add_btn.clicked.connect(self._on_add_clicked)
 
         input_group.addWidget(self._in_category, 2)
@@ -153,7 +150,7 @@ class LoreBookEditorWidget(QWidget):
         
         # Collect unique categories
         for e in self._entries:
-            cat = e.get("category", "General")
+            cat = e.get("category") or self._categories[0]
             if cat and cat not in self._categories:
                 self._categories.append(cat)
         self._refresh_category_combos()
@@ -168,7 +165,7 @@ class LoreBookEditorWidget(QWidget):
         data = []
         for r in range(self._table.rowCount()):
             cat_w = self._table.cellWidget(r, 0)
-            category = cat_w.currentText() if isinstance(cat_w, QComboBox) else "General"
+            category = cat_w.currentText() if isinstance(cat_w, QComboBox) else self._categories[0]
             
             name = self._table.item(r, 1).text().strip()
             content = self._table.item(r, 2).text().strip()
@@ -194,7 +191,7 @@ class LoreBookEditorWidget(QWidget):
         
         cat_combo = QComboBox()
         cat_combo.addItems(self._categories)
-        cat_combo.setCurrentText(ent.get("category", "General"))
+        cat_combo.setCurrentText(ent.get("category") or self._categories[0])
         set_cell_widget(self._table, row, 0, cat_combo)
         cat_combo.currentTextChanged.connect(lambda _: self.changed.emit())
         

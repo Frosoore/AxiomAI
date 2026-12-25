@@ -55,11 +55,9 @@ class StorySetupEditorWidget(QWidget):
         
         self._in_id = QLineEdit()
         self._in_id.setPlaceholderText(tr("setup_tag_placeholder"))
-        self._in_id.setToolTip("The ID used for @id replacements in the first message.")
         
         self._in_question = QLineEdit()
         self._in_question.setPlaceholderText(tr("setup_question_placeholder"))
-        self._in_question.setToolTip("The question shown to the player.")
         
         self._in_type = QComboBox()
         self._fill_types(self._in_type)

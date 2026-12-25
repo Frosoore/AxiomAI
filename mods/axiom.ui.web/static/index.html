@@ -494,30 +494,22 @@
           <p class="hint" data-tr="web_cr_rules_d">What happens by itself: IF health is at 0, THEN the character dies.</p>
           <div class="table-toolbar">
             <input type="text" id="rules-new-id" data-tr-placeholder="web_cr_rule_ph">
-            <label for="rules-new-target" data-tr="target">Target</label>
-            <input type="text" id="rules-new-target" value="*" data-tr-title="web_cr_target_tip">
-            <label for="rules-new-priority" data-tr="priority">Priority</label>
-            <input type="number" id="rules-new-priority" value="0" min="0" max="999">
             <button id="rules-add-btn" class="btn-primary" data-tr="add">Add</button>
           </div>
-          <div class="table-container main-rules-table">
-            <table id="table-rules" class="studio-table">
-              <thead>
-                <tr>
-                  <th data-tr="rule_id">Rule ID</th>
-                  <th data-tr="priority">Priority</th>
-                  <th data-tr="target">Target</th>
-                  <th class="col-actions"></th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+          <div id="rules-list" class="rule-cards"></div>
+          <div id="rule-detail" hidden>
+          <div class="sidebar-header">
+            <h3 id="rule-detail-name"></h3>
+            <button type="button" id="rule-delete-btn" class="btn-danger btn-sm" data-tr="delete">Delete</button>
           </div>
-
           <div class="split-view rules-subpanels">
             <div class="split-left">
               <div class="sidebar-header">
                 <h3 data-tr="web_cr_if">IF</h3>
+                <select id="rule-operator" class="select-inline" data-tr-label="web_cr_if">
+                  <option value="AND" data-tr="studio_all_of">All of these</option>
+                  <option value="OR" data-tr="studio_one_of">One is enough</option>
+                </select>
                 <button id="cond-add-btn" class="btn-primary btn-sm" data-tr-label="add_condition">+</button>
               </div>
               <div class="table-container small-table">
@@ -553,6 +545,15 @@
                 </table>
               </div>
             </div>
+          </div>
+          <details class="advanced">
+            <summary data-tr="studio_advanced">Advanced</summary>
+            <label for="rule-target" data-tr="target">Target</label>
+            <input type="text" id="rule-target">
+            <p class="hint" data-tr="web_cr_target_tip"></p>
+            <label for="rule-priority" data-tr="priority">Priority</label>
+            <input type="number" id="rule-priority" min="0" max="999">
+          </details>
           </div>
         </div>
 
@@ -1499,6 +1500,58 @@
     </div>
   </div>
 
+  <!-- Overlay: a new world, one question at a time -->
+  <div id="modal-new-world" class="modal-overlay">
+    <form id="new-world-form" class="modal-box">
+      <div class="modal-header">
+        <h2 data-tr="web_create_world">Create a world</h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="new-world-step" class="hint"></p>
+        <fieldset class="new-world-page">
+          <h3 data-tr="new_world_step_name"></h3>
+          <p class="hint" data-tr="new_world_free"></p>
+          <label for="new-world-name" data-tr="web_cr_name"></label>
+          <input type="text" id="new-world-name" autocomplete="off">
+          <label for="new-world-description" data-tr="web_cr_desc"></label>
+          <textarea id="new-world-description" rows="3"></textarea>
+        </fieldset>
+        <fieldset class="new-world-page" hidden>
+          <h3 data-tr="new_world_step_world"></h3>
+          <p class="hint" data-tr="web_cr_world_d"></p>
+          <textarea id="new-world-world" rows="7" data-tr-label="new_world_step_world"></textarea>
+        </fieldset>
+        <fieldset class="new-world-page" hidden>
+          <h3 data-tr="new_world_step_place"></h3>
+          <label for="new-world-place" data-tr="new_world_place"></label>
+          <input type="text" id="new-world-place" autocomplete="off">
+          <label for="new-world-opening" data-tr="web_cr_opening"></label>
+          <p class="hint" data-tr="web_cr_opening_d"></p>
+          <textarea id="new-world-opening" rows="5"></textarea>
+        </fieldset>
+        <fieldset class="new-world-page" hidden>
+          <h3 data-tr="new_world_step_person"></h3>
+          <p class="hint" data-tr="new_world_person_d"></p>
+          <label for="new-world-person" data-tr="name"></label>
+          <input type="text" id="new-world-person" autocomplete="off">
+          <label for="new-world-who" data-tr="new_world_who"></label>
+          <textarea id="new-world-who" rows="4"></textarea>
+        </fieldset>
+        <fieldset class="new-world-page" hidden>
+          <h3 data-tr="new_world_step_count"></h3>
+          <p class="hint" data-tr="web_cr_stats_d"></p>
+          <label class="chk"><input type="checkbox" id="new-world-health"> <span data-tr="new_world_with_health"></span></label>
+          <label class="chk"><input type="checkbox" id="new-world-money"> <span data-tr="new_world_with_money"></span></label>
+        </fieldset>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="new-world-back" class="btn-secondary" data-tr="new_world_back">Back</button>
+        <button type="submit" id="new-world-next" class="btn-primary"></button>
+      </div>
+    </form>
+  </div>
+
   <!-- Overlay: Mods Manager -->
   <div id="modal-mods" class="modal-overlay">
     <div class="modal-box modal-lg mods-modal-box">
@@ -1541,7 +1594,10 @@
               <div id="mods-detail-content" class="hidden">
                 <div class="mods-detail-header">
                   <h3 id="mods-detail-title"></h3>
-                  <button type="button" id="mods-remove-btn" class="btn-secondary" data-tr="mods_remove">Remove</button>
+                  <span class="mods-detail-actions">
+                    <button type="button" id="mods-change-btn" class="btn-secondary" data-tr="mod_change_button">Change with AI…</button>
+                    <button type="button" id="mods-remove-btn" class="btn-secondary" data-tr="mods_remove">Remove</button>
+                  </span>
                 </div>
                 <div id="mods-detail-badges" class="mods-badges"></div>
                 <div id="mods-detail-notice" class="mods-banner mods-banner-warn hidden"></div>
@@ -1573,12 +1629,16 @@
 
         <!-- Tab 2: AI Mod Creator -->
         <div id="mods-panel-generate" class="mods-tab-panel hidden">
-          <p class="hint" data-tr="mod_creator_intro"></p>
+          <div id="mod-gen-change" class="mods-detail-header hidden">
+            <h3 id="mod-gen-change-title"></h3>
+            <button type="button" id="mod-gen-new-btn" class="btn-secondary" data-tr="mod_creator_button">Create a mod</button>
+          </div>
+          <p id="mod-gen-intro" class="hint"></p>
           <div class="form-group">
-            <textarea id="mod-gen-prompt" rows="4" data-tr-placeholder="mod_creator_placeholder"></textarea>
+            <textarea id="mod-gen-prompt" rows="4"></textarea>
           </div>
           <div style="display:flex; gap:8px; margin-bottom:12px;">
-            <button type="button" id="mod-gen-btn" class="btn-primary" data-tr="mod_creator_generate">Generate Mod</button>
+            <button type="button" id="mod-gen-btn" class="btn-primary"></button>
             <button type="button" id="mod-gen-apply-btn" class="btn-primary hidden" data-tr="mod_creator_install">Install Mod</button>
             <button type="button" id="mod-gen-fix-btn" class="btn-secondary hidden" data-tr="mod_creator_fix">Ask the AI to correct it</button>
           </div>

@@ -1,0 +1,23 @@
+[mod]
+id = "community.market"
+version = "1.0.0"
+axiom_api = 1
+name = "Market"
+description = "Prices that move every turn. Buy and sell with the money of your character, from the panel of the mod."
+author = "Axiom Community"
+# Example mod: values that follow the game (ctx.store), a panel, buttons.
+enabled_by_default = false
+
+[dependencies]
+"axiom.turn" = ">=1.0.0"
+
+[ordering]
+# After the mods that settle the stats of the turn: the money is counted last.
+after = ["axiom.world", "core.stat_dynamics"]
+
+[contributes]
+hooks = ["axiom.step:after_step"]
+slots = ["axiom.turn:prompt_sections", "axiom.ui.web:side_panel", "axiom.ui.web:action_button"]
+
+[storage]
+market = { policy = "versioned_kv" }

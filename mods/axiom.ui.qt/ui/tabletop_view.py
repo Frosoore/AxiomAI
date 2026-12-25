@@ -452,7 +452,8 @@ class TabletopView(HardcoreMixin, QWidget):
         button.setVisible(bool(self._changes))
 
     def _show_turn(self) -> None:
-        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        turn = tr("turn_fmt", count=self._turn_id)
+        self._turn_label.setText(f"{turn} · Hardcore" if self._mode == "Hardcore" else turn)
         self._undo_btn.setEnabled(self._turn_id > 0)
 
     def _show_place(self) -> None:

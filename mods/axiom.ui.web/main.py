@@ -35,6 +35,7 @@ class WebUIService:
     # - axiom.ui.web:settings_tab {"id", "title", "fields": [{"key", "label",
     #                              "type": "text" | "number" | "bool", "default"}]}
     #   (values stored in the contributing mod's settings, ctx.config)
+    # `title` and `label` may be functions without argument: the language changes while the game runs.
     # A contribution that raises or is malformed disables its mod (§6.1).
     # ------------------------------------------------------------------
     def _entries(self, slot: str) -> list[tuple[str, dict[str, Any]]]:
@@ -63,6 +64,11 @@ class WebUIService:
             self._ctx.report_fault(mod_id, f"slot '{slot}'", err)
             return False, None
 
+    def _words(self, mod_id: str, slot: str, c: dict[str, Any], key: str) -> tuple[bool, str]:
+        """A title or a label: a text, or a function called each time it is shown (language of the player)."""
+        said = c.get(key, c["id"])
+        return self._call(mod_id, slot, lambda: str(said())) if callable(said) else (True, str(said))
+
     def get_side_panels(self) -> list[dict[str, Any]]:
         """Side panels contributed by other mods (declarations, not rendered)."""
         return [c for _m, c in self._entries("axiom.ui.web:side_panel")]
@@ -77,15 +83,16 @@ class WebUIService:
                 ok, text = self._call(mod_id, slot, lambda c=c: str(c["render"](session) or ""))
                 if not ok:
                     continue
-            panels.append({"id": str(c["id"]), "title": str(c.get("title", c["id"])), "text": str(text or "")})
+            ok, title = self._words(mod_id, slot, c, "title")
+            if ok:
+                panels.append({"id": str(c["id"]), "title": title, "text": str(text or "")})
         return panels
 
     def get_action_buttons(self) -> list[dict[str, str]]:
         """[{id, label}] of the contributed action buttons."""
-        return [
-            {"id": str(c["id"]), "label": str(c.get("label", c["id"]))}
-            for _m, c in self._entries("axiom.ui.web:action_button")
-        ]
+        slot = "axiom.ui.web:action_button"
+        shown = [(c, self._words(mod_id, slot, c, "label")) for mod_id, c in self._entries(slot)]
+        return [{"id": str(c["id"]), "label": words} for c, (ok, words) in shown if ok]
 
     def run_action(self, action_id: str, session: Any) -> str:
         """Run a contributed action button; returns the message to show."""

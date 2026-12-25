@@ -59,6 +59,10 @@ def test_an_opinion_is_kept_told_again_and_follows_the_game(tell):
     assert tell.opinions() == {}
 
 
+def test_of_two_opinions_of_one_character_the_first_counts(tell):
+    assert tell([_said("maela", "much_worse", "robbed her"), _said("maela", "better", "smiled")]) == {"maela": -30}
+
+
 def test_what_makes_no_sense_is_left_out(tell):
     for value in (None, "maela", {"maela": 1}, [None, 3, {}, _said("player", "better", "x y z"), _said("maela", "better", ""),
                                                _said("maela", "sideways", "x"), _said("", "better", "x"), _said("maela", None, "x")]):
@@ -155,7 +159,7 @@ def test_the_second_reading_adds_but_never_forgives():
         tool_call_schema="", checked_fields=["relations"], all_stats={},
         check_options={"relations": {"only_adds": True, "ask": ("minds", "who changed")}})
     theft = _said("maela", "much_worse", "tried to rob her")
-    assert check_data_block(llm, ctx, {"relations": [theft]})["relations"] == [theft, answer["relations"][1]]
+    assert check_data_block(llm, ctx, {"relations": [theft]})["relations"] == [theft, *answer["relations"]]  # the first one counts
     assert '"minds", who changed;' in asked[0][-1]["content"] and '"minds": "..."' in asked[0][-1]["content"]
 
 

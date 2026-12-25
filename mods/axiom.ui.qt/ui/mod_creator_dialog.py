@@ -47,10 +47,16 @@ class _Task(QObject):
 
 
 class ModCreatorDialog(QDialog):
-    """`installed_id` is the id of the last mod installed from here (None: nothing installed)."""
+    """`installed_id` is the id of the last mod installed from here (None: nothing installed).
+    ``change``: (id, name) of an installed mod of which the AI writes another version."""
 
-    def __init__(self, creator: Any, parent: QWidget | None = None, turn_running: Callable[[], bool] = lambda: False) -> None:
+    def __init__(
+        self, creator: Any, parent: QWidget | None = None, turn_running: Callable[[], bool] = lambda: False,
+        change: tuple[str, str] | None = None,
+    ) -> None:
         super().__init__(parent)
+        self._change = change[0] if change else ""
+        kind = "mod_change" if change else "mod_creator"
         self._creator = creator
         self._turn_running = turn_running
         self._task: _Task | None = None
@@ -59,21 +65,21 @@ class ModCreatorDialog(QDialog):
         self._installing = False
         self.installed_id: str | None = None
 
-        self.setWindowTitle(tr("mod_creator_title"))
+        self.setWindowTitle(tr(f"{kind}_title", name=change[1] if change else ""))
         self.resize(720, 560)
         layout = QVBoxLayout(self)
-        intro = QLabel(tr("mod_creator_intro"))
+        intro = QLabel(tr(f"{kind}_intro"))
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
         self._prompt = QPlainTextEdit()
-        self._prompt.setPlaceholderText(tr("mod_creator_placeholder"))
+        self._prompt.setPlaceholderText(tr(f"{kind}_placeholder"))
         self._prompt.setFixedHeight(110)
         self._prompt.setTabChangesFocus(True)
         self._prompt.textChanged.connect(self._refresh)
         layout.addWidget(self._prompt)
 
-        self._generate_btn = QPushButton(tr("mod_creator_generate"))
+        self._generate_btn = QPushButton(tr(f"{kind}_generate"))
         self._generate_btn.clicked.connect(self._generate)
         layout.addWidget(self._generate_btn)
 
@@ -143,7 +149,9 @@ class ModCreatorDialog(QDialog):
         if not prompt or self._task is not None:
             return
         self._result, self._problem = None, ""
-        self._run(lambda: self._creator.generate_mod(prompt), self._generated, tr("mod_creator_working"))
+        changed = self._change
+        self._run(lambda: self._creator.change_mod(changed, prompt) if changed else self._creator.generate_mod(prompt),
+                  self._generated, tr("mod_creator_working"))
 
     def _fix(self) -> None:
         """The AI corrects the mod it wrote; its files wait for a new click on "install"."""

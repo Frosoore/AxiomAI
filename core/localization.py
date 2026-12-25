@@ -179,6 +179,12 @@ def tr(key: str, default: str | None = None, **kwargs) -> str:
     return text
 
 
+def month_words(name: str) -> str:
+    """Le nom d'un mois ; ceux que l'auteur n'a pas nommés (« Month 3 ») sont dits dans la langue."""
+    word, _, number = name.partition(" ")
+    return tr("time_month_n", n=number) if word == "Month" and number.isdigit() else name
+
+
 def format_time(time_system, total_minutes: int) -> str:
     """Affichage du temps localisé à partir des données brutes du moteur.
 
@@ -188,7 +194,7 @@ def format_time(time_system, total_minutes: int) -> str:
     c = time_system.get_time_components(total_minutes)
     return tr(
         "time_fmt",
-        year=c.year, month=c.month_name, day=c.day,
+        year=c.year, month=month_words(c.month_name), day=c.day,
         hour=f"{c.hour:02d}", minute=f"{c.minute:02d}",
         phase=tr(c.phase_key),
     )

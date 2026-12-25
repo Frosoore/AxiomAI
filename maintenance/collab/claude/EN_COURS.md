@@ -9,4 +9,4 @@ Réservé au compte 1 :
 
 Fait : mémoire (TICKET-172), comptes du tour (TICKET-169, moteur), options et profils (TICKET-173, moteur et bureau),
 mods saboteurs (points A à I de `rapports/mods.md`), carte (moteur, `rapports/carte.md`).
-Fait aussi : relations des personnages (`axiom.relations`). Ensuite : noms des mods officiels, `axiom check`, restes de vos rapports.
+Fait aussi : relations des personnages (`axiom.relations`), leurs actions hors champ. Ensuite : noms des mods officiels, `axiom check`, restes de vos rapports.

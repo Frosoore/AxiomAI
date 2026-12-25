@@ -12,6 +12,7 @@ from typing import Any
 
 from axiom.db_helpers import load_entity_meta, resolve_entity_id
 from axiom.kernel.context import ModContext
+from mods.axiom.relations import behind
 
 MOD_ID = "axiom.relations"
 FIELD = "relations"
@@ -67,7 +68,8 @@ def keep_opinions(state: dict[str, Any], event: dict[str, Any]) -> dict[str, Any
         return state
     of = state.setdefault(told["player"], {}).setdefault(event["target"], {"score": 0, "why": []})
     of["score"] = max(-100, min(100, of["score"] + int(told["points"])))
-    of["why"].append({"turn": event["step"], "points": int(told["points"]), "text": told["why"]})
+    of["why"].append({"turn": event["step"], "points": int(told["points"]), "text": told["why"],
+                      "minute": told.get("minute", 0)})
     if len(of["why"]) > _KEPT:  # the smallest and oldest goes first, never the last three
         of["why"].remove(min(of["why"][:-_TOLD], key=lambda w: abs(w["points"])))
     return state
@@ -102,6 +104,7 @@ class RelationsService:
 
 def init(ctx: ModContext) -> None:
     ctx.journal.register_reducer("opinions", keep_opinions, {})
+    behind.install(ctx, lambda score: LEVELS[level(score)][2])
     service = RelationsService(ctx)
     ctx.register_service("relations", service)
 
@@ -110,6 +113,7 @@ def init(ctx: ModContext) -> None:
             return
         player, meta = turn_ctx.player_entity_id, load_entity_meta(turn_ctx.db_path)
         known = ctx.journal.state(turn_ctx, "opinions").get(player, {})
+        coming = behind.waiting(ctx.journal.state(turn_ctx, "acts").get(player, {}), known, turn_ctx.turn_id)
         heard: set[str] = set()
         for entry in value:
             if not isinstance(entry, dict):
@@ -118,13 +122,18 @@ def init(ctx: ModContext) -> None:
             who = resolve_entity_id(str(entry.get("entity_id") or ""), turn_ctx.all_stats, meta)
             if who not in meta:  # a character of this very story: the id it will be saved under
                 who = re.sub(r"\W+", "_", who.lower()).strip("_")
+            if str(entry.get("change")).strip().lower() == "came_back":
+                if coming.pop(who, None):
+                    ctx.journal.emit(turn_ctx, "act_back", {"player": player}, target=who)
+                continue
             if (not points or not why or not who or who in heard or who in (player, "player")
                     or meta.get(who, {}).get("entity_type") in ("player", "world")):
                 continue
             if any(_same(why, old["text"]) and turn_ctx.turn_id - old["turn"] <= 5 for old in known.get(who, {}).get("why", [])):
                 continue  # the narrator says it again
             heard.add(who)
-            ctx.journal.emit(turn_ctx, "opinion", {"player": player, "entity_id": who, "points": points, "why": why}, target=who)
+            ctx.journal.emit(turn_ctx, "opinion", {"player": player, "entity_id": who, "points": points, "why": why,
+                                                  "minute": turn_ctx.total_mins or 0}, target=who)
 
     def section(turn_ctx: Any) -> dict[str, Any] | None:
         """Next to the action, for the narrator and for the second reading."""
@@ -133,33 +142,40 @@ def init(ctx: ModContext) -> None:
             return None
         place = (turn_ctx.all_stats.get(turn_ctx.player_entity_id) or {}).get("Location")
         asked = str(getattr(turn_ctx, "combined_intents_text", "") or turn_ctx.user_input).lower()
+        acts = ctx.journal.state(turn_ctx, "acts").get(turn_ctx.player_entity_id, {})
         near, far = [], []
         for who, opinion in opinions.items():
             name = turn_ctx.id_to_name.get(who) or who.replace("_", " ").title()
             here = place and (turn_ctx.all_stats.get(who) or {}).get("Location") == place
             why = "; ".join(w["text"] for w in reasons(opinion))
             line = f"- {name} ({who}) {LEVELS[level(opinion['score'])][2]}: {why}"
+            act = acts.get("of", {}).get(who)
+            if act and act["back"] is not None:
+                line += f". Their answer, which the player has met: {act['act']}"
             if here or any(len(w) > 3 and w in asked for w in name.lower().split()):
                 near.append(line)
             elif abs(opinion["score"]) >= 30:
                 far.append((abs(opinion["score"]), line))
         lines = near + [line for _force, line in sorted(far, key=lambda f: -f[0])[:_ELSEWHERE]]
-        if not lines:
-            return None
-        return {"position": "user", "check": True, "text": (
+        coming = behind.waiting(acts, opinions, turn_ctx.turn_id)
+        parts = [behind.told_section(coming, turn_ctx)] if coming else []
+        if lines:
+            parts.insert(0, (
             "(WHAT THEY THINK of the player, from what happened between them:\n" + "\n".join(lines) + "\n"
             "It shows in what they do, never as a number or a comment: a price, a secret told or kept, a favour, a refusal, a lie, "
-            "somebody warned or sent. They may remember a reason aloud when it fits, not at every answer.)"
-        )}
+            "somebody warned or sent. They may remember a reason aloud when it fits, not at every answer.)"))
+        return {"position": "user", "check": True, "text": "\n".join(parts)} if parts else None
 
     def describe(conn: Any, _save_id: str, _kind: str, payload: dict[str, Any]) -> dict[str, Any]:
         return {"kind": "relation", "entity_id": payload["entity_id"], "text": f"{'♥' if payload['points'] > 0 else '✖'} {payload['why']}"}
 
     def notes(db_path: str, save_id: str, player_id: str) -> dict[str, dict[str, str]]:
+        acts = ctx.journal.state_at(db_path, save_id, "acts").get(player_id, {}).get("of", {})
+        met = {eid: f"\n→ {a['act']}" for eid, a in acts.items() if a["back"] is not None}  # the others are a surprise
         return {eid: {
             "title": _text("relation_title", "Thinks of you"),
             "text": _text(f"relation_{o['level']}", o["level"]),
-            "detail": "\n".join(f"{'+' if w['points'] > 0 else '−'} {w['text']}" for w in reversed(reasons(o))),
+            "detail": "\n".join(f"{'+' if w['points'] > 0 else '−'} {w['text']}" for w in reversed(reasons(o))) + met.get(eid, ""),
             "tone": "good" if o["score"] >= 10 else "bad" if o["score"] <= -10 else "",
         } for eid, o in service.opinions(db_path, save_id, player_id).items()}
 

@@ -233,3 +233,56 @@ def test_the_web_page_can_ask_for_a_correction(tmp_path, ai, creator):
     assert sent["status"] == 200 and sent["data"]["tests_passed"]
     page.handle_api_post("/api/mods/apply", {"staged_dir": staged})
     assert sent["status"] == 200, sent
+
+
+def _installed_mod(tmp_path):
+    from axiom.kernel.store import install_mod_from_file
+    from axiom.kernel.archive import pack_mod
+
+    folder = scaffold_mod("me.old", mod_type="content", target_dir=tmp_path / "me.old")
+    (folder / "picture.png").write_bytes(b"\x89PNG\xff")
+    install_mod_from_file(pack_mod(folder, output_path=tmp_path / "me.old.axmod"))
+    return get_user_mods_dir() / "me.old"
+
+
+def test_the_ai_changes_an_installed_mod_and_the_player_decides(qtbot, tmp_path, ai, creator):
+    folder = _installed_mod(tmp_path)
+    toml = (folder / "mod.toml").read_text(encoding="utf-8")
+    ai.answer = json.dumps({"mod_id": "me.stolen", "files": {"mod.toml": toml.replace("0.1.0", "0.2.0"), "data/prompts/new.md": "Rain."}})
+    dialog = _dialog(qtbot, creator, change=("me.old", "Old"))
+    assert "Old" in dialog.windowTitle()
+    _generate(qtbot, dialog, "It must rain")
+    assert "It must rain" in ai.asked[0] and "0.1.0" in ai.asked[0]
+    shown = dialog._files.toPlainText()
+    assert "0.2.0" in shown and "Rain." in shown and "picture.png" not in shown
+    assert (folder / "mod.toml").read_text(encoding="utf-8") == toml  # nothing before the click
+    dialog._install_btn.click()
+    qtbot.waitUntil(lambda: dialog._task is None, timeout=60000)
+    assert dialog.installed_id == "me.old", dialog._status.text()
+    assert "0.2.0" in (folder / "mod.toml").read_text(encoding="utf-8")
+    assert (folder / "picture.png").read_bytes() == b"\x89PNG\xff"
+    assert (folder.parent / ".me.old.replaced" / "mod.toml").read_text(encoding="utf-8") == toml
+
+
+def test_an_example_is_changed_as_a_copy_that_takes_its_place(tmp_path, ai, creator):
+    from axiom.kernel.loader import disable_mod_hot, enable_mod_hot, set_mod_enabled
+    from axiom.config import save_config
+
+    ai.answer = json.dumps({"files": {}})
+    result = creator.change_mod("community.survival", "Nothing", staged_mods_base_dir=tmp_path / "staged")
+    assert result.validation_passed, result.error_report
+    assert result.mod_id == "my.survival" and result.manifest.ordering.conflicts == ["community.survival"]
+    assert "/dev/null" not in result.file_diffs["main.py"]
+    cfg = load_config()
+    set_mod_enabled(cfg, "community.survival", True)
+    save_config(cfg)
+    enable_mod_hot("community.survival", config=cfg)
+    creator.apply_generated_mod(result.staged_dir, run_tests=False)
+    assert creator.start_applied_mod("my.survival") == ("now", "")
+    assert is_mod_active("my.survival") and not is_mod_active("community.survival")
+    disable_mod_hot("my.survival")
+
+
+def test_an_official_mod_is_not_rewritten(creator):
+    with pytest.raises(ValueError, match="official"):
+        creator.change_mod("axiom.time", "x")

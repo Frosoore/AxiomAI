@@ -4,7 +4,7 @@
 
 Axiom AI uses an **extensible micro-kernel architecture**: most gameplay mechanics, narrative orchestration, cognitive memory, AI inference providers, help tooling, SillyTavern import, and user interfaces live in modular **mods** (folders or `.axmod` ZIP archives), while the core (`axiom/`) provides the kernel, SQLite persistence, event sourcing, transactional turns and the universe format.
 
-This guide documents the architecture, the **19 official mods + 3 bundled examples** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), the authoring workflow, CLI commands, and current boundaries.
+This guide documents the architecture, the **19 official mods + 5 bundled examples** (`community.*`), the authoring workflow, CLI commands, and current boundaries.
 
 ---
 
@@ -56,7 +56,7 @@ The modding system is built around three core principles:
 
 ---
 
-## 3. Directory of the 19 Official Mods (+ 3 Bundled Examples)
+## 3. Directory of the 19 Official Mods (+ 5 Bundled Examples)
 
 | Mod ID | Role & Responsibility | Key Anchor Points | Persistence Policy |
 | --- | --- | --- | --- |
@@ -71,7 +71,7 @@ The modding system is built around three core principles:
 | **`axiom.rag`** | Local vector memory backed by ChromaDB and Sentence-Transformers. | Hook `after_step`; Slot `prompt_sections`; Service `rag`. | `custom` (surgical vector rollback/fork) |
 | **`axiom.living_memory`** | Symbolic distillation of facts, beliefs (observations), and entity mental models. | Hook `after_step` (epoch guard); Service `living_memory`. | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
 | **`axiom.options`** | Table of the options mods let the player turn down, and profiles (Light, Balanced, Full). | Service `options`; Open slot `axiom.options:entries`. | None |
-| **`axiom.relations`** | What each character thinks of the player, and why. | Slots `output_fields` (`relations`), `prompt_sections`, `recorded_changes`, `character_notes`; Service `relations`. | `events` (`Event_Log`) |
+| **`axiom.relations`** | What each character thinks of the player and why, and what they do about it out of sight. | Slots `output_fields` (`relations`), `prompt_sections`, `recorded_changes`, `character_notes`; Service `relations`. | `events` (`Event_Log`) |
 | **`axiom.providers`** | Inference drivers (Gemini, Claude, OpenAI, Venice, Fireworks, OpenRouter, Ollama, OpenAI-compatible) & connectivity tests. | Slot `axiom.turn:llm_backend`; Open slot `axiom.providers:drivers`. | None (stateless) |
 | **`axiom.illustrations`** | Per-turn visual generation (Stable Diffusion / ComfyUI / Gemini Image) with epoch guard. | Hook `after_step` (post-commit callback); Service `illustrations`. | `custom` (PNG cleanup/copy on rewind/fork) |
 | **`axiom.ui.web`** | Local HTTP server and Tabletop / Studio SPA Web interface. | Service `web_ui`; Open slots `side_panel`, `settings_tab`, `action_button`. | None |
@@ -80,6 +80,8 @@ The modding system is built around three core principles:
 | **`axiom.help_system`** | Integrated documentation dialogs, tooltips, and F1 help bridge (headless-safe). | Service `help_system`; Slot `axiom.help_system:contributions`. | None |
 | **`axiom.sillytavern`** | SillyTavern character card (`.png` / `.json`) importer. | Service `sillytavern`. | None |
 | **`community.survival`** *(example, off by default)* | Hunger, thirst and sleep: the narrator reports meals and nights, the engine keeps the clocks and tells the player. | Slots `prompt_sections`, `output_fields`, `side_panel`; Hook `response_parsed`. | `events` (`Event_Log`) |
+| **`community.market`** *(example, off by default)* | Prices that move every turn; buy and sell with the money of the character. | Hook `after_step`; Slots `prompt_sections`, `side_panel`, `action_button`. | `versioned_kv` |
+| **`community.duel`** *(example, off by default)* | Fights decided by dice drawn before the story; the roll is shown under it. | Slots `prompt_sections`, `output_fields`, `final_text_filter`. | `events` (`Event_Log`) |
 | **`community.stray_dog`** *(example, no code, off by default)* | A three-legged dog that follows the player in any universe. | `data/entities`, `data/prompts` | None |
 | **`community.noir_narrator`** *(example, no code, off by default)* | The narrator tells the story like a noir novel. | `data/prompts` | None |
 
@@ -138,40 +140,42 @@ axiom mod pack ~/AxiomAI/mods/myauthor.myfeature/
 from axiom.kernel.context import ModContext
 
 def init(ctx: ModContext) -> None:
-    # 1. Contribute to the turn prompt
-    def inject_prompt(step_ctx):
-        return {
-            "position": "system",
-            "depth": 50,
-            "text": "Special rule: The player is thirsty.",
-        }
-    ctx.contribute_slot("axiom.turn:prompt_sections", inject_prompt)
+    # 1. Tell the narrator how things are, at every turn
+    def thirst_section(turn_ctx):
+        return {"position": "system", "text": f"THIRST: {ctx.store.get(turn_ctx, 'thirst', 0)}/100 (100: dying of thirst)."}
 
-    # 2. Intercept structured LLM outputs
-    def handle_thirst(data, turn_ctx):
-        turn_ctx.write_batch.stage_event("thirst_update", {"value": data})
+    ctx.contribute_slot("axiom.turn:prompt_sections", thirst_section)
 
-    ctx.contribute_slot(
-        "axiom.turn:output_fields",
-        {
-            "name": "thirst_level",
-            "schema": 0,
-            "instruction": "Updated player thirst level (0-100).",
-            "handler": handle_thirst,
-        },
-    )
+    # 2. Read what the narrator says happened. The AI may answer anything: ignore what makes no sense.
+    def drank(value, turn_ctx):
+        if value is True:
+            ctx.store.set(turn_ctx, "thirst", 0)
 
-    # 3. Reversible surgical patch if needed (defers hot-disable to next launch)
-    def patch_prompt(orig_fn, *args, **kwargs):
-        messages = orig_fn(*args, **kwargs)
-        if messages:
-            messages[0]["content"] += "\n(Scorching Desert)"
-        return messages
-    # The target lives in another mod: declare it in mod.toml so that it is loaded first:
-    #   [dependencies]
-    #   "axiom.turn" = ">=1.0.0"
-    ctx.patch("mods.axiom.turn.narrative_prompt:build_narrative_prompt", "around", patch_prompt)
+    ctx.contribute_slot("axiom.turn:output_fields", {
+        "name": "drank",
+        "schema": False,  # an example of the value
+        "instruction": "true only if the player drank in this reply.",
+        "handler": drank,
+    })
+
+    # 3. Count by yourself, at the end of each turn, by the time elapsed
+    def after_step(turn_ctx):
+        hours = turn_ctx.elapsed_minutes / 60
+        ctx.store.set(turn_ctx, "thirst", min(100, round(ctx.store.get(turn_ctx, "thirst", 0) + 4 * hours)))
+
+    ctx.register_hook("axiom.step:after_step", after_step)
+
+    # 4. Show it to the player (web page and desktop app). Plain text.
+    ctx.contribute_slot("axiom.ui.web:side_panel", {
+        "id": "myauthor.thirst", "title": "Thirst",
+        "render": lambda session: f"{ctx.store.get(session, 'thirst', 0)}/100",
+    })
 ```
+and in `mod.toml`: `[dependencies]` `"axiom.turn" = ">=1.0.0"`, `[storage]` `thirst = { policy = "versioned_kv" }`, and the hooks
+and slots used in `[contributes]`.
+
+Read a working mod: `community.market` (buttons, a panel, money), `community.duel` (dice, a line under the story),
+`community.survival` (gauges, warnings). `axiom/kernel/api.py` lists every hook and slot, with what each one receives.
 
 ### E. Save data
 ```toml
@@ -184,6 +188,30 @@ version = 2
 migrate = "tables:migrate"             # migrate(conn, from_version): one step at a time
 ```
 Values and events follow rewinds and forks, with no code in the mod.
+
+```python
+ctx.store.set(turn_ctx, "hunger", 40)         # in a turn; in a panel or a button, give `session` instead
+ctx.store.get(session, "hunger", 0)
+ctx.journal.register_reducer("meals", lambda count, event: count + 1, 0)   # in init
+ctx.journal.emit(turn_ctx, "meal", {"dish": "soup"})                      # a dictionary
+ctx.journal.state(turn_ctx, "meals")
+```
+A list that grows, or that one searches, deserves a table of the mod:
+```toml
+[storage.rumours]
+policy = "step_keyed_table"
+step_column = "turn_id"
+columns = ["rumour_id", "save_id", "turn_id", "text"]
+id_column = "rumour_id"
+id_autoincrement = true
+create = "tables:create"               # create(conn): CREATE TABLE IF NOT EXISTS ...
+```
+Write there in a turn with `turn_ctx.write_batch.stage_op(lambda conn, save_id, turn_id: conn.execute(...))`, without `commit`,
+`close` nor `executescript`: Axiom writes the whole turn, or nothing. Never open the file of the game yourself.
+
+- Do not keep anything in a Python variable: a rewind, a copy of the game or a restart would not follow.
+- Once a mod with `[schema]` has raised its version, its older version refuses the save.
+- Data of a store outside the database (files) needs `ctx.register_storage(name, rewind_callback=..., fork_callback=...)`.
 
 ### F. Follow changes made outside a turn
 The hook `axiom.session:on_narrative_edited` tells when a text already played is edited, regenerated or replaced by another variant; `axiom.session:on_state_edited` when a save is corrected or a story canonized.
@@ -217,6 +245,90 @@ if option_value("my.mod:weather_report", True):
 `normal` is `True`/`False`, a number (with `min`, `max`) or one of `choices`; `light`, `balanced`, `full` and `local` (a local AI,
 in Automatic) replace it in a profile. Without `axiom.options`, `option_value` returns the normal value. To translate the texts,
 add `option_my_mod_weather_report` and `option_my_mod_weather_report_loses` to the `locales/` of the mod.
+
+### I. The turn, step by step
+
+| When | What the mod can do |
+| --- | --- |
+| `axiom.kernel:collect_intents` | Add the action of a character it plays. |
+| `axiom.step:gather_context` | Read the state of the world (`all_stats`, `history`, `total_mins`). |
+| slot `axiom.turn:prompt_sections` | Tell the narrator something. |
+| slot `axiom.turn:stream_filter` | Change the text while it is shown, piece by piece: a piece may cut a word in two. |
+| slot `axiom.turn:output_fields` | Read what the narrator reports (`handler(value, turn_ctx)`). |
+| slot `axiom.turn:final_text_filter` | Change the finished text (`fn(text, turn_ctx)`). |
+| `axiom.step:response_parsed` | `elapsed_minutes` is known; the stats have not moved yet. |
+| `axiom.step:arbitrate_mutations` | Stats and rules are being settled. |
+| `axiom.step:after_step` | All is settled, nothing is written yet: count, record. `new_time` is the date of the game. |
+
+`turn_ctx` has `save_id`, `turn_id`, `player_entity_id`, `user_input`, `narrative_text`, `all_stats` (`{id: {stat: text}}`, temporary
+bonuses included), `elapsed_minutes`, `write_batch`, `llm`. Give a field a value of its own type, and never replace `all_stats`,
+`history` or `write_batch`: Axiom refuses it and turns the mod off.
+
+- **Change a stat**: `turn_ctx.write_batch.stage_event("stat_change", {"entity_id": who, "stat_key": "Gold", "delta": -5}, target_entity=who)`,
+  or `"stat_set"` with `"value"`. Look first whether the stat exists: every universe has its own.
+- **Objects**: ask the narrator for them; do not call the `inventory` service during a turn.
+- **Chance**: `random.Random(f"{save_id}:{turn_id}")`, so that a turn played again gives the same draw. A copy of the game has another
+  `save_id`: to keep the same draws there, store the seed in `ctx.store`.
+- **Decide before the story**: an AI asked "does he win?" says yes. Draw first, tell the narrator the result (`community.duel`).
+- **Another version of a text** (`turn_ctx.is_regeneration`) builds the prompt again and calls `final_text_filter`, but neither the
+  fields nor the hooks of a turn: write nothing there, read what the turn had recorded.
+- **A text changed afterwards** (`axiom.session:on_narrative_edited`): write with `ctx.journal.emit_at(..., step=edit.turn_id)`.
+
+### J. Buttons, panels, settings
+
+A panel is `{"id", "title", "render": fn(session) -> str, "order"}`, a button `{"id", "label", "on_click": fn(session) -> str | None, "order"}`.
+Plain text: no HTML, no Markdown. They have no stats and no date: save in `after_step` what they must show. A click between two
+turns should leave an order that the next turn carries out (`community.market`): it is then undone with it.
+
+`title` and `label` may be a function without argument, called each time: `lambda: tr("mymod_title", default="Market")` follows the
+language of the player. The texts live in `locales/en.json`, `locales/fr.json`... (`{"title": name of the mod, "description": ...,
+"mymod_title": ...}`).
+
+Settings: slot `axiom.ui.web:settings_tab`, `{"id", "title", "fields": [{"key", "label", "type": "text" | "number" | "bool", "default"}]}`;
+read them with `ctx.config.get("key", default)`. For the desktop only, `axiom.ui.qt:sidebar_widget` and `axiom.ui.qt:settings_tab` take a
+widget class, never a widget already built.
+
+### K. Long work, other mods, patches
+
+**Work in the background** (one more request to the AI, a picture) starts once the turn is written, and gives up when the player has gone back:
+```python
+from axiom.epoch import get_session_epoch_manager
+
+def work(llm, db_path, save_id, turn_id, epoch):
+    text = llm.complete([{"role": "user", "content": "..."}]).narrative_text
+    with get_session_epoch_manager(save_id).guarded_write(epoch) as valid:
+        if valid and not ctx.should_stop():
+            ctx.store.set_at(db_path, save_id, "page", text, step=turn_id)
+
+def after_step(turn_ctx):
+    args = (turn_ctx.llm, turn_ctx.db_path, turn_ctx.save_id, turn_ctx.turn_id, turn_ctx.epoch)
+    turn_ctx.write_batch.post_commit_callbacks.append(lambda: ctx.spawn_job(work, *args))
+```
+`set_at`, `get_at` and `emit_at` are for this and for edited texts only; in a turn, use the versions without `_at`.
+
+**Other mods.** `ctx.register_service("me.dice", Dice())` offers something; `ctx.get_service("me.dice")` takes it, **at the time of use**
+(in `init` the other mod may not be there yet) and may return `None`. An optional dependency:
+`"me.dice" = { version = "*", optional = true }`. To open a slot of your own: `[provides_slots]` `"me.watch:gauges" = "collect"`, then
+`ctx.get_slot_entries("me.watch:gauges")`. `[ordering] after = ["axiom.world"]` runs your hooks after its own.
+
+**Patches** (`ctx.patch(target, type, handler)`) are the last resort: they depend on the inside of another mod, and turning them off waits
+for the next launch. `before(*args, **kwargs)` returns `None` or new `(args, kwargs)`; `around(original, *args, **kwargs)` returns the
+result; `after(result, *args, **kwargs)` returns the new result. Declare the mod that holds the target in `[dependencies]`.
+
+**Replacing the whole turn** (`axiom.kernel:execute_step`): only the last mod of the order plays it, and everything above that comes from
+`axiom.turn` is gone. Nearly always, slots are enough.
+
+### L. What Axiom forbids
+
+A mod that raises, or that leaves something absurd behind, is turned off with its reason; its turn is undone and the game goes on.
+No `sys.exit()`, no `signal`, no own connection to the file of the game. `axiom mod test` plays a few turns, rewinds and turns the mod off:
+it proves that the mod harms nothing, not that it does what you want. Write that in `tests/`.
+
+### M. Change an existing mod
+
+In the mods window, "Change with AI..." writes another version of a mod you installed, from a request in plain words. You read
+what changes, then install it or not; the replaced version stays in the mods folder, under the name `.<mod id>.replaced`. An example shipped with
+Axiom is changed as a copy (`my.survival`) that takes its place. The official mods cannot be changed that way: ask for a new mod.
 
 A line on the card of a character, in every interface: slot `axiom.world:character_notes`
 (`fn(db_path, save_id, player_id) -> {entity_id: {"title", "text", "detail", "tone"}}`), as `axiom.relations` does.
