@@ -300,7 +300,7 @@ def _only_one(conn: sqlite3.Connection, item_id: str) -> bool:
 
 
 def _the_same_object(
-    conn: sqlite3.Connection, save_id: str, change: dict[str, Any], actor: str, paid: bool = False
+    conn: sqlite3.Connection, save_id: str, change: dict[str, Any], actor: str, paid: bool = False, turn_id: int = 0
 ) -> tuple[str, str, str] | None:
     """(instance, holder kind, holder) of the object that an "add" brings back, None if it is
     a new one. Narrators often write "add" for something found again or handed over, which
@@ -321,6 +321,12 @@ def _the_same_object(
     if copies and _only_one(conn, item_id):
         return (copies[0]["instance_id"], copies[0]["holder_kind"], copies[0]["holder_id"])
     to = owner(str(change["holder_kind"]), str(change["holder_id"]))
+    if quantity == 1 and not paid and len(copies) == 1 and int(copies[0]["quantity"] or 0) == 1 \
+            and owner(copies[0]["holder_kind"], copies[0]["holder_id"]) == to and conn.execute(
+                "SELECT 1 FROM Event_Log WHERE save_id = ? AND turn_id = ? AND target_entity = ? AND event_type = 'inventory_add' "
+                "AND json_extract(payload, '$.undone') IS NULL LIMIT 1;", (save_id, turn_id - 1, item_id)).fetchone():
+        # "The key is yours", then "you put it in your pocket": told in two turns, one key.
+        return (copies[0]["instance_id"], str(change["holder_kind"]), str(change["holder_id"]))
     found = [
         (r["instance_id"], *at) for r in copies
         if int(r["quantity"] or 0) >= quantity and (at := owner(r["holder_kind"], r["holder_id"])) != to
@@ -348,14 +354,14 @@ def _the_same_object(
     return found[0] if had_it and not paid else None
 
 
-def _take_instead_of_add(db_path: str, save_id: str, change: dict[str, Any], actor: str, paid: bool) -> None:
+def _take_instead_of_add(db_path: str, save_id: str, change: dict[str, Any], actor: str, paid: bool, turn_id: int = 0) -> None:
     """Turn an "add" into a "move" when the object is already in the game."""
     from mods.axiom.inventory.inventory import MAX_NEST_DEPTH, _depth_of, _subtree_height, _would_cycle
 
     with get_connection(db_path) as conn:
         if _only_one(conn, change["item_id"]):
             change["quantity"] = 1
-        source = _the_same_object(conn, save_id, change, actor, paid)
+        source = _the_same_object(conn, save_id, change, actor, paid, turn_id)
         if source is None:
             return
         to = (str(change["holder_kind"]), str(change["holder_id"]))
@@ -726,7 +732,8 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
             if change["action"] == "add" and change["holder_kind"] == "location":
                 placed.add((change["item_id"], str(change["holder_id"])))
             if change["action"] == "add" and change["item_id"] not in settled:
-                _take_instead_of_add(db_path, save_id, change, default_player, str(change["entity_id"]) in buyers)
+                _take_instead_of_add(
+                    db_path, save_id, change, default_player, str(change["entity_id"]) in buyers, int(getattr(ctx, "turn_id", 0) or 0))
                 if change["action"] == "move":
                     settled.add(change["item_id"])
             clean_change = {k: v for k, v in change.items() if not str(k).startswith("_")}

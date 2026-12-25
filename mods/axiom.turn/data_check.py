@@ -63,7 +63,7 @@ _REQUEST = (
     "[DATA BLOCK] The story above is final. {draft}\n"
     'First fill in "seen", from the story alone: "stands", in a few words, where the player is at the last line; "place", '
     'the ID for it: the one now recorded ({place}) only if they never left it or came back; if they went, slept or hid somewhere '
-    'that is not in the list (a boarding house, a shed, a ship), the closest or wider place of the list, else a new ID; "objects", who took, gave, left or used up what; "money", paid or received, as done in the story and not only offered; "body", who '
+    'that is not in the list (a boarding house, a shed, a ship), the closest or wider place of the list, else a new ID; "objects", who took, gave, left or used up what; "money", how many units were paid or received, as done in the story and not only offered, always with a number ("a few coins" for a meal is 2); "body", who '
     'was hurt or healed (empty when nothing); {questions}"changed", the ones of "objects", "money", "body" that this story really '
     "changed: not what is offered, asked, refused, remembered or shown. Then the records of EVERYTHING said there: an entry in inventory_changes "
     "for each object, one in state_changes for the money, the place, the body. Give ONLY this JSON object: {shape}"

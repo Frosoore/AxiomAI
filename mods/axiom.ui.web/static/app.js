@@ -2957,7 +2957,8 @@ function fillCreatorStats() {
   for (const key of Object.keys(presets)) {
     const opt = document.createElement('option');
     opt.value = key;
-    opt.textContent = key;
+    const genre = 'genre_' + key.toLowerCase().replace(/[^a-z0-9]/g, '_');
+    opt.textContent = tr(genre) === genre ? key : tr(genre);
     combo.appendChild(opt);
   }
 

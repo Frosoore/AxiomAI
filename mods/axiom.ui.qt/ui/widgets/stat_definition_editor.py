@@ -34,7 +34,7 @@ from .record_view import Field, RecordView, cell_text
 from .table_context import selected_rows, set_cell_widget
 
 try:
-    from axiom.presets import STAT_PRESETS
+    from axiom.presets import STAT_PRESETS, genre_key
 except ImportError:
     STAT_PRESETS = {}
 
@@ -62,7 +62,8 @@ class StatDefinitionEditorWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
         self._preset_combo = QComboBox()
-        self._preset_combo.addItems(list(STAT_PRESETS.keys()))
+        for name in STAT_PRESETS:
+            self._preset_combo.addItem(tr(genre_key(name), default=name), name)
         self._preset_btn = QPushButton(tr("apply_preset"))
         self._preset_btn.setToolTip(tr("apply_preset_tooltip"))
         self._preset_btn.clicked.connect(self._on_apply_preset)
@@ -435,7 +436,7 @@ class StatDefinitionEditorWidget(QWidget):
     @Slot()
     def _on_apply_preset(self) -> None:
         """Add all stats from the selected preset pack."""
-        preset_name = self._preset_combo.currentText()
+        preset_name = self._preset_combo.currentData()
         if preset_name not in STAT_PRESETS:
             return
 

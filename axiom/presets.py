@@ -131,3 +131,8 @@ STAT_PRESETS = {
         {"name": "Doom Stage", "value_type": "categorical", "description": "Severity of the character's curse", "parameters": {"options": ["Untouched", "Marked", "Tainted", "Condemned", "Lost"]}}
     ]
 }
+
+
+def genre_key(name: str) -> str:
+    """The key of a genre in the translations: "Slice of Life" is "genre_slice_of_life"."""
+    return "genre_" + "".join(c if c.isalnum() else "_" for c in name.lower())

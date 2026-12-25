@@ -18,10 +18,11 @@ def test_what_is_unfinished_in_a_world_is_told(tmp_path):
         conn.execute("INSERT INTO Locations (location_id, name, scale, description) VALUES ('inn', 'Inn', 'building', 'Warm.')")
         conn.executemany("INSERT INTO Rules (rule_id, conditions, actions, target_entity) VALUES (?, ?, ?, ?)", [
             ("r1", '{"stat": "Helth", "comparator": "<", "value": 1}', '[{"type": "set_status", "stat": "Condition", "value": "x"}]', "*"),
-            ("r2", '{"stat": "Condition", "comparator": "==", "value": "x"}', "[]", "nobody")])
+            ("r2", '{"stat": "Condition", "comparator": "==", "value": "x"}', "[]", "nobody"),
+            ("r3", '{"stat": "Condition", "comparator": "==", "value": "x"}', '[{"type": "trigger_event"}]', "*")])
         conn.execute("INSERT INTO Story_Setup (setup_id, question, type) VALUES ('q', 'Who?', 'single_choice')")
     points = check_world(db)
     assert {key.removeprefix("world_check_") for key, _ in points} == {
-        "no_start", "twice", "blank", "no_place", "rule_stat", "rule_empty", "rule_who", "no_choice"}
+        "no_start", "twice", "blank", "no_place", "rule_stat", "rule_empty", "rule_event", "rule_who", "no_choice"}
     assert all("{" not in tr(key, **values) for key, values in points)
     assert [v["stat"] for k, v in points if k.endswith("rule_stat")] == ["Helth"]

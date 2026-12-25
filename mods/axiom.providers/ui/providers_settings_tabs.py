@@ -55,12 +55,12 @@ _CLOUD_PROVIDERS: tuple[tuple[str, str], ...] = (
 )
 
 _CLOUD_MODEL_PLACEHOLDERS: dict[str, str] = {
-    "gemini": "e.g. gemini-flash-latest",
-    "claude": "e.g. claude-opus-5-6",
-    "venice": "e.g. deepseek-v4-flash",
-    "fireworks": "e.g. accounts/fireworks/models/deepseek-v4p1-flash",
-    "openai": "e.g. gpt-5.4-mini",
-    "openrouter": "e.g. openrouter/auto",
+    "gemini": "gemini-flash-latest",
+    "claude": "claude-opus-5-6",
+    "venice": "deepseek-v4-flash",
+    "fireworks": "accounts/fireworks/models/deepseek-v4p1-flash",
+    "openai": "gpt-5.4-mini",
+    "openrouter": "openrouter/auto",
 }
 
 
@@ -156,11 +156,11 @@ class UniversalLLMSettingsTab(QWidget):
         self._univ_key.setEchoMode(QLineEdit.Password)
         self._univ_key.setPlaceholderText(tr("optional_key"))
         self._univ_model = doc(QLineEdit(), "settings.main_model")
-        self._univ_model.setPlaceholderText("e.g. llama3.2 or gpt-4")
+        self._univ_model.setPlaceholderText("llama3.2, gpt-4")
         self._extraction_model = doc(QLineEdit(), "settings.extraction_model")
-        self._extraction_model.setPlaceholderText("e.g. llama3.1:8b")
+        self._extraction_model.setPlaceholderText("llama3.1:8b")
         self._time_model = doc(QLineEdit(), "settings.time_model")
-        self._time_model.setPlaceholderText("e.g. llama3.2:1b")
+        self._time_model.setPlaceholderText("llama3.2:1b")
 
         self._context_size = doc(QSpinBox(), "settings.context_size")
         self._context_size.setRange(0, 1_048_576)
@@ -368,7 +368,7 @@ class CloudSettingsTab(QWidget):
         self._cloud_model_label = QLabel(tr("model_name"))
 
         self._gemini_fallback = doc(QLineEdit(), "settings.gemini_fallback")
-        self._gemini_fallback.setPlaceholderText("e.g. gemini-flash-lite-latest")
+        self._gemini_fallback.setPlaceholderText("gemini-flash-lite-latest")
         self._gemini_fallback_label = QLabel(tr("gemini_fallback_label"))
         self._llm_rpm_spin = doc(QSpinBox(), "settings.llm_rpm")
         self._llm_rpm_spin.setRange(0, 600)

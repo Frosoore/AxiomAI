@@ -141,6 +141,7 @@ def add_mod_arguments(parser: argparse.ArgumentParser) -> None:
         default=False,
         help="Automatically apply and activate the generated mod without interactive confirmation.",
     )
+    gen_p.add_argument("--change", metavar="MOD_ID", help="Change this installed mod as the prompt says, instead of a new one.")
     gen_p.set_defaults(func=run_mod_generate)
 
     # search (Store Catalog Query)
@@ -599,7 +600,8 @@ def run_mod_generate(args: argparse.Namespace) -> int:
 
     print(f"Generating mod from prompt: \"{args.prompt}\"...")
     try:
-        result = creator.generate_mod(args.prompt)
+        changed = getattr(args, "change", None)
+        result = creator.change_mod(changed, args.prompt) if changed else creator.generate_mod(args.prompt)
     except Exception as err:
         print(f"Error generating mod: {err}", file=sys.stderr)
         return 1

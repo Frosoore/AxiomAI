@@ -194,3 +194,39 @@ def test_a_value_put_back_within_its_limits_is_shown_as_it_ends(play):
     play("A blow.", [("player", "Health", -20)])
     shown = [(c["before"], c["after"]) for c in play("Rest.", [("player", "Health", 60)]) if c["kind"] == "stat"]
     assert shown == [("80", "100")]
+
+
+def test_an_object_received_then_put_away_is_one_object(play):
+    play("The old man slides the key to you.", objects=[{"entity_id": "player", "item_id": "rusty_key", "action": "add"}])
+    assert not play("You put the key in your pocket.", objects=[{"entity_id": "player", "item_id": "rusty_key", "action": "add"}])
+    assert play.owned() == {"rusty_key": 1}
+    play("You wait.")
+    play("You find another one.", objects=[{"entity_id": "player", "item_id": "rusty_key", "action": "add"}])
+    assert play.owned() == {"rusty_key": 2}
+
+
+def test_a_second_one_that_is_paid_for_counts(play):
+    for _ in range(2):
+        play("You buy a loaf.", [("player", "Coin", -1)], [{"entity_id": "player", "item_id": "loaf", "action": "add"}])
+    assert play.owned() == {"loaf": 2}
+
+
+def test_after_a_night_the_narrator_knows_that_the_ship_has_left(play):
+    from types import SimpleNamespace
+
+    from mods.axiom.time.main import hour_note
+
+    def note():
+        s = play.session
+        return hour_note(SimpleNamespace(time_ctx="Day 2, 07:00", db_path=s.db_path, save_id=s.save_id, turn_id=s.turn_id + 1,
+                                         total_mins=0))["text"]
+
+    play("You talk.")
+    assert "went by" not in note()
+    session, llm = play.session, play.session._llm
+    turn = ScriptedTurnResponse(["You sleep."], {"state_changes": [], "elapsed_minutes": 480})
+    llm.__init__([turn, turn])
+    session.take_turn("I sleep")
+    assert "About 8 hours went by" in note()
+    play("You wake up.")
+    assert "went by" not in note()

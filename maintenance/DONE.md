@@ -1756,3 +1756,10 @@ Bien : les relations et les actions hors champ reviennent au bon moment, un nom 
 - Écouter ou être poli gagnait l'amitié de chaque inconnu : 0 sur 18 essais, 6 avant.
 - Les comptes du tour montraient « Santé 80,01 -> 80,014 » à chaque tour : le temps qui passe n'y est plus, les nombres sont arrondis.
 - L'action hors champ s'écrivait parfois en anglais dans une partie en français.
+
+**Suites des parties de 40 tours et du compte 2** (2026-12-25).
+- Un objet reçu, puis rangé au tour suivant, reste un seul objet (sauf s'il est payé, ou s'il y en a plusieurs).
+- « Quelques pièces » sont payées : 3 relectures sur 3, 0 avant.
+- Après une nuit ou un long trajet, le narrateur sait que le bateau est parti et que les rendez-vous d'avant sont passés.
+- La vérification d'un monde signale une règle dont l'événement a été effacé. Genres de stats traduits dans les dix langues ; « e.g. »
+  retirés des réglages d'IA ; `axiom mod generate --change <id> "..."` modifie un mod installé.

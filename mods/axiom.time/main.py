@@ -286,14 +286,29 @@ def on_after_step(ctx: Any) -> None:
         )
 
 
+def _just_jumped(ctx: Any) -> int:
+    """Minutes that the turn before lasted (a night, a journey)."""
+    from axiom.schema import get_connection
+    with get_connection(ctx.db_path) as conn:
+        last = conn.execute(
+            "SELECT in_game_time FROM Timeline WHERE save_id = ? AND turn_id < ? AND description NOT LIKE ? "
+            "GROUP BY turn_id ORDER BY turn_id DESC LIMIT 2;", (ctx.save_id, ctx.turn_id, NEWS_MARK + "%")).fetchall()
+    return max(0, int(last[0][0]) - (int(last[1][0]) if len(last) > 1 else 0)) if last else 0
+
+
 def hour_note(ctx: Any) -> dict[str, Any] | None:
     """The hour, next to the player's action: said only far above, narrators tell a morning at 17:00."""
     now = getattr(ctx, "time_ctx", "")
     if not now or not getattr(ctx, "db_path", ""):
         return None
     night = _minutes_until(ctx, JUMP_HOURS["morning"])
+    hours = _just_jumped(ctx) // 60
+    gone = (
+        f" About {hours} hours went by just before this action: a ship about to leave has left, an appointment or a deadline of "
+        "before is past, those who were in a hurry are elsewhere. Do not play those scenes again as if no time had passed."
+    ) if hours >= 4 else ""
     return {"position": "user", "check": True, "text": (
-        f"(It is now {now}: the light and what people do fit this hour, whatever earlier answers said. "
+        f"(It is now {now}: the light and what people do fit this hour, whatever earlier answers said.{gone} "
         f"If the player sleeps until morning, elapsed_minutes is {night}. If the action says how long it lasts and the story lets "
         "it happen (\"I sleep two hours\", \"I watch for ten minutes\"), elapsed_minutes is that length.)"
     )}

@@ -83,6 +83,9 @@ def check_world(db_path: str) -> list[tuple[str, dict[str, str]]]:
         used = _stats_of(_parsed(conditions))
         if not any(used) or not actions:
             say("rule_empty", name=rule_id)
+        if any(isinstance(a, dict) and a.get("type") == "trigger_event" and not str(a.get("event") or "").strip()
+               for a in actions):
+            say("rule_event", name=rule_id)
         used += [str(a.get("stat") or "") for a in actions if isinstance(a, dict) and "stat" in a]
         for stat in dict.fromkeys(used):
             if stat and not stat.startswith("__") and stat.strip().lower() not in known:
