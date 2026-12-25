@@ -77,7 +77,7 @@ class ModTabs:
                 continue
             try:
                 self._add(mod_id, item, config)
-            except Exception as err:
+            except (Exception, SystemExit) as err:  # sys.exit() would close the window
                 registry.report_fault(mod_id, f"slot '{self._slot}'", err)
 
     def call(self, method: str, *args: Any) -> list[tuple[str, Any]]:
@@ -95,7 +95,7 @@ class ModTabs:
                 continue
             try:
                 results.append((entry, func(*args)))
-            except Exception as err:
+            except (Exception, SystemExit) as err:  # sys.exit() would close the window
                 registry = get_active_registry()
                 if registry is None:
                     raise

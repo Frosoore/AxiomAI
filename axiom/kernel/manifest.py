@@ -481,7 +481,7 @@ def parse_manifest_file(file_path: str | Path) -> ModManifest:
     if not p.is_file():
         raise ManifestError(f"Manifest file not found: {p}")
     try:
-        content = p.read_text(encoding="utf-8")
+        content = p.read_text(encoding="utf-8-sig")  # the Notepad of Windows may add a mark
     except Exception as err:
         raise ManifestError(f"Failed to read manifest file {p}: {err}") from err
 
@@ -493,7 +493,7 @@ def parse_manifest_file(file_path: str | Path) -> ModManifest:
                 continue
             lang_code = loc_file.stem.lower()
             try:
-                raw_text = loc_file.read_text(encoding="utf-8")
+                raw_text = loc_file.read_text(encoding="utf-8-sig")
                 if loc_file.suffix.lower() == ".json":
                     d = json.loads(raw_text)
                 elif loc_file.suffix.lower() == ".toml":
@@ -548,13 +548,13 @@ def load_manifest_from_archive(archive_path: str | Path) -> ModManifest:
                     n for n in locale_names
                     if n.replace("\\", "/").lower().startswith("locales/")
                 ]
-            content = zf.read(target_name).decode("utf-8")
+            content = zf.read(target_name).decode("utf-8-sig")
 
             locales: dict[str, dict[str, Any]] = {}
             for loc_entry in locale_names:
                 stem = Path(loc_entry).stem.lower()
                 try:
-                    raw_text = zf.read(loc_entry).decode("utf-8")
+                    raw_text = zf.read(loc_entry).decode("utf-8-sig")
                     if loc_entry.lower().endswith(".json"):
                         d = json.loads(raw_text)
                     elif loc_entry.lower().endswith(".toml"):

@@ -3140,7 +3140,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if not mod_id:
                 self.send_error_json(400, "Missing 'mod_id' in request payload")
                 return
-            if self._reject_if_turn_busy():
+            with TURN_BUSY_LOCK:
+                busy = TURN_BUSY
+            # A mod that never gives the hand back holds the turn: it can still be turned off.
+            if (busy and payload.get("enabled") is not False) and self._reject_if_turn_busy():
                 return
             try:
                 from axiom.cli.mods_cmd import discover_installed_mods
@@ -3172,7 +3175,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 else:
                     state = get_load_state()
                     dependents = list(state.dependents_of(mod_id)) if state is not None else []
-                    if mod_id == "axiom.ui.web":
+                    if busy:
+                        hot_result = "next_launch"
+                    elif mod_id == "axiom.ui.web":
                         if state is not None and mod_id in state.statuses:
                             from axiom.kernel.loader import STATE_NEXT_LAUNCH
                             state.statuses[mod_id].state = STATE_NEXT_LAUNCH
@@ -3307,6 +3312,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             on_token=lambda tok: emit("token", {"text": tok}),
             on_status=lambda msg: emit("status", {"message": msg}),
         )
+        from axiom.kernel.loader import take_stopped_mods
+        stopped = take_stopped_mods()
+        if stopped:
+            emit("mods_stopped", {"names": stopped})
         if err_status:
             is_cancel = err_status == 409 and "cancel" in (err_msg or "").lower()
             event = "cancelled" if is_cancel else "error"

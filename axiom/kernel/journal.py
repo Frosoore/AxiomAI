@@ -24,12 +24,18 @@ import json
 import re
 from typing import Any, Callable
 
-from axiom.kernel.kv_store import _check_played, _past_step, _turn_fields
+from axiom.kernel.kv_store import _check_open, _check_played, _past_step, _turn_fields
 
 _TYPE_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
 #: (state, event) -> new state. ``event``: {"type", "payload", "step", "target"}.
 Reducer = Callable[[Any, dict[str, Any]], Any]
+
+
+def _check_target(target: Any) -> None:
+    if not isinstance(target, str):
+        raise TypeError(f"The target of an event is a text, not {target!r}.")
+    target.encode("utf-8")
 
 
 def _decode(payload: Any) -> Any:
@@ -41,6 +47,7 @@ class ModJournal:
 
     def __init__(self, mod_id: str) -> None:
         self.mod_id = mod_id
+        self.closed = False  # True once the mod is turned off
         self._prefix = f"mod.{mod_id}."
         self._reducers: dict[str, tuple[Reducer, Any]] = {}
 
@@ -52,6 +59,8 @@ class ModJournal:
     # In a turn: staged in the turn's write batch -----------------------
     def emit(self, turn_ctx: Any, event_type: str, payload: Any = None, *, target: str = "system") -> None:
         """Stage an event of this mod, written with the turn. ``payload``: JSON values."""
+        _check_target(target)
+        _check_open(self)
         payload = json.loads(json.dumps({} if payload is None else payload))  # as it will be read back
         if isinstance(payload, str):
             payload = json.dumps(payload)  # the batch writes a string as it is
@@ -77,6 +86,8 @@ class ModJournal:
         """Write an event at ``step`` (required) and commit."""
         from axiom.schema import get_connection
 
+        _check_target(target)
+        _check_open(self)
         with get_connection(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE;")
             _check_played(conn, save_id, int(step))

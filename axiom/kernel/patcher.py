@@ -575,7 +575,7 @@ def dispatch_patch(target: str, *args: Any, **kwargs: Any) -> Any:
             continue
         try:
             res = record.handler(*current_args, **current_kwargs)
-        except Exception as err:
+        except (Exception, SystemExit) as err:
             if _is_passthrough(err):
                 raise
             _fault(record, err)
@@ -607,7 +607,7 @@ def dispatch_patch(target: str, *args: Any, **kwargs: Any) -> Any:
             continue
         try:
             new_result = record.handler(result, *current_args, **current_kwargs)
-        except Exception as err:
+        except (Exception, SystemExit) as err:
             if _is_passthrough(err):
                 raise
             _fault(record, err)
@@ -641,7 +641,7 @@ def _make_around_chain(
 
         try:
             return record.handler(_next, *a, **kw)
-        except Exception as err:
+        except (Exception, SystemExit) as err:
             if _is_passthrough(err, inner_errors):
                 raise
             _fault(record, err)

@@ -60,5 +60,5 @@ class RegenerateWorker(QThread):
                 on_token=self.token_received.emit,
             )
             self.regenerate_complete.emit(narrative_text)
-        except Exception as exc:
+        except (Exception, SystemExit) as exc:
             self.error_occurred.emit(str(exc))

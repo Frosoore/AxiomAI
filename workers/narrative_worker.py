@@ -114,6 +114,6 @@ class NarrativeWorker(QThread):
         except LLMConnectionError as exc:
             self.error_occurred.emit(str(exc))  # says what happened and what to do
             self.status_update.emit("LLM connection error.")
-        except Exception as exc:
+        except (Exception, SystemExit) as exc:
             self.error_occurred.emit(f"Unexpected error during turn: {exc}")
             self.status_update.emit("Error.")

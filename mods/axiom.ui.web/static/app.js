@@ -285,13 +285,13 @@ function failed(problem) {
   return uiAlert(known.key ? known.text : [tr('web_failed'), raw].filter(Boolean).join('\n\n'));
 }
 
-function showToast(msg) {
+function showToast(msg, delay = 4000) {
   showStatus(msg);
   const box = document.createElement('div');
   box.className = 'toast';
   box.textContent = msg;
   document.getElementById('toasts').appendChild(box);
-  setTimeout(() => box.remove(), 4000);
+  setTimeout(() => box.remove(), delay);
 }
 
 // The errors of the AI services, in the words of the player. {key: ''} = not one we know.
@@ -1985,6 +1985,8 @@ async function streamSessionTurn(body) {
         if (textDiv) textDiv.textContent = visibleText;
         const chatHistory = document.getElementById('chat-history');
         if (follow) scrollToTurn();  // unless one reads higher up
+      } else if (event === 'mods_stopped') {
+        for (const name of data.names) showToast(tr('mod_stopped', { name }), 12000);
       } else if (event === 'done') {
         doneSnapshot = data;
       } else if (event === 'cancelled') {

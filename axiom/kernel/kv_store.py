@@ -124,6 +124,23 @@ def _check_played(conn: sqlite3.Connection, save_id: str, step: int) -> None:
         )
 
 
+def _encode(value: Any) -> str:
+    text = json.dumps(value, ensure_ascii=False)
+    text.encode("utf-8")  # half an emoji would only fail when the turn is saved, for every mod
+    return text
+
+
+def _check_key(key: Any) -> None:
+    if not isinstance(key, str) or not key:
+        raise TypeError(f"The key of a value of ctx.store is a non-empty text, not {key!r}.")
+    key.encode("utf-8")
+
+
+def _check_open(owner: Any) -> None:
+    if owner.closed:
+        raise RuntimeError(f"The mod '{owner.mod_id}' is turned off: it can no longer write.")
+
+
 def _decode(raw: Any, default: Any) -> Any:
     if raw is None:
         return default
@@ -174,6 +191,7 @@ class ModStore:
 
     def __init__(self, mod_id: str) -> None:
         self.mod_id = mod_id
+        self.closed = False  # True once the mod is turned off
 
     # ------------------------------------------------------------------
     # In a turn: staged in the turn's write batch
@@ -190,10 +208,12 @@ class ModStore:
         """Stage ``key = value`` from this turn's step (committed with the turn). Given the
         session (a button of the interface), the value is written at once, as of the last turn."""
         if _is_session(turn_ctx):
-            self._write_now(turn_ctx.db_path, turn_ctx.save_id, key, json.dumps(value, ensure_ascii=False), None)
+            self._write_now(turn_ctx.db_path, turn_ctx.save_id, key, _encode(value), None)
             return
         _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
-        batch.stage_kv(self.mod_id, key, json.dumps(value, ensure_ascii=False), step)
+        _check_key(key)
+        _check_open(self)
+        batch.stage_kv(self.mod_id, key, _encode(value), step)
 
     def delete(self, turn_ctx: Any, key: str) -> None:
         """Stage the deletion of ``key`` from this turn's step (at once, given the session)."""
@@ -201,6 +221,8 @@ class ModStore:
             self._write_now(turn_ctx.db_path, turn_ctx.save_id, key, None, None)
             return
         _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
+        _check_key(key)
+        _check_open(self)
         batch.stage_kv(self.mod_id, key, None, step)
 
     # ------------------------------------------------------------------
@@ -239,7 +261,7 @@ class ModStore:
 
     def set_at(self, db_path: str, save_id: str, key: str, value: Any, *, step: int) -> None:
         """Write ``key = value`` valid from ``step`` (required) and commit."""
-        self._write_now(db_path, save_id, key, json.dumps(value, ensure_ascii=False), step)
+        self._write_now(db_path, save_id, key, _encode(value), step)
 
     def delete_at(self, db_path: str, save_id: str, key: str, *, step: int) -> None:
         """Delete ``key`` from ``step`` (required) and commit."""
@@ -273,6 +295,8 @@ class ModStore:
         same game is open in another window."""
         from axiom.schema import ensure_mod_kv_table, get_connection
 
+        _check_key(key)
+        _check_open(self)
         with get_connection(db_path) as conn:  # commits (or rolls back) on exit
             ensure_mod_kv_table(conn)
             # Serialize concurrent out-of-turn writers so SELECT + INSERT cannot collide on PK.

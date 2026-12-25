@@ -228,7 +228,7 @@ class ModContext:
         """(mod_id, contribution) pairs of a slot, in mod order."""
         return self._registry.get_slot_entries(slot_name)
 
-    def report_fault(self, mod_id: str, where: str, err: Exception) -> None:
+    def report_fault(self, mod_id: str, where: str, err: BaseException) -> None:
         """Disable and report a mod whose contribution raised when called by this mod
         (same policy as a faulty hook, §6.1)."""
         self._registry.report_fault(mod_id, where, err)
@@ -347,7 +347,7 @@ class ModContext:
         for cb in reversed(self._cleanup_callbacks):
             try:
                 cb()
-            except Exception as exc:
+            except (Exception, SystemExit) as exc:
                 logger.warning("Cleanup callback for mod '%s' failed: %s", self.mod_id, exc)
         self._cleanup_callbacks.clear()
         self._registered_hooks.clear()
@@ -358,4 +358,5 @@ class ModContext:
         self._registered_storages.clear()
         self._registered_migrations.clear()
         self._jobs.clear()
+        self.store.closed = self.journal.closed = True  # a job that did not stop writes no more
         self.cleaned_up = True

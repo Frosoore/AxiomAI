@@ -1100,6 +1100,14 @@ class TabletopView(HardcoreMixin, QWidget):
         if message == IMAGE_GEN_STATUS:
             self._chat.show_image_placeholder()
 
+    def _tell_stopped_mods(self) -> None:
+        """A mod that stopped on an error is named to the player, once."""
+        from axiom.kernel.loader import take_stopped_mods
+        names = take_stopped_mods()
+        if names:
+            text = "\n\n".join(tr("mod_stopped", name=name) for name in names)
+            QMessageBox(QMessageBox.Icon.Warning, "Mods", text, QMessageBox.StandardButton.Ok, self).open()
+
     @Slot(object)
     def _on_turn_complete(self, result: object) -> None:
         """Post-turn cleanup: re-enable UI, refresh stats, refresh the clock.
@@ -1109,6 +1117,7 @@ class TabletopView(HardcoreMixin, QWidget):
         """
         if self._is_stale("_narrative_worker"):
             return
+        self._tell_stopped_mods()
         # Phase 8 Audit: Force-flush the typewriter buffer once turn logic finishes
         self._chat.flush_final_buffer()
 
@@ -1623,6 +1632,7 @@ class TabletopView(HardcoreMixin, QWidget):
             self._db_worker.load_session_history(self._save_id)
 
         self._main_window.on_status_update(tr("error") + ": " + message)
+        self._tell_stopped_mods()
 
         if self._mode != "Multiplayer":
             self._chat.restore_input(self._sent_text)
