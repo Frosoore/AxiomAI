@@ -494,30 +494,22 @@
           <p class="hint" data-tr="web_cr_rules_d">What happens by itself: IF health is at 0, THEN the character dies.</p>
           <div class="table-toolbar">
             <input type="text" id="rules-new-id" data-tr-placeholder="web_cr_rule_ph">
-            <label for="rules-new-target" data-tr="target">Target</label>
-            <input type="text" id="rules-new-target" value="*" data-tr-title="web_cr_target_tip">
-            <label for="rules-new-priority" data-tr="priority">Priority</label>
-            <input type="number" id="rules-new-priority" value="0" min="0" max="999">
             <button id="rules-add-btn" class="btn-primary" data-tr="add">Add</button>
           </div>
-          <div class="table-container main-rules-table">
-            <table id="table-rules" class="studio-table">
-              <thead>
-                <tr>
-                  <th data-tr="rule_id">Rule ID</th>
-                  <th data-tr="priority">Priority</th>
-                  <th data-tr="target">Target</th>
-                  <th class="col-actions"></th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+          <div id="rules-list" class="rule-cards"></div>
+          <div id="rule-detail" hidden>
+          <div class="sidebar-header">
+            <h3 id="rule-detail-name"></h3>
+            <button type="button" id="rule-delete-btn" class="btn-danger btn-sm" data-tr="delete">Delete</button>
           </div>
-
           <div class="split-view rules-subpanels">
             <div class="split-left">
               <div class="sidebar-header">
                 <h3 data-tr="web_cr_if">IF</h3>
+                <select id="rule-operator" class="select-inline" data-tr-label="web_cr_if">
+                  <option value="AND" data-tr="studio_all_of">All of these</option>
+                  <option value="OR" data-tr="studio_one_of">One is enough</option>
+                </select>
                 <button id="cond-add-btn" class="btn-primary btn-sm" data-tr-label="add_condition">+</button>
               </div>
               <div class="table-container small-table">
@@ -553,6 +545,15 @@
                 </table>
               </div>
             </div>
+          </div>
+          <details class="advanced">
+            <summary data-tr="studio_advanced">Advanced</summary>
+            <label for="rule-target" data-tr="target">Target</label>
+            <input type="text" id="rule-target">
+            <p class="hint" data-tr="web_cr_target_tip"></p>
+            <label for="rule-priority" data-tr="priority">Priority</label>
+            <input type="number" id="rule-priority" min="0" max="999">
+          </details>
           </div>
         </div>
 

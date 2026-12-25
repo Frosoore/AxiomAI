@@ -53,6 +53,7 @@ class HardcoreMixin:
 
         # Hardcore death confirmed
         self._chat.set_send_enabled(False)
+        self._db_worker.load_full_game_state(self._save_id)  # the last blow shows behind the message
         QMessageBox.critical(
             self,
             tr("death_title"),

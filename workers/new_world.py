@@ -23,7 +23,8 @@ def write_start(db_path: str, answers: dict[str, Any]) -> None:
     said = {key: str(answers.get(key) or "").strip() for key in TEXTS}
     player: dict[str, str] = {}
     with closing(get_connection(db_path)) as conn, conn:
-        for key, text in (("universe_description", said["description"]), ("global_lore", said["world"]),
+        name = conn.execute("SELECT value FROM Universe_Meta WHERE key = 'universe_name';").fetchone()[0]
+        for key, text in (("system_prompt", tr("new_world_narrator", name=name)), ("universe_description", said["description"]), ("global_lore", said["world"]),
                           ("first_message", said["opening"])):
             if text:
                 conn.execute("INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);", (key, text))

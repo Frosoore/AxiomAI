@@ -38,6 +38,10 @@ from .theme import look
 _INTERNAL_STATUS = {
     "Ready.": "ready",
     "Universe exported.": "export_complete",
+    "Imported.": "web_imported",
+    "Save permanently deleted.": "save_deleted_title",
+    "Error.": "error",
+    "LLM connection error.": "error",
     **{message: "working" for message in (
         "Loading stats...", "Loading checkpoints...", "Updating database event...", "Deleting save...",
         "Renaming save...", "Exporting save...", "Importing save...", "Duplicating save...",
@@ -46,7 +50,8 @@ _INTERNAL_STATUS = {
         "Applying changes to universe source...", "Reading universe canon...",
         "Canonizing recent story...", "Validating state integrity...", "Importing universe…",
         "Exporting universe…", "Importing SillyTavern card...", "Generating new variant...",
-        "Checking model cache...", "Erasing future memories...",
+        "Checking model cache...", "Erasing future memories...", "Updating memory...",
+        "Sealing fate…", "Erasing save data…", "Erasing memories…", "Releasing file locks…",
         "Loading AI embedding model (this may take time at first launch)...", "VectorMemory ready.",
     )},
 }

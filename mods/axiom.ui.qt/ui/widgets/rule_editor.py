@@ -39,7 +39,7 @@ _SIGNS = {"<=": "≤", ">=": "≥", "==": "=", "!=": "≠"}
 def _group_text(block: dict) -> str:
     """`(Gold > 5 OR HP < 1)` for a nested block of conditions."""
     if "clauses" in block:
-        joint = f" {str(block.get('operator', 'AND')).upper()} "
+        joint = f" {tr('or' if str(block.get('operator', 'AND')).upper() == 'OR' else 'and')} "
         return "(" + joint.join(_group_text(c) for c in block["clauses"]) + ")"
     comparator = str(block.get("comparator", "=="))
     return f"{block.get('stat', '')} {_SIGNS.get(comparator, comparator)} {block.get('value', '')}"
@@ -60,6 +60,8 @@ def _action_text(action: dict) -> str:
     value = _amount(action)
     if action.get("type", "stat_change") != "stat_change":
         if action.get("type") == "trigger_event":
+            if str(value).lower() == "player_death":
+                return tr("rule_player_dies")
             return f"{tr('action_trigger_event')} {value}"
         return f"{action.get('stat', '')} = {value}"
     try:
@@ -95,21 +97,18 @@ class RuleEditorWidget(QWidget):
         input_group = QHBoxLayout()
         self._in_id = QLineEdit()
         self._in_id.setPlaceholderText(tr("rule_id"))
-        self._in_id.setToolTip("Unique identifier for this rule")
         self._in_id.returnPressed.connect(self._on_add_clicked)
 
         self._in_priority = QSpinBox()
         self._in_priority.setRange(0, 999)
-        self._in_priority.setToolTip("Higher priority rules fire first")
         
         self._in_target = QLineEdit()
         self._in_target.setPlaceholderText(tr("placeholder_target"))
-        self._in_target.setToolTip("Entity ID this rule applies to ('*' for all)")
+        self._in_target.setToolTip(tr("web_cr_target_tip"))
         self._in_target.returnPressed.connect(self._on_add_clicked)
         
         self._add_btn = QPushButton(f"{tr('add')} +")
         look(self._add_btn, "primary")
-        self._add_btn.setToolTip("Add this rule to the universe (Enter)")
         self._add_btn.clicked.connect(self._on_add_clicked)
 
         input_group.addWidget(self._in_id, 2)
@@ -211,7 +210,7 @@ class RuleEditorWidget(QWidget):
         outer.addWidget(self.view)
 
     def sentence(self, row: int) -> str:
-        """The rule in words: "IF Air ≤ 0, THEN Health −10"."""
+        """The rule in words: "When Air ≤ 0, then Health −10"."""
         if not 0 <= row < len(self._rules_data):
             return ""
         rule = self._rules_data[row]

@@ -91,7 +91,7 @@ def test_a_rule_reads_as_a_sentence(qtbot):
     qtbot.addWidget(rules)
     rules.set_stat_definitions(_STATS)
     rules.populate([dict(_DEATH)])
-    assert rules.view.about(0) == "IF Health ≤ 0, THEN Trigger Event Player_Death"
+    assert rules.view.about(0) == "When Health ≤ 0, then the character dies"
     rules._cond_table.item(0, 2).setText("10")
     assert "≤ 10" in rules.view.about(0)
 

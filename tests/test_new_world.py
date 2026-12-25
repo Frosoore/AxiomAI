@@ -54,3 +54,21 @@ def test_the_dialog_asks_one_question_at_a_time(qtbot) -> None:
     assert dialog.result() == NewWorldDialog.DialogCode.Accepted
     assert dialog.answers() == {"name": "Harbour", "description": "", "world": "", "place": "", "opening": "",
                                 "person": "", "who": "", "health": True, "money": True}
+
+
+def test_every_progress_message_of_the_workers_is_said_in_the_players_language() -> None:
+    import re
+    from pathlib import Path
+
+    from mods.axiom.ui.qt.ui.main_window import _INTERNAL_STATUS
+
+    for path in (Path(__file__).parent.parent / "workers").glob("*.py"):
+        for formatted, message in re.findall(r'status_update\.emit\((f?)"([^"]*)"\)', path.read_text(encoding="utf-8")):
+            assert not formatted and message in _INTERNAL_STATUS, f"{path.name}: {message}"
+
+
+def test_an_unnamed_month_is_said_in_the_players_language(monkeypatch) -> None:
+    import core.localization as loc
+
+    monkeypatch.setattr(loc, "_CURRENT_LANG", "fr")
+    assert (loc.month_words("Month 3"), loc.month_words("Firstmelt")) == ("mois 3, jour", "Firstmelt")

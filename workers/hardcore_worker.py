@@ -36,6 +36,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
+from axiom.logger import logger
+
 
 _MAX_LOCK_RETRIES: int = 3
 _LOCK_RETRY_DELAY: float = 0.2  # seconds between retries
@@ -106,7 +108,7 @@ class HardcoreWorker(QThread):
             self._flush_wal(self._db_path)
         except sqlite3.Error as exc:
             # WAL flush failure is non-fatal if sidecar files don't exist
-            self.status_update.emit(f"WAL flush warning (non-fatal): {exc}")
+            logger.warning("WAL flush failed (non-fatal): %s", exc)
 
         # Step 2 — Delete the save and its events from the database
         self.status_update.emit("Erasing save data…")

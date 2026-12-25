@@ -65,22 +65,18 @@ class EntityEditorWidget(QWidget):
         input_group = QHBoxLayout()
         self._in_id = QLineEdit()
         self._in_id.setPlaceholderText(tr("id"))
-        self._in_id.setToolTip("Unique identifier for the entity (e.g., 'hero_01')")
         self._in_id.returnPressed.connect(self._on_add_clicked)
 
         self._in_type = QComboBox()
         for etype in self._ENTITY_TYPES:
             self._in_type.addItem(tr(f"entity_{etype}"), etype)
-        self._in_type.setToolTip("The category of entity (affects AI behavior)")
         
         self._in_name = QLineEdit()
         self._in_name.setPlaceholderText(tr("name"))
-        self._in_name.setToolTip("Display name of the entity")
         self._in_name.returnPressed.connect(self._on_add_clicked)
         
         self._add_btn = QPushButton(f"{tr('add')} +")
         look(self._add_btn, "primary")
-        self._add_btn.setToolTip("Add this entity to the universe (Enter)")
         self._add_btn.clicked.connect(self._on_add_clicked)
 
         input_group.addWidget(self._in_id, 2)
@@ -124,13 +120,10 @@ class EntityEditorWidget(QWidget):
 
         stat_btn_row = QHBoxLayout()
         self._add_stat_btn = QPushButton(f"{tr('add_stat')} +")
-        self._add_stat_btn.setToolTip("Add a single custom stat row")
         
         self._add_all_stats_btn = QPushButton(f"{tr('bulk_add_stats')}...")
-        self._add_all_stats_btn.setToolTip("Open a dialog to select multiple stats to add at once")
         
         self._rem_stat_btn = QPushButton(tr("remove_stat"))
-        self._rem_stat_btn.setToolTip("Remove the selected stat from this entity")
         
         stat_btn_row.addWidget(self._add_stat_btn)
         stat_btn_row.addWidget(self._add_all_stats_btn)

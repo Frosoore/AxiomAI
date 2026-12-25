@@ -96,7 +96,7 @@ class ImportExportWorker(QThread):
             self.error_occurred.emit(f"Failed to import card: {exc}")
             return
         self.progress_update.emit(1, 1)
-        self.status_update.emit(f"SillyTavern card '{db_path.stem}' imported.")
+        self.status_update.emit("Imported.")
         self.import_complete.emit(str(db_path))
 
     # ------------------------------------------------------------------
@@ -122,7 +122,7 @@ class ImportExportWorker(QThread):
 
         db_path = str(Path(src_dir) / CACHE_DIRNAME / CACHE_DB_NAME)
         self.progress_update.emit(total_steps, total_steps)
-        self.status_update.emit(f"Universe '{Path(src_dir).name}' imported.")
+        self.status_update.emit("Imported.")
         self.import_complete.emit(db_path)
 
     # ------------------------------------------------------------------

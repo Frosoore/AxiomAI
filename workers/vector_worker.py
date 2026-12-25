@@ -82,7 +82,7 @@ class VectorWorker(QThread):
             self.status_update.emit("Erasing future memories...")
             count = self._vector_memory.rollback(self._save_id, self._target_turn_id)
             self.rollback_complete.emit(count)
-            self.status_update.emit(f"Memory rolled back ({count} chunks removed).")
+            self.status_update.emit("VectorMemory ready.")
         except Exception as exc:
             self.error_occurred.emit(f"VectorMemory rollback failed: {exc}")
 
@@ -119,11 +119,11 @@ class VectorEmbedWorker(QThread):
 
     def run(self) -> None:
         try:
-            self.status_update.emit(f"Updating memory for turn {self._turn_id}...")
+            self.status_update.emit("Updating memory...")
             doc_id = self._vector_memory.embed_chunk(
                 self._save_id, self._turn_id, self._text, self._chunk_type
             )
             self.embed_complete.emit(doc_id)
-            self.status_update.emit(f"Turn {self._turn_id} memory updated.")
+            self.status_update.emit("VectorMemory ready.")
         except Exception as exc:
             self.error_occurred.emit(f"VectorMemory embed failed: {exc}")
