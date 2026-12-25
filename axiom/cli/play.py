@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable, TextIO
 
 from axiom.backends.base import LLMConnectionError
+from axiom.kernel.loader import take_stopped_mods
 from axiom.logger import logger
 from axiom.shortcuts import SHORTCUTS
 
@@ -374,6 +375,9 @@ def play_loop(
             err.flush()
         except Exception as exc:  # ne jamais casser la boucle sur une erreur de tour
             err.write(f"\n[Error during turn] {exc}\n{_KEPT}")
+            err.flush()
+        for name in take_stopped_mods():
+            err.write(f"\n(The mod \"{name}\" had a problem and stopped. The game goes on without it.)\n")
             err.flush()
 
 

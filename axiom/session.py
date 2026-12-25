@@ -605,8 +605,8 @@ class Session:
                 return
             if self._mod_schema is not None:  # the opening of the save created the tables
                 migrate_mod_tables(self._db_path)
-            apply_registered_mod_migrations(self._db_path)
-            self._mod_schema = wanted
+            if len(apply_registered_mod_migrations(self._db_path)) == len(wanted[1]):
+                self._mod_schema = wanted  # else: tried again, the mod may be back
         except Exception:
             logger.exception(
                 "Mod migrations failed on %s; session continues", self._db_path

@@ -16,11 +16,18 @@ from mods.axiom.turn.arbitrator import TurnContext
 
 def _call_contribution(mod_ctx: ModContext, mod_id: str, where: str, func: Any, *args: Any) -> tuple[bool, Any]:
     """Call one mod contribution; on error disable that mod and go on (§6.1)."""
+    turn = next((a for a in args if isinstance(a, TurnContext)), None)
+    saved = turn.savepoint() if turn is not None else None
     try:
-        return True, func(*args)
+        value = func(*args)
+        if turn is not None:
+            turn.settle(saved, mod_id)
+        return True, value
     except GenerationCancelled:
         raise
-    except Exception as err:
+    except (Exception, SystemExit) as err:
+        if turn is not None:
+            turn.rollback_to(saved)
         mod_ctx.report_fault(mod_id, where, err)
         return False, None
 
@@ -262,7 +269,14 @@ def filter_final_text(mod_ctx: ModContext, text: str, ctx: TurnContext) -> str:
             args = (text, ctx)
         except (TypeError, ValueError):
             args = (text,)
-        ok, value = _call_contribution(mod_ctx, mod_id, where, func, *args)
-        if ok and value is not None:
-            text = str(value)
+
+        def run(*given: Any, func: Any = func) -> Any:
+            value = func(*given)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"a text filter returns a text, not {value!r}")
+            return value and value.encode("utf-8").decode("utf-8")
+
+        ok, value = _call_contribution(mod_ctx, mod_id, where, run, *args)
+        if ok and value and value.strip():  # an empty story would leave the turn without one
+            text = value
     return text

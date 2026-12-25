@@ -206,7 +206,10 @@ class EventSourcer:
         events: list[dict[str, Any]] = []
         for row in rows:
             event = _row_to_dict(row)
-            event["payload"] = json.loads(event["payload"])
+            try:
+                event["payload"] = json.loads(event["payload"])
+            except ValueError:
+                pass  # plain text written by a mod, before Axiom refused it
             events.append(event)
         return events
 

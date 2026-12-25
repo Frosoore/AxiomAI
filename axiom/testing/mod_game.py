@@ -188,6 +188,14 @@ def _click_buttons(session: Any, mod_id: str) -> list[str]:
     return problems
 
 
+def _others_turned_off(mod_id: str) -> str:
+    from axiom.kernel.registry import get_active_registry
+
+    registry = get_active_registry()
+    faulted = registry.get_faulted_mods() if registry is not None else {}
+    return "; ".join(f"the mod '{m}' was turned off ({why})" for m, why in faulted.items() if m != mod_id)
+
+
 def _play(source: Path, work: Path) -> GameCheck:
     from axiom.compile import compile_universe
     from axiom.config import AppConfig
@@ -267,6 +275,9 @@ def _play(source: Path, work: Path) -> GameCheck:
         status = get_mod_status(manifest.id)
         if status is None or not status.is_loaded:
             return GameCheck([f"The mod was turned off during turn {number}: {status.reason if status else ''}"])
+        others = _others_turned_off(manifest.id)
+        if others:
+            return GameCheck([f"With this mod, {others} during turn {number}: it breaks what they share."])
         for title, text in shown:
             if _HTML_TAG.search(text) and not problems:
                 problems.append(f"The web panel '{title}' returns HTML, shown as is to the player: return plain text.")

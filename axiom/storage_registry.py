@@ -35,6 +35,7 @@ from enum import Enum
 from typing import Any, Callable
 
 from axiom.logger import logger
+from axiom.turn_batch import NOT_A_MOD, savepoint
 
 
 class StoragePolicy(Enum):
@@ -419,7 +420,7 @@ def execute_rewind(
     # 3. CUSTOM handlers
     for spec in specs:
         if spec.policy == StoragePolicy.CUSTOM and spec.custom_rewind is not None:
-            spec.custom_rewind(conn, save_id, target_turn_id)
+            _run_storage(spec, "rewind", lambda s=spec: s.custom_rewind(conn, save_id, target_turn_id))
 
     if external:
         execute_external_rewind(save_id, target_turn_id)
@@ -539,12 +540,39 @@ def mark_past_events(conn: sqlite3.Connection, save_id: str, minute: int) -> Non
         mark(conn, save_id, minute)
 
 
+def _blame_storage(spec: TableStorageSpec, action: str, err: BaseException) -> None:
+    """Turn off the mod whose storage crashed; the turn goes on. Raise again when it is the engine's,
+    or when the computer is at fault."""
+    from axiom.kernel.registry import get_active_registry
+
+    if spec.owner is None or getattr(err, "sqlite_errorcode", 0) & 0xFF in NOT_A_MOD:
+        raise err
+    logger.error("Storage '%s' of the mod '%s' failed (%s): %s", spec.table_name, spec.owner, action, err)
+    registry = get_active_registry()
+    if registry is not None and registry.is_mod_active(spec.owner):
+        registry.report_fault(spec.owner, f"{action} of '{spec.table_name}'", err)
+
+
+def _run_storage(spec: TableStorageSpec, action: str, call: Callable[[], Any]) -> None:
+    """A rewind or a copy without the data of a mod would be wrong: it fails, naming the mod."""
+    try:
+        call()
+    except (Exception, SystemExit) as err:
+        if spec.owner is None:
+            raise
+        raise RuntimeError(f"The mod '{spec.owner}' could not {action} its data ({spec.table_name}): {err}") from err
+
+
 def execute_snapshots(conn: sqlite3.Connection, save_id: str, turn_id: int) -> None:
     """End-of-turn captures of the registered storages, on the turn's transaction."""
     _ensure_mod_storage()
     for spec in _specs():
         if spec.custom_snapshot is not None and not spec.external:
-            spec.custom_snapshot(conn, save_id, turn_id)
+            try:
+                with savepoint(conn):
+                    spec.custom_snapshot(conn, save_id, turn_id)
+            except (Exception, SystemExit) as err:
+                _blame_storage(spec, "snapshot", err)
 
 
 def execute_external_rewind(save_id: str, target_turn_id: int) -> list[str]:
@@ -642,7 +670,7 @@ def execute_fork(
         if spec.custom_fork is not None:
             # Handlers receive the id mappings of the tables forked before them
             # (registry order = declaration order).
-            spec.custom_fork(conn, src_save_id, dst_save_id, at_turn, id_maps=id_maps)
+            _run_storage(spec, "copy", lambda s=spec: s.custom_fork(conn, src_save_id, dst_save_id, at_turn, id_maps=id_maps))
         elif spec.policy in (StoragePolicy.EVENTS, StoragePolicy.STEP_KEYED):
             if _table_exists(conn, spec.table_name):
                 id_maps[spec.table_name] = _fork_generic(conn, spec, src_save_id, dst_save_id, at_turn)
@@ -782,13 +810,20 @@ def get_registered_mod_migrations() -> list[ModMigrations]:
 def apply_registered_mod_migrations(db_path: str) -> list[str]:
     """Bring the mods' tables of ``db_path`` to their declared versions.
 
-    A failing migration raises (its own transaction is rolled back): the save
-    must not be played with a half-migrated mod schema. Returns the mod ids processed.
+    A mod whose migration fails (its own transaction is rolled back) is turned off: it must not
+    play with old tables, nor stop the others. Returns the mod ids brought up to date.
     """
+    from axiom.kernel.registry import get_active_registry
     from axiom.schema import apply_mod_migrations
 
     done: list[str] = []
     for entry in get_registered_mod_migrations():
-        apply_mod_migrations(str(db_path), entry.mod_id, entry.target_version, entry.migrations)
-        done.append(entry.mod_id)
+        try:
+            apply_mod_migrations(str(db_path), entry.mod_id, entry.target_version, entry.migrations)
+            done.append(entry.mod_id)
+        except (Exception, SystemExit) as err:
+            logger.exception("The mod '%s' could not bring its data up to date in %s", entry.mod_id, db_path)
+            registry = get_active_registry()
+            if registry is not None and registry.is_mod_active(entry.mod_id):
+                registry.report_fault(entry.mod_id, "the update of its data", err)
     return done

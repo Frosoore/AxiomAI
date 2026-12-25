@@ -10,13 +10,23 @@ from axiom.schema import get_connection
 from axiom.session import Session
 from axiom.testing.golden_harness import ScriptedLLMBackend, ScriptedTurnResponse
 from axiom.turn_changes import ChangeError
+from functools import cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+@cache
+def _myria() -> bytes:
+    with TemporaryDirectory() as tmp:
+        source = Path(__file__).resolve().parent.parent / "universes" / "Myria"
+        return Path(compile_universe(source, Path(tmp) / "myria.db", force=True)).read_bytes()
 
 
 @pytest.fixture
 def play(tmp_path):
     """play(told, stats, objects): one more turn of a game of Myria, where the hero has 50 Coin."""
-    uni = compile_universe(Path(__file__).resolve().parent.parent / "universes" / "Myria", tmp_path / "myria.db", force=True)
+    uni = tmp_path / "myria.db"
+    uni.write_bytes(_myria())
     with get_connection(str(uni)) as conn:
         conn.execute("INSERT OR REPLACE INTO Entities (entity_id, entity_type, entity_role, name, is_active) "
                      "VALUES ('player', 'player', 'player', 'Hero', 1);")
