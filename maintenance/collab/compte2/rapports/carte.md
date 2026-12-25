@@ -2,8 +2,9 @@
 
 ## À faire par le compte 1
 
-Aucun code d'interface n'est écrit : le joueur choisit d'abord une maquette. Ces besoins sont les mêmes pour les trois
-maquettes. Du plus utile au moins utile :
+Rien. Les cinq points ci-dessous sont faits par le compte 1 (`d67cb94`), et l'écran par le compte 2 sur le bureau et le site.
+
+Reste au compte 2 : `[travel]`, `minutes` et `[[encounters]]` n'ont pas encore d'écran dans le studio.
 
 1. **Une vue de la carte pour les interfaces** (gênant). Une seule fonction du moteur, lue par le bureau et le site, sans
    logique de jeu dans l'interface. Pour une partie et un tour :
@@ -38,6 +39,11 @@ Chaque lieu a au moins un chemin.
 
 L'interface devra donc écarter elle-même les points trop proches, et ne pas se fier à `x`/`y` pour dessiner un relief.
 
+## Essayé, et marche
+
+Lieux superposés écartés, secrets de l'univers absents de la carte, voyage d'un clic, refus expliqué, téléphone
+(`tests/test_qt_game_screen.py`, `tests/test_web_clarity.py`).
+
 ## Pas essayé
 
-Aucune partie avec une vraie IA. Les durées des maquettes sont des exemples.
+Aucune partie avec une vraie IA.
