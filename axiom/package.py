@@ -115,7 +115,7 @@ def _runtime_free_cache_copy(cache_db: Path, tmp_dir: Path) -> Path:
 
     with closing(sqlite3.connect(str(clean))) as conn:
         conn.execute("PRAGMA foreign_keys=OFF;")
-        tables_to_purge = list(get_runtime_tables()) + ["Mod_Schema_Versions", "Save_Meta"]
+        tables_to_purge = get_runtime_tables(conn) + ["Mod_Schema_Versions", "Save_Meta"]
         seen_lower: set[str] = set()
         for table in tables_to_purge:
             if table.lower() in seen_lower:

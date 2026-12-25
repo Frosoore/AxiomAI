@@ -371,7 +371,7 @@ def _is_installed(mod_id: str) -> bool:
 def run_mod_enable(args: argparse.Namespace) -> int:
     """Handler for `axiom mods enable <mod_id>` command."""
     from axiom.config import load_config, save_config
-    from axiom.kernel.loader import set_mod_enabled
+    from axiom.kernel.loader import plan_modpack, set_mod_enabled
 
     mod_id = args.mod_id.strip()
     if not _is_installed(mod_id):
@@ -379,6 +379,10 @@ def run_mod_enable(args: argparse.Namespace) -> int:
     cfg = load_config()
     set_mod_enabled(cfg, mod_id, True)
     save_config(cfg)
+    planned = plan_modpack(discover_installed_mods(), cfg).statuses.get(mod_id)
+    if planned is not None and planned.state not in ("enabled", "active"):
+        print(f"Mod '{mod_id}' is turned on, but cannot run: {planned.reason or planned.state}")
+        return 1
     print(f"Mod '{mod_id}' enabled successfully.")
     return 0
 
@@ -502,17 +506,21 @@ def run_mod_test(args: argparse.Namespace) -> int:
     from axiom.kernel.tester import test_mod
 
     result = test_mod(args.mod_path)
+    played = False
     if result.passed and not getattr(args, "no_game", False):
         from axiom.testing.mod_game import check_mod_in_game
         print("Playing a short scripted game with the mod...")
         game = check_mod_in_game(args.mod_path)
-        if game.skipped:
-            print(f"No game played: {game.skipped}.")
+        played = not game.skipped
         result.errors += game.problems
         result.passed = not result.errors
     if result.passed:
         name_str = f"'{result.manifest.id}' (v{result.manifest.version})" if result.manifest else f"'{args.mod_path}'"
-        print(f"SUCCESS: Mod {name_str} passed all structural and functional tests.")
+        if played:
+            print(f"SUCCESS: Mod {name_str} passed all structural and functional tests.")
+        else:
+            why = f": {game.skipped}" if not getattr(args, "no_game", False) else ""
+            print(f"Mod {name_str} is well formed, but was NOT tried in a game{why}.")
         if result.pytest_output:
             print("\nTest suite output:")
             print(result.pytest_output.strip())

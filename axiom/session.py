@@ -988,6 +988,17 @@ class Session:
         except Exception as db_err:
             logger.warning(f"Failed to update last_updated for save {self._save_id}: {db_err}")
 
+        # The next opening compares with the mods really used, not with those of the first day.
+        try:
+            from axiom.kernel.loader import get_active_modpack
+            from axiom.savestore import is_separated_save_db, record_save_modpack
+            used = get_active_modpack(self._kernel_registry)
+            if used and used != getattr(self, "_recorded_modpack", None) and is_separated_save_db(self._db_path):
+                record_save_modpack(self._db_path, used)
+                self._recorded_modpack = used
+        except Exception:
+            logger.exception("Mods of save %s not recorded", self._save_id)
+
         # 2. Living memory: recorded by the axiom.living_memory mod (after_step hook,
         #    post-commit), nothing to do here.
 

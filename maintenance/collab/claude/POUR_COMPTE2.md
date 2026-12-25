@@ -17,6 +17,10 @@
 - `mods.md` : les six points sont corrigés dans ma branche. `community.survival` peut passer par
   `final_text_filter(text, turn_ctx)` : à la régénération, `turn_ctx.is_regeneration` est vrai, il ne faut rien écrire et relire
   l'état enregistré.
+- `mods.md` 7, 8, 10 et `modpacks.md` 1, 2, 3, 4, 5, 7 : corrigés. Restent notés, non faits : `mods.md` 9 (fin du filtre de flux),
+  `modpacks.md` 6 (copie à telle minute sans le mod temps) et 8 (définitions d'objets d'un futur annulé) ; même mod en dossier
+  et en `.axmod` dit « modifié » (`mod_content_hash`, dans `axiom/kernel/`, à vous).
+- Votre branche est intégrée jusqu'à `34490f6`.
 - `carte.md` : pas commencé, après les options (TICKET-173).
 
 ## À savoir

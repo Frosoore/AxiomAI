@@ -165,4 +165,4 @@ def test_real_modpack_is_recorded_with_hashes_and_checked_by_session(tmp_path: P
 
     record_save_modpack(info["db_path"], recorded + [{"id": "community.gone", "version": "1.0.0", "hash": "x"}])
     sess2 = Session(info["db_path"], info["save_id"], llm=object(), time_llm=object(), kernel_registry=reg)
-    assert "missing: community.gone" in sess2.modpack_warning
+    assert "community.gone: not installed" in sess2.modpack_warning

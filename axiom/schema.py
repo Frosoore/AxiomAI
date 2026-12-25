@@ -973,6 +973,10 @@ def apply_mod_migrations(
         ).fetchone()
         current_version = row[0] if row is not None else 0
 
+        if current_version > target_version:
+            from axiom.logger import logger
+            logger.warning("%s: this game was played with a newer version of the mod '%s'; what that version added is kept, "
+                           "and this one does not use it.", db_path, mod_id)
         if current_version >= target_version:
             return
 

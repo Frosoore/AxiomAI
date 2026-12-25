@@ -268,6 +268,9 @@ def export_save_state(
     """Export a save's materialised state to an editable `save_state.toml`."""
     state = materialize_state(db_path, save_id, at_turn=at_turn, at_minute=at_minute)
     doc = tomlkit.document()
+    doc.add(tomlkit.comment("The state of a game at one moment: characters, objects, what was learned, the time."))
+    doc.add(tomlkit.comment("Not in this file: the story, the memories, and what other mods keep (hunger, notebooks...)."))
+    doc.add(tomlkit.comment("To keep or share a whole game, export it as an .axiomsave file."))
 
     save_tbl = tomlkit.table()
     save_tbl["player_name"] = state["save"]["player_name"]
@@ -278,6 +281,9 @@ def export_save_state(
     point_tbl = tomlkit.table()
     point_tbl["turn_id"] = state["point"]["turn_id"]
     point_tbl["in_game_minutes"] = state["point"]["in_game_minutes"]
+    if state["point"]["turn_id"] > 0:  # an event due since then is still to be told
+        with get_connection(db_path) as conn:
+            point_tbl["previous_minutes"] = _in_game_minutes_at(conn, save_id, state["point"]["turn_id"] - 1)
     doc["point"] = point_tbl
 
     state_tbl = tomlkit.table()
@@ -361,8 +367,9 @@ def import_save_state(
             migrate_schema(db_path)
             _replace_session_lore(conn, save_id, list(data.get("session_lore") or []), turn_id=0)
             _load_sections(conn, save_id, data, 0, replace_all=True)
-            from axiom.storage_registry import record_initial_time
+            from axiom.storage_registry import mark_past_events, record_initial_time
             record_initial_time(conn, save_id, in_game_minutes, "Save imported")
+            mark_past_events(conn, save_id, int(data.get("point", {}).get("previous_minutes", in_game_minutes - 1)))
             conn.commit()
     except (sqlite3.Error, KeyError, Exception) as exc:
         try:

@@ -286,7 +286,7 @@ def build_narrative_prompt(
     for age, turn_pair in zip(range(len(capped), 0, -1), capped):
         if "~~~json" in answer_format and age <= SHOWN_DATA_BLOCKS and turn_pair[-1]["role"] == "assistant":
             told = turn_pair[-1]
-            turn_pair = [*turn_pair[:-1], {**told, "content": told["content"] + _past_block((data_blocks or {}).get(age))}]
+            turn_pair = [*turn_pair[:-1], {**told, "content": told["content"] + _past_block((data_blocks or {}).get(age), answer_format)}]
         messages.extend(turn_pair)
 
     # 3. Pending correction (injected as system message before user input)
@@ -348,8 +348,9 @@ def build_narrative_prompt(
     if "~~~json" in answer_format:
         final_instr += (
             " AFTER the story, ALWAYS end your answer with the ~~~json block described in your instructions, about THIS "
-            "turn only: every object taken, bought, given, used up or lost in inventory_changes, every arrival in "
-            "Location, every payment or wound in state_changes; empty lists for what did not change. Without it the "
+            "turn only: "
+            + ("every object taken, bought, given, used up or lost in inventory_changes, " if "inventory_changes" in answer_format else "")
+            + "every arrival in Location, every payment or wound in state_changes; empty lists for what did not change. Without it the "
             "game records nothing."
         )
     messages.append({"role": "system", "content": final_instr})
@@ -512,11 +513,12 @@ def _player_language(intents: dict[str, str], turns: list[list[LLMMessage]], her
     return names.get(getattr(load_config(), "language", "en"))
 
 
-def _past_block(data: dict | None) -> str:
+def _past_block(data: dict | None, answer_format: str = "") -> str:
     """The data block as the narrator wrote it after a past answer. Models imitate their
     past answers: shown without their block, they stop giving it."""
     if not data:  # turn 0, or a turn played before the blocks were kept
         data = {"state_changes": [], "inventory_changes": [], "elapsed_minutes": 2, "game_state_tag": "exploration"}
+        data = {k: v for k, v in data.items() if not answer_format or k in answer_format}
     text = json.dumps(data, ensure_ascii=False)
     if len(text) > 1500:  # long notes: they are in the lore already
         text = json.dumps({**data, "session_lore": []}, ensure_ascii=False)

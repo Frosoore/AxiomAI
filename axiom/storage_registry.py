@@ -233,8 +233,65 @@ def get_definition_tables() -> list[str]:
     return [spec.table_name for spec in _specs() if not spec.is_runtime]
 
 
-def get_runtime_tables() -> list[str]:
+#: Save_Meta key: the tables of mods that this save holds. A mod that is not installed any more
+#: (or not on this computer) cannot declare them, and its rows must still follow the game.
+_MOD_TABLES_KEY = "mod_tables"
+
+
+def _columns_of(conn: sqlite3.Connection, table: str) -> list[tuple[str, str, int]]:
+    """(name, type, rank in the primary key) of the real columns of a table."""
+    return [(r[1], str(r[2]).upper(), int(r[5])) for r in conn.execute(f'PRAGMA table_info("{table}");')]
+
+
+def remember_mod_tables(conn: sqlite3.Connection) -> None:
+    """Write in the save which tables of installed mods it holds."""
+    if not _table_exists(conn, "Save_Meta"):
+        return  # a save inside a universe file (legacy)
+    known = _remembered_tables(conn)
+    now = dict(known)
+    for spec in _specs():
+        if spec.owner and spec.is_runtime and spec.save_scoped and not spec.external and _table_exists(conn, spec.table_name):
+            step = spec.step_column if spec.policy == StoragePolicy.STEP_KEYED else None
+            now = {t: d for t, d in now.items() if t.lower() != spec.table_name.lower()}
+            now[spec.table_name] = {
+                "owner": spec.owner, "step": step, "id": spec.id_column, "auto": spec.id_autoincrement}
+    if now != known:
+        conn.execute("INSERT OR REPLACE INTO Save_Meta (key, value) VALUES (?, ?);", (_MOD_TABLES_KEY, json.dumps(now)))
+
+
+def _remembered_tables(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    try:
+        row = conn.execute("SELECT value FROM Save_Meta WHERE key = ?;", (_MOD_TABLES_KEY,)).fetchone()
+        found = json.loads(row[0]) if row else {}
+    except (sqlite3.Error, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _absent_specs(conn: sqlite3.Connection) -> list[TableStorageSpec]:
+    """The tables of this save whose mod is not installed, as the save describes them."""
+    specs = []
+    for table, told in _remembered_tables(conn).items():
+        # The file may come from anybody: only names that are really those of the database.
+        real = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? COLLATE NOCASE;", (table,)).fetchone()
+        if real is None or not table.replace("_", "").isalnum() or find_storage_spec(table) is not None:
+            continue
+        columns = [name for name, _type, _pk in _columns_of(conn, real[0])]
+        if "save_id" not in columns or not all(c.replace("_", "").isalnum() for c in columns):
+            continue
+        step, own_id = told.get("step"), told.get("id")
+        specs.append(TableStorageSpec(
+            table_name=real[0], policy=StoragePolicy.STEP_KEYED if step in columns else StoragePolicy.CUSTOM,
+            is_runtime=True, step_column=step if step in columns else None, columns=tuple(columns),
+            id_column=own_id if own_id in columns else None, id_autoincrement=bool(told.get("auto")), owner=str(told.get("owner")),
+        ))
+    return specs
+
+
+def get_runtime_tables(conn: sqlite3.Connection | None = None) -> list[str]:
     """Return the per-save SQL tables, ``Saves`` last (purge order: children first).
+    With ``conn``, also those that this database holds for mods that are not installed.
 
     External stores (vector memory, files) and per-database tables
     (``Mod_Schema_Versions``) are not save rows and are not listed.
@@ -244,6 +301,8 @@ def get_runtime_tables() -> list[str]:
         spec.table_name for spec in _specs()
         if spec.is_runtime and spec.save_scoped and not spec.external
     ]
+    if conn is not None:
+        tables += [spec.table_name for spec in _absent_specs(conn)]
     ordered = [t for t in reversed(tables) if t != "Saves"]
     if "Saves" in tables:
         ordered.append("Saves")
@@ -307,6 +366,7 @@ def create_mod_tables(conn: sqlite3.Connection) -> None:
                 "Table '%s' (mod %s): `create` must not commit (executescript does)",
                 spec.table_name, spec.owner,
             )
+    remember_mod_tables(conn)
 
 
 def find_storage_spec(table_name: str) -> TableStorageSpec | None:
@@ -336,7 +396,7 @@ def execute_rewind(
     create_mod_tables(conn)
 
     deleted_count = 0
-    specs = [s for s in _specs() if not s.external]
+    specs = [s for s in _specs() if not s.external] + _absent_specs(conn)
     forget_canon_after(conn, save_id, target_turn_id)
 
     # 1. EVENTS (Event_Log)
@@ -472,6 +532,13 @@ def record_initial_time(
 
 
 
+def mark_past_events(conn: sqlite3.Connection, save_id: str, minute: int) -> None:
+    """The planned events up to that minute are behind the player (an imported game)."""
+    mark = getattr(get_time_provider(), "mark_past_events", None)
+    if mark is not None:
+        mark(conn, save_id, minute)
+
+
 def execute_snapshots(conn: sqlite3.Connection, save_id: str, turn_id: int) -> None:
     """End-of-turn captures of the registered storages, on the turn's transaction."""
     _ensure_mod_storage()
@@ -512,7 +579,13 @@ def _fork_generic(
     declared columns. Returns the {old_id: new_id} mapping (empty without id_column)."""
     if spec.columns is None or spec.step_column is None:
         raise ValueError(f"Step-keyed table '{spec.table_name}' needs columns and a step_column.")
-    data_cols = [c for c in spec.columns if c not in ("save_id", spec.id_column)]
+    # The real columns: a mod turned off has not upgraded its table yet, and an older version
+    # of it does not know the last ones.
+    real = _columns_of(conn, spec.table_name)
+    names = {name for name, _type, _pk in real}
+    data_cols = [c for c in spec.columns if c in names and c not in ("save_id", spec.id_column)]
+    data_cols += [name for name, _type, pk in real
+                  if not pk and name not in spec.columns and name not in ("save_id", spec.id_column)]
     select_cols = ([spec.id_column] if spec.id_column else []) + data_cols
     order = f" ORDER BY {spec.id_column}" if spec.id_autoincrement else ""
     rows = conn.execute(
@@ -563,7 +636,7 @@ def execute_fork(
     create_mod_tables(conn)
 
     id_maps: dict[str, dict[Any, Any]] = {}
-    for spec in _specs():
+    for spec in _specs() + _absent_specs(conn):
         if not spec.is_runtime or not spec.save_scoped or spec.external or spec.fork_with:
             continue
         if spec.custom_fork is not None:

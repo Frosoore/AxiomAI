@@ -74,6 +74,15 @@ class TimelineStorage:
             (save_id, int(in_game_minutes), description),
         )
 
+    @staticmethod
+    def mark_past_events(conn: sqlite3.Connection, save_id: str, minute: int) -> None:
+        """The events that the world had planned up to that minute are already told."""
+        conn.execute(
+            "INSERT OR IGNORE INTO Fired_Scheduled_Events (save_id, event_id, fired_turn_id) "
+            "SELECT ?, event_id, 0 FROM Scheduled_Events WHERE trigger_minute <= ?;",
+            (save_id, int(minute)),
+        )
+
 
 get_current_time = TimelineStorage.get_current_time
 get_turn_at_minute = TimelineStorage.get_turn_at_minute
