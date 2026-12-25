@@ -120,12 +120,12 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent
 _DOCS = [
     "README.md",
-    "docs/guides/mods.md",
-    "docs/guides/mods.en.md",
-    "docs/guides/mods.fr.md",
     "maintenance/Mods/SYNTHESE_ARCHITECTURE.md",
     "maintenance/Mods/SYNTHESIS_ARCHITECTURE.en.md",
 ]
+
+
+_GUIDES = ["docs/guides/mods.md", "docs/guides/mods.en.md", "docs/guides/mods.fr.md"]
 
 
 def _published_example(doc: str) -> str:
@@ -214,3 +214,58 @@ def test_published_example_works_in_a_real_turn(doc, tmp_path):
         forget_declared_storage()
         reset_kernel_registry()
         assert "(Scorching Desert)" not in build_narrative_prompt("SYS", "", [], [], {"player": "Hi"})[0]["content"]
+
+
+@pytest.mark.parametrize("doc", _GUIDES)
+def test_the_example_of_the_guides_counts_tells_and_listens(doc, tmp_path):
+    """Thirst grows with the time, the narrator is told so, and what the narrator answers counts."""
+    from axiom.backends.base import LLMResponse
+    from axiom.config import AppConfig
+    from axiom.db_helpers import create_new_save
+    from axiom.kernel import bootstrap_all_mods
+    from axiom.kernel.loader import forget_declared_storage, reset_kernel_registry
+    from axiom.schema import create_universe_db
+    from axiom.session import Session
+    from tests.test_turn_pipeline_b2 import _ScriptLLM
+
+    code = _published_example(doc)
+    told = re.search(r'"text": f"([^{]+)', code).group(1)
+    field = re.search(r'"name": "(\w+)"', code).group(1)
+    instruction = re.search(r'"instruction": "([^"]+)"', code).group(1)
+    mod_dir = tmp_path / "mods" / "community.example"
+    mod_dir.mkdir(parents=True)
+    (mod_dir / "mod.toml").write_text(textwrap.dedent("""
+        [mod]
+        id = "community.example"
+        version = "1.0.0"
+        axiom_api = 1
+        name = "Example"
+        [dependencies]
+        "axiom.turn" = ">=1.0.0"
+        [storage]
+        thirst = { policy = "versioned_kv" }
+        [contributes]
+        hooks = ["axiom.step:after_step"]
+        slots = ["axiom.turn:prompt_sections", "axiom.turn:output_fields", "axiom.ui.web:side_panel"]
+    """), encoding="utf-8")
+    (mod_dir / "main.py").write_text(code, encoding="utf-8")
+    registry = bootstrap_all_mods(KernelRegistry(), AppConfig(), extra_dirs=[tmp_path / "mods"])
+    try:
+        db = str(tmp_path / "world.db")
+        create_universe_db(db)
+        save_id = create_new_save(db, player_name="Hero", difficulty="Normal")
+        llm = _ScriptLLM(LLMResponse("x", {"elapsed_minutes": 5}, "stop"))
+        session = Session(db, save_id, llm=llm, time_llm=llm, kernel_registry=registry)
+        panel = next(e for e in registry.get_slot_contributions("axiom.ui.web:side_panel") if e["id"].endswith("thirst"))
+        seen = []
+        for answer in ({"elapsed_minutes": 600}, {"elapsed_minutes": 60, field: True}):
+            llm.queue(LLMResponse("You walk.", answer, "stop"))
+            assert session.take_turn("I walk.").faulted_mods == {}
+            seen.append(panel["render"](session))
+        assert seen == ["40/100", "4/100"]
+        assert told in llm.prompt_text(0) and instruction in llm.prompt_text(0)
+    finally:
+        for c in list(registry.load_state.contexts.values()):
+            c.cleanup()
+        forget_declared_storage()
+        reset_kernel_registry()

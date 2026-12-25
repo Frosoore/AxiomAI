@@ -91,6 +91,11 @@ I. **`final_text_filter` qui rend une liste** (mineur) : `"['…']"` devient le 
   (chaque tour échouait, sans coupable), et toute écriture d'un mod éteint.
 - **`t.a-b` et `t.a_b` se mélangeaient**, et un `mod.toml` enregistré par le Bloc-notes n'était pas lu (mineurs).
 
+- **Modifier un mod avec l'IA** (`c527d85`), bureau et site : l'ancienne version est gardée, un exemple fourni devient une copie, les
+  mods officiels sont refusés. Deux exemples ajoutés sur trois permis : `community.market`, `community.duel`, éteints par défaut.
+- **Manques des guides** : le tour étape par étape, boutons et panneaux, travaux de fond, interdits. Les exemples des guides passent
+  `axiom mod test`.
+
 ## À faire par le compte 2
 
 - Un `mod.toml` illisible n'apparaît pas dans la fenêtre des mods (mineur) ; archive énorme extraite sans limite (mineur).
@@ -105,5 +110,6 @@ extinction et rallumage, autre processus, variantes, message modifié. Aucune pa
 
 ## Pas essayé
 
-Créateur de mods par IA, vraie IA, `axiom.rag`, modes Hardcore et Multijoueur, archives `.axmod`. La boucle infinie
+**Le créateur de mods avec une vraie IA** : l'environnement n'autorise pas `nano-gpt.com` et n'a pas la clé enregistrée ; essayé avec
+l'IA simulée seulement. De même : vraie IA en partie, `axiom.rag`, mode Multijoueur, archives `.axmod`. La boucle infinie
 n'a pas été essayée dans la fenêtre complète du bureau.
