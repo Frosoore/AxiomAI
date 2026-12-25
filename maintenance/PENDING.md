@@ -21,9 +21,11 @@
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |
 | TICKET-157| **Refaire toutes les interfaces** (web, bureau) : jugées trop ardues, pas assez claires (utilisateur, 2026-12-24) | ouvert — à terme ; à grouper avec TICKET-154 |
 | TICKET-169| **Reste après la relecture hostile du 2026-12-25** (moteur, partie, interfaces, mods) | ouvert |
-| TICKET-167| **Agent « créateur de mods »** avec code, y compris bizarres | ouvert — à lancer sur feu vert |
-| TICKET-170| **Agent « modpacks »** : ajouter, retirer et combiner des mods pendant de vraies parties | ouvert — à lancer sur feu vert |
+| TICKET-167| **Agent « créateur de mods »** avec code, y compris bizarres | ouvert — confié au compte 2 (`collab/compte2/PROMPT.md`) |
+| TICKET-170| **Agent « modpacks »** : ajouter, retirer et combiner des mods pendant de vraies parties | ouvert — confié au compte 2 (`collab/compte2/PROMPT.md`) |
 | TICKET-171| **Fonctions à refaire** : liste et raisons (carte en premier) | ouvert — ordre à choisir par l'utilisateur |
+| TICKET-172| **Mémoire par le sens inefficace hors de l'anglais** : mesurée pour la première fois avec le vrai modèle | ouvert — compte 1 |
+| TICKET-173| **Options activables par mod, profils de performance, mode Léger** | ouvert — compte 1 |
 | TICKET-159| **Version française de la doc incomplète** : 37 paragraphes (mémoire, sauvegardes, format des univers) s'affichent en anglais | ouvert — mineur |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
@@ -329,7 +331,7 @@ Mods :
 - mod cassé visible pendant la partie ; essai montrant « après N tours, X vaut Y » ; service officiel de dé ;
 - `run.bat` : fins de ligne et faux Python du Store Windows ; catalogue (plus tard, sur le serveur de l'utilisateur).
 
-## TICKET-170 — Agent « modpacks » (demandé par l'utilisateur le 2026-12-25, à lancer sur feu vert seulement)
+## TICKET-170 — Agent « modpacks » (demandé par l'utilisateur le 2026-12-25)
 
 Jouer de vraies parties en changeant les mods : en retirer et en ajouter en cours de partie (tour, temps, inventaire, mémoire,
 survie, chat minimal…), changer leur ordre, composer plusieurs modpacks, rouvrir une partie avec d'autres mods, revenir en
@@ -357,3 +359,29 @@ arrière avant et après un changement, partager une partie à quelqu'un qui n'a
 
 Mesures (un seul cœur, IA simulée, Myria, 300 tours) : 0,04 à 0,08 s par tour hors IA, 89 Mo de mémoire, partie de 1,2 Mo ;
 bureau ouvert : 209 Mo, en jeu 250 Mo ; mémoire par le sens : 764 Mo de plus rien qu'au chargement des bibliothèques.
+
+## TICKET-172 — Mémoire par le sens (`axiom.rag`, ChromaDB) inefficace hors de l'anglais (mesuré le 2026-12-25)
+
+Les tests remplacent tous le modèle par un faux. Essai avec le vrai (`all-MiniLM-L6-v2`, format ONNX), 8 faits cachés dans
+451 vrais récits français, présence du bon tour dans les 5 premiers :
+
+| Question | Mémoire actuelle | Sens seul |
+|---|---|---|
+| directe, fait au début du tour | 7/8 | 4/8 |
+| directe, fait à la fin du tour | 3/8 | 0/8 |
+| avec d'autres mots, fait au début ou à la fin | 0/8 | 0/8 |
+
+Sur 220 récits : mots-clés seuls 8/8 (question directe, fait à la fin) et 0/8 (autres mots) ; découpage par paragraphe,
+sens seul : 7/8 et 0/8 en français ; faits et questions en anglais, autres mots : 7/8 (flatteur : récits français autour).
+Le modèle ONNX se charge sans torch : +142 Mo au lieu d'environ 800, 50 ms par ajout et par recherche.
+
+À faire : découper par paragraphe ; ne pas laisser le sens faire perdre un résultat trouvé par les mots-clés ; se passer de
+torch ; essayer un modèle multilingue léger ; un test avec un vrai modèle.
+
+## TICKET-173 — Options activables par mod, profils de performance, mode Léger (demandé par l'utilisateur le 2026-12-25)
+
+- Un mod ajoute aux réglages un tableau d'options ; chaque mod y inscrit les siennes, avec ce qu'elles coûtent et ce qu'on perd.
+- Profils : Léger, Équilibré, Complet, et ceux du joueur. Sans ce mod, chaque option garde sa valeur normale.
+- Le créateur de mods IA déclare les options de ses mods, et peut proposer une version modifiée d'un mod existant, à valider.
+- Le mode Léger doit surtout raccourcir le monde : premier tour de Myria (38 400 caractères) = monde et ton 35 %,
+  personnages 22 %, règles et rappels contre les erreurs 21 %, reste 22 %. Mesurer chaque profil avec les récits piégés.
