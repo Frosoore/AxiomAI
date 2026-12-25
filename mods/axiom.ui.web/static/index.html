@@ -268,7 +268,11 @@
               <h2 data-tr="web_where">Where you are</h2>
             </div>
             <div id="tabletop-spatial-info" class="spatial-info">
-              <div id="tabletop-current-location" class="value">-</div>
+              <div class="where-row">
+                <div id="tabletop-current-location" class="value">-</div>
+                <button type="button" id="map-open-btn" class="btn-link" data-tr="map_enlarge" data-doc="tabletop.map" hidden>Enlarge the map</button>
+              </div>
+              <svg id="tabletop-map" class="story-map" role="img" data-tr-label="tab_map" hidden></svg>
               <div class="save-meta" data-tr="web_go_to">Go to:</div>
               <div id="tabletop-travel-options" class="travel-options">
                 <!-- Travel options buttons injected here -->
@@ -750,6 +754,39 @@
   <!-- Modal Overlays -->
 
   <!-- A question to the player: replaces the browser's alert / confirm / prompt -->
+  <!-- The map the player knows -->
+  <div id="modal-map" class="modal-overlay">
+    <div class="modal-box map-modal-box">
+      <div class="modal-header">
+        <h2 data-tr="tab_map">Map</h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
+      </div>
+      <div class="modal-body map-body">
+        <svg id="big-map" class="story-map" role="img" data-tr-label="tab_map"></svg>
+        <div class="map-side">
+          <strong id="map-place-name"></strong>
+          <div id="map-place-about" class="save-meta"></div>
+          <div id="map-places" class="map-places"></div>
+          <button type="button" id="map-go-btn" class="btn-primary" data-tr="map_go" data-doc="tabletop.travel">Go there</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- What the last turn counted -->
+  <div id="modal-changes" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 data-tr="changes_title">What this turn counted</h2>
+        <button type="button" class="modal-close" data-tr-label="close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint" data-tr="changes_intro"></p>
+        <div id="changes-list" class="changes-list"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-ask" class="modal-overlay modal-ask">
     <form id="ask-form" class="modal-box modal-sm">
       <div class="modal-body">
@@ -807,8 +844,11 @@
           <button type="button" class="settings-tab-btn" data-target="settings-panel-personas" data-tr="web_tab_characters">My characters</button>
           <button type="button" class="settings-tab-btn" data-target="settings-panel-image" data-tr="tab_image">Illustrations</button>
           <button type="button" class="settings-tab-btn" data-target="settings-panel-params" data-tr="web_tab_world">This world</button>
+          <button type="button" class="settings-tab-btn" id="options-tab-btn" data-target="settings-panel-options" data-tr="options_tab" hidden>Performance</button>
         </nav>
         <div class="settings-content">
+          <!-- Options of the mods -->
+          <div id="settings-panel-options" class="settings-panel"></div>
           <!-- General -->
           <div id="settings-panel-general" class="settings-panel active">
             <div class="form-group">
@@ -1491,12 +1531,6 @@
           <div class="mods-split">
             <div class="mods-list-col">
               <div id="mods-list" class="mods-list"></div>
-              <div class="mods-order-bar">
-                <span class="save-meta" data-tr="mods_priority_label">Priority</span>
-                <button type="button" id="mods-move-up-btn" class="btn-secondary btn-sm" data-tr-title="mods_priority_up">▲</button>
-                <button type="button" id="mods-move-down-btn" class="btn-secondary btn-sm" data-tr-title="mods_priority_down">▼</button>
-                <button type="button" id="mods-reset-order-btn" class="btn-secondary btn-sm" data-tr="mods_priority_reset">Reset Order</button>
-              </div>
               <div id="mods-summary" class="save-meta" style="margin-top:4px;"></div>
             </div>
 
@@ -1508,7 +1542,6 @@
                 <div class="mods-detail-header">
                   <h3 id="mods-detail-title"></h3>
                   <button type="button" id="mods-remove-btn" class="btn-secondary" data-tr="mods_remove">Remove</button>
-                  <button type="button" id="mods-toggle-btn" class="btn-primary"></button>
                 </div>
                 <div id="mods-detail-badges" class="mods-badges"></div>
                 <div id="mods-detail-notice" class="mods-banner mods-banner-warn hidden"></div>
@@ -1517,7 +1550,14 @@
                   <p id="mods-detail-desc"></p>
                 </div>
                 <details class="advanced">
-                  <summary data-tr="web_details">Technical details</summary>
+                  <summary data-tr="mods_details">Technical details and order</summary>
+                  <div class="mods-order-bar">
+                    <span class="save-meta" data-tr="mods_priority_label">Priority</span>
+                    <button type="button" id="mods-move-up-btn" class="btn-secondary btn-sm" data-tr-title="mods_priority_up">▲</button>
+                    <button type="button" id="mods-move-down-btn" class="btn-secondary btn-sm" data-tr-title="mods_priority_down">▼</button>
+                    <button type="button" id="mods-reset-order-btn" class="btn-secondary btn-sm" data-tr="mods_priority_reset">Reset Order</button>
+                  </div>
+                  <p class="hint" data-tr="mods_priority_hint"></p>
                   <div class="mods-detail-box">
                     <div class="mods-detail-box-title" data-tr="mods_changes_title">What This Mod Modifies</div>
                     <div id="mods-detail-changes"></div>

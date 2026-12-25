@@ -1507,3 +1507,4 @@ doc_creator_pages = "构成世界的一切，按主题整理。Ctrl+1 到 Ctrl+9
 travel_unknown_place = "你还不知道这个地方。"
 travel_already_here = "你已经在那里了。"
 travel_no_way = "你不知道去那里的路。你仍然可以发送：故事会讲述发生的事。"
+web_fix_changes = "更正…"

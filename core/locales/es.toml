@@ -1507,3 +1507,4 @@ doc_creator_pages = "Todo lo que forma un mundo, ordenado por tema. Ctrl+1 a Ctr
 travel_unknown_place = "Aún no conoces este lugar."
 travel_already_here = "Ya estás ahí."
 travel_no_way = "No conoces ningún camino para llegar. Puedes enviarlo igualmente: la historia dirá qué ocurre."
+web_fix_changes = "Corregir…"

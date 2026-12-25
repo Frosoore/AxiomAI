@@ -1509,3 +1509,4 @@ doc_creator_pages = "Everything that makes a world, sorted by subject. Ctrl+1 to
 travel_unknown_place = "You do not know this place yet."
 travel_already_here = "You are already there."
 travel_no_way = "You know no way to get there. You can still send it: the story will say what happens."
+web_fix_changes = "Correct…"

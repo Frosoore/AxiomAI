@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import tomllib
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -138,3 +139,82 @@ def test_ai_text_cannot_add_markup():
                + json.dumps('# T\n<script>x</script> [a](javascript:y) ![b](z" onerror="w) **ok**') + ")")
     assert "<script" not in html and "javascript:" not in html and 'onerror="' not in html
     assert "<b>T</b>" in html and "<b>ok</b>" in html
+
+
+@pytest.fixture
+def play(web_server, tmp_path, monkeypatch):  # noqa: F811
+    """A game open in the page, whose narrator sends the player to the mill when they take the road.
+    One call, one turn: the answer of the server, or its error."""
+    from axiom.compile import compile_universe
+    from axiom.kernel import loader
+    from axiom.savestore import create_save
+    from axiom.session import Session
+    from axiom.testing.golden_harness import ScriptedLLMBackend, ScriptedTurnResponse
+    from mods.axiom.ui.web import server
+    from tests.test_world_map import _world
+
+    loader.bootstrap_all_mods()
+    save = create_save(str(compile_universe(_world(tmp_path / "w"), tmp_path / "w.db", force=True)), "Hero", "Normal")
+    llm = ScriptedLLMBackend([])
+    monkeypatch.setattr(server, "ACTIVE_SESSION", Session(str(save["db_path"]), save["save_id"], llm=llm))
+
+    def turn(body):
+        moves = [{"entity_id": "player", "stat_key": "Location", "value": "mill"}] if "road" in body["player_input"] else []
+        answer = ScriptedTurnResponse(["You walk."], {"state_changes": moves, "inventory_changes": [], "elapsed_minutes": 5})
+        llm.responses[:] = [answer, answer]
+        request = urllib.request.Request(web_server + "/api/session/turn/stream", json.dumps(body).encode(),
+                                         {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request) as res:
+            event, data = res.read().decode().strip().split("\n\n")[-1].split("\n", 1)
+        data = json.loads(data.removeprefix("data: "))
+        return data if event == "event: done" else data["error"]
+
+    return turn
+
+
+def test_a_change_is_corrected_from_the_page(web_server, play):  # noqa: F811
+    """The page gets what the turn counted, and unticks one of them."""
+    done = play({"player_input": "I take the road."})
+    change = next(c for c in done["turn_changes"] if c["kind"] == "stat")
+    assert change["counted"] and change["can_change"]
+    after = _post(web_server + "/api/session/changes", {"id": change["id"], "counted": False})
+    assert [c["counted"] for c in after["turn_changes"] if c["id"] == change["id"]] == [False]
+    assert _get(web_server + "/api/session/map")["here"] == "inn"
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        _post(web_server + "/api/session/changes", {"id": 999999, "counted": False})
+    assert refused.value.code == 409 and json.loads(refused.value.read())["code"] == "unknown"
+
+
+def test_the_map_and_a_journey_from_the_page(web_server, play):  # noqa: F811
+    places = {p["id"]: p for p in _get(web_server + "/api/session/map")["places"]}
+    assert places["inn"]["state"] == "here" and places["mill"]["minutes"] == 120 and "tower" not in places
+    assert play({"player_input": "I go.", "travel_to": "inn"}) == "travel_already_here"
+    play({"player_input": "I go to the mill.", "travel_to": "mill"})
+    assert _get(web_server + "/api/session/map")["here"] == "mill"
+
+
+def test_options_are_chosen_then_saved(web_server):  # noqa: F811
+    from axiom.config import load_config
+
+    url = web_server + "/api/options"
+    table = _get(url)
+    light = _post(url, {"action": "set_profile", "args": ["light"], "chosen": table["chosen"]})
+    assert light["profile"] == "light" and _get(url)["profile"] == table["profile"]  # not saved yet
+    option = next(o for o in light["options"] if o["type"] == "bool")
+    changed = _post(url, {"action": "set_value", "args": [option["id"], not option["value"]], "chosen": light["chosen"]})
+    assert changed["changed"]
+    _post(url, {"action": "save", "chosen": changed["chosen"]})
+    kept = _get(url)
+    assert kept["profile"] == "light" and kept["changed"]
+    assert load_config().mod_settings["axiom.options"]["profile"] == "light"
+    with pytest.raises(urllib.error.HTTPError):
+        _post(url, {"action": "set_profile", "args": ["nothing"], "chosen": {}})
+    with pytest.raises(urllib.error.HTTPError):
+        _post(url, {"action": "entries", "args": []})
+
+
+def test_mods_are_listed_by_group(web_server):  # noqa: F811
+    groups = {m["id"]: m["group"] for m in _get(web_server + "/api/mods/overview")["mods"]}
+    assert groups["axiom.inventory"] == "game" and groups["axiom.turn"] == "technical"
+    for group in set(groups.values()):
+        assert f"mods_group_{group}" in JS

@@ -1854,6 +1854,7 @@ def test_first_choice_of_mods_is_asked_once(web_server):
 @pytest.mark.parametrize("route, payload", [
     ("/api/session/start", {"universe_path": "x", "save_id": "x"}),
     ("/api/session/inventory/move", {}),
+    ("/api/session/changes", {}),
     ("/api/session/canonize", {}),
     ("/api/session/canonize/apply", {}),
     ("/api/session/memory/fact", {}),

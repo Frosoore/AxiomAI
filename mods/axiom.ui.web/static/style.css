@@ -1803,8 +1803,8 @@ textarea {
   border-radius: var(--border-radius);
   padding: 6px 10px;
 }
-.mods-split { display: grid; grid-template-columns: 320px 1fr; gap: 14px; min-height: 400px; }
-@media (max-width: 780px) { .mods-split { grid-template-columns: 1fr; } }
+.mods-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 14px; min-height: 400px; }
+@media (max-width: 780px) { .mods-split { grid-template-columns: minmax(0, 1fr); } }
 .mods-list-col { display: flex; flex-direction: column; }
 .mods-list {
   flex: 1;
@@ -1827,8 +1827,8 @@ textarea {
   border-radius: var(--border-radius-sm);
   cursor: pointer;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 12px;
 }
 .mods-list-item:hover { background: var(--surface0); }
 .mods-list-item.selected { background: var(--surface1); border-color: var(--blue); }
@@ -1975,6 +1975,64 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; flex-sh
 .change.up { background: rgba(166, 227, 161, 0.15); color: var(--green); }
 .change.down { background: rgba(243, 139, 168, 0.15); color: var(--red); }
 .change.place { background: rgba(249, 226, 175, 0.15); color: var(--yellow); }
+.change.undone { background: none; color: var(--overlay); text-decoration: line-through; }
+.turn-changes .btn-link { align-self: center; padding: 0 4px; }
+.changes-list { display: flex; flex-direction: column; gap: 10px; }
+.changes-list .undone span { color: var(--subtext); text-decoration: line-through; }
+
+/* ── The map the player knows ── */
+.where-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.where-row .value { min-width: 0; }
+.where-row .btn-link { white-space: nowrap; }
+.story-map { display: block; width: 100%; height: 160px; background: var(--crust); border-radius: var(--border-radius); }
+.story-map[hidden] { display: none; }
+.map-path { stroke: var(--surface2); stroke-width: 2; }
+.map-path.heard { stroke-dasharray: 5 5; }
+.map-place { cursor: pointer; }
+.map-reach { fill: transparent; }
+.map-place:hover .map-reach { fill: rgba(205, 214, 244, 0.1); }
+.map-dot { fill: var(--subtext); stroke: var(--subtext); stroke-width: 2; }
+.map-place.heard .map-dot { fill: var(--crust); stroke: var(--overlay); }
+.map-place.here .map-dot { fill: var(--blue); stroke: var(--blue); }
+.map-ring { fill: none; stroke: var(--blue); stroke-width: 1.5; }
+.map-place.chosen .map-ring { stroke: var(--yellow); }
+.map-place text {
+  fill: var(--text); font-size: 12px; text-anchor: middle; paint-order: stroke; stroke: var(--crust); stroke-width: 4px;
+}
+.map-place.heard text { fill: var(--subtext); }
+.map-modal-box { max-width: 1000px; }
+.map-body { display: flex; gap: 14px; }
+.map-body .story-map { flex: 1; min-width: 0; height: min(560px, 68vh); }
+.map-side { width: 240px; display: flex; flex-direction: column; gap: 10px; }
+.map-places { flex: 1; min-height: 80px; max-height: 400px; overflow-y: auto; }
+.map-place-btn { width: 100%; justify-content: flex-start; text-align: left; background: none; color: var(--text); padding: 7px 10px; font-weight: 400; }
+.map-place-btn:hover { background: var(--surface0); }
+.map-place-btn.active { background: var(--surface0); color: var(--blue); }
+.way { justify-content: space-between; gap: 10px; text-align: left; }
+
+/* ── Options of the mods ── */
+input[type="checkbox"].switch {
+  appearance: none; flex: none; width: 36px; height: 20px; border-radius: 10px; background: var(--surface1);
+  position: relative; cursor: pointer; transition: background var(--transition-fast);
+}
+input[type="checkbox"].switch::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--text); transition: transform var(--transition-fast);
+}
+input[type="checkbox"].switch:checked { background: var(--blue); }
+input[type="checkbox"].switch:checked::after { transform: translateX(16px); background: var(--crust); }
+.choice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.choice-card {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 12px; text-align: left;
+  background: var(--mantle); color: var(--text); border: 1px solid var(--surface0); border-radius: var(--border-radius); white-space: normal;
+}
+.choice-card:hover { border-color: var(--surface2); }
+.choice-card[aria-pressed="true"] { border-color: var(--blue); background: rgba(137, 180, 250, 0.1); }
+.options-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.option-row { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--surface0); }
+.option-row select, .option-row input[type="number"] { order: 1; width: auto; max-width: 150px; }
+.option-words { flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--text); }
+.option-gain { width: 130px; text-align: right; order: 2; }
 .waiting { color: var(--subtext); }
 .dots i {
   display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%;
@@ -1991,7 +2049,12 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; flex-sh
 #mod-side-panels:empty, .mod-action-buttons:empty { display: none; }
 .memory-story { padding: 14px 16px; line-height: 1.65; }
 
-.mods-list-item { align-items: flex-start; }
+.mods-list-item .mods-pick {
+  flex: 1; min-width: 0; display: block; text-align: left; background: none; color: inherit; padding: 0; white-space: normal; font-weight: 400;
+}
+.mods-list-item-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mods-pick strong, .choice-card strong { color: inherit; }
+.mods-group { color: var(--subtext); font-size: 12px; font-weight: 700; padding: 10px 10px 4px; }
 #modal-settings .modal-body, #modal-memory .modal-body { min-height: 440px; }
 
 /* ── Creator ── */
@@ -2051,6 +2114,13 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; flex-sh
   .stat-edit-grid .form-span-2 { grid-column: auto; }
   .mods-list { max-height: 40vh; }
   .mods-detail-col { max-height: none; }
+  .map-body { flex-direction: column; }
+  .map-body .story-map { flex: none; height: 40vh; }
+  .map-places { order: 1; }
+  .map-side { width: 100%; }
+  .map-places { max-height: 26vh; }
+  .option-row { flex-wrap: wrap; }
+  .option-gain { width: 100%; text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }

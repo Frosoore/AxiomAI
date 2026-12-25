@@ -1507,3 +1507,4 @@ doc_creator_pages = "世界を作るすべてをテーマ別に並べました�
 travel_unknown_place = "この場所はまだ知りません。"
 travel_already_here = "すでにそこにいます。"
 travel_no_way = "そこへの道を知りません。それでも送信できます。何が起こるかは物語が語ります。"
+web_fix_changes = "修正…"

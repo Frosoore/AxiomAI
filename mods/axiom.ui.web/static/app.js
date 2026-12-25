@@ -306,6 +306,7 @@ function explainError(raw) {
     ['web_err_busy_turn', /turn is (already )?in progress/i],
     ['web_err_cut', /connection was cut/i],
   ];
+  if (/^travel_\w+$/.test(text)) return { key: text, text: tr(text), raw: '' };
   const hit = rules.find(([, re]) => re.test(text));
   return { key: hit ? hit[0] : '', text: hit ? tr(hit[0]) : tr('web_err_other'), raw: text };
 }
@@ -423,11 +424,14 @@ async function refreshAiStatus() {
 
 async function openSettings(panel) {
   await loadConfig();  // before it opens: a late answer would erase what is typed
-  loadModSettingsTabs();
+  await Promise.all([loadModSettingsTabs(), loadOptions()]);
   applyWebModVisibility();
   openModal('modal-settings');
   const btn = document.querySelector(`#modal-settings .settings-tab-btn[data-target="${panel || 'settings-panel-general'}"]`);
-  if (btn && btn.style.display !== 'none') btn.click();
+  if (btn && btn.style.display !== 'none') {
+    btn.click();
+    btn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }
 }
 
 function applyWallpaper(path) {
@@ -1260,6 +1264,7 @@ async function startSession(universePath, saveId, difficulty) {
         canonBox.checked = !!STATE.activeSession.auto_canonize;
       }
       showScreen('view-tabletop');
+      showWays();  // the map takes the width of its column, now shown
       rebuildChatFromHistory();
       document.getElementById('chat-input').value = readSession(`axiom_draft_${saveId}`) || '';
       fitInput();
@@ -1414,18 +1419,13 @@ async function refreshTabletopState() {
   const place = placeName(here);
   document.getElementById('chat-place-label').textContent = place;
   document.getElementById('tabletop-current-location').textContent = place || '—';
-  const travelOps = document.getElementById('tabletop-travel-options');
-  travelOps.innerHTML = '';
-  (session.spatial_neighbors || []).forEach(n => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn-secondary btn-sm w-100';
-    const name = placeName(n.location_id);
-    btn.textContent = Number(n.distance_km) > 0 ? `${name} (${fmtNum(n.distance_km)} km)` : name;
-    btn.onclick = () => sendTravelIntent(n.location_id, name);
-    travelOps.appendChild(btn);
-  });
-  if (!travelOps.children.length) travelOps.innerHTML = `<span class="save-meta">${escapeHtml(tr('web_no_way'))}</span>`;
+  try {
+    const res = await fetch('/api/session/map');
+    if (res.ok) STATE.map = await res.json();
+  } catch (err) {
+    console.error(err);
+  }
+  showWays();
 
   const clock = showClock(session.time_formatted || '');
   const turnId = session.turn_id || 0;
@@ -1457,76 +1457,258 @@ function flatItems(nodes, holder, out) {
   return out;
 }
 
-function photographState() {
-  const s = STATE.activeSession;
-  const items = {};
-  (STATE.inventoryTree || []).forEach(root => flatItems(root.contents, `${root.holder_kind}:${root.holder_id}`, items));
-  const people = {};
-  sessionEntities().forEach(e => { people[e.entity_id] = { name: e.name, stats: Object.assign({}, e.stats) }; });
-  return { place: s.current_location || '', clock: s.time_formatted || '', items, people };
-}
+const isSmall = (c) => c.stat && Math.abs(Number(c.after) - Number(c.before)) < 0.5; // slow healing: not news
 
-function describeChanges(before, after) {
+// One change in a few words, and its colour. `full`: for the list where it is corrected.
+function changeText(c, full) {
   const playerEid = STATE.activeSession.player_entity_id || 'player';
-  const out = [];
-  if (after.place && after.place !== before.place) out.push({ kind: 'place', text: `→ ${placeName(after.place)}` });
-  Object.entries(after.people).forEach(([eid, p]) => {
-    const old = before.people[eid];
-    if (!old) return;
-    const who = eid === playerEid ? '' : `${p.name} · `;
-    visibleStats(p.stats).forEach(k => {
-      const a = fmtNum(old.stats[k]);
-      const b = fmtNum(p.stats[k]);
-      if (a === b) return;
-      const label = statInfo(k).label || wordOf(k);
-      const delta = Number(p.stats[k]) - Number(old.stats[k]);
-      const numeric = a !== '' && b !== '' && !isNaN(delta);
-      if (numeric && Math.abs(delta) < 0.5) return; // slow healing: not news
-      out.push({
-        kind: numeric ? (delta > 0 ? 'up' : 'down') : 'word',
-        text: numeric ? `${who}${label} ${delta > 0 ? '+' : '−'}${fmtNum(String(Math.abs(delta)))} (${b})` : `${who}${label}: ${b}`
-      });
-    });
-  });
-  const mine = `entity:${playerEid}|`;
-  new Set([...Object.keys(before.items), ...Object.keys(after.items)]).forEach(key => {
-    if (!key.startsWith(mine)) return;
-    const diff = (after.items[key] || 0) - (before.items[key] || 0);
-    if (!diff) return;
-    const name = key.slice(mine.length);
-    const count = Math.abs(diff) > 1 ? ` ×${fmtNum(String(Math.abs(diff)))}` : '';
-    out.push({ kind: diff > 0 ? 'up' : 'down', text: `${diff > 0 ? '+' : '−'} ${name}${count}` });
-  });
-  return out;
+  const mine = !c.entity_id || c.entity_id === playerEid;
+  const who = mine && !full ? '' : `${c.entity_name || ''} · `;
+  if (c.kind === 'stat') {
+    if (isPlaceStat(c.stat)) return { kind: 'place', text: `${who}→ ${placeName(c.after)}` };
+    const label = statInfo(c.stat).label || wordOf(c.stat);
+    const a = wordOf(fmtNum(c.before)) || '—', b = wordOf(fmtNum(c.after)) || '—';
+    const delta = Number(c.after) - Number(c.before);
+    if (c.before === '' || c.after === '' || isNaN(delta)) return { kind: 'word', text: `${who}${label}: ${full ? `${a} → ` : ''}${b}` };
+    const sign = `${delta > 0 ? '+' : '−'}${fmtNum(String(Math.abs(delta)))}`;
+    return { kind: delta > 0 ? 'up' : 'down', text: full ? `${who}${label}: ${a} → ${b}` : `${who}${label} ${sign} (${b})` };
+  }
+  if (c.kind === 'item') {
+    const item = wordOf(c.item_name || c.item_id || '') + (Number(c.quantity) > 1 ? ` ×${fmtNum(c.quantity)}` : '');
+    if (c.action === 'move') return { kind: 'word', text: `${item}: ${c.from_name || '—'} → ${c.to_name || '—'}` };
+    const lost = c.action === 'remove';
+    return { kind: lost ? 'down' : 'up', text: `${who}${lost ? '−' : '+'} ${item}` };
+  }
+  return { kind: 'word', text: `${who}${c.text || c.kind}` };
 }
 
-function rememberChanges(before) {
-  const turn = STATE.activeSession.turn_id;
+function rememberChanges() {
+  const s = STATE.activeSession;
   STATE.turnChanges = STATE.turnChanges || {};
-  STATE.turnChanges[turn] = describeChanges(before, photographState());
-  writeSession('axiom_changes', { save: STATE.activeSession.save_id, turns: STATE.turnChanges });
-  const bubble = document.querySelector(`#chat-history .chat-bubble.narrator[data-turn="${turn}"]`);
-  if (bubble) addChanges(bubble, turn);
+  STATE.turnChanges[s.turn_id] = s.turn_changes || [];
+  writeSession('axiom_changes', { save: s.save_id, turns: STATE.turnChanges });
+  const bubble = document.querySelector(`#chat-history .chat-bubble.narrator[data-turn="${s.turn_id}"]`);
+  if (bubble) addChanges(bubble, s.turn_id);
 }
 
 function addChanges(bubble, turnId) {
-  const list = (STATE.turnChanges || {})[turnId];
-  if (!list || !list.length || bubble.querySelector('.turn-changes')) return;
+  bubble.querySelector('.turn-changes')?.remove();
+  const last = Number(turnId) === Number(STATE.activeSession.turn_id);
+  const list = (last ? STATE.activeSession.turn_changes : (STATE.turnChanges || {})[turnId]) || [];
+  const shown = list.filter(c => 'counted' in c && !isSmall(c));
+  if (!shown.length && !(last && list.length)) return;
   const box = document.createElement('div');
   box.className = 'turn-changes';
   box.setAttribute('aria-label', tr('web_changes'));
-  list.forEach(c => {
+  shown.forEach(c => {
+    const { kind, text } = changeText(c);
     const chip = document.createElement('span');
-    chip.className = `change ${c.kind}`;
-    chip.textContent = c.text;
+    chip.className = `change ${c.counted ? kind : 'undone'}`;
+    chip.textContent = text;
     box.appendChild(chip);
   });
+  if (last && list.some(c => c.can_change)) {
+    const fix = document.createElement('button');
+    fix.type = 'button';
+    fix.className = 'btn-link';
+    fix.textContent = tr('web_fix_changes');
+    fix.onclick = openChanges;
+    box.appendChild(fix);
+  }
   bubble.insertBefore(box, bubble.querySelector('.bubble-controls'));
+}
+
+// The AI sometimes counts what did not happen: each change can be unticked, and ticked again.
+function openChanges() {
+  if (STATE.isGenerating) return;
+  const list = document.getElementById('changes-list');
+  list.innerHTML = '';
+  (STATE.activeSession.turn_changes || []).filter(c => c.kind !== 'stat' || fmtNum(c.before) !== fmtNum(c.after)).forEach(c => {
+    const row = document.createElement('label');
+    row.className = 'chk' + (c.counted ? '' : ' undone');
+    row.innerHTML = `<input type="checkbox" ${c.counted ? 'checked' : ''} ${c.can_change ? '' : 'disabled'}> <span>${escapeHtml(changeText(c, true).text)}</span>`;
+    row.querySelector('input').onchange = (e) => countChange(c.id, e.target);
+    list.appendChild(row);
+  });
+  openModal('modal-changes');
+}
+
+async function countChange(id, box) {
+  const list = document.getElementById('changes-list');
+  list.querySelectorAll('input').forEach(i => { i.disabled = true; });
+  try {
+    const res = await fetch('/api/session/changes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, counted: box.checked })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      STATE.activeSession = Object.assign({}, STATE.activeSession, data);
+      await refreshTabletopState();
+      rememberChanges();
+    } else {
+      showToast(tr({ too_old: 'changes_too_old', moved_on: 'changes_moved_on' }[data.code] || 'changes_failed'));
+    }
+  } catch (err) {
+    console.error(err);
+    showToast(tr('changes_failed'));
+  }
+  const open = document.getElementById('modal-changes').classList.contains('show');
+  if (open) openChanges();
+}
+
+// ── The map the player knows: places joined by paths ──
+// The positions written by the author are a guide only: many places share the same point.
+function mapAround(places, here) {
+  const centre = places.find(p => p.id === here);
+  if (!centre) return {};
+  const others = places.filter(p => p !== centre);
+  const step = 2 * Math.PI / Math.max(1, others.length);
+  const turned = others.map((p, i) => ({
+    id: p.id, a: p.x === centre.x && p.y === centre.y ? i * step : Math.atan2(p.y - centre.y, p.x - centre.x)
+  })).sort((a, b) => a.a - b.a);
+  const least = Math.min(70 * Math.PI / 180, step);
+  for (let n = 0; n < 60 && turned.length > 1; n++) {  // near names would hide one another
+    turned.forEach((t, i) => {
+      const next = turned[(i + 1) % turned.length];
+      const lack = least - (next.a - t.a + (i === turned.length - 1 ? 2 * Math.PI : 0));
+      if (lack > 0) { t.a -= lack / 2; next.a += lack / 2; }
+    });
+  }
+  const found = { [here]: { x: 0, y: 0 } };
+  turned.forEach(t => { found[t.id] = { x: Math.cos(t.a), y: Math.sin(t.a) }; });
+  return found;
+}
+
+function mapSpread(places, width, height) {
+  const xs = places.map(p => p.x), ys = places.map(p => p.y);
+  const left = Math.min(...xs), top = Math.min(...ys);
+  const wide = (Math.max(...xs) - left) || 1, high = (Math.max(...ys) - top) || 1;
+  const points = places.map((p, i) => ({
+    x: (p.x - left) / wide * width + Math.cos(2.4 * i), y: (p.y - top) / high * height + Math.sin(2.4 * i)
+  }));
+  const roomX = Math.min(150, 0.95 * width / Math.sqrt(places.length)), roomY = Math.min(74, 0.8 * height / Math.sqrt(places.length));
+  for (let n = 0, moved = true; n < 200 && moved; n++) {
+    moved = false;
+    for (let i = 0; i < points.length; i++) {
+      for (let j = i + 1; j < points.length; j++) {
+        const dx = (points[j].x - points[i].x) / roomX, dy = (points[j].y - points[i].y) / roomY;
+        const far = Math.hypot(dx, dy);
+        if (far >= 1) continue;
+        const push = (1 - far) / 2 / (far || 1);
+        const sx = (dx || 0.01) * push * roomX, sy = (dy || 0.01) * push * roomY;
+        points[i].x -= sx; points[i].y -= sy; points[j].x += sx; points[j].y += sy;
+        moved = true;
+      }
+    }
+    points.forEach(p => { p.x = Math.min(Math.max(p.x, 0), width); p.y = Math.min(Math.max(p.y, 0), height); });
+  }
+  return Object.fromEntries(places.map((p, i) => [p.id, points[i]]));
+}
+
+function drawStoryMap(svg, { whole, chosen, onPick }) {
+  const data = STATE.map;
+  const width = svg.clientWidth || 280, height = svg.clientHeight || 160;
+  const places = data.places.filter(p => whole || p.state === 'here' || p.distance_km !== null);
+  const points = {};
+  if (whole) {
+    const many = Math.sqrt(places.length);  // a few places stay together in the middle
+    const w = Math.min(width - 130, 230 * many), h = Math.min(height - 60, 130 * many);
+    Object.entries(mapSpread(places, w, h)).forEach(([id, p]) => { points[id] = { x: p.x + (width - w) / 2, y: p.y + (height - h) / 2 - 6 }; });
+  } else {
+    Object.entries(mapAround(places, data.here)).forEach(([id, p]) => {
+      points[id] = { x: width / 2 + p.x * (width - 130) / 2, y: height / 2 - 6 + p.y * (height - 60) / 2 };
+    });
+  }
+  const make = (tag, attrs, parent = svg) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    return parent.appendChild(el);
+  };
+  svg.replaceChildren();
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const heard = new Set(places.filter(p => p.state === 'heard').map(p => p.id));
+  data.links.forEach(l => {
+    const a = points[l.from], b = points[l.to];
+    if (!a || !b || (!whole && l.from !== data.here && l.to !== data.here)) return;
+    make('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: 'map-path' + (heard.has(l.from) || heard.has(l.to) ? ' heard' : '') });
+  });
+  places.forEach(p => {
+    const { x, y } = points[p.id];
+    const here = p.state === 'here';
+    const g = make('g', { class: `map-place ${p.state}${p.id === chosen ? ' chosen' : ''}` });
+    make('title', {}, g).textContent = p.name;
+    make('circle', { cx: x, cy: y, r: 18, class: 'map-reach' }, g);
+    if (here || p.id === chosen) make('circle', { cx: x, cy: y, r: here ? 14 : 11, class: 'map-ring' }, g);
+    make('circle', { cx: x, cy: y, r: here ? 9 : 6, class: 'map-dot' }, g);
+    if (!here || whole) {
+      const name = p.name.length > (whole ? 22 : 17) ? `${p.name.slice(0, whole ? 21 : 16)}…` : p.name;
+      const half = Math.min(name.length * 3.2 + 4, width / 2);
+      make('text', { x: Math.min(Math.max(x, half), width - half), y: y + (here ? 26 : 22) }, g).textContent = name;
+    }
+    g.addEventListener('click', () => onPick(p));
+  });
+}
+
+const wayText = (p) => [
+  Number(p.distance_km) > 0 ? `${fmtNum(p.distance_km)} km` : '', p.minutes ? showMinutes(p.minutes) : ''
+].filter(Boolean).join(' · ');
+
+function showWays() {
+  const data = STATE.map || { here: '', places: [], links: [] };
+  const known = data.places.some(p => p.state === 'here');
+  const svg = document.getElementById('tabletop-map');
+  svg.toggleAttribute('hidden', !known);
+  document.getElementById('map-open-btn').hidden = !known;
+  if (known) drawStoryMap(svg, { onPick: p => { if (p.state !== 'here') sendTravelIntent(p.id, p.name); } });
+  const ways = document.getElementById('tabletop-travel-options');
+  ways.innerHTML = '';
+  data.places.filter(p => p.distance_km !== null).sort((a, b) => a.distance_km - b.distance_km).forEach(p => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary btn-sm w-100 way';
+    btn.innerHTML = `<span>${escapeHtml(p.name)}</span><span class="save-meta">${escapeHtml(wayText(p))}</span>`;
+    btn.onclick = () => sendTravelIntent(p.id, p.name);
+    ways.appendChild(btn);
+  });
+  if (!ways.children.length) ways.innerHTML = `<span class="save-meta">${escapeHtml(tr('web_no_way'))}</span>`;
+}
+
+function openMap() {
+  const list = document.getElementById('map-places');
+  list.innerHTML = '';
+  [...STATE.map.places].sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'map-place-btn';
+    btn.dataset.place = p.id;
+    btn.textContent = p.name;
+    btn.onclick = () => chooseOnMap(p);
+    list.appendChild(btn);
+  });
+  openModal('modal-map');
+  chooseOnMap(STATE.map.places.find(p => p.state === 'here'));
+}
+
+function chooseOnMap(p) {
+  drawStoryMap(document.getElementById('big-map'), { whole: true, chosen: p.id, onPick: chooseOnMap });
+  document.getElementById('map-place-name').textContent = p.name;
+  const state = tr({ here: 'map_here', visited: 'map_visited', heard: 'map_heard' }[p.state]);
+  document.getElementById('map-place-about').textContent = [p.area, state, p.state === 'here' ? '' : wayText(p)].filter(Boolean).join(' · ');
+  document.querySelectorAll('#map-places button').forEach(b => {
+    b.classList.toggle('active', b.dataset.place === p.id);
+    if (b.dataset.place === p.id) b.scrollIntoView({ block: 'nearest' });
+  });
+  const go = document.getElementById('map-go-btn');
+  go.hidden = p.state === 'here';
+  go.onclick = () => { closeAllModals(); sendTravelIntent(p.id, p.name); };
 }
 
 // ── Narrow screens: one column at a time ──
 function showPane(name) {
   document.getElementById('tabletop-layout').dataset.pane = name;
+  if (name === 'world' && STATE.map) showWays();  // it had no width while hidden
   document.querySelectorAll('#tabletop-pane-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.pane === name));
 }
 
@@ -1810,6 +1992,7 @@ function updateAmbianceLabel() {
 function sendTravelIntent(locId, locName) {
   const input = document.getElementById('chat-input');
   input.value = tr('web_i_go_to', { name: locName });
+  STATE.travel = { id: locId, name: locName };  // the engine makes the journey while the text names the place
   fitInput();
   showPane('story');
   input.focus();
@@ -2078,7 +2261,7 @@ async function submitTurn(overrideText, displayText) {
     return;
   }
 
-  const before = photographState();
+  const travel = overrideText == null && STATE.travel && text.includes(STATE.travel.name) ? STATE.travel.id : '';
   inputEl.value = '';
   fitInput();
   document.querySelectorAll('#chat-history .chat-bubble.system').forEach(b => b.remove());
@@ -2092,13 +2275,14 @@ async function submitTurn(overrideText, displayText) {
     fitInput();
   };
   try {
-    const result = await streamSessionTurn({ player_input: text });
+    const result = await streamSessionTurn(travel ? { player_input: text, travel_to: travel } : { player_input: text });
+    STATE.travel = null;
     const seen = isChatAtBottom() ? null : chat.scrollTop;
     STATE.activeSession = Object.assign({}, STATE.activeSession, result);
     rebuildChatFromHistory();
     updateAmbiance(result.game_state_tag);
     await refreshTabletopState();
-    rememberChanges(before);
+    rememberChanges();
     if (seen === null) scrollToTurn();
     else chat.scrollTop = seen;  // the page does not jump under the reader
     reportRejectedChanges(result);
@@ -2107,6 +2291,7 @@ async function submitTurn(overrideText, displayText) {
     rebuildChatFromHistory();
     chat.scrollTop = chat.scrollHeight;
     giveBack();
+    if (/^travel_/.test(err.message)) STATE.travel = null;  // sent again, it is an ordinary action
     if (err.name !== 'AbortError') {
       console.error(err);
       showTurnError(err, () => submitTurn(overrideText == null ? undefined : overrideText, displayText));
@@ -2381,7 +2566,7 @@ function appendBubbleControls(bubble, currentText, opts) {
 }
 
 function reportRejectedChanges(result) {
-  const names = ((result && result.rejected_changes) || []).slice(0, 3).map(r => r.stat_key || r.stat).filter(Boolean);
+  const names = ((result && result.rejected_changes) || []).slice(0, 3).map(r => r.stat_key || r.stat || wordOf(r.item_name || String(r.item_id || '').replace(/_/g, ' '))).filter(Boolean);
   if (names.length) showOutcome(tr('web_refused', { names: names.join(', ') }));
 }
 
@@ -2828,7 +3013,84 @@ async function loadModSettingsTabs() {
   });
 }
 
+// ── Options of the mods: profiles, and what each option costs ──
+async function loadOptions() {
+  STATE.options = null;
+  try {
+    const res = await fetch('/api/options');
+    if (res.ok) STATE.options = await res.json();
+  } catch (err) {
+    console.error(err);
+  }
+  document.getElementById('options-tab-btn').hidden = !STATE.options;
+  if (STATE.options) renderOptions();
+}
+
+// Nothing is saved before "Save": the page keeps what is chosen.
+async function doOptions(action, ...args) {
+  const res = await fetch('/api/options', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, args, chosen: STATE.options.chosen })
+  });
+  const data = await res.json();
+  if (!res.ok) return failed(data);
+  STATE.options = data;
+  renderOptions();
+}
+
+function renderOptions() {
+  const table = STATE.options;
+  const panel = document.getElementById('settings-panel-options');
+  const focused = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.dataset.id : '';
+  const word = (key, other) => (tr(key) === key ? other : tr(key));
+  const names = { auto: 'options_profile_auto', light: 'options_profile_light', balanced: 'options_profile_balanced', full: 'options_profile_full' };
+  const card = (name, title, about) => `<button type="button" class="choice-card" data-profile="${escapeHtml(name)}" data-id="p:${escapeHtml(name)}"
+    aria-pressed="${name === table.profile}"><strong>${escapeHtml(title)}</strong><span class="save-meta">${escapeHtml(about)}</span></button>`;
+  panel.innerHTML = `<p class="hint">${escapeHtml(tr('options_intro'))}</p>
+    <div class="choice-cards">${table.profiles.map(n => card(n, word(names[n], n), word(`${names[n]}_d`, ''))).join('')}
+      ${table.own_profiles.map(n => card(n, n, '')).join('')}</div>
+    <div class="options-actions">
+      ${table.changed ? `<span class="save-meta">${escapeHtml(tr('options_changed'))}</span>` : ''}
+      <button type="button" class="btn-link" data-act="save">${escapeHtml(tr('options_save_as'))}</button>
+      ${table.own_profiles.includes(table.profile) ? `<button type="button" class="btn-link" data-act="delete">${escapeHtml(tr('options_delete'))}</button>` : ''}
+    </div>`;
+  table.options.forEach(o => {
+    const title = word(o.title_key, o.title);
+    const loses = o.loses ? word(o.loses_key, o.loses) : '';
+    const about = loses ? tr(o.type === 'bool' ? 'options_without' : 'options_reduced', { loses }) : '';
+    const saves = o.saves.map(s => word(`options_saves_${s}`, s)).join(', ');
+    const row = document.createElement('label');
+    row.className = 'option-row';
+    row.title = o.mod_name;
+    const field = o.type === 'bool'
+      ? `<input type="checkbox" class="switch" data-id="${escapeHtml(o.id)}" ${o.value ? 'checked' : ''}>`
+      : o.type === 'choice'
+        ? `<select data-id="${escapeHtml(o.id)}">${o.choices.map((c, i) => `<option value="${i}" ${c === o.value ? 'selected' : ''}>${escapeHtml(word(`options_choice_${c}`, c))}</option>`).join('')}</select>`
+        : `<input type="number" data-id="${escapeHtml(o.id)}" min="${escapeHtml(o.min)}" max="${escapeHtml(o.max)}" value="${escapeHtml(o.value)}">`;
+    row.innerHTML = `${field}<span class="option-words"><span>${escapeHtml(title)}</span><span class="save-meta">${escapeHtml(about)}</span></span>
+      <span class="save-meta option-gain">${escapeHtml(saves)}</span>`;
+    const input = row.querySelector('input, select');
+    input.onchange = () => {
+      if (o.type === 'bool') return doOptions('set_value', o.id, input.checked);
+      if (o.type === 'choice') return doOptions('set_value', o.id, o.choices[input.value]);
+      const n = Math.min(Math.max(parseInt(input.value, 10) || 0, o.min), o.max);
+      return doOptions('set_value', o.id, n);
+    };
+    panel.appendChild(row);
+  });
+  panel.querySelectorAll('[data-profile]').forEach(b => { b.onclick = () => doOptions('set_profile', b.dataset.profile); });
+  panel.querySelector('[data-act=save]').onclick = async () => {
+    const name = await uiPrompt(tr('options_name'));
+    if (name) await doOptions('save_profile', name);
+  };
+  const del = panel.querySelector('[data-act=delete]');
+  if (del) del.onclick = () => doOptions('delete_profile', table.profile);
+  if (focused) [...panel.querySelectorAll('[data-id]')].find(el => el.dataset.id === focused)?.focus();
+}
+
 async function saveModSettingsTabs() {
+  if (STATE.options) await doOptions('save');
   for (const tab of (STATE.modSettingsTabs || [])) {
     const panel = document.getElementById(`mod-settings-panel-${tab.id}`);
     if (!panel) continue;
@@ -4378,6 +4640,8 @@ function setupUIEventListeners() {
   if (minidicoAskBtn) {
     minidicoAskBtn.onclick = triggerMinidico;
   }
+
+  document.getElementById('map-open-btn').onclick = openMap;
 
   // Settings Save
   document.getElementById('settings-save-btn').onclick = async () => {
@@ -6505,11 +6769,9 @@ function setupModsManagerListeners() {
   const upBtn = document.getElementById('mods-move-up-btn');
   const downBtn = document.getElementById('mods-move-down-btn');
   const resetBtn = document.getElementById('mods-reset-order-btn');
-  const toggleBtn = document.getElementById('mods-toggle-btn');
   if (upBtn) upBtn.onclick = () => moveModPriority(-1);
   if (downBtn) downBtn.onclick = () => moveModPriority(1);
   if (resetBtn) resetBtn.onclick = () => resetModPriority();
-  if (toggleBtn) toggleBtn.onclick = () => toggleSelectedMod();
 
   const file = document.getElementById('mods-install-file');
   document.getElementById('mods-install-btn').onclick = () => file.click();
@@ -6541,11 +6803,24 @@ function _isModEffectivelyOn(m) {
   return m.status === 'active' || m.status === 'next_launch_on';
 }
 
+// What is searched and filtered, by group: a player looks for "the inventory", not for a turn pipeline.
+const MOD_GROUPS = { added: 'mods_group_added', game: 'mods_group_game', tools: 'mods_group_tools', technical: 'mods_group_technical' };
+
+function visibleMods() {
+  const query = document.getElementById('mods-search-input').value.trim().toLowerCase();
+  const found = STATE.modsOverview.mods.filter(m => {
+    const on = _isModEffectivelyOn(m);
+    if ((STATE.modsFilterMode === 'enabled' && !on) || (STATE.modsFilterMode === 'disabled' && on)) return false;
+    return [m.id, m.name, m.description, m.category].some(t => (t || '').toLowerCase().includes(query));
+  });
+  const order = Object.keys(MOD_GROUPS);
+  return found.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));  // stable: the priority stays inside a group
+}
+
 function renderModsManager() {
   const overview = STATE.modsOverview;
   if (!overview) return;
   const mods = overview.mods || [];
-  const query = ((document.getElementById('mods-search-input') || {}).value || '').trim().toLowerCase();
 
   // Safe mode banner
   const safeBanner = document.getElementById('mods-safe-mode-banner');
@@ -6574,22 +6849,9 @@ function renderModsManager() {
     }
   }
 
-  let enabledCount = 0;
-  let disabledCount = 0;
-  const filtered = [];
-  mods.forEach(m => {
-    const on = _isModEffectivelyOn(m);
-    if (on) enabledCount++; else disabledCount++;
-    const matchesQuery = !query
-      || m.id.toLowerCase().includes(query)
-      || (m.name || '').toLowerCase().includes(query)
-      || (m.description || '').toLowerCase().includes(query)
-      || (m.category || '').toLowerCase().includes(query);
-    if (!matchesQuery) return;
-    if (STATE.modsFilterMode === 'enabled' && !on) return;
-    if (STATE.modsFilterMode === 'disabled' && on) return;
-    filtered.push(m);
-  });
+  const enabledCount = mods.filter(_isModEffectivelyOn).length;
+  const disabledCount = mods.length - enabledCount;
+  const filtered = visibleMods();
 
   const btnAll = document.getElementById('mods-filter-all');
   const btnEn = document.getElementById('mods-filter-enabled');
@@ -6610,23 +6872,34 @@ function renderModsManager() {
   const hasCustomOrder = Array.isArray(overview.user_order) && overview.user_order.length > 0;
   let selectedFound = false;
 
+  let group = '';
   filtered.forEach(m => {
+    if (m.group !== group) {
+      group = m.group;
+      listEl.insertAdjacentHTML('beforeend', `<div class="mods-group">${escapeHtml(tr(MOD_GROUPS[group]))}</div>`);
+    }
     const on = _isModEffectivelyOn(m);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'mods-list-item' + (on ? '' : ' disabled-item') + (STATE.selectedModId === m.id ? ' selected' : '');
+    const row = document.createElement('div');
+    row.className = 'mods-list-item' + (on ? '' : ' disabled-item') + (STATE.selectedModId === m.id ? ' selected' : '');
     if (STATE.selectedModId === m.id) selectedFound = true;
-    const prio = hasCustomOrder ? `#${m.priority} ` : '';
-    const sym = on ? '✔' : '✖';
-    btn.innerHTML = `
-      <div><strong>${escapeHtml(prio)}${sym} ${escapeHtml(m.name)}</strong> <span class="save-meta">(v${escapeHtml(m.version)})</span></div>
-      <div class="mods-list-item-sub">${escapeHtml(m.category || '')}</div>
-    `;
-    btn.onclick = () => {
-      STATE.selectedModId = m.id;
-      renderModsManager();
+    row.innerHTML = `
+      <input type="checkbox" class="switch" ${on ? 'checked' : ''} aria-label="${escapeHtml(m.name)}">
+      <button type="button" class="mods-pick"><strong>${escapeHtml(m.name)}</strong>
+        <span class="mods-list-item-sub">${escapeHtml((m.description || '').trim() || m.id)}</span></button>
+      ${m.status.startsWith('next_launch') ? `<span class="save-meta">${escapeHtml(tr('mods_next_launch'))}</span>` : ''}`;
+    const pick = () => { STATE.selectedModId = m.id; };
+    row.querySelector('.switch').onchange = async (e) => {
+      pick();
+      e.target.disabled = true;
+      await toggleSelectedMod();
+      renderModsManager();  // refused: as it was
     };
-    listEl.appendChild(btn);
+    row.querySelector('.mods-pick').onclick = () => {
+      pick();
+      renderModsManager();
+      listEl.querySelector('.selected .mods-pick')?.focus({ preventScroll: true });
+    };
+    listEl.appendChild(row);
   });
 
   if (!selectedFound && filtered.length > 0) {
@@ -6642,8 +6915,9 @@ function renderModsManager() {
   const upBtn = document.getElementById('mods-move-up-btn');
   const downBtn = document.getElementById('mods-move-down-btn');
   const resetBtn = document.getElementById('mods-reset-order-btn');
-  if (upBtn) upBtn.disabled = visIdx <= 0;
-  if (downBtn) downBtn.disabled = visIdx < 0 || visIdx >= filtered.length - 1;
+  const beside = (n) => visIdx >= 0 && filtered[visIdx + n] && filtered[visIdx + n].group === filtered[visIdx].group;
+  if (upBtn) upBtn.disabled = !beside(-1);
+  if (downBtn) downBtn.disabled = !beside(1);
   if (resetBtn) resetBtn.disabled = !hasCustomOrder;
 
   renderModDetails(STATE.selectedModId ? STATE.modsById[STATE.selectedModId] : null);
@@ -6662,10 +6936,6 @@ function renderModDetails(m) {
 
   document.getElementById('mods-detail-title').textContent = `${m.category_icon || '🧩'} ${m.name}`;
 
-  const currentlyOn = m.status !== 'next_launch_off' && (m.enabled || m.status === 'active');
-  const toggleBtn = document.getElementById('mods-toggle-btn');
-  toggleBtn.textContent = currentlyOn ? tr('mods_btn_disable') : tr('mods_btn_enable');
-  toggleBtn.className = currentlyOn ? 'btn-danger' : 'btn-primary';
   document.getElementById('mods-remove-btn').hidden = !m.removable;
 
   let statusText = `○ ${tr('mods_status_disabled')}`;
@@ -6834,22 +7104,10 @@ async function toggleSelectedMod() {
 async function moveModPriority(delta) {
   if (!STATE.modsOverview || !STATE.selectedModId) return;
   const mods = STATE.modsOverview.mods || [];
-  const query = ((document.getElementById('mods-search-input') || {}).value || '').trim().toLowerCase();
-  const visible = mods.filter(m => {
-    const on = _isModEffectivelyOn(m);
-    const mq = !query
-      || m.id.toLowerCase().includes(query)
-      || (m.name || '').toLowerCase().includes(query)
-      || (m.description || '').toLowerCase().includes(query)
-      || (m.category || '').toLowerCase().includes(query);
-    if (!mq) return false;
-    if (STATE.modsFilterMode === 'enabled' && !on) return false;
-    if (STATE.modsFilterMode === 'disabled' && on) return false;
-    return true;
-  });
+  const visible = visibleMods();
   const visIdx = visible.findIndex(m => m.id === STATE.selectedModId);
   const targetVisIdx = visIdx + delta;
-  if (visIdx < 0 || targetVisIdx < 0 || targetVisIdx >= visible.length) return;
+  if (visIdx < 0 || targetVisIdx < 0 || targetVisIdx >= visible.length || visible[targetVisIdx].group !== visible[visIdx].group) return;
 
   const fullOrder = mods.map(m => m.id);
   const iA = fullOrder.indexOf(visible[visIdx].id);

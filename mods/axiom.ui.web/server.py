@@ -191,6 +191,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
     """Build complete runtime & planning overview of installed mods for Web Mod Manager."""
     from axiom.kernel.store import is_removable
     from axiom.cli.mods_cmd import discover_installed_mods
+    from axiom.mod_groups import mod_group
     from axiom.kernel.loader import (
         STATE_ACTIVE,
         STATE_DISABLED,
@@ -284,6 +285,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
             "removable": is_removable(m_path),
             "is_archive": bool(m_path.is_file() and m_path.suffix == ".axmod"),
             "axiom_api": manifest.axiom_api,
+            "group": mod_group(manifest, m_path),
             "category": cat_label,
             "category_icon": cat_icon,
             "provides": list(manifest.ordering.provides),
@@ -1203,6 +1205,21 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
+        elif path == "/api/session/map":
+            if not self._require_active_session():
+                return
+            try:
+                from axiom.player_map import known_map
+                with ACTIVE_SESSION_LOCK:
+                    self.send_json(known_map(
+                        ACTIVE_SESSION._db_path, ACTIVE_SESSION._save_id, resolve_player_entity_id(ACTIVE_SESSION)))
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+
+        elif path == "/api/options":
+            service = _options_service()
+            self.send_json(_options_table(service, load_config()) if service is not None else None)
+
         elif path == "/api/session/names":
             if not self._require_active_session():
                 return
@@ -2023,6 +2040,41 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
+        elif path == "/api/session/changes":
+            # Count a change of the last turn, or not: the AI sometimes counts what did not happen.
+            if not self._require_active_session() or self._reject_if_turn_busy():
+                return
+            from axiom.turn_changes import ChangeError
+            try:
+                with ACTIVE_SESSION_LOCK:
+                    ACTIVE_SESSION.set_change_counted(int(payload.get("id") or 0), bool(payload.get("counted")))
+                    snapshot = build_session_snapshot()
+                self.send_json(snapshot)
+            except ChangeError as exc:
+                self.send_json({"error": exc.code, "code": exc.code}, status=409)
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+
+        elif path == "/api/options":
+            # `chosen` is what the page has not saved yet; "save" writes it.
+            service = _options_service()
+            action, args = payload.get("action"), payload.get("args") or []
+            if service is None or action not in ("set_profile", "set_value", "save_profile", "delete_profile", "save"):
+                self.send_error_json(400, "Unknown action")
+                return
+            cfg = load_config()
+            cfg.mod_settings[_OPTIONS_MOD] = {**(cfg.mod_settings.get(_OPTIONS_MOD) or {}), **(payload.get("chosen") or {})}
+            try:
+                if action == "save":
+                    save_config(cfg)
+                    from axiom.kernel.loader import get_kernel_registry
+                    get_kernel_registry().load_state.refresh_settings(cfg)
+                else:
+                    getattr(service, action)(*args, config=cfg)
+                self.send_json(_options_table(service, cfg))
+            except (TypeError, ValueError) as exc:
+                self.send_error_json(400, str(exc))
+
         elif path == "/api/session/inventory/move":
             if not ACTIVE_SESSION:
                 self.send_error_json(400, "No active session loaded")
@@ -2162,7 +2214,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             player_input = payload.get("player_input", "").strip()
             intents = payload.get("intents", None)
             snapshot, err_status, err_msg = execute_session_turn(
-                player_input=player_input, intents=intents
+                player_input=player_input, intents=intents, travel_to=payload.get("travel_to") or None
             )
             if err_status:
                 self.send_error_json(err_status, err_msg)
@@ -2172,7 +2224,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
         elif path == "/api/session/turn/stream":
             player_input = payload.get("player_input", "").strip()
             intents = payload.get("intents", None)
-            self._stream_session_turn(player_input=player_input, intents=intents)
+            self._stream_session_turn(
+                player_input=player_input, intents=intents, travel_to=payload.get("travel_to") or None)
 
         elif path == "/api/session/cancel":
             n = request_turn_cancel()
@@ -3288,7 +3341,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
 
 
-    def _stream_session_turn(self, *, player_input: str, intents) -> None:
+    def _stream_session_turn(self, *, player_input: str, intents, travel_to: str | None = None) -> None:
         """SSE turn: status / token / done / error / cancelled events."""
 
         def emit(event: str, data) -> None:
@@ -3309,6 +3362,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
         snapshot, err_status, err_msg = execute_session_turn(
             player_input=player_input,
             intents=intents,
+            travel_to=travel_to,
             on_token=lambda tok: emit("token", {"text": tok}),
             on_status=lambda msg: emit("status", {"message": msg}),
         )
@@ -3653,6 +3707,7 @@ def execute_session_turn(
     *,
     player_input: str = "",
     intents=None,
+    travel_to: str | None = None,
     on_token=None,
     on_status=None,
 ):
@@ -3662,6 +3717,7 @@ def execute_session_turn(
     """
     global TURN_BUSY
     from axiom.backends.base import GenerationCancelled
+    from axiom.world_map import TravelError
 
     if not ACTIVE_SESSION:
         return None, 400, "No active session loaded"
@@ -3701,12 +3757,15 @@ def execute_session_turn(
                     verbosity_level=verbosity,
                     on_token=on_token,
                     on_status=on_status,
+                    **({"travel_to": travel_to} if travel_to else {}),
                 )
 
             snapshot = ACTIVE_SESSION.get_state_snapshot(include_history=True, last_result=res)
         return snapshot, None, None
     except GenerationCancelled as exc:
         return None, 409, str(exc) or "Generation cancelled by user."
+    except TravelError as exc:
+        return None, 409, f"travel_{exc.code}"  # a text of the page
     except Exception as exc:
         logger.exception("Session turn failed")
         return None, 500, str(exc)
@@ -3789,6 +3848,24 @@ def player_name_from_save(db_path: str, save_id: str) -> str:
         return "Alice"
 
 # URL parameter parsing helpers
+_OPTIONS_MOD = "axiom.options"
+
+
+def _options_service():
+    from axiom.kernel.loader import get_kernel_registry
+    return get_kernel_registry().get_service("options")
+
+
+def _options_table(service, cfg: AppConfig) -> dict:
+    """What the page shows of the options, and ``chosen``, which it gives back until they are saved."""
+    table = service.table(cfg)
+    entries = service.entries()
+    for option in table["options"]:
+        option.update(min=entries[option["id"]].get("min", 0), max=entries[option["id"]].get("max", 9999))
+    mine = cfg.mod_settings.get(_OPTIONS_MOD) or {}
+    return {**table, "chosen": {k: mine[k] for k in ("profile", "values", "profiles") if k in mine}}
+
+
 def _web_ui_service():
     """The `web_ui` service of the axiom.ui.web mod in the process modpack (None if absent)."""
     from axiom.kernel.loader import get_kernel_registry
