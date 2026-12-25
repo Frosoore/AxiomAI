@@ -34,6 +34,7 @@ classifiers = [
 # Dépendances du MOTEUR seul — jamais de Qt ici (contrat headless, testé).
 dependencies = [
     "chromadb>=1.0.0",
+    "tokenizers<1",  # chromadb does not work with 1.0 yet
     "rank-bm25>=0.2.2",
     "httpx>=0.24.0",
     "google-genai>=1.0.0",

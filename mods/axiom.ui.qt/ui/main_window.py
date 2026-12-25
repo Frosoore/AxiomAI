@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from axiom.config import load_config
+from axiom.logger import logger
 from core.localization import tr
 from .theme import look
 
@@ -55,6 +56,21 @@ _INTERNAL_STATUS = {
         "Loading AI embedding model (this may take time at first launch)...", "VectorMemory ready.",
     )},
 }
+
+
+class _Silence:
+    """In place of AmbianceManager when the system cannot play sounds."""
+
+    _global_volume = 0.5
+
+    def set_enabled(self, _enabled: bool) -> None: ...
+
+    def set_global_volume(self, _volume: float) -> None: ...
+
+    def stop_all(self) -> None: ...
+
+    def update_ambiance(self, _tag: str) -> bool:
+        return False
 
 
 class MainWindow(QMainWindow):
@@ -99,8 +115,12 @@ class MainWindow(QMainWindow):
         self._last_chronicle_turn: int = 0
 
         # Audio Ambiance System (Phase 12 Overhaul)
-        from .ambiance_manager import AmbianceManager
-        self._ambiance_manager = AmbianceManager(self)
+        try:
+            from .ambiance_manager import AmbianceManager
+            self._ambiance_manager = AmbianceManager(self)
+        except ImportError as err:  # some Linux systems lack a library of Qt's sound
+            logger.warning("No sound on this system: %s", err)
+            self._ambiance_manager = _Silence()
         self._current_ambiance_tag: str | None = None
 
         # Ensure active registry is initialized and enabled mods are bootstrapped

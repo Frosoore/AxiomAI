@@ -87,3 +87,19 @@ def test_menu_bar_says_whether_an_ai_is_connected(qtbot, no_first_launch):
     assert window._ai_pill.text() == tr("ai_connected") and not window._ai_pill.isHidden()
     window._hub_view.ai_checked.emit(False)
     assert window._ai_pill.text() == tr("web_ai_none")
+
+
+def test_the_window_opens_on_a_system_without_sound(monkeypatch):
+    """Some Linux systems lack a library that Qt needs for sounds: the game must open all the same."""
+    import sys
+
+    from mods.axiom.ui.qt.ui import main_window
+
+    monkeypatch.setitem(sys.modules, "mods.axiom.ui.qt.ui.ambiance_manager", None)  # its import fails
+    window = main_window.MainWindow()
+    try:
+        assert isinstance(window._ambiance_manager, main_window._Silence)
+        window.update_audio_ambiance("forest")
+        assert window._sound_on is False
+    finally:
+        window.deleteLater()
