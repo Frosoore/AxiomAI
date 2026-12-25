@@ -166,7 +166,7 @@ class ModStore:
         """Stage ``key = value`` from this turn's step (committed with the turn). Given the
         session (a button of the interface), the value is written at once, as of the last turn."""
         if _is_session(turn_ctx):
-            self.set_at(turn_ctx.db_path, turn_ctx.save_id, key, value, step=turn_ctx.turn_id)
+            self._write_now(turn_ctx.db_path, turn_ctx.save_id, key, json.dumps(value, ensure_ascii=False), None)
             return
         _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
         batch.stage_kv(self.mod_id, key, json.dumps(value, ensure_ascii=False), step)
@@ -174,7 +174,7 @@ class ModStore:
     def delete(self, turn_ctx: Any, key: str) -> None:
         """Stage the deletion of ``key`` from this turn's step (at once, given the session)."""
         if _is_session(turn_ctx):
-            self.delete_at(turn_ctx.db_path, turn_ctx.save_id, key, step=turn_ctx.turn_id)
+            self._write_now(turn_ctx.db_path, turn_ctx.save_id, key, None, None)
             return
         _db, _save_id, step, batch = _turn_fields(turn_ctx, writing=True)
         batch.stage_kv(self.mod_id, key, None, step)
@@ -244,7 +244,9 @@ class ModStore:
             return []
         return [r[0] for r in rows]
 
-    def _write_now(self, db_path: str, save_id: str, key: str, value_json: str | None, step: int) -> None:
+    def _write_now(self, db_path: str, save_id: str, key: str, value_json: str | None, step: int | None) -> None:
+        """``step=None``: the last step played in the file. A session may be behind it, when the
+        same game is open in another window."""
         from axiom.schema import ensure_mod_kv_table, get_connection
 
         with get_connection(db_path) as conn:  # commits (or rolls back) on exit
@@ -252,4 +254,8 @@ class ModStore:
             # Serialize concurrent out-of-turn writers so SELECT + INSERT cannot collide on PK.
             if not conn.in_transaction:
                 conn.execute("BEGIN IMMEDIATE;")
+            if step is None:
+                step = conn.execute(
+                    "SELECT COALESCE(MAX(turn_id), 0) FROM Event_Log WHERE save_id = ?;", (save_id,)
+                ).fetchone()[0]
             _kv_write(conn, save_id, self.mod_id, key, value_json, step)

@@ -305,3 +305,31 @@ def test_manifest_storage_conflict_and_missing_custom_reject_only_that_mod(tmp_p
     assert liar.state == "failed" and "was not registered" in liar.reason
     assert honest.state == "active"
     assert get_mod_status("axiom.turn", reg).state == "active"
+
+
+def test_a_click_in_a_window_left_behind_is_written_at_the_last_turn(tmp_path: Path):
+    """The same game open twice: the session of the other window still believes in turn 1."""
+    from types import SimpleNamespace
+
+    db = str(tmp_path / "game.db")
+    create_universe_db(db)
+    with get_connection(db) as conn:
+        conn.execute(
+            "INSERT INTO Saves (save_id, player_name, difficulty, last_updated) VALUES ('s', 'P', 'Normal', '2026');"
+        )
+        for turn in (1, 2, 3):
+            conn.execute(
+                "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                "VALUES ('s', ?, 'user_input', 'player', '{}');", (turn,),
+            )
+    store = ModStore("a.click")
+    store.set_at(db, "s", "n", 1, step=3)
+    behind = SimpleNamespace(take_turn=lambda _t: None, db_path=db, save_id="s", turn_id=1)
+
+    store.set(behind, "n", 2)  # used to raise: the mod was turned off
+    store.set(behind, "new", 5)
+    assert store.get(behind, "n") == 2
+    assert store.get_at(db, "s", "new", at_step=2) is None  # not hidden in a past turn
+
+    store.delete(behind, "n")
+    assert store.get(behind, "n") is None
