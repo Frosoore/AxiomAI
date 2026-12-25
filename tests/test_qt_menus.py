@@ -102,3 +102,40 @@ def test_the_switch_of_a_row_turns_the_mod_off(qtbot, kernel):
     assert not is_mod_enabled("axiom.illustrations", load_config()) and not row().data(ON)
     qtbot.keyClick(rows, Qt.Key_Space)
     assert is_mod_enabled("axiom.illustrations", load_config()) and row().data(ON)
+
+
+def test_cancel_asks_only_when_something_would_be_lost(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from axiom.config import load_config
+    from mods.axiom.ui.qt.ui.new_world_dialog import NewWorldDialog
+    from mods.axiom.ui.qt.ui.settings_dialog import SettingsDialog
+
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: asked.append(1) or QMessageBox.StandardButton.No)
+    settings = SettingsDialog(load_config())
+    qtbot.addWidget(settings)
+    settings.show()
+    settings.reject()
+    assert not asked and not settings.isVisible()
+    settings.show()
+    settings._nav.search("zzzz")
+    assert settings._nav.count() == 1  # "nothing found"
+    settings.collect_config = lambda: "changed"
+    settings.reject()
+    assert asked and settings.isVisible()
+
+    asked.clear()
+    world = NewWorldDialog()
+    qtbot.addWidget(world)
+    world.show()
+    world.reject()
+    assert not asked
+    world.show()
+    world.fields["name"].setText("Harbour")
+    world.reject()
+    assert asked and world.isVisible()
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    world.reject()
+    settings.reject()
+    assert not world.isVisible() and not settings.isVisible()

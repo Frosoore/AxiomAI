@@ -133,7 +133,8 @@ class TabletopView(HardcoreMixin, QWidget):
         self._vector_init_worker: VectorInitWorker | None = None
         self._hardcore_worker: HardcoreWorker | None = None
         self._image_worker = None
-        self._travel = ("", "")  # place chosen on the map: id, name
+        self._travel = ("", "")  # place chosen on the map: its id, the sentence that goes there
+        self._changes_dialog: ChangesDialog | None = None
         self._regen_worker = None
         self._rewind_in_progress: bool = False
         self._edit_rollback_pending_input: str | None = None
@@ -444,7 +445,7 @@ class TabletopView(HardcoreMixin, QWidget):
         if self._session_ready:
             self._show_place()
         self._changes = scene["changes"]
-        counted = [told(c, who=False) for c in self._changes if worth_telling(c, self._active_session_name)]
+        counted = [told(c, player=self._active_session_name) for c in self._changes if worth_telling(c, self._active_session_name)]
         text = tr("changes_turn", changes=" · ".join(counted)) if counted else tr("changes_title")
         button = self._chat.changes_btn
         width = max(200, self._chat.width() - 60)
@@ -467,11 +468,15 @@ class TabletopView(HardcoreMixin, QWidget):
         dialog = ChangesDialog(self._changes, self)
         dialog.counted_changed.connect(
             lambda change_id, counted: self._db_worker.set_change_counted(self._save_id, change_id, counted))
+        self._changes_dialog = dialog
         dialog.exec()
+        self._changes_dialog = None
 
     @Slot(str)
     def _on_change_counted(self, refused: str) -> None:
         if refused:
+            if self._changes_dialog is not None:
+                self._changes_dialog.put_back()
             QMessageBox.information(self, tr("changes_title"), error_text(refused))
         self._db_worker.load_full_game_state(self._save_id)
 
@@ -1007,8 +1012,13 @@ class TabletopView(HardcoreMixin, QWidget):
 
     @Slot(str, str)
     def _write_travel(self, place_id: str, name: str) -> None:
-        self._travel = (place_id, name)
-        self._chat.write_input(tr("web_i_go_to", name=name))
+        if self._is_busy():
+            return
+        said, typed = tr("web_i_go_to", name=name), self._chat.typed_input()  # what is typed is kept
+        if self._travel[1]:
+            typed = typed.replace(self._travel[1], "").strip()
+        self._travel = (place_id, said)
+        self._chat.write_input(f"{typed} {said}" if typed else said)
 
     @Slot()
     def _on_send_message(self, text: str, replace_turn: int | None = None) -> None:
@@ -1025,9 +1035,9 @@ class TabletopView(HardcoreMixin, QWidget):
             self._handle_multiplayer_input(text)
             return
 
-        # Rewritten by the player, the action is a journey only while it names the place.
-        place_id, place_name = self._travel
-        travel_to = place_id if place_name and place_name in text and replace_turn is None else ""
+        # Rewritten by the player, the action is a journey only while it holds the sentence that says so.
+        place_id, said = self._travel
+        travel_to = place_id if said and said.rstrip(".。") in text and replace_turn is None else ""
         self._sent_text = text
         self._chat.set_send_enabled(False)
 
@@ -1535,6 +1545,8 @@ class TabletopView(HardcoreMixin, QWidget):
     @Slot()
     def _on_hub_clicked(self) -> None:
         """Stop all workers and return to HubView."""
+        if self._narrative_worker is not None and self._narrative_worker.isRunning() and self._mode != "Multiplayer":
+            self._chat.restore_input(self._sent_text)  # the turn is dropped, not what was typed
         self._chat.set_send_enabled(False)
         self._leave_session()
         self._main_window.show_hub()

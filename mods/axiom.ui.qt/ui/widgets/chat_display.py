@@ -288,6 +288,9 @@ class ChatDisplayWidget(QWidget):
         if not self._input_box.toPlainText().strip():
             self._input_box.setPlainText(text)
 
+    def typed_input(self) -> str:
+        return self._input_box.toPlainText().strip()
+
     def write_input(self, text: str) -> None:
         """Put an action in the writing box; the player may change it before sending."""
         self._input_box.setPlainText(text)

@@ -16,7 +16,7 @@ from __future__ import annotations
 import gc
 from pathlib import Path
 
-from PySide6.QtCore import Slot
+from PySide6.QtCore import QTimer, Slot
 from PySide6.QtWidgets import QMessageBox
 
 from axiom.db_helpers import load_saves
@@ -49,7 +49,11 @@ class HardcoreMixin:
             (s for s in saves if s["save_id"] == self._save_id), None
         )
         if not save_info or save_info.get("difficulty") != "Hardcore":
-            return False  # Normal mode - no automatic deletion
+            # The game stays: go back a turn, or tell what comes next.
+            from axiom.session import player_just_died
+            if player_just_died(self._db_path, self._save_id, self._turn_id):
+                QTimer.singleShot(0, self, lambda: QMessageBox.information(self, tr("death_title"), tr("death_normal_text")))
+            return False
 
         # Hardcore death confirmed
         self._chat.set_send_enabled(False)

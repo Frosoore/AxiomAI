@@ -6,7 +6,7 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+    QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from core.localization import tr
@@ -93,6 +93,13 @@ class NewWorldDialog(QDialog):
         self._back.setVisible(step > 0)
         self._next.setText(tr("web_create_world" if step == len(STEPS) - 1 else "new_world_next"))
         self._next.setEnabled(bool(self.fields["name"].text().strip()))
+
+    def reject(self) -> None:
+        """Escape, the cross or Cancel: nothing typed is lost without a question."""
+        if any(isinstance(said, str) and said for said in self.answers().values()) and QMessageBox.question(
+                self, self.windowTitle(), tr("web_drop_typed_q")) != QMessageBox.StandardButton.Yes:
+            return
+        super().reject()
 
     def answers(self) -> dict[str, Any]:
         return {name: field.isChecked() if isinstance(field, QCheckBox)

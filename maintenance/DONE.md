@@ -1787,3 +1787,8 @@ Bien : les relations et les actions hors champ reviennent au bon moment, un nom 
   démarrage ; les fichiers cachés (`.env`), les liens et les environnements Python d'un mod ne partent plus à l'IA ; changer deux fois un exemple
   garde les deux changements ; « Retirer » écarte toutes les copies ; les données d'un mod absent suivent le retour en arrière si leur table a `turn_id`.
 - L'argent réglé par un mod (`"source"` dans le changement de stat) est montré, mais ne se corrige pas seul.
+- Interfaces, bureau et site : citer un lieu ne téléporte plus (il faut la phrase « Je vais à : … ») et choisir un chemin garde le texte déjà
+  écrit ; en mode Normal, la mort est annoncée au joueur et au narrateur, une seule fois ; un objet pris par un autre porte son nom ; quitter
+  pendant l'écriture rend l'action (bureau) ; la croix et Échap demandent avant de jeter ce qui est saisi ; une correction refusée se recoche.
+- Un monde créé par les cinq questions porte le nom choisi pour la partie, chez l'IA aussi. Règles (site) : la fiche vient sous les yeux,
+  « −5 » et « -2,5 » sont compris. Paramètres (bureau) : recherche sans accents, la page ne saute plus. Téléphone de 360 px : en-tête sur deux lignes.

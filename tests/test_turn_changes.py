@@ -308,3 +308,26 @@ def test_what_a_mod_settles_is_shown_and_not_corrected_alone(play):
     assert not change["can_change"]
     with pytest.raises(ChangeError):
         play.session.set_change_counted(change["id"], False)
+
+
+def test_an_object_taken_by_another_says_whose_it_is(play):
+    [change] = play("Maela takes the key.", objects=[{"entity_id": "maela", "item_id": "brass_key", "action": "add"}])
+    assert change["holder_id"] == "maela" and change["to_name"]
+
+
+def test_a_death_is_told_once_to_the_player_and_to_the_narrator(play):
+    from axiom.schema import get_connection
+    from axiom.session import player_just_died
+
+    db, save = play.session.db_path, play.session.save_id
+    with get_connection(db) as conn, conn:
+        conn.execute("INSERT INTO Rules (rule_id, priority, conditions, actions, target_entity) VALUES ('penniless', 5, ?, ?, 'player');",
+                     ('{"operator": "AND", "clauses": [{"stat": "Coin", "comparator": "<=", "value": 0}]}',
+                      '[{"type": "trigger_event", "event": "Player_Death"}]'))
+    play("You give all you have.", [("player", "Coin", -50)])
+    assert player_just_died(db, save, 1)
+    play("You float above.")
+    assert not player_just_died(db, save, 2)
+    with get_connection(db) as conn:
+        hints = [r[0] for r in conn.execute("SELECT turn_id FROM Event_Log WHERE event_type = 'correction_hint' AND payload LIKE '%DIED%';")]
+    assert hints == [1]

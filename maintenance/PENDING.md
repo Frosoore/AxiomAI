@@ -376,3 +376,5 @@ dans une autre ville : l'histoire continue sur place sans le dire.
 l'heure ; un sac créé en y rangeant un objet n'apparaît pas dans les comptes du tour ; la liste des vieux tours corrigés à relire se perd si
 l'application est fermée avant ; la copie d'un exemple ne reprend pas ses données dans une partie en cours (dit dans le guide) ; sans son mod,
 une table `custom` qui n'a pas de colonne `turn_id` ne suit pas le retour en arrière.
+Interfaces : les stats des préréglages du studio (« Guerre »…) restent en anglais (`axiom/presets.py`, une soixantaine de stats à traduire) ;
+un monde créé par les cinq questions avant cette correction appelle encore le joueur « Le joueur » (à renommer dans le studio).

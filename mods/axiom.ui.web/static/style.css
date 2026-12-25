@@ -2138,3 +2138,8 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* The narrowest phones: the buttons of the game screen go on two lines rather than on each other. */
+@media (max-width: 380px) {
+  .chat-header { flex-wrap: wrap; }
+}

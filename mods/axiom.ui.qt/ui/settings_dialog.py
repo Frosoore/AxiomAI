@@ -138,6 +138,7 @@ class SettingsDialog(QDialog):
         height = screen.availableGeometry().height() - 60 if screen else 620
         self.resize(1060, min(760, max(520, height)))
         self._config = config
+        self._as_opened: AppConfig | None = None  # once shown: what Cancel would lose
         self._db_path = db_path
         self._can_browse_memory = can_browse_memory
         self._db_worker: DbWorker | None = None
@@ -557,6 +558,18 @@ class SettingsDialog(QDialog):
             help_idx = 3
         title, html = settings_tab_help_html(help_idx)
         ExplainPageDialog("settings", self, html=html, title=title).exec()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._as_opened is None:
+            self._as_opened = self.collect_config()
+
+    def reject(self) -> None:
+        """Escape, the cross or Cancel: a setting changed is not lost without a question."""
+        if self._as_opened is not None and self.collect_config() != self._as_opened and QMessageBox.question(
+                self, self.windowTitle(), tr("web_drop_typed_q")) != QMessageBox.StandardButton.Yes:
+            return
+        super().reject()
 
     @Slot()
     def _on_save(self) -> None:

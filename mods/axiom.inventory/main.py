@@ -150,28 +150,29 @@ def _stage(
 
 def _describe_change(conn: sqlite3.Connection, save_id: str, kind: str, change: dict[str, Any]) -> dict[str, Any]:
     """One recorded change of an object, for the player (slot axiom.turn:recorded_changes)."""
-    def holder(holder_kind: Any, holder_id: Any) -> str:
+    def holder(holder_kind: Any, holder_id: Any) -> tuple[str, str]:
         for _ in range(MAX_NEST_DEPTH):  # the one who holds the bag
             if holder_kind != "instance":
                 break
             row = conn.execute("SELECT holder_kind, holder_id FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
                                (save_id, holder_id)).fetchone()
             if row is None:
-                return ""
+                return "", ""
             holder_kind, holder_id = row
         table, key = ("Locations", "location_id") if holder_kind == "location" else ("Entities", "entity_id")
         row = conn.execute(f"SELECT name FROM {table} WHERE {key} = ?;", (holder_id,)).fetchone()
-        return str(row[0]) if row else str(holder_id or "")
+        return str(row[0]) if row else str(holder_id or ""), str(holder_id or "")
 
     action = kind.removeprefix("inventory_")
     row = conn.execute("SELECT name FROM Item_Definitions WHERE item_id = ?;", (change.get("item_id"),)).fetchone()
-    here = holder(change.get("holder_kind") or "entity", change.get("holder_id") or change.get("entity_id"))
-    there = holder(change.get("dest_holder_kind"), change.get("dest_holder_id")) if action == "move" else ""
+    here, who = holder(change.get("holder_kind") or "entity", change.get("holder_id") or change.get("entity_id"))
+    there = holder(change.get("dest_holder_kind"), change.get("dest_holder_id"))[0] if action == "move" else ""
     return {
         "kind": "item", "action": action, "item_id": change.get("item_id"),
         "item_name": str((row and row[0]) or change.get("name") or change.get("item_id")),
         "quantity": int(change.get("quantity", 1) or 1),
         "from_name": "" if action == "add" else here, "to_name": here if action == "add" else there,
+        "holder_id": who,
     }
 
 

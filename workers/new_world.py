@@ -48,7 +48,7 @@ def write_start(db_path: str, answers: dict[str, Any]) -> None:
         if answers.get("money") is True:
             counted(tr("new_world_money"), tr("new_world_money_d"), 20, {"min": 0})
 
-        people = [("player", "player", tr("new_world_player"), "", player)]
+        people = [("player", "player", "player", "", player)]  # unnamed: each game names it
         if said["person"]:
             people.append((_PERSON, "npc", said["person"], said["who"], {"Location": _PLACE} if said["place"] else {}))
         for entity_id, kind, name, description, stats in people:

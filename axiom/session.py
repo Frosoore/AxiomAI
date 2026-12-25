@@ -171,6 +171,21 @@ def is_player_death_triggered(result: Any) -> bool:
     return False
 
 
+def player_died_at(db_path: str, save_id: str, turn_id: int) -> bool:
+    """True if a rule of the world declared the player dead in this turn."""
+    from axiom.schema import get_connection
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT payload FROM Event_Log WHERE save_id = ? AND turn_id = ? AND event_type = 'rule_trigger';",
+            (save_id, turn_id)).fetchall()
+    return any("player_death" in str(r[0]).lower() for r in rows)
+
+
+def player_just_died(db_path: str, save_id: str, turn_id: int) -> bool:
+    """The turn of the death only: the rule goes on firing while the character is at zero."""
+    return player_died_at(db_path, save_id, turn_id) and not player_died_at(db_path, save_id, turn_id - 1)
+
+
 class Session:
     """High-level wrapper to play one save of a universe.
 
@@ -1163,12 +1178,7 @@ class Session:
         return str(row[0]) if row and row[0] else otherwise
 
     def _died(self) -> bool:
-        from axiom.schema import get_connection
-        with get_connection(self._db_path) as conn:
-            rows = conn.execute(
-                "SELECT payload FROM Event_Log WHERE save_id = ? AND turn_id = ? AND event_type = 'rule_trigger';",
-                (self._save_id, self._turn_id)).fetchall()
-        return any("player_death" in str(r[0]).lower() for r in rows)
+        return player_died_at(self._db_path, self._save_id, self._turn_id)
 
     def turn_changes(self, turn_id: int | None = None) -> list[dict[str, Any]]:
         """What a turn counted (the last one by default), to be shown under its story: see
@@ -1298,6 +1308,7 @@ class Session:
             snapshot["hardcore_death"] = (
                 self._mode == "Hardcore" and is_player_death_triggered(last_result)
             )
+            snapshot["player_death"] = self._mode != "Hardcore" and player_just_died(self._db_path, self._save_id, self._turn_id)
             snapshot["rejected_changes"] = getattr(last_result, "rejected_changes", None) or []
             snapshot["inventory_changes"] = getattr(last_result, "inventory_changes", None) or []
             snapshot["lore_hits"] = getattr(last_result, "lore_hits", None) or []

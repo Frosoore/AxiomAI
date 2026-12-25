@@ -19,9 +19,10 @@ from .theme import look
 _ERRORS = {"too_old": "changes_too_old", "moved_on": "changes_moved_on"}
 
 
-def told(change: dict[str, Any], *, who: bool = True) -> str:
-    """One change in a few words: "Ysa · Health: 80 → 72", "Ysa: + 2 Plate"."""
-    name = change.get("entity_name") if who else ""
+def told(change: dict[str, Any], *, player: str = "") -> str:
+    """One change in a few words: "Ysa · Health: 80 → 72", "Ysa: + 2 Plate". ``player``: the one
+    whose name goes without saying."""
+    name = change.get("entity_name") if change.get("entity_name") != player else ""
     if change["kind"] == "stat":
         before, after = str(change["before"]), str(change["after"])
         value = " → ".join(fmt_num(v) if v else "—" for v in (before, after))
@@ -33,7 +34,7 @@ def told(change: dict[str, Any], *, who: bool = True) -> str:
         if change.get("action") == "move":
             return tr("stat_fmt", stat=item, val=f"{source} → {target}")
         sign, holder = ("−", source or name) if change.get("action") == "remove" else ("+", target or name)
-        return tr("stat_fmt", stat=holder, val=f"{sign} {item}") if who and holder else f"{sign} {item}"
+        return tr("stat_fmt", stat=holder, val=f"{sign} {item}") if holder and holder != player else f"{sign} {item}"
     text = str(change.get("text") or change["kind"])
     return f"{name}: {text}" if name else text
 
@@ -76,13 +77,13 @@ class ChangesDialog(QDialog):
         page = QWidget()
         rows = QVBoxLayout(page)
         self.boxes: list[QCheckBox] = []
+        self._last: QCheckBox | None = None
         for change in changes:
             box = QCheckBox(told(change).replace("&", "&&"))
             box.setChecked(change["counted"])
             box.setEnabled(change["can_change"])
             self._strike(box, change["counted"])
-            box.toggled.connect(lambda on, box=box, change=change: (
-                self._strike(box, on), self.counted_changed.emit(change["id"], on)))
+            box.toggled.connect(lambda on, box=box, change=change: self._on_toggled(box, change["id"], on))
             rows.addWidget(box)
             self.boxes.append(box)
         rows.addStretch()
@@ -91,6 +92,21 @@ class ChangesDialog(QDialog):
         close = look(QPushButton(tr("close")), "primary")
         close.clicked.connect(self.accept)
         layout.addWidget(close)
+
+    def _on_toggled(self, box: QCheckBox, change_id: int, on: bool) -> None:
+        self._last = box
+        self._strike(box, on)
+        self.counted_changed.emit(change_id, on)
+
+    def put_back(self) -> None:
+        """The engine refused the last click: the line says again what is counted."""
+        if self._last is None:
+            return
+        self._last.blockSignals(True)
+        self._last.toggle()
+        self._last.blockSignals(False)
+        self._strike(self._last, self._last.isChecked())
+        self._last = None
 
     @staticmethod
     def _strike(box: QCheckBox, counted: bool) -> None:

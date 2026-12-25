@@ -70,7 +70,7 @@ def turn_changes(
     Each one: ``id``, ``kind`` ("stat", "item", or a mod's own), ``entity_id``, ``entity_name``,
     ``counted``, ``can_change``; for a stat ``stat``, ``before``, ``after``; for an object
     ``action`` ("add", "remove", "move"), ``item_id``, ``item_name``, ``quantity``, ``from_name``,
-    ``to_name``. Nothing about characters the player does not know.
+    ``to_name``, ``holder_id`` (who or where, before a "move"). Nothing about characters the player does not know.
     """
     from axiom.db_helpers import load_entity_meta, people_met
     from axiom.events import EventSourcer, stat_key_aliases_from_definitions

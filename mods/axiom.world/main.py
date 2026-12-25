@@ -261,6 +261,19 @@ def on_gather_context(ctx: Any) -> None:
             pass
 
 
+def _tell_death(ctx: Any) -> None:
+    """The narrator writes the turn before the rules count: it learns the death at the next one."""
+    from axiom.session import player_died_at
+
+    batch = getattr(ctx, "write_batch", None)
+    if batch is None or getattr(ctx, "mode", "Normal") == "Hardcore" or player_died_at(ctx.db_path, ctx.save_id, ctx.turn_id - 1):
+        return
+    batch.events.append((ctx.save_id, ctx.turn_id, "correction_hint", "system", {"hint": (
+        "[THE PLAYER CHARACTER DIED in the turn before, by the rules of this world. Unless the player's action says otherwise "
+        "(a miracle, another character, what comes after), tell this death and its consequences: they do not act as if alive. "
+        "Do not mention this note.]")}))
+
+
 def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_ctx: Any = None) -> None:
     """Hook: axiom.step:arbitrate_mutations.
 
@@ -438,6 +451,8 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
                     seen_signatures.add(sig)
 
                     if act_type == "trigger_event":
+                        if "player_death" in str(action.get("event", "")).lower():
+                            _tell_death(ctx)
                         if write_batch is not None:
                             write_batch.events.append((save_id, turn_id, "rule_trigger", target_eid, action))
                         ctx.triggered_rules.append(action)

@@ -1493,8 +1493,8 @@ const isSmall = (c) => c.stat && Math.abs(Number(c.after) - Number(c.before)) < 
 // One change in a few words, and its colour. `full`: for the list where it is corrected.
 function changeText(c, full) {
   const playerEid = STATE.activeSession.player_entity_id || 'player';
-  const mine = !c.entity_id || c.entity_id === playerEid;
-  const who = mine && !full ? '' : `${c.entity_name || ''} · `;
+  const whose = c.entity_name || (c.action === 'remove' ? c.from_name : c.to_name) || '';
+  const who = !whose || (!full && [c.entity_id, c.holder_id].includes(playerEid)) ? '' : `${whose} · `;
   if (c.kind === 'stat') {
     if (isPlaceStat(c.stat)) return { kind: 'place', text: `${who}→ ${placeName(c.after)}` };
     const label = statInfo(c.stat).label || wordOf(c.stat);
@@ -2027,9 +2027,13 @@ function updateAmbianceLabel() {
 }
 
 function sendTravelIntent(locId, locName) {
+  if (STATE.isGenerating) return showToast(tr('web_writing'));
   const input = document.getElementById('chat-input');
-  input.value = tr('web_i_go_to', { name: locName });
-  STATE.travel = { id: locId, name: locName };  // the engine makes the journey while the text names the place
+  const said = tr('web_i_go_to', { name: locName });
+  let typed = input.value.trim();  // kept: the journey comes after it
+  if (STATE.travel) typed = typed.replace(STATE.travel.said, '').trim();
+  input.value = typed ? `${typed} ${said}` : said;
+  STATE.travel = { id: locId, said };  // the engine makes the journey while the text holds this sentence
   fitInput();
   showPane('story');
   input.focus();
@@ -2298,7 +2302,7 @@ async function submitTurn(overrideText, displayText) {
     return;
   }
 
-  const travel = overrideText == null && STATE.travel && text.includes(STATE.travel.name) ? STATE.travel.id : '';
+  const travel = overrideText == null && STATE.travel && text.includes(STATE.travel.said.replace(/[.。]$/, '')) ? STATE.travel.id : '';
   inputEl.value = '';
   fitInput();
   document.querySelectorAll('#chat-history .chat-bubble.system').forEach(b => b.remove());
@@ -2324,6 +2328,7 @@ async function submitTurn(overrideText, displayText) {
     else chat.scrollTop = seen;  // the page does not jump under the reader
     reportRejectedChanges(result);
     if (result.hardcore_death) await handleHardcoreDeath();
+    if (result.player_death) await uiAlert(tr('death_normal_text'));
   } catch (err) {
     rebuildChatFromHistory();
     chat.scrollTop = chat.scrollHeight;
@@ -3672,6 +3677,12 @@ function ruleSentence(rule) {
   return `${tr('web_cr_if')} ${when || '…'}, ${tr('web_cr_then')} ${then || '…'}`;
 }
 
+// "-2,5" and the long minus that this page writes itself are numbers too.
+const readNumber = (typed) => parseFloat(String(typed).replace(/[−–]/g, '-').replace(',', '.').replace(/\s/g, '')) || 0;
+
+// The form is under the list: without this, a click seems to do nothing.
+const showRuleDetail = () => document.getElementById('rule-detail').scrollIntoView({ block: 'nearest' });
+
 function fillCreatorRules() {
   const list = document.getElementById('rules-list');
   const rules = STATE.creatorData.rules || [];
@@ -3687,6 +3698,7 @@ function fillCreatorRules() {
       STATE.creatorActiveRuleId = rule.rule_id;
       fillCreatorRules();
       list.querySelector('[aria-pressed="true"]').focus();
+      showRuleDetail();
     };
     list.appendChild(card);
   });
@@ -3809,7 +3821,8 @@ function fillCreatorRules() {
         const targetAct = rule.actions[idx];
         if (key === 'value') {
           if (targetAct.type === 'stat_change') {
-            targetAct.delta = parseFloat(val) || 0;
+            targetAct.delta = readNumber(val);
+            e.target.value = targetAct.delta;  // what is kept, not what was typed
             delete targetAct.value;
             delete targetAct.event;
           } else if (targetAct.type === 'trigger_event') {
@@ -3829,7 +3842,7 @@ function fillCreatorRules() {
             delete targetAct.delta;
             delete targetAct.value;
             if (val === 'trigger_event') targetAct.event = String(cur);
-            else if (val === 'stat_change') targetAct.delta = parseFloat(cur) || 0;
+            else if (val === 'stat_change') targetAct.delta = readNumber(cur);
             else targetAct.value = String(cur);
           }
         }
@@ -4455,7 +4468,7 @@ document.addEventListener('error', (e) => {
 
 function setupModalHandlers() {
   setupBackButton();
-  document.querySelectorAll('.modal-close').forEach(btn => { btn.onclick = () => closeAllModals(); });
+  document.querySelectorAll('.modal-close').forEach(btn => { btn.onclick = () => leaveModal(); });
   document.querySelectorAll('.modal-overlay').forEach(overlay => {
     const box = overlay.querySelector('.modal-box');
     box.setAttribute('role', 'dialog');
@@ -4988,6 +5001,7 @@ function setupUIEventListeners() {
   document.getElementById('stats-apply-preset-btn').onclick = () => {
     const key = document.getElementById('stats-preset-combo').value;
     const preset = STATE.creatorData.stat_presets[key] || [];
+    const before = STATE.creatorData.stats.length;
     preset.forEach(stat => {
       const sId = stat.name.toLowerCase().replace(/[^a-z0-9_]/g, '_');
       if (!STATE.creatorData.stats.some(s => s.stat_id === sId)) {
@@ -5001,6 +5015,7 @@ function setupUIEventListeners() {
       }
     });
     fillCreatorStats();
+    document.querySelectorAll('#table-stats tbody tr')[before]?.scrollIntoView({ block: 'center' });
   };
 
   // Add Entities Creator Studio
@@ -5032,6 +5047,7 @@ function setupUIEventListeners() {
       actions: []
     });
     fillCreatorRules();
+    showRuleDetail();
     document.getElementById('rules-new-id').value = '';
   };
 

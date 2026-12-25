@@ -116,6 +116,7 @@ class OptionsTab(QWidget):
             row = QHBoxLayout()
             row.setSpacing(14)
             field = self._field(option, title)
+            field.setObjectName(option["id"])
             loses = tr(option["loses_key"], default=option["loses"])
             told = tr("options_without" if option["type"] == "bool" else "options_reduced", loses=loses) if loses else ""
             saves = ", ".join(tr(f"options_saves_{s}", default=s) for s in option["saves"])
@@ -143,7 +144,15 @@ class OptionsTab(QWidget):
             rows.addLayout(row)
             rows.addWidget(look(QFrame(), "line"))
         rows.addStretch()
+        # The list is made again after each click: the eye and the keyboard stay where they were.
+        bar = self._area.verticalScrollBar()
+        at, old = bar.value(), self._area.widget()
+        focused = next((f.objectName() for f in old.findChildren(QWidget) if f.hasFocus() and f.objectName()), "") if old else ""
         self._area.setWidget(page)
+        page.adjustSize()
+        bar.setValue(at)
+        if focused and (field := page.findChild(QWidget, focused)) is not None:
+            field.setFocus()
 
     def _show_cards(self, table: dict[str, Any]) -> None:
         """The profiles side by side; those of the player are in the list below only."""

@@ -105,6 +105,8 @@ def test_what_a_turn_counted_in_words():
     assert told(health) == "Ysa · Health: 80 → 72"
     assert told(plate) == "Ysa: + 2 Plate"
     assert told({**plate, "action": "move", "quantity": 1, "from_name": "Ysa", "to_name": "Osei"}) == "Plate: Ysa → Osei"
+    assert (told(health, player="Ysa"), told(plate, player="Ysa")) == ("Health: 80 → 72", "+ 2 Plate")
+    assert told({**plate, "to_name": "Ann"}, player="Ysa") == "Ann: + 2 Plate"  # not a gain of the player
     assert worth_telling(health, "Ysa") and worth_telling(plate, "Ysa")
     assert not worth_telling({**health, "after": "79.9"}, "Ysa")  # a drift
     assert not worth_telling({**health, "counted": False}, "Ysa")
@@ -121,6 +123,10 @@ def test_a_change_is_unticked_in_the_game(world, qtbot):
     qtbot.addWidget(dialog)
     asked = []
     dialog.counted_changed.connect(lambda change_id, on: asked.append((change_id, on)))
+    dialog.boxes[0].click()
+    dialog.put_back()  # refused by the engine
+    assert dialog.boxes[0].isChecked() and not dialog.boxes[0].font().strikeOut() and len(asked) == 1
+    asked.clear()
     dialog.boxes[0].click()
     assert asked == [(changes[0]["id"], False)]
     assert SetChangeCountedTask(world, "s", *asked[0]).execute() == ""
@@ -222,3 +228,13 @@ def test_the_map_travels_and_says_why_not(world, qtbot, monkeypatch):
     view._write_travel("mill", "The Mill")
     view._on_send_message("I sleep.")
     assert made[-1]._travel_to == ""
+
+
+def test_a_draft_is_kept_and_naming_a_place_is_not_going_there(qtbot):
+    view, _went = _view(qtbot)
+    box = view._chat._input_box
+    box.setPlainText("I greet Ann.")
+    view._write_travel("mill", "The Mill")
+    view._write_travel("inn", "The Inn")
+    assert box.toPlainText() == "I greet Ann. " + tr("web_i_go_to", name="The Inn")
+    assert view._travel[1].rstrip(".") not in "I ask Ann about The Inn, without moving"

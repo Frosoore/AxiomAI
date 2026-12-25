@@ -6,6 +6,8 @@ be read. The tab widget stays in charge, so a mod adds its page as before.
 
 from __future__ import annotations
 
+import unicodedata
+
 from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import Qt
@@ -16,6 +18,11 @@ from core.localization import tr
 from ..theme import look
 
 _PAGE = Qt.ItemDataRole.UserRole
+
+
+def _plain(text: str) -> str:
+    """Without capitals nor accents: "memoire" finds "Mémoire"."""
+    return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
 
 
 class SideNav(QListWidget):
@@ -60,12 +67,16 @@ class SideNav(QListWidget):
                 item.setData(_PAGE, self._tabs.widget(index))
                 item.setToolTip(self._tabs.tabToolTip(index))
                 self.addItem(item)
+        if self._wanted and not self.count():
+            nothing = QListWidgetItem(tr("web_no_answer"))
+            nothing.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.addItem(nothing)
         self.blockSignals(False)
         self._follow()
 
     def search(self, text: str) -> None:
         """Keep the pages that hold these words, and show the first one."""
-        self._wanted = text.strip().lower()
+        self._wanted = _plain(text.strip())
         self.sync()
         if self._wanted and self.currentItem() is None:
             first = next((self.item(i) for i in range(self.count()) if self.item(i).data(_PAGE) is not None), None)
@@ -78,7 +89,7 @@ class SideNav(QListWidget):
         for widget in page.findChildren(QWidget):
             if isinstance(widget, QLabel | QAbstractButton):
                 words.append(widget.text())
-        return self._wanted in " ".join(words).lower()
+        return self._wanted in _plain(" ".join(words))
 
     def _follow(self, _index: int = 0) -> None:
         page = self._tabs.currentWidget()
