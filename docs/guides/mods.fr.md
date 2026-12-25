@@ -246,6 +246,9 @@ if option_value("mon.mod:weather_report", True):
 en Automatique) le remplacent dans un profil. Sans `axiom.options`, `option_value` rend la valeur normale. Pour traduire les
 textes : `option_mon_mod_weather_report` et `option_mon_mod_weather_report_loses` dans les `locales/` du mod.
 
+Une ligne sur la fiche d'un personnage, dans toutes les interfaces : slot `axiom.world:character_notes`
+(`fn(db_path, save_id, player_id) -> {entity_id: {"title", "text", "detail", "tone"}}`), comme `axiom.relations`.
+
 ### I. Le tour, étape par étape
 
 | Quand | Ce que le mod peut faire |
@@ -331,9 +334,6 @@ Dans la fenêtre des mods, « Modifier avec l'IA… » écrit une autre version 
 Vous lisez ce qui change, puis vous l'installez ou non ; la version remplacée reste dans le dossier des mods, sous le nom
 `.<id du mod>.replaced`. Un exemple fourni avec Axiom est modifié en copie (`my.survival`), qui prend sa place. Les mods officiels ne se modifient
 pas ainsi : demander un nouveau mod.
-
-Une ligne sur la fiche d'un personnage, dans toutes les interfaces : slot `axiom.world:character_notes`
-(`fn(db_path, save_id, player_id) -> {entity_id: {"title", "text", "detail", "tone"}}`), comme `axiom.relations`.
 
 ### Limites actuelles
 - Les parties de test utilisent une fausse IA scriptée : essayez aussi votre mod avec un vrai modèle.

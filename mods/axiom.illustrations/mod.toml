@@ -2,8 +2,8 @@
 id = "axiom.illustrations"
 version = "1.0.0"
 axiom_api = 1
-name = "Générateur d'Illustrations IA"
-description = "Génération d'images de scène via API Stable Diffusion WebUI ou ComfyUI."
+name = "Images de l'histoire"
+description = "Dessine les scènes avec un logiciel d'images installé sur votre ordinateur (Stable Diffusion ou ComfyUI)."
 author = "Vanilla"
 
 [dependencies]

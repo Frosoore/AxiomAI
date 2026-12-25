@@ -1,4 +1,4 @@
 {
-  "title": "AI イラスト生成機能",
-  "description": "Stable Diffusion WebUI または ComfyUI API を介したターンごとのシーン画像生成。"
+  "title": "物語の挿絵",
+  "description": "パソコンに入れた画像ソフト（Stable Diffusion または ComfyUI）で場面を描きます。"
 }

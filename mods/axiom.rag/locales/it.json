@@ -1,6 +1,6 @@
 {
-  "title": "Memoria Vettoriale (RAG)",
-  "description": "Indicizzazione e recupero semantico tramite embedding vettoriali in ChromaDB.",
+  "title": "Ricerca nel passato",
+  "description": "Ritrova i passaggi della storia utili adesso, anche di cento turni fa.",
   "option_axiom_rag_semantic": "Cercare i ricordi per significato",
   "option_axiom_rag_semantic_loses": "I turni passati si ritrovano solo con le parole; circa 150 MB di memoria in meno. Cambia al prossimo avvio."
 }

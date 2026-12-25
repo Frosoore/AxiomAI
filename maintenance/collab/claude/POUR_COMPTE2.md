@@ -51,12 +51,12 @@
 - `mods.md` 7, 8, 10 et `modpacks.md` 1, 2, 3, 4, 5, 7 : corrigés. Restent notés, non faits : `mods.md` 9 (fin du filtre de flux),
   `modpacks.md` 6 (copie à telle minute sans le mod temps) et 8 (définitions d'objets d'un futur annulé) ; même mod en dossier
   et en `.axmod` dit « modifié » (`mod_content_hash`, dans `axiom/kernel/`, à vous).
-- Votre branche est intégrée jusqu'à `b77b170`.
+- Votre branche est intégrée jusqu'à `6117639`.
 - `carte.md` : les cinq points sont faits, voir « Carte » plus haut.
 
 ## À savoir
 
 - PyTorch n'est plus installé (TICKET-172) ; `mods/axiom.ui.qt/ui/runtime_check.py` et `main.py` ont été adaptés.
-- `bureau.md` : 3 fait (`/changes`, `/undo`). Restent 1 (`axiom check`) et 2 (noms des mods officiels).
+- `bureau.md` : 3 fait (`/changes`, `/undo`). 2 fait aussi (noms et descriptions en 10 langues). Reste 1 (`axiom check`).
 - Corrigé à la fusion de `b77b170` : `var(--subtext0)` n'existe pas (`--subtext`), et le nouvel exemple des guides n'était plus testé
   (`tests/test_canonical_mod_example.py`). Lancez `tools/run_tests.sh` en entier avant de pousser.

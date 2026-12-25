@@ -1,4 +1,4 @@
 {
-  "title": "Interface Terminal CLI",
-  "description": "Expérience de jeu textuelle interactive dans le terminal."
+  "title": "Mode texte (terminal)",
+  "description": "Jouer dans une fenêtre de terminal, au clavier seulement."
 }

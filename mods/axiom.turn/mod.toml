@@ -2,8 +2,8 @@
 id = "axiom.turn"
 version = "1.0.0"
 axiom_api = 1
-name = "Moteur de Tour & Arbitrage"
-description = "Pipeline séquentiel de narration LLM, validation Arbitrator et boucle de correction."
+name = "Le narrateur"
+description = "Raconte l'histoire et règle ce que change chacune de vos actions. Le jeu ne peut pas s'en passer."
 author = "Vanilla"
 
 [dependencies]

@@ -1,4 +1,4 @@
 {
-  "title": "Qt Desktop Interface",
-  "description": "Native PySide6 graphical user interface (Tabletop, Creator Studio, Hub, Settings dialogs)."
+  "title": "Desktop app",
+  "description": "The windows of Axiom AI on your computer: the game, the creation studio, the settings."
 }

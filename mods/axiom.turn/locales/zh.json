@@ -1,6 +1,6 @@
 {
-  "title": "回合引擎与仲裁核心",
-  "description": "顺序式 LLM 叙事管线、仲裁器状态验证及自适应纠错循环。",
+  "title": "叙述者",
+  "description": "讲述故事，并判定你的每个行动带来的改变。游戏离不开它。",
   "option_axiom_turn_world": "告诉 AI 的世界信息",
   "option_axiom_turn_world_loses": "AI 对远离场景的内容了解更少：历史、远方势力、次要角色。",
   "option_axiom_turn_history": "AI 重读的过去回合",

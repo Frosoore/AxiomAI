@@ -1,4 +1,4 @@
 {
-  "title": "AI 삽화 생성기",
-  "description": "Stable Diffusion WebUI 또는 ComfyUI API를 통한 턴별 장면 이미지 생성."
+  "title": "이야기 그림",
+  "description": "컴퓨터에 설치된 이미지 프로그램(Stable Diffusion 또는 ComfyUI)으로 장면을 그립니다."
 }

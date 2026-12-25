@@ -1,6 +1,6 @@
 {
-  "title": "Mémoire Vectorielle (RAG)",
-  "description": "Indexation et recherche sémantique par embeddings vectoriels dans ChromaDB.",
+  "title": "Recherche dans le passé",
+  "description": "Retrouve les passages de l'histoire utiles maintenant, même vieux de cent tours.",
   "option_axiom_rag_semantic": "Chercher les souvenirs par le sens",
   "option_axiom_rag_semantic_loses": "Les tours passés sont retrouvés par leurs mots seulement ; environ 150 Mo de mémoire en moins. Change au prochain démarrage."
 }

@@ -70,12 +70,12 @@ def test_manifest_localized_name_and_description():
     manifest = parse_manifest_file("mods/axiom.world/mod.toml")
 
     assert len(manifest.locales) >= 10
-    assert manifest.localized_name("en") == "TTRPG World Model"
-    assert manifest.localized_name("fr") == "Modèle de Monde JDR"
-    assert manifest.localized_name("ja") == "TRPG ワールドモデル"
-    assert manifest.localized_name("zh") == "跑团世界模型"
+    assert manifest.localized_name("en") == "Characters, places and rules"
+    assert manifest.localized_name("fr") == "Personnages, lieux et règles"
+    assert manifest.localized_name("ja") == "人物・場所・ルール"
+    assert manifest.localized_name("zh") == "角色、地点与规则"
 
-    assert "deterministic" in manifest.localized_description("en").lower() or "entities" in manifest.localized_description("en").lower()
+    assert "rules" in manifest.localized_description("en").lower() or "entities" in manifest.localized_description("en").lower()
     assert "règles" in manifest.localized_description("fr").lower() or "entités" in manifest.localized_description("fr").lower()
 
 
@@ -167,10 +167,10 @@ def test_loader_registers_mod_locales_in_kernel_slot():
     reload_translations()
     try:
         set_language("fr")
-        assert tr("title") == "Système Temporel & Chroniqueur"
+        assert tr("title") == "Temps et calendrier"
 
         set_language("en")
-        assert tr("title") == "Time System & Chronicler"
+        assert tr("title") == "Time and calendar"
     finally:
         set_kernel_registry(None)
         reload_translations()
@@ -185,12 +185,12 @@ def test_archived_axmod_preserves_and_loads_locales(tmp_path: Path):
     assert manifest.id == "axiom.inventory"
     assert len(manifest.locales) == 10
 
-    assert manifest.localized_name("en") == "Emergent Nested Inventory"
-    assert manifest.localized_name("fr") == "Inventaire Imbriqué Émergent"
-    assert manifest.localized_name("ru") == "Вложенный Инвентарь"
-    assert manifest.localized_name("zh") == "涌现式嵌套物品栏"
-    assert manifest.localized_name("ja") == "階層型ネストインベントリ"
-    assert manifest.localized_name("ko") == "창발적 중첩 인벤토리"
+    assert manifest.localized_name("en") == "Inventory"
+    assert manifest.localized_name("fr") == "Inventaire"
+    assert manifest.localized_name("ru") == "Инвентарь"
+    assert manifest.localized_name("zh") == "物品栏"
+    assert manifest.localized_name("ja") == "持ち物"
+    assert manifest.localized_name("ko") == "소지품"
 
 
 def test_official_mods_author_is_vanilla():

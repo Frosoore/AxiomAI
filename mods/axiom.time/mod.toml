@@ -2,8 +2,8 @@
 id = "axiom.time"
 version = "1.0.0"
 axiom_api = 1
-name = "Système Temporel & Chroniqueur"
-description = "Gestion du calendrier, estimation du temps des actions, journal Timeline et simulation hors-champ."
+name = "Temps et calendrier"
+description = "Les heures et les jours passent, les événements prévus arrivent, et le monde vit loin de vous."
 author = "Vanilla"
 
 [dependencies]

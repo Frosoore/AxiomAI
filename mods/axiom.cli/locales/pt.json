@@ -1,4 +1,4 @@
 {
-  "title": "Interface de Terminal CLI",
-  "description": "Experiência interativa de RPG de mesa baseada em texto no terminal."
+  "title": "Modo texto (terminal)",
+  "description": "Jogar em uma janela de terminal, só com o teclado."
 }

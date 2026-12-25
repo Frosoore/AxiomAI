@@ -1,6 +1,6 @@
 {
-  "title": "Mémoire Vivante",
-  "description": "Distillation symbolique des faits, croyances et modèles mentaux des entités.",
+  "title": "Souvenirs de l'histoire",
+  "description": "Retient ce qui s'est passé, et ce que croient les personnages, bien après que l'IA l'aurait oublié.",
   "option_axiom_living_memory_facts": "Mémoire longue tenue par l'IA",
   "option_axiom_living_memory_facts_loses": "Plus de résumé de l'histoire ni de notes sur les personnages : les vieux événements reviennent moins bien (IA en ligne, mémoire sur automatique)."
 }

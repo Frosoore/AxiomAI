@@ -1,6 +1,6 @@
 {
-  "title": "벡터 메모리 (RAG)",
-  "description": "ChromaDB의 벡터 임베딩을 통한 시맨틱 인덱싱 및 검색.",
+  "title": "과거 검색",
+  "description": "백 턴 전의 일이라도 지금 필요한 이야기 대목을 찾아냅니다.",
   "option_axiom_rag_semantic": "기억을 의미로 검색",
   "option_axiom_rag_semantic_loses": "지난 턴을 단어로만 찾으며, 메모리를 약 150MB 덜 씁니다. 다음 시작 때 바뀝니다."
 }

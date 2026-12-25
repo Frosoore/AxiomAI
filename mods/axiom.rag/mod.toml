@@ -2,8 +2,8 @@
 id = "axiom.rag"
 version = "1.0.0"
 axiom_api = 1
-name = "Mémoire Vectorielle (RAG)"
-description = "Indexation et recherche sémantique par embeddings vectoriels dans ChromaDB."
+name = "Recherche dans le passé"
+description = "Retrouve les passages de l'histoire utiles maintenant, même vieux de cent tours."
 author = "Vanilla"
 
 [dependencies]

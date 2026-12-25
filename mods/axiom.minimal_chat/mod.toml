@@ -2,8 +2,8 @@
 id = "axiom.minimal_chat"
 version = "1.0.0"
 axiom_api = 1
-name = "Chat Minimal"
-description = "Pipeline de conversation LLM minimaliste sans règles de jeu JDR, sans inventaire ni arbitre."
+name = "Mode de secours"
+description = "Parler seulement avec l'IA, sans règles ni inventaire : de quoi continuer quand un autre mod casse le jeu."
 author = "Vanilla"
 # Loaded in safe mode (recovery: interface + minimal chat, nothing else).
 safe_mode = true

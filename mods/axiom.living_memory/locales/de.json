@@ -1,6 +1,6 @@
 {
-  "title": "Lebendiges Gedächtnis",
-  "description": "Symbolische Destillation von Entitätsfakten, sich entwickelnden Überzeugungen und Denkmodellen.",
+  "title": "Erinnerungen der Geschichte",
+  "description": "Behält, was geschah und was die Figuren glauben, lange nachdem die KI es vergessen hätte.",
   "option_axiom_living_memory_facts": "Langzeitgedächtnis durch die KI",
   "option_axiom_living_memory_facts_loses": "Keine Zusammenfassung der Geschichte und keine Notizen zu den Figuren: Altes kommt schlechter zurück (Online-KI, Gedächtnis auf Automatik)."
 }

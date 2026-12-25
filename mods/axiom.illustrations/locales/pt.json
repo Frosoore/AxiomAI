@@ -1,4 +1,4 @@
 {
-  "title": "Gerador de Ilustrações por IA",
-  "description": "Geração de imagens de cena por turno via APIs Stable Diffusion WebUI ou ComfyUI."
+  "title": "Imagens da história",
+  "description": "Desenha as cenas com um programa de imagens instalado no seu computador (Stable Diffusion ou ComfyUI)."
 }

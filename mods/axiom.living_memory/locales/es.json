@@ -1,6 +1,6 @@
 {
-  "title": "Memoria Viva",
-  "description": "Destilación simbólica de hechos, creencias evolutivas y modelos mentales de entidades.",
+  "title": "Recuerdos de la historia",
+  "description": "Recuerda lo que pasó, y lo que creen los personajes, mucho después de que la IA lo hubiera olvidado.",
   "option_axiom_living_memory_facts": "Memoria larga llevada por la IA",
   "option_axiom_living_memory_facts_loses": "Sin resumen de la historia ni notas sobre los personajes: lo antiguo vuelve peor (IA en línea, memoria en automático)."
 }

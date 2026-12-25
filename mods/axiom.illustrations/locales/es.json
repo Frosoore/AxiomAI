@@ -1,4 +1,4 @@
 {
-  "title": "Generador de Ilustraciones por IA",
-  "description": "Generación de imágenes de escena mediante las API de Stable Diffusion WebUI o ComfyUI."
+  "title": "Imágenes de la historia",
+  "description": "Dibuja las escenas con un programa de imágenes instalado en tu ordenador (Stable Diffusion o ComfyUI)."
 }

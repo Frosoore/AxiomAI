@@ -1,6 +1,6 @@
 {
-  "title": "ターンエンジン＆裁定システム",
-  "description": "シーケンシャルな LLM ナラティブパイプライン、裁定者（Arbitrator）の検証および修正ループ。",
+  "title": "語り手",
+  "description": "物語を語り、あなたの行動が何を変えるかを決めます。ゲームに欠かせません。",
   "option_axiom_turn_world": "AI に伝える世界の情報",
   "option_axiom_turn_world_loses": "場面から遠いもの（歴史、遠い勢力、脇役）を AI があまり知らなくなります。",
   "option_axiom_turn_history": "AI が読み返す過去のターン",

@@ -1,4 +1,4 @@
 {
-  "title": "LLM Drivers & AI Providers",
-  "description": "Inference drivers for Google Gemini, Ollama, and OpenAI-compatible endpoints."
+  "title": "Connections to the AIs",
+  "description": "Lets the game talk to the AI you choose, on your computer or online."
 }

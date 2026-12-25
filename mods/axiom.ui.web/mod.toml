@@ -2,8 +2,8 @@
 id = "axiom.ui.web"
 version = "1.0.0"
 axiom_api = 1
-name = "Interface Web SPA"
-description = "Serveur HTTP local et application Web monopage (Tabletop, Creator Studio, Gestionnaire de mods)."
+name = "Page web"
+description = "Jouer dans votre navigateur, sur cet ordinateur."
 author = "Vanilla"
 # Loaded in safe mode (recovery: interface + minimal chat, nothing else).
 safe_mode = true

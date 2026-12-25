@@ -90,7 +90,7 @@ $ axiom save-fork MyWorld.db <save_id> --turn 10     # alternate timeline
 $ axiom save-edit MyWorld.db <save_id> patch.toml    # in-place correction
 ```
 
-The editable `save_state.toml` format:
+The editable `save_state.toml` format (what a mod keeps for itself is not in it; an `.axiomsave` has everything):
 
 ```toml
 [save]

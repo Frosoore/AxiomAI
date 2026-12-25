@@ -59,7 +59,7 @@ def test_2_full_10_language_localization():
         assert lang_file.is_file(), f"Missing translation file: {lang_file}"
         name = manifest.localized_name(lang)
         desc = manifest.localized_description(lang)
-        assert name and len(name) > 2
+        assert name and len(name) >= 2
         assert desc and len(desc) > 5
 
 

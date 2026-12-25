@@ -1,6 +1,6 @@
 {
-  "title": "Motor de Turno y Arbitraje",
-  "description": "Canalización secuencial de narración LLM, validación por Arbitrator y bucle de corrección.",
+  "title": "El narrador",
+  "description": "Cuenta la historia y resuelve lo que cambia cada una de tus acciones. El juego no puede prescindir de él.",
   "option_axiom_turn_world": "Lo que la IA sabe del mundo",
   "option_axiom_turn_world_loses": "La IA conoce peor lo que está lejos de la escena: la historia, las potencias lejanas, los personajes secundarios.",
   "option_axiom_turn_history": "Turnos pasados que relee la IA",

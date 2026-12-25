@@ -2,8 +2,8 @@
 id = "axiom.ui.qt"
 version = "1.0.0"
 axiom_api = 1
-name = "Interface Bureau Qt"
-description = "Interface graphique native PySide6 (Tabletop, Creator Studio, Hub, Dialogues de réglages)."
+name = "Application de bureau"
+description = "Les fenêtres d'Axiom AI sur votre ordinateur : le jeu, le studio de création, les réglages."
 author = "Vanilla"
 # Loaded in safe mode (recovery: interface + minimal chat, nothing else).
 safe_mode = true

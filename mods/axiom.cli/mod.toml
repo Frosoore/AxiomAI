@@ -2,8 +2,8 @@
 id = "axiom.cli"
 version = "1.0.0"
 axiom_api = 1
-name = "Interface Terminal CLI"
-description = "Expérience de jeu textuelle interactive dans le terminal."
+name = "Mode texte (terminal)"
+description = "Jouer dans une fenêtre de terminal, au clavier seulement."
 author = "Vanilla"
 # Loaded in safe mode (recovery: interface + minimal chat, nothing else).
 safe_mode = true

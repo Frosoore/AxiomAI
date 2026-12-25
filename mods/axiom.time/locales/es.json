@@ -1,6 +1,6 @@
 {
-  "title": "Sistema Temporal y Cronista",
-  "description": "Gestión del calendario, estimación de tiempo de acciones, registro Timeline y simulación fuera de pantalla.",
+  "title": "Tiempo y calendario",
+  "description": "Pasan las horas y los días, ocurre lo previsto y el mundo vive lejos de ti.",
   "option_axiom_time_chronicler": "El mundo vive lejos del jugador",
   "option_axiom_time_chronicler_loses": "Ya no pasa nada donde no está el jugador, salvo los acontecimientos previstos."
 }

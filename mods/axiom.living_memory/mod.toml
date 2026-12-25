@@ -2,8 +2,8 @@
 id = "axiom.living_memory"
 version = "1.0.0"
 axiom_api = 1
-name = "Mémoire Vivante"
-description = "Distillation symbolique des faits, croyances et modèles mentaux des entités."
+name = "Souvenirs de l'histoire"
+description = "Retient ce qui s'est passé, et ce que croient les personnages, bien après que l'IA l'aurait oublié."
 author = "Vanilla"
 
 [dependencies]

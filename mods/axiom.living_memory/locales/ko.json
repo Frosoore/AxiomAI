@@ -1,6 +1,6 @@
 {
-  "title": "살아있는 기억",
-  "description": "개체 사실, 진화하는 신념 및 멘탈 모델의 상징적 증류.",
+  "title": "이야기의 기억",
+  "description": "AI가 잊어버린 뒤에도 있었던 일과 인물들의 믿음을 오래 기억합니다.",
   "option_axiom_living_memory_facts": "AI가 관리하는 장기 기억",
   "option_axiom_living_memory_facts_loses": "이야기 요약과 인물 메모가 없어져 오래된 사건이 덜 떠오릅니다(온라인 AI, 기억 자동)."
 }

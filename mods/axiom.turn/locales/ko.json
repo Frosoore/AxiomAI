@@ -1,6 +1,6 @@
 {
-  "title": "턴 엔진 및 중재 시스템",
-  "description": "순차적 LLM 서사 파이프라인, 중재자(Arbitrator) 검증 및 교정 루프.",
+  "title": "이야기꾼",
+  "description": "이야기를 들려주고 당신의 행동이 무엇을 바꾸는지 정합니다. 게임에 꼭 필요합니다.",
   "option_axiom_turn_world": "AI에게 알려주는 세계 정보",
   "option_axiom_turn_world_loses": "장면에서 먼 것(역사, 먼 세력, 조연)을 AI가 덜 알게 됩니다.",
   "option_axiom_turn_history": "AI가 다시 읽는 지난 턴",

@@ -2,8 +2,8 @@
 id = "core.stat_dynamics"
 version = "1.0.0"
 axiom_api = 1
-name = "Dynamique des Stats & Modificateurs"
-description = "Gère l'évolution temporelle, le repos, la saturation et le déclin des statistiques temporaires."
+name = "Chiffres qui évoluent avec le temps"
+description = "La santé revient avec le repos, un bonus temporaire s'efface."
 author = "Vanilla"
 
 [dependencies]

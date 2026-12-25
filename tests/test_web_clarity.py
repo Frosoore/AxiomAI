@@ -112,15 +112,18 @@ def test_memory_shows_the_story_so_far(monkeypatch):
     assert snapshot["story"] == "s1 up to 7" and "living" in snapshot
 
 
-def _js(names, expr):
-    """Run `expr` with these functions of app.js."""
+def _node(code):
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
-    parts = [re.search(rf"^function {n}\(.*?^}}\n", JS, re.S | re.M).group(0) for n in names]
-    code = "const STATE = {}, tr = (k, v) => JSON.stringify(v || k);\n" + "\n".join(parts)
-    code += f"\nconsole.log(JSON.stringify({expr}));"
     return json.loads(subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout)
+
+
+def _js(names, expr):
+    """Run `expr` with these functions of app.js."""
+    parts = [_function(n) for n in names]
+    code = "const STATE = {}, tr = (k, v) => JSON.stringify(v || k);\n" + "\n".join(parts)
+    return _node(code + f"\nconsole.log(JSON.stringify({expr}));")
 
 
 def test_numbers_are_shown_short():
@@ -218,3 +221,49 @@ def test_mods_are_listed_by_group(web_server):  # noqa: F811
     assert groups["axiom.inventory"] == "game" and groups["axiom.turn"] == "technical"
     for group in set(groups.values()):
         assert f"mods_group_{group}" in JS
+
+
+def _function(name: str) -> str:
+    found = re.search(rf"^function {name}\(.*?^}}", JS, re.S | re.M)
+    assert found, name
+    return found.group(0)
+
+
+def test_a_rule_is_told_as_a_sentence() -> None:
+    rule = {
+        "conditions": {"operator": "OR", "clauses": [
+            {"stat": "Health", "comparator": "<=", "value": 0},
+            {"operator": "AND", "clauses": [{"stat": "Air", "comparator": "==", "value": 0}, {"stat": "Cold", "comparator": ">", "value": 5}]},
+        ]},
+        "actions": [{"type": "trigger_event", "event": "Player_Death"}, {"type": "stat_change", "stat": "Luck", "delta": -2}],
+    }
+    signs = re.search(r"^const RULE_SIGNS = .*$", JS, re.M).group(0)
+    code = "\n".join([signs, *map(_function, ("conditionText", "effectText", "ruleSentence"))])
+    said = _node(f"const tr = k => k;\n{code}\nconsole.log(JSON.stringify(ruleSentence({json.dumps(rule)})))")
+    assert said == "web_cr_if Health ≤ 0 or (Air = 0 and Cold > 5), web_cr_then rule_player_dies, Luck −2"
+
+
+def test_the_back_button_closes_the_window_then_goes_home_without_leaving_the_page() -> None:
+    """A small browser: a stack of entries, a window that may be open, a screen."""
+    code = _function("setupBackButton") + """
+    let modal = false, screen = 'hub', onpop, onchange;
+    const STATE = {}, stack = [null]; let at = 0;
+    const history = { get state() { return stack[at]; }, pushState(s) { stack.length = ++at; stack.push(s); }, back() { at--; setTimeout(onpop); } };
+    const window = { addEventListener: (n, f) => { onpop = f; } };
+    const MutationObserver = class { constructor(f) { onchange = f; } observe() {} };
+    const document = {
+      querySelector: q => (modal || (q.includes('screen-view') && screen !== 'hub')) ? {} : null,
+      querySelectorAll: () => [{}], getElementById: () => ({ classList: { contains: () => false } }),
+    };
+    const leaveModal = async () => { modal = false; onchange(); }, goHome = async () => { screen = 'hub'; onchange(); };
+    const wait = () => new Promise(r => setTimeout(r, 5));
+    (async () => {
+      const seen = [], note = () => seen.push([modal, screen, at]);
+      setupBackButton();
+      screen = 'game'; onchange(); modal = true; onchange(); note();
+      history.back(); await wait(); note();
+      history.back(); await wait(); note();
+      modal = true; onchange(); modal = false; onchange(); await wait(); note();
+      console.log(JSON.stringify(seen));
+    })();"""
+    assert _node(code) == [[True, "game", 1], [False, "game", 1], [False, "hub", 0], [False, "hub", 0]]

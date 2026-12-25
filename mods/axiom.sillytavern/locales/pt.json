@@ -1,4 +1,4 @@
 {
-  "title": "Importador de cartões SillyTavern",
-  "description": "Importa cartões de personagens do SillyTavern (PNG e JSON) e converte-os em universos jogáveis do Axiom AI."
+  "title": "Personagens do SillyTavern",
+  "description": "Transforma uma ficha de personagem do SillyTavern em um universo jogável."
 }

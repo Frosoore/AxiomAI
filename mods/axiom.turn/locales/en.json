@@ -1,6 +1,6 @@
 {
-  "title": "Turn Engine & Arbitration",
-  "description": "Sequential LLM narration pipeline, Arbitrator validation, and correction loop.",
+  "title": "The narrator",
+  "description": "Tells the story and settles what each of your actions changes. The game cannot do without it.",
   "option_axiom_turn_world": "What the AI is told of the world",
   "option_axiom_turn_world_loses": "The AI knows less of what is far from the scene: history, distant powers, side characters.",
   "option_axiom_turn_history": "Past turns read again by the AI",

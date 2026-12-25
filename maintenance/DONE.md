@@ -1742,3 +1742,6 @@ la voit pas : le narrateur la fait revenir par son premier signe (une lettre, un
 Au plus une demande courte à l'IA toutes les six heures de jeu, une action par jour et par personnage, deux en attente ; pressée après
 trois tours, abandonnée après quinze. Suit retours et copies. Option « Amis et ennemis agissent dans votre dos », éteinte en Léger.
 La liste d'un champ `only_adds` garde maintenant les deux avis de la seconde lecture : le premier compte (règle dans le mod).
+
+**Noms des mods officiels** (2026-12-25). Dix-sept noms et descriptions réécrits pour un joueur, en 10 langues : « Inventaire Imbriqué
+Émergent » devient « Inventaire », « Mémoire Vectorielle (RAG) » devient « Recherche dans le passé ». Les identifiants ne changent pas.

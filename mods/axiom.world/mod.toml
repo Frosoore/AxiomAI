@@ -2,8 +2,8 @@
 id = "axiom.world"
 version = "1.0.0"
 axiom_api = 1
-name = "Modèle de Monde JDR"
-description = "Entités, statistiques, types d'entités, règles du RulesEngine et cartographie spatiale."
+name = "Personnages, lieux et règles"
+description = "Ce dont le monde est fait : qui y vit, où, avec quels chiffres et quelles règles."
 author = "Vanilla"
 
 [dependencies]

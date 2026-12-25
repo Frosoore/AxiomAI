@@ -2,8 +2,8 @@
 id = "axiom.sillytavern"
 version = "1.0.0"
 axiom_api = 1
-name = "Importateur de cartes SillyTavern"
-description = "Importe des cartes de personnages SillyTavern (.png ou .json) et les convertit en univers jouables."
+name = "Personnages SillyTavern"
+description = "Transforme une carte de personnage SillyTavern en univers jouable."
 author = "Vanilla"
 
 [dependencies]

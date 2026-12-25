@@ -1,4 +1,4 @@
 {
-  "title": "Генератор Иллюстраций ИИ",
-  "description": "Генерация изображений сцен по ходам через API Stable Diffusion WebUI или ComfyUI."
+  "title": "Картинки к истории",
+  "description": "Рисует сцены с помощью программы на вашем компьютере (Stable Diffusion или ComfyUI)."
 }

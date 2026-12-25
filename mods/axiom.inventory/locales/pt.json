@@ -1,6 +1,6 @@
 {
-  "title": "Inventário Aninhado Emergente",
-  "description": "Gestão da hierarquia de itens e recipientes aninhados (profundidade máx. 5) e snapshots de inventário.",
+  "title": "Inventário",
+  "description": "O que cada um carrega, até o fundo das bolsas e gavetas.",
   "option_axiom_inventory_world_objects": "Lista dos objetos do mundo",
   "option_axiom_inventory_world_objects_loses": "A IA inventa objetos com mais frequência, em vez de usar os do universo."
 }

@@ -2,8 +2,8 @@
 id = "axiom.inventory"
 version = "1.0.0"
 axiom_api = 1
-name = "Inventaire Imbriqué Émergent"
-description = "Gestion de l'arbre d'objets et conteneurs (profondeur max 5) et snapshots d'inventaire."
+name = "Inventaire"
+description = "Ce que chacun porte, jusqu'au fond des sacs et des tiroirs."
 author = "Vanilla"
 
 [dependencies]

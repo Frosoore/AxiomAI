@@ -1,6 +1,6 @@
 {
-  "title": "时间系统与编年史记",
-  "description": "日历管理、行动耗时预估、时间线日志及幕后世界演化模拟。",
+  "title": "时间与日历",
+  "description": "时光流逝，预定的事件会发生，世界在远离你的地方照常运转。",
   "option_axiom_time_chronicler": "世界在玩家之外运转",
   "option_axiom_time_chronicler_loses": "除计划事件外，玩家不在的地方不再发生任何事。"
 }
