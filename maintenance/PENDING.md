@@ -364,3 +364,7 @@ Moteur et réglages du bureau faits (`DONE.md`). Reste :
 - le créateur de mods IA déclare les options de ses mods, et propose une version modifiée d'un mod existant, à valider (compte 2) ;
 - en Léger, Myria demande encore 6 000 à 8 000 tokens par tour : trop pour une IA locale réglée sur 8 192 ;
 - le déplacement du joueur, que l'IA oublie de noter : seule la seconde lecture le rattrape.
+
+**Vus dans les parties de 40 tours** (2026-12-25), à reprendre : une clé « prise » puis « glissée dans la poche » au tour suivant compte
+pour deux ; un achat sans prix dit dans le récit ne coûte rien ; un départ de bateau « imminent » le reste pendant deux jours de jeu ;
+le texte envoyé à l'IA passe de 40 000 à 100 000 caractères en 40 tours (à remesurer avec le résumé corrigé).

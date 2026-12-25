@@ -180,3 +180,17 @@ def test_a_final_filter_may_ask_for_the_turn(play):
         assert play.session.regenerate_variant(1, [], "I act")
     finally:
         registry.purge_mod("test.filter")
+
+
+def test_what_time_does_by_itself_is_not_a_change_of_the_turn(play):
+    """A wound that heals by a hundredth every minute filled the list at every turn of a long game."""
+    changes = play("A blow.", [("player", "Health", -20)])
+    assert [(c["before"], c["after"]) for c in changes if c["kind"] == "stat" and c["stat"] == "Health"] == [("100", "80")]
+    assert not [c for c in play("The rain falls.") if c["kind"] == "stat"]
+
+
+def test_a_value_put_back_within_its_limits_is_shown_as_it_ends(play):
+    assert not [c for c in play("Rest.", [("player", "Health", 30)]) if c["kind"] == "stat"]
+    play("A blow.", [("player", "Health", -20)])
+    shown = [(c["before"], c["after"]) for c in play("Rest.", [("player", "Health", 60)]) if c["kind"] == "stat"]
+    assert shown == [("80", "100")]

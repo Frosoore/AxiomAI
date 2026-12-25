@@ -91,3 +91,33 @@ def test_the_narrator_reads_the_story_and_the_facts_older_than_the_conversation(
     assert lines[0].endswith("Once upon a time.")
     assert lines[1:] == ["Known fact: La corde est sous la dalle.", "Known fact: Ma sœur est Ann."]
     assert facts_about(db, save_id, 20, "la soeur", 5) == ["Ma sœur est Ann."]
+
+
+def test_a_long_passage_without_facts_is_read_again():
+    from mods.axiom.living_memory.factextract import extract_facts
+
+    asked = []
+
+    def complete(messages, **_kwargs):
+        asked.append(messages)
+        return LLMResponse(narrative_text='{"facts": []}' if len(asked) == 1 else '{"facts": [{"turn": 1, "statement": "He owes ten marks"}]}')
+
+    llm = SimpleNamespace(complete=complete)
+    assert [f.statement for f in extract_facts(llm, "A long scene. " * 200)] == ["He owes ten marks"]
+    assert "several scenes" in asked[1][-1]["content"]
+    asked.clear()
+    assert extract_facts(llm, "He nods.") == [] and len(asked) == 1
+
+
+def test_only_the_parts_that_are_too_long_are_summed_up():
+    from mods.axiom.living_memory.story import shorten
+
+    text = ("### 1. L'histoire\n\nElle part.\n\n### 2. Personnages\n\n" + "Maela tient la taverne et parle beaucoup.\n" * 80
+            + "\n### 3. Caché\n\nLa clé est sous la dalle.\n\n### 4. En suspens\n\n1. Rendre la clé.\n2. Revoir Brask.\n")
+    answers = ['{"lines": ["%s", "- Brask"]}' % ("Maela, tavernière, " * 20)]
+    llm = SimpleNamespace(complete=lambda *_a, **_k: LLMResponse(narrative_text=answers.pop()))
+    short = shorten(llm, text, "French")
+    assert "\n- Brask\n" in short and "parle beaucoup" not in short and not answers
+    assert all(kept in short for kept in ("Elle part.", "La clé est sous la dalle.", "1. Rendre la clé.\n2. Revoir Brask."))
+    for bad in ("no json", '{"lines": 3}', '{"lines": []}'):
+        assert shorten(SimpleNamespace(complete=lambda *_a, **_k: LLMResponse(narrative_text=bad)), text) == text.strip()

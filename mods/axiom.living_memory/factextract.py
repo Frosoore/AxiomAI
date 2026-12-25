@@ -37,7 +37,7 @@ Keep only what the story may need fifty turns later, when nobody remembers this 
 - deals, debts, appointments, threats, passwords, prices agreed, secrets and clues;
 - who a character is, what they know, want, did or feel towards someone;
 - something found, given, lost, broken, learned; a place discovered and how to reach it.
-A passage of gestures and small talk has none: fewer facts is better, none is fine.
+Gestures and small talk give none: fewer facts is better.
 
 Rules:
 - One fact = one self-contained sentence, understood alone: names instead of "he", "it" or "the woman", what was \
@@ -55,9 +55,16 @@ player lived through), "assistant" (something only narrated/hinted).
 - "statement": the fact as one clear sentence (this is the canonical form).
 
 Reply with ONLY a JSON object of the form:
-{"facts": [ {"turn": 1, "type": "...", "who": "...", "what": "...", "when": "...", \
+{"changed": "in one or two sentences, what this passage changed or taught", "facts": [ {"turn": 1, "type": "...", "who": "...", "what": "...", "when": "...", \
 "where": "...", "why": "...", "entities": ["..."], "statement": "..."} ]}
-If the passage contains no rememberable fact, reply {"facts": []}."""
+Fill in "changed" first, then the facts behind it. "facts" is [] only if "changed" is "nothing"."""
+
+# Models take the way out of the empty list, even for five full turns (7 passages of 16 with DeepSeek V4 Flash).
+_LONG = 1500  # characters
+_AGAIN = (
+    "You gave no fact, but this passage is several scenes long: people were met, things were learned, decided, given or "
+    "refused. Read it again and give the ones that matter most, in the same JSON form."
+)
 
 
 def _build_messages(
@@ -225,12 +232,12 @@ def extract_facts(
         return []
     messages = _build_messages(narrative_text, known_entities, when_hint, max_facts, player, language)
     try:
-        resp = llm.complete(
-            messages,
-            response_format="json",
-            temperature=0.2,
-            max_tokens=max_tokens,
-        )
+        for temperature in (0.2, 0.6):
+            resp = llm.complete(messages, response_format="json", temperature=temperature, max_tokens=max_tokens)
+            facts = _coerce_facts(_payload_to_items(resp), max_facts)
+            if facts or len(narrative_text) < _LONG:
+                break
+            messages = [*messages, {"role": "assistant", "content": '{"facts": []}'}, {"role": "user", "content": _AGAIN}]
     except Exception:
         # LLM unreachable / cancelled / provider error → no facts this turn.
         try:
@@ -241,8 +248,6 @@ def extract_facts(
         if raise_on_error:
             raise
         return []
-    items = _payload_to_items(resp)
-    facts = _coerce_facts(items, max_facts)
     if not facts:
         try:
             from axiom.logger import logger

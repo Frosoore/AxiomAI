@@ -61,8 +61,9 @@ of stats, exact IDs. A free text value (a mood) is written in the language of th
 
 _REQUEST = (
     "[DATA BLOCK] The story above is final. {draft}\n"
-    'First fill in "seen", from the story alone: "place", the exact ID of where the player stands at the last line '
-    '(now recorded: {place}); "objects", who took, gave, left or used up what; "money", paid or received, as done in the story and not only offered; "body", who '
+    'First fill in "seen", from the story alone: "stands", in a few words, where the player is at the last line; "place", '
+    'the ID for it: the one now recorded ({place}) only if they never left it or came back; if they went, slept or hid somewhere '
+    'that is not in the list (a boarding house, a shed, a ship), the closest or wider place of the list, else a new ID; "objects", who took, gave, left or used up what; "money", paid or received, as done in the story and not only offered; "body", who '
     'was hurt or healed (empty when nothing); {questions}"changed", the ones of "objects", "money", "body" that this story really '
     "changed: not what is offered, asked, refused, remembered or shown. Then the records of EVERYTHING said there: an entry in inventory_changes "
     "for each object, one in state_changes for the money, the place, the body. Give ONLY this JSON object: {shape}"
@@ -155,7 +156,7 @@ def build_check_prompt(ctx: Any, draft: dict[str, Any] | None) -> list[LLMMessag
     )
     asked = [(o["ask"][0], o["ask"][1]) for o in _options(ctx).values() if o.get("ask")]
     more = "".join(f'"{key}": "...", ' for key, _question in asked)
-    seen = f'"seen": {{"place": "...", "objects": "...", "money": "...", "body": "...", {more}"changed": []}}'
+    seen = f'"seen": {{"stands": "...", "place": "...", "objects": "...", "money": "...", "body": "...", {more}"changed": []}}'
     names = ctx.checked_fields if draft is not None else ["every field of the block described above"]
     shape = f"{{{seen}, {', '.join(names)}}}, each field as described in your instructions"
     return [

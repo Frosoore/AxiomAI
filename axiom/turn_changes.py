@@ -41,6 +41,22 @@ def _contributions() -> list[tuple[str, dict[str, Any]]]:
     return registry.get_slot_entries(SLOT) if registry is not None else []
 
 
+def _short(value: Any) -> str:
+    """A number as it is read on a card: 80.01416458 is 80."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return f"{round(number, 0 if abs(number) >= 10 else 2):g}" if abs(number) < 1e6 else str(value)
+
+
+def _close(one: Any, other: Any) -> bool:
+    try:
+        return abs(float(one) - float(other)) < 1
+    except (TypeError, ValueError):
+        return one == other
+
+
 def _last_turn(conn: sqlite3.Connection, save_id: str) -> int:
     return int(conn.execute(
         "SELECT COALESCE(MAX(turn_id), 0) FROM Event_Log WHERE save_id = ?;", (save_id,)).fetchone()[0])
@@ -96,7 +112,18 @@ def turn_changes(
                 state = after
             if eid == player_id and stat == "Location":
                 here.add(shown["after"])
-            if shown["before"] == shown["after"] or stat.startswith("__"):
+            if stat.startswith("__"):
+                continue
+            if payload.get("source") == "dynamics":  # time that passes, or a value put back within its limits
+                if _close(shown["before"], shown["after"]):
+                    continue
+                told = next((c for c in reversed(found) if (c["kind"], c.get("entity_id"), c.get("stat")) == ("stat", eid, stat)
+                             and c["counted"]), None)
+                if told:
+                    told["after"] = _short(shown["after"])
+                    continue
+            shown.update(before=_short(shown["before"]), after=_short(shown["after"]))
+            if shown["before"] == shown["after"]:
                 continue
         else:
             mod, entry = mods[row["event_type"]]
@@ -109,6 +136,7 @@ def turn_changes(
             if not shown:
                 continue
         found.append({"id": row["event_id"], **shown, "counted": counted, "can_change": turn_id == last})
+    found = [c for c in found if c["kind"] != "stat" or c["before"] != c["after"]]
     known = people_met(db_path, save_id, state, player_id)
     out = []
     for change in found:

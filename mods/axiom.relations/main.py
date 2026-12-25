@@ -31,7 +31,9 @@ INSTRUCTION = (
     "what this story really changes in how a character or a faction sees the player: a promise kept or broken, help, a gift, a "
     "theft, an insult, a lie found out, a life saved, tried or done. One entry each: entity_id of the one who judges (never the player), change = "
     "\"much_worse\", \"worse\", \"better\" or \"much_better\" (much_ only for what they will never forget), why = what the player did, "
-    "in a few words, in the language of the story. Politeness, an ordinary purchase, a mood, a fear of somebody else change nothing: []. "
+    "in a few words, in the language of the story. It must have cost or brought them something: most answers change nobody's mind, []. "
+    "Listening, asking, being polite or frank, agreeing to meet, taking what they hand over, buying, joking, being seen, their own "
+    "mood and what THEY tell or give the player change nothing. "
     "Never again a reason already in WHAT THEY THINK."
 )
 

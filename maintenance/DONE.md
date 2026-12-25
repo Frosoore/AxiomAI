@@ -1745,3 +1745,14 @@ La liste d'un champ `only_adds` garde maintenant les deux avis de la seconde lec
 
 **Noms des mods officiels** (2026-12-25). Dix-sept noms et descriptions réécrits pour un joueur, en 10 langues : « Inventaire Imbriqué
 Émergent » devient « Inventaire », « Mémoire Vectorielle (RAG) » devient « Recherche dans le passé ». Les identifiants ne changent pas.
+
+**Deux parties de 40 tours** (2026-12-25, Myria, DeepSeek V4 Flash, un joueur joué par une IA ; aucun mod en panne, aucun tour perdu).
+Bien : les relations et les actions hors champ reviennent au bon moment, un nom donné au tour 1 est retrouvé au tour 28. Corrigé :
+- Mémoire : 5 à 7 blocs de cinq tours sur 16 ne donnaient AUCUN fait (le modèle rendait une liste vide). L'IA dit d'abord ce que le
+  passage a changé, et relit un long passage resté vide : 16 sur 16.
+- « L'histoire jusqu'ici » était recopiée au lieu d'être résumée (17 700 caractères au tour 40, pour 7 000 demandés). Chaque partie
+  trop longue est résumée à part, sous forme de liste (`story.shorten`).
+- Un endroit absent de la carte (pension, entrepôt) laissait le joueur au lieu d'avant : 8 relectures sur 9 justes, 0 avant.
+- Écouter ou être poli gagnait l'amitié de chaque inconnu : 0 sur 18 essais, 6 avant.
+- Les comptes du tour montraient « Santé 80,01 -> 80,014 » à chaque tour : le temps qui passe n'y est plus, les nombres sont arrondis.
+- L'action hors champ s'écrivait parfois en anglais dans une partie en français.

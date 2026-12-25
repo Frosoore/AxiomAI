@@ -15,6 +15,7 @@ from axiom.epoch import get_session_epoch_manager
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
 from axiom.options import option_value
+from axiom.textfmt import guess_language
 
 OPTION = "axiom.relations:behind"
 #: In-game minutes: from the last reason to the act, between two acts of the same one, between two requests.
@@ -108,6 +109,9 @@ def build_prompt(turn_ctx: Any, who: str, opinion: dict[str, Any], act: dict[str
     if act:
         lines += ["WHAT THEY DID BEFORE:", *(f"- {text}" for text in [*act["before"], act["act"]])]
     lines += [f"The player, {player}, is now at: {place}.", f"END OF THE STORY SO FAR:\n…{turn_ctx.narrative_text.strip()[-1200:]}"]
+    language = guess_language(turn_ctx.narrative_text)
+    if language:
+        lines.append(f"(Write \"act\" and \"sign\" in {language}.)")
     return [{"role": "system", "content": _RULES}, {"role": "user", "content": "\n".join(lines)}]
 
 

@@ -38,7 +38,7 @@ class _MemoryLLM(LLMBackend):
                 actions.append({"action": "update", "observation_id": min(held),
                                 "statement": f"Hero keeps going, {ids[-1]}.", "source_fact_ids": ids[-1:]})
             answer = {"actions": actions}
-        elif '{"facts"' in system:
+        elif '"facts": [' in system:
             text = re.findall(r"Event \d+[^.]*\.", user)
             answer = {"facts": [{"type": "world", "who": "Hero", "statement": s, "entities": ["Hero"]} for s in text]}
         else:
