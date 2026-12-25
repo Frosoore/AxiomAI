@@ -193,6 +193,8 @@ PAGES: dict[str, tuple[str, ...]] = {
         "wallpaper",
         "basic_prompt",
         "negative_prompt",
+        "pages",
+        "search",
         "tab_options",
         "tab_memory",
         "memory_mode",
@@ -264,7 +266,10 @@ SETTINGS_TAB_PAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "tab_cloud", "use_cloud_ai", "cloud_provider", "cloud_key", "cloud_model",
         "browse_models", "gemini_fallback", "llm_rpm",
     )),
-    ("settings_params", ("tab_params", "llm_temp", "llm_top_p", "llm_min_p", "llm_dry")),
+    ("settings_params", (
+        "tab_params", "basic_prompt", "negative_prompt", "llm_temp", "llm_top_p", "llm_min_p", "llm_dry",
+        "chronicler", "rag_chunks", "timekeeper", "trim_sentences",
+    )),
     ("settings_personas", ("tab_personas",)),
     ("settings_image", (
         "tab_image", "image_enable", "image_backend", "image_url",
@@ -279,8 +284,7 @@ SETTINGS_TAB_PAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 SETTINGS_GENERAL_PAGE: tuple[str, tuple[str, ...]] = (
     "settings_general", (
-        "language", "chronicler", "font_size", "rag_chunks", "audio",
-        "timekeeper", "doc_tooltips", "trim_sentences", "wallpaper", "basic_prompt", "negative_prompt",
+        "language", "font_size", "audio", "doc_tooltips", "wallpaper", "search",
     ),
 )
 

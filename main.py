@@ -281,9 +281,20 @@ QPushButton[look="link"] {
 }
 QPushButton[look="link"]:hover { text-decoration: underline; }
 QPushButton[look="quiet"] { background: transparent; border: none; color: #a6adc8; padding: 2px 8px; }
+QPushButton[look="quiet"]:checked { background-color: #313244; color: #89b4fa; }
+QLabel[look="note"] { background-color: #3b3426; color: #f9e2af; border-radius: 8px; padding: 8px 12px; }
 QPushButton[look="quiet"]:hover { background-color: #313244; }
 QPushButton[look="small"] { padding: 4px 12px; font-size: 10pt; }
 QPushButton[look="way"] { text-align: left; padding: 5px 12px; }
+QListWidget[look="nav"], QListWidget[look="nav"]:focus { background: transparent; border: none; }
+QListWidget[look="rows"], QListWidget[look="rows"]:focus { background: transparent; border: none; }
+QListWidget[look="nav"]::item { padding: 8px 12px; border-radius: 8px; color: #a6adc8; }
+QListWidget[look="nav"]::item:disabled { color: #7f849c; padding: 14px 12px 4px 12px; }
+QListWidget[look="nav"]::item:hover:!selected:!disabled { color: #cdd6f4; }
+QListWidget[look="nav"]::item:selected { background-color: #313244; color: #89b4fa; }
+QListWidget[look="nav"]:focus::item:selected { border: 1px solid #f9e2af; }
+QPushButton[look="choice"] { text-align: left; padding: 10px 14px; border-radius: 10px; background-color: #11111b; }
+QPushButton[look="choice"]:checked { background-color: #232840; border: 1px solid #89b4fa; color: #89b4fa; }
 QLabel[look="value"] { color: #a6e3a1; }
 QLabel[look="place"] { font-size: 12pt; font-weight: 600; color: #f9e2af; }
 QFrame[look="line"] { background-color: #313244; max-height: 1px; min-height: 1px; border: none; }

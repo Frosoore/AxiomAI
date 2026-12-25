@@ -7,7 +7,7 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox,
+    QFrame,
     QComboBox,
     QHBoxLayout,
     QInputDialog,
@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
 from axiom.config import AppConfig
 from core.localization import tr
 from mods.axiom.options.main import MOD_ID
+from mods.axiom.ui.qt.ui.theme import look
+from mods.axiom.ui.qt.ui.widgets.switch import Switch
 
 
 class OptionsTab(QWidget):
@@ -38,7 +40,10 @@ class OptionsTab(QWidget):
         layout = QVBoxLayout(self)
         intro = QLabel(tr("options_intro"))
         intro.setWordWrap(True)
-        layout.addWidget(intro)
+        layout.setSpacing(12)
+        layout.addWidget(look(intro, "muted"))
+        self._cards = QHBoxLayout()
+        layout.addLayout(self._cards)
         row = QHBoxLayout()
         self._profiles = QComboBox()
         self._profiles.setToolTip(tr("options_intro"))
@@ -58,6 +63,8 @@ class OptionsTab(QWidget):
         layout.addWidget(self._changed)
         self._area = QScrollArea()
         self._area.setWidgetResizable(True)
+        self._area.setFrameShape(QFrame.Shape.NoFrame)
+        self._area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         layout.addWidget(self._area, 1)
 
     @staticmethod
@@ -92,6 +99,7 @@ class OptionsTab(QWidget):
             return
         table = service.table(self._config)
         self._profiles.clear()
+        self._show_cards(table)
         for name in table["profiles"]:
             self._profiles.addItem(tr(f"options_profile_{name}"), name)
         for name in table["own_profiles"]:
@@ -101,32 +109,62 @@ class OptionsTab(QWidget):
         self._changed.setVisible(table["changed"])
         page = QWidget()
         rows = QVBoxLayout(page)
+        rows.setContentsMargins(0, 0, 14, 0)
+        rows.setSpacing(10)
         for option in table["options"]:
             title = tr(option["title_key"], default=option["title"])
             row = QHBoxLayout()
-            label = QLabel(f"<b>{title}</b>")
-            label.setToolTip(option["mod_name"])
-            row.addWidget(label, 1)
+            row.setSpacing(14)
             field = self._field(option, title)
-            row.addWidget(field)
-            rows.addLayout(row)
             loses = tr(option["loses_key"], default=option["loses"])
             told = tr("options_without" if option["type"] == "bool" else "options_reduced", loses=loses) if loses else ""
             saves = ", ".join(tr(f"options_saves_{s}", default=s) for s in option["saves"])
             field.setToolTip(told or title)
-            about = QLabel(" ".join(t for t in (told, f"({saves})" if saves else "") if t))
-            about.setWordWrap(True)
+            words = QVBoxLayout()
+            words.setSpacing(2)
+            label = QLabel(title)
+            label.setToolTip(option["mod_name"])
+            about = look(QLabel(told), "muted")
             about.setTextFormat(Qt.PlainText)
-            rows.addWidget(about)
+            about.setWordWrap(True)
+            words.addWidget(label)
+            words.addWidget(about)
+            gain = look(QLabel(saves), "muted")
+            gain.setWordWrap(True)
+            gain.setFixedWidth(150)
+            gain.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            if option["type"] == "bool":
+                row.addWidget(field)
+                row.addLayout(words, 1)
+            else:
+                row.addLayout(words, 1)
+                row.addWidget(field)
+            row.addWidget(gain)
+            rows.addLayout(row)
+            rows.addWidget(look(QFrame(), "line"))
         rows.addStretch()
         self._area.setWidget(page)
+
+    def _show_cards(self, table: dict[str, Any]) -> None:
+        """The profiles side by side; those of the player are in the list below only."""
+        while self._cards.count():
+            old = self._cards.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for name in table["profiles"]:
+            card = look(QPushButton(f"{tr(f'options_profile_{name}')}\n{tr(f'options_profile_{name}_d')}"), "choice")
+            card.setCheckable(True)
+            card.setChecked(name == table["profile"])
+            card.setToolTip(tr("options_intro"))
+            card.clicked.connect(lambda _=False, name=name: self._do("set_profile", name))
+            self._cards.addWidget(card, 1)
 
     def _field(self, option: dict[str, Any], title: str) -> QWidget:
         def choose(value: Any) -> None:
             self._do("set_value", option["id"], value)
 
         if option["type"] == "bool":
-            field: QWidget = QCheckBox()
+            field: QWidget = Switch()
             field.setChecked(option["value"])
             field.clicked.connect(choose)
         elif option["type"] == "choice":

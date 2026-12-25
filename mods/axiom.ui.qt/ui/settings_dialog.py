@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
-    QGroupBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -39,8 +39,10 @@ from axiom.config import (
 )
 from core.localization import tr, SUPPORTED_LANGUAGES
 from .mod_widgets import ModTabs
+from .theme import look
 from .widgets.advanced_section import AdvancedSection
 from .widgets.persona_editor import PersonaEditorWidget
+from .widgets.side_nav import SideNav
 from workers.db_worker import DbWorker
 
 
@@ -97,6 +99,14 @@ def _create_slider_spin(
     return layout, slider, spin
 
 
+# The pages, in the list on the left.
+_PAGES = (
+    ("", ("general",)),
+    ("settings_ai", ("universal_llm", "cloud_llm", "options")),
+    ("settings_game", ("story", "personas", "living_memory", "illustrations")),
+)
+
+
 class SettingsDialog(QDialog):
     """LLM backend and application settings dialog.
 
@@ -126,7 +136,7 @@ class SettingsDialog(QDialog):
         self.setMinimumSize(720, 520)
         screen = self.screen()
         height = screen.availableGeometry().height() - 60 if screen else 620
-        self.resize(900, min(680, max(520, height)))
+        self.resize(1060, min(760, max(520, height)))
         self._config = config
         self._db_path = db_path
         self._can_browse_memory = can_browse_memory
@@ -155,7 +165,11 @@ class SettingsDialog(QDialog):
 
         # ---- 3. Universe Parameters tab (Core) ----
         self._univ_params_widget = QWidget()
-        univ_params_form = QFormLayout(self._univ_params_widget)
+        story_form = QFormLayout(self._univ_params_widget)
+        story_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        story_form.setVerticalSpacing(12)
+        self._advanced = AdvancedSection()
+        univ_params_form = self._advanced.form
 
         temp_layout, self._temp_slider, self._temp_spin = _create_slider_spin(
             min_val=0.0,
@@ -198,7 +212,7 @@ class SettingsDialog(QDialog):
 
         self._univ_params_info = QLabel(tr("univ_params_info"))
         self._univ_params_info.setWordWrap(True)
-        univ_params_form.addRow(self._univ_params_info)
+        story_form.addRow(self._univ_params_info)
 
         self._mod_tabs.add_own(self._univ_params_widget, tr("univ_params"))
         doc_tab(self._tabs, self._tabs.indexOf(self._univ_params_widget), "settings.tab_params")
@@ -208,19 +222,11 @@ class SettingsDialog(QDialog):
         self._mod_tabs.add_own(self._persona_editor, tr("persona_template").replace(":", ""))
         doc_tab(self._tabs, self._tabs.indexOf(self._persona_editor), "settings.tab_personas")
 
-        # ---- 7. Audio & Sound tab (Core) ----
-        self._audio_widget = QWidget()
-        audio_form = QFormLayout(self._audio_widget)
-        self._audio_cb = doc(QCheckBox(tr("enable_audio")), "settings.audio")
-        audio_form.addRow("", self._audio_cb)
-        self._mod_tabs.add_own(self._audio_widget, tr("tab_sound"), order=90)
-        doc_tab(self._tabs, self._tabs.indexOf(self._audio_widget), "settings.audio")
-
         # ---- 8. Display & UI tab (Core) ----
         self._ui_widget = QWidget()
-        ui_layout = QVBoxLayout(self._ui_widget)
-        self._general_group = QGroupBox(tr("tab_general"))
-        general_form = QFormLayout(self._general_group)
+        general_form = QFormLayout(self._ui_widget)
+        general_form.setVerticalSpacing(12)
+        self._audio_cb = doc(QCheckBox(tr("enable_audio")), "settings.audio")
 
         self._lang_combo = doc(QComboBox(), "settings.language")
         for code, name in SUPPORTED_LANGUAGES.items():
@@ -251,12 +257,12 @@ class SettingsDialog(QDialog):
 
         self._basic_prompt = doc(QTextEdit(), "settings.basic_prompt")
         self._basic_prompt.setAcceptRichText(False)
-        self._basic_prompt.setMaximumHeight(80)
+        self._basic_prompt.setFixedHeight(90)
         self._basic_prompt.setPlaceholderText(tr("basic_prompt_placeholder"))
 
         self._negative_prompt = doc(QTextEdit(), "settings.negative_prompt")
         self._negative_prompt.setAcceptRichText(False)
-        self._negative_prompt.setMaximumHeight(80)
+        self._negative_prompt.setFixedHeight(90)
         self._negative_prompt.setPlaceholderText(tr("negative_prompt_placeholder"))
 
         self._lang_label = QLabel(tr("language"))
@@ -271,17 +277,15 @@ class SettingsDialog(QDialog):
         general_form.addRow(self._font_size_label, self._font_size_spin)
         general_form.addRow("", self._doc_tooltips_cb)
         general_form.addRow(self._wallpaper_label, self._wallpaper_layout)
-        general_form.addRow(self._basic_prompt_label, self._basic_prompt)
-        general_form.addRow(self._negative_prompt_label, self._negative_prompt)
-        self._advanced = AdvancedSection()
+        general_form.addRow("", self._audio_cb)
+        story_form.insertRow(0, self._basic_prompt_label, self._basic_prompt)
+        story_form.insertRow(1, self._negative_prompt_label, self._negative_prompt)
+        story_form.addRow(self._advanced)
         self._advanced.form.addRow(self._chronicler_label, self._chronicler_spin)
         self._advanced.form.addRow(self._rag_chunks_label, self._rag_chunk_spin)
         self._advanced.form.addRow("", self._timekeeper_cb)
         self._advanced.form.addRow("", self._trim_sentences_cb)
-        general_form.addRow(self._advanced)
 
-        ui_layout.addWidget(self._general_group)
-        ui_layout.addStretch()
         self._mod_tabs.add_own(self._ui_widget, tr("tab_general"), order=90)
         doc_tab(self._tabs, self._tabs.indexOf(self._ui_widget), "settings.language")
 
@@ -289,14 +293,33 @@ class SettingsDialog(QDialog):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(self._tabs)
-        layout.addWidget(scroll)
+        # A page asks for its own height, not for that of the tallest one.
+        self._tabs.currentChanged.connect(lambda _i: scroll.verticalScrollBar().setValue(0))
+        self._nav = doc(SideNav(self._tabs, _PAGES, self._page_id), "settings.pages")
+        self._title_label = look(QLabel(tr("settings_title")), "title")
+        self._search = doc(QLineEdit(), "settings.search")
+        self._search.setPlaceholderText(tr("settings_search"))
+        self._search.setClearButtonEnabled(True)
+        self._search.setMaximumWidth(280)
+        self._search.textChanged.connect(self._nav.search)
+        head = QHBoxLayout()
+        head.addWidget(self._title_label)
+        head.addStretch()
+        head.addWidget(self._search, 1)
+        layout.addLayout(head)
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        body.addWidget(self._nav)
+        body.addWidget(scroll, 1)
+        layout.addLayout(body, 1)
 
         # ---- Buttons ----
         self._buttons = QDialogButtonBox(
             QDialogButtonBox.Save | QDialogButtonBox.Cancel | QDialogButtonBox.Help
         )
-        self._buttons.button(QDialogButtonBox.Save).setText(tr("save"))
+        look(self._buttons.button(QDialogButtonBox.Save), "primary").setText(tr("save"))
         self._buttons.button(QDialogButtonBox.Cancel).setText(tr("cancel"))
         help_btn = self._buttons.button(QDialogButtonBox.Help)
         help_btn.setText("?")
@@ -306,6 +329,10 @@ class SettingsDialog(QDialog):
         self._buttons.accepted.connect(self._on_save)
         self._buttons.rejected.connect(self.reject)
         layout.addWidget(self._buttons)
+
+    def _page_id(self, page: QWidget) -> str:
+        own = {self._univ_params_widget: "story", self._persona_editor: "personas", self._ui_widget: "general"}
+        return own.get(page) or getattr(page, "tab_id", "") or f"mod-{id(page)}"
 
     def _prepare_mod_tab(self, tab: QWidget) -> None:
         """Give a contributed tab what it may ask for (every method and signal is optional):
@@ -346,6 +373,7 @@ class SettingsDialog(QDialog):
             self._config = config
 
         self._mod_tabs.sync(self._config)
+        self._nav.sync()
 
     def mod_tab(self, tab_id: str) -> QWidget | None:
         """The contributed tab ``tab_id`` (None when its mod is off)."""
@@ -372,19 +400,12 @@ class SettingsDialog(QDialog):
         if idx >= 0:
             self._tabs.setTabText(idx, tr("persona_template").replace(":", ""))
 
-        # Core: Audio & Sound
-        if hasattr(self, "_audio_widget"):
-            idx = self._tabs.indexOf(self._audio_widget)
-            if idx >= 0:
-                self._tabs.setTabText(idx, tr("tab_sound"))
-            self._audio_cb.setText(tr("enable_audio"))
-
         # Core: Display & UI
         if hasattr(self, "_ui_widget"):
             idx = self._tabs.indexOf(self._ui_widget)
             if idx >= 0:
                 self._tabs.setTabText(idx, tr("tab_general"))
-            self._general_group.setTitle(tr("tab_general"))
+            self._audio_cb.setText(tr("enable_audio"))
             self._lang_label.setText(tr("language"))
             self._advanced.retranslate()
             self._chronicler_label.setText(tr("chronicler_minutes_label"))
@@ -404,6 +425,10 @@ class SettingsDialog(QDialog):
         # Sub-widgets
         if hasattr(self._persona_editor, "retranslate_ui"):
             self._persona_editor.retranslate_ui()
+
+        self._title_label.setText(tr("settings_title"))
+        self._search.setPlaceholderText(tr("settings_search"))
+        self._nav.sync()
 
         # Buttons
         self._buttons.button(QDialogButtonBox.Save).setText(tr("save"))

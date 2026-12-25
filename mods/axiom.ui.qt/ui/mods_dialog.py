@@ -14,8 +14,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, QUrl, Slot
-from PySide6.QtGui import QDesktopServices, QFont, QIcon
+from PySide6.QtCore import QModelIndex, Qt, QUrl, Slot
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QFileDialog,
     QDialog,
@@ -29,7 +29,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -48,7 +47,10 @@ from axiom.kernel.loader import (
     set_user_mod_order,
 )
 from axiom.kernel.manifest import ModManifest
+from axiom.mod_groups import GROUPS, mod_group
+from .theme import look
 from .widgets.advanced_section import AdvancedSection
+from .widgets.mod_row import ABOUT, HEADING, ON, SIDE, ModRow
 from core.localization import tr
 
 
@@ -108,52 +110,43 @@ class ModsDialog(QDialog):
 
         # Header area: Title & Search bar
         header_layout = QHBoxLayout()
-        title_label = QLabel(tr("mods_manager_title"))
-        title_font = QFont()
-        title_font.setPointSize(14)
-        title_font.setBold(True)
-        title_label.setFont(title_font)
-        header_layout.addWidget(title_label)
-
+        header_layout.addWidget(look(QLabel(tr("mods_group_title")), "title"))
         header_layout.addStretch()
-
         self._search_input = QLineEdit()
         self._search_input.setPlaceholderText(tr("mods_search_placeholder"))
         self._search_input.setClearButtonEnabled(True)
-        self._search_input.setFixedWidth(280)
+        self._search_input.setFixedWidth(230)
         self._search_input.textChanged.connect(self._apply_filter)
         header_layout.addWidget(self._search_input)
-
-        layout.addLayout(header_layout)
 
         # Filter buttons bar (All / Enabled / Disabled)
         filter_bar = QHBoxLayout()
         filter_bar.setSpacing(8)
+        header_layout.insertLayout(1, filter_bar)
 
-        self._btn_filter_all = QPushButton(tr("mods_filter_all", count=0))
+        self._btn_filter_all = look(QPushButton(tr("mods_filter_all", count=0)), "quiet")
         self._btn_filter_all.setCheckable(True)
         self._btn_filter_all.setChecked(True)
         self._btn_filter_all.clicked.connect(lambda: self._set_filter_mode("all"))
         filter_bar.addWidget(self._btn_filter_all)
 
-        self._btn_filter_enabled = QPushButton(tr("mods_filter_enabled", count=0))
+        self._btn_filter_enabled = look(QPushButton(tr("mods_filter_enabled", count=0)), "quiet")
         self._btn_filter_enabled.setCheckable(True)
         self._btn_filter_enabled.clicked.connect(lambda: self._set_filter_mode("enabled"))
         filter_bar.addWidget(self._btn_filter_enabled)
 
-        self._btn_filter_disabled = QPushButton(tr("mods_filter_disabled", count=0))
+        self._btn_filter_disabled = look(QPushButton(tr("mods_filter_disabled", count=0)), "quiet")
         self._btn_filter_disabled.setCheckable(True)
         self._btn_filter_disabled.clicked.connect(lambda: self._set_filter_mode("disabled"))
         filter_bar.addWidget(self._btn_filter_disabled)
 
-        filter_bar.addStretch()
-        self._create_btn = QPushButton(f"✨ {tr('mod_creator_button')}")
+        self._create_btn = QPushButton(tr("mod_creator_button"))
         self._create_btn.clicked.connect(self._open_mod_creator)
-        filter_bar.addWidget(self._create_btn)
+        header_layout.addWidget(self._create_btn)
         self._install_btn = QPushButton(tr("mods_install_file"))
         self._install_btn.clicked.connect(self._install_file)
-        filter_bar.addWidget(self._install_btn)
-        layout.addLayout(filter_bar)
+        header_layout.addWidget(self._install_btn)
+        layout.addLayout(header_layout)
         self._filter_mode = "all"
 
         # Safe mode banner (shown only in --safe-mode)
@@ -179,20 +172,30 @@ class ModsDialog(QDialog):
         splitter = QSplitter(Qt.Horizontal)
 
         # Left: List of mods + Priority controls (DOC §8)
-        left_widget = QWidget()
+        left_widget = look(QFrame(), "card")
         left_layout = QVBoxLayout(left_widget)
-        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setContentsMargins(10, 10, 10, 10)
         left_layout.setSpacing(6)
 
         self._mod_list = QListWidget()
         self._mod_list.setSelectionMode(QListWidget.SingleSelection)
         self._mod_list.currentItemChanged.connect(self._on_mod_selected)
-        left_layout.addWidget(self._mod_list)
+        self._mod_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._mod_list.setVerticalScrollMode(QListWidget.ScrollPerPixel)
+        look(self._mod_list, "rows")
+        rows = ModRow(self._mod_list)
+        rows.switched.connect(self._switch_row)
+        self._mod_list.setItemDelegate(rows)
+        left_layout.addWidget(self._mod_list, 1)
+        self._technical_btn = look(QPushButton(), "link")
+        self._technical_btn.setCheckable(True)
+        self._technical_btn.toggled.connect(self._apply_filter)
+        left_layout.addWidget(self._technical_btn, 0, Qt.AlignLeft)
 
-        order_bar = QHBoxLayout()
+        self._order_bar = order_bar = QHBoxLayout()
         order_bar.setSpacing(6)
         order_lbl = QLabel(f"{tr('mods_priority_label')}:")
-        order_lbl.setStyleSheet("color: #a6adc8; font-size: 11px;")
+        look(order_lbl, "muted")
         order_lbl.setToolTip(tr("mods_priority_hint"))
         order_bar.addWidget(order_lbl)
 
@@ -206,47 +209,40 @@ class ModsDialog(QDialog):
         self._btn_move_down.clicked.connect(lambda: self._move_selected_mod(1))
         order_bar.addWidget(self._btn_move_down)
 
-        self._btn_reset_order = QPushButton(f"↺ {tr('mods_priority_reset')}")
+        self._btn_reset_order = look(QPushButton(tr("mods_priority_reset")), "link")
         self._btn_reset_order.clicked.connect(self._reset_mod_order)
-        order_bar.addWidget(self._btn_reset_order)
-
         order_bar.addStretch()
-        order = AdvancedSection()
-        order.form.addRow(order_bar)
-        left_layout.addWidget(order)
 
         splitter.addWidget(left_widget)
-        splitter.setStretchFactor(0, 4)
+        splitter.setStretchFactor(0, 6)
 
         # Right: Detail scroll area
         self._scroll_area = QScrollArea()
         self._scroll_area.setWidgetResizable(True)
         self._scroll_area.setFrameShape(QFrame.NoFrame)
+        self._scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
-        self._detail_container = QWidget()
+        self._detail_container = look(QFrame(), "card")
         self._detail_layout = QVBoxLayout(self._detail_container)
-        self._detail_layout.setContentsMargins(12, 4, 12, 12)
+        self._detail_layout.setContentsMargins(18, 16, 18, 16)
         self._detail_layout.setSpacing(14)
 
         self._setup_detail_view()
         self._scroll_area.setWidget(self._detail_container)
 
         splitter.addWidget(self._scroll_area)
-        splitter.setStretchFactor(1, 6)
+        splitter.setStretchFactor(1, 4)
+        splitter.setHandleWidth(12)
+        splitter.setSizes([680, 440])
 
         layout.addWidget(splitter, 1)
 
         # Bottom Bar: Summary, open folder button, close button
         bottom_layout = QHBoxLayout()
-        self._summary_label = QLabel()
-        self._summary_label.setStyleSheet("color: #888888; font-size: 11px;")
-        bottom_layout.addWidget(self._summary_label)
-
-        bottom_layout.addStretch()
-
-        open_folder_btn = QPushButton(f"📁 {tr('mods_open_folder')}")
+        open_folder_btn = look(QPushButton(tr("mods_open_folder")), "link")
         open_folder_btn.clicked.connect(self._open_mods_folder)
         bottom_layout.addWidget(open_folder_btn)
+        bottom_layout.addStretch()
 
         btn_box = QDialogButtonBox(QDialogButtonBox.Close)
         btn_box.rejected.connect(self.accept)
@@ -259,7 +255,7 @@ class ModsDialog(QDialog):
         # Empty placeholder
         self._empty_label = QLabel(tr("mods_select_hint"))
         self._empty_label.setAlignment(Qt.AlignCenter)
-        self._empty_label.setStyleSheet("color: #777777; font-size: 13px; padding: 40px;")
+        look(self._empty_label, "muted").setWordWrap(True)
         self._detail_layout.addWidget(self._empty_label)
 
         # Content widget
@@ -268,101 +264,52 @@ class ModsDialog(QDialog):
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(12)
 
-        # Header: Name + Toggle button
-        header_row = QHBoxLayout()
-        self._title_lbl = QLabel()
-        name_font = QFont()
-        name_font.setPointSize(14)
-        name_font.setBold(True)
-        self._title_lbl.setFont(name_font)
-        header_row.addWidget(self._title_lbl, 1)
-
-        self._toggle_btn = QPushButton()
-        self._toggle_btn.setMinimumWidth(170)
+        self._title_lbl = look(QLabel(), "name")
+        self._title_lbl.setWordWrap(True)
+        content_layout.addWidget(self._title_lbl)
+        self._badge_status = look(QLabel(), "muted")
+        self._badge_status.setWordWrap(True)
+        content_layout.addWidget(self._badge_status)
+        self._desc_lbl = QLabel()
+        self._desc_lbl.setTextFormat(Qt.PlainText)
+        self._desc_lbl.setWordWrap(True)
+        content_layout.addWidget(self._desc_lbl)
+        self._notice_lbl = look(QLabel(), "note")
+        self._notice_lbl.setWordWrap(True)
+        self._notice_lbl.hide()
+        content_layout.addWidget(self._notice_lbl)
+        self._toggle_btn = look(QPushButton(), "primary")
         self._toggle_btn.clicked.connect(self._toggle_current_mod)
-        self._remove_btn = QPushButton(tr("mods_remove"))
+        content_layout.addWidget(self._toggle_btn)
+        self._remove_btn = look(QPushButton(tr("mods_remove")), "danger")
         self._remove_btn.clicked.connect(self._remove_current_mod)
-        header_row.addWidget(self._remove_btn)
-        header_row.addWidget(self._toggle_btn)
-        content_layout.addLayout(header_row)
+        content_layout.addWidget(self._remove_btn)
 
         # What a mod author or a troubleshooter needs, folded for everyone else.
-        details = AdvancedSection(title_key="technical_details")
+        details = AdvancedSection(title_key="mods_details")
         tech = QWidget()
         tech_layout = QVBoxLayout(tech)
         tech_layout.setContentsMargins(0, 0, 0, 0)
         details.form.addRow(tech)
 
-        # Badges row (ID, Version, Status, API, Category)
-        self._badges_row = QHBoxLayout()
-        self._badges_row.setSpacing(8)
-
+        details.content.setMinimumWidth(0)
         self._badge_id = QLabel()
-        self._badge_id.setStyleSheet("background: #2b2b3d; padding: 3px 8px; border-radius: 4px; font-family: monospace;")
-        self._badges_row.addWidget(self._badge_id)
-
-        self._badge_version = QLabel()
-        self._badge_version.setStyleSheet("background: #2b2b3d; padding: 3px 8px; border-radius: 4px;")
-        self._badges_row.addWidget(self._badge_version)
-
-        self._badge_status = QLabel()
-        status_row = QHBoxLayout()
-        status_row.addWidget(self._badge_status)
-        status_row.addStretch()
-        content_layout.addLayout(status_row)
-
-        self._badge_category = QLabel()
-        self._badge_category.setStyleSheet("background: #3b3b5c; padding: 3px 8px; border-radius: 4px; font-weight: bold;")
-        self._badges_row.addWidget(self._badge_category)
-
-        self._badges_row.addStretch()
-        tech_layout.addLayout(self._badges_row)
-
-        self._notice_lbl = QLabel()
-        self._notice_lbl.setWordWrap(True)
-        self._notice_lbl.setStyleSheet("background: #45475a; color: #f9e2af; padding: 8px 12px; border-radius: 6px; font-weight: bold;")
-        self._notice_lbl.hide()
-        content_layout.addWidget(self._notice_lbl)
-
-        # Description box
-        desc_box = QFrame()
-        desc_box.setFrameShape(QFrame.StyledPanel)
-        desc_box.setStyleSheet("background: rgba(255, 255, 255, 0.03); border-radius: 6px; padding: 10px;")
-        desc_layout = QVBoxLayout(desc_box)
-        desc_title = QLabel(f"📝 {tr('description')}")
-        desc_title.setStyleSheet("font-weight: bold; color: #a6adc8;")
-        desc_layout.addWidget(desc_title)
-        self._desc_lbl = QLabel()
-        self._desc_lbl.setWordWrap(True)
-        desc_layout.addWidget(self._desc_lbl)
-        content_layout.addWidget(desc_box)
+        self._badge_id.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self._badge_id.setWordWrap(True)
+        tech_layout.addWidget(self._badge_id)
+        tech_layout.addLayout(self._order_bar)
+        tech_layout.addWidget(self._btn_reset_order, 0, Qt.AlignLeft)
 
         # "What This Mod Modifies" (Ce que ce mod modifie)
-        changes_box = QFrame()
-        changes_box.setFrameShape(QFrame.StyledPanel)
-        changes_box.setStyleSheet("background: rgba(255, 255, 255, 0.03); border-radius: 6px; padding: 10px;")
-        changes_layout = QVBoxLayout(changes_box)
-
-        changes_title = QLabel(f"⚡ {tr('mods_changes_title')}")
-        changes_title.setStyleSheet("font-weight: bold; color: #89b4fa;")
-        changes_layout.addWidget(changes_title)
-
         self._changes_lbl = QLabel()
         self._changes_lbl.setWordWrap(True)
         self._changes_lbl.setTextFormat(Qt.RichText)
-        changes_layout.addWidget(self._changes_lbl)
-        tech_layout.addWidget(changes_box)
+        tech_layout.addWidget(self._changes_lbl)
 
         # Location and author metadata box
-        meta_box = QFrame()
-        meta_box.setFrameShape(QFrame.StyledPanel)
-        meta_box.setStyleSheet("background: rgba(255, 255, 255, 0.02); border-radius: 6px; padding: 8px;")
-        meta_layout = QVBoxLayout(meta_box)
-        self._meta_lbl = QLabel()
+        self._meta_lbl = look(QLabel(), "muted")
         self._meta_lbl.setWordWrap(True)
-        self._meta_lbl.setStyleSheet("color: #7f849c; font-size: 11px;")
-        meta_layout.addWidget(self._meta_lbl)
-        tech_layout.addWidget(meta_box)
+        tech_layout.addWidget(self._meta_lbl)
         content_layout.addWidget(details)
 
         content_layout.addStretch()
@@ -378,6 +325,15 @@ class ModsDialog(QDialog):
             self._installed_mods,
             key=lambda pair: (rank.get(pair[0].id, fallback), pair[0].id),
         )
+
+    def _group_at(self, row: int) -> str:
+        item = self._mod_list.item(row)
+        return mod_group(*item.data(Qt.UserRole)) if item is not None and not item.isHidden() else ""
+
+    def _neighbour(self, delta: int) -> int:
+        """The row to swap with: the next one of the same group, -1 when there is none."""
+        row = self._mod_list.currentRow()
+        return row + delta if row >= 0 and self._group_at(row) == self._group_at(row + delta) else -1
 
     def _load_mods(self) -> None:
         """Scan disk and populate the list widget."""
@@ -402,17 +358,15 @@ class ModsDialog(QDialog):
         self._conflicts_banner.show()
 
     def _update_priority_buttons(self) -> None:
-        row = self._mod_list.currentRow()
-        count = self._mod_list.count()
-        self._btn_move_up.setEnabled(row > 0)
-        self._btn_move_down.setEnabled(0 <= row < count - 1)
+        self._btn_move_up.setEnabled(self._neighbour(-1) >= 0)
+        self._btn_move_down.setEnabled(self._neighbour(1) >= 0)
         self._btn_reset_order.setEnabled(bool(get_user_mod_order(self._cfg)))
 
     def _move_selected_mod(self, delta: int) -> None:
         """Move the currently selected mod up (-1) or down (+1) in user load priority."""
         row = self._mod_list.currentRow()
-        target_row = row + delta
-        if row < 0 or target_row < 0 or target_row >= self._mod_list.count():
+        target_row = self._neighbour(delta)
+        if row < 0 or target_row < 0:
             return
         cur_item = self._mod_list.item(row)
         nbr_item = self._mod_list.item(target_row)
@@ -437,7 +391,7 @@ class ModsDialog(QDialog):
         self._apply_filter()
 
     def _apply_filter(self) -> None:
-        """Filter the mod list by search query and enabled/disabled state."""
+        """Fill the list: group by group, what the search and the state ask for."""
         query = self._search_input.text().strip().lower()
         selected_id = self._current_manifest.id if self._current_manifest else None
 
@@ -458,7 +412,13 @@ class ModsDialog(QDialog):
 
         has_custom_order = bool(get_user_mod_order(self._cfg))
 
-        for idx, (manifest, path) in enumerate(ordered_mods, start=1):
+        places = {manifest.id: n for n, (manifest, _path) in enumerate(ordered_mods, start=1)}
+        ordered_mods.sort(key=lambda pair: GROUPS.index(mod_group(*pair)))  # stable: the order stays inside a group
+        # Folded unless asked for, searched for, or the one selected (just switched, just installed).
+        unfolded = self._technical_btn.isChecked() or bool(query)
+        technical = 0
+        shown_group = ""
+        for manifest, path in ordered_mods:
             enabled = (
                 is_mod_enabled_in_config(manifest.id, self._cfg, manifest)
                 if is_safe_mode()
@@ -496,30 +456,37 @@ class ModsDialog(QDialog):
             if self._filter_mode == "disabled" and effectively_on:
                 continue
 
-            status_symbol = "✔" if effectively_on else "✖"
-            prio_prefix = f"#{idx} " if has_custom_order else ""
-            item_text = f"{prio_prefix}{status_symbol} {mod_title}\n      {cat_icon} {cat_label}"
-            item = QListWidgetItem(item_text)
+            group = mod_group(manifest, path)
+            item = QListWidgetItem(mod_title)
             item.setData(Qt.UserRole, (manifest, path))
-
-            if effectively_on:
-                item.setForeground(Qt.white)
-            else:
-                item.setForeground(Qt.gray)
-
+            item.setData(ON, effectively_on)
+            item.setData(ABOUT, mod_desc.strip().split("\n")[0])
+            side = {"next_launch_on": tr("mods_next_launch"), "next_launch_off": tr("mods_next_launch"),
+                    "not_loaded": tr("mods_status_not_loaded")}.get(state, "")
+            if not side and has_custom_order:
+                side = f"#{places[manifest.id]}"
+            item.setData(SIDE, side)
+            state_word = tr("mods_status_enabled" if effectively_on else "mods_status_disabled")
+            item.setData(Qt.AccessibleTextRole, f"{mod_title}, {state_word}")
+            item.setToolTip(mod_desc)
             self._mod_list.addItem(item)
+            if group == "technical":
+                technical += 1
+                item.setHidden(not unfolded and manifest.id != selected_id)
+            if group != shown_group and not item.isHidden():
+                shown_group = group
+                item.setData(HEADING, tr(f"mods_group_{group}"))
             if selected_id and manifest.id == selected_id:
                 item_to_reselect = item
+
+        arrow = "▾" if unfolded else "▸"
+        self._technical_btn.setText(f"{arrow} {tr('mods_group_technical')} ({technical})")
+        self._technical_btn.setVisible(technical > 0 and not query)
 
         # Update filter button counts
         self._btn_filter_all.setText(tr("mods_filter_all", count=total))
         self._btn_filter_enabled.setText(tr("mods_filter_enabled", count=enabled_count))
         self._btn_filter_disabled.setText(tr("mods_filter_disabled", count=disabled_count))
-
-        self._summary_label.setText(
-            f"{total} mod(s) • {enabled_count} {tr('mods_status_enabled').lower()} • "
-            f"{disabled_count} {tr('mods_status_disabled').lower()}"
-        )
 
         if item_to_reselect:
             self._mod_list.setCurrentItem(item_to_reselect)
@@ -624,6 +591,11 @@ class ModsDialog(QDialog):
         self._btn_filter_disabled.setChecked(mode == "disabled")
         self._apply_filter()
 
+    @Slot(QModelIndex)
+    def _switch_row(self, index: QModelIndex) -> None:
+        self._mod_list.setCurrentRow(index.row())
+        self._toggle_current_mod()
+
     @Slot(QListWidgetItem, QListWidgetItem)
     def _on_mod_selected(self, current: QListWidgetItem | None, previous: QListWidgetItem | None) -> None:
         if not current:
@@ -690,7 +662,7 @@ class ModsDialog(QDialog):
         mod_desc = manifest.localized_description()
 
         # Title
-        self._title_lbl.setText(f"{cat_icon} {mod_title}")
+        self._title_lbl.setText(mod_title)
 
         state, reason = self._status_for(manifest.id, enabled, active)
         currently_on = enabled if is_safe_mode() else (
@@ -703,40 +675,29 @@ class ModsDialog(QDialog):
         # Toggle button
         if currently_on:
             self._toggle_btn.setText(tr("mods_btn_disable"))
-            self._toggle_btn.setStyleSheet("background: #f38ba8; color: #11111b; font-weight: bold; border-radius: 4px; padding: 6px;")
         else:
             self._toggle_btn.setText(tr("mods_btn_enable"))
-            self._toggle_btn.setStyleSheet("background: #a6e3a1; color: #11111b; font-weight: bold; border-radius: 4px; padding: 6px;")
+        look(self._toggle_btn, "" if currently_on else "primary")
 
         # Badges
         self._badge_id.setText(f"ID: {manifest.id}")
-        self._badge_version.setText(f"v{manifest.version}")
-        self._badge_category.setText(f"{cat_icon} {cat_label}")
-        badge_styles = {
-            "active": ("#1e3a2f", "#a6e3a1"),
-            "next_launch_on": ("#2b3d35", "#a6e3a1"),
-            "next_launch_off": ("#453823", "#f9e2af"),
-            "not_loaded": ("#45282d", "#f9e2af"),
-            "disabled": ("#3b282d", "#f38ba8"),
-        }
         if state == "active":
             text, notice = f"● {tr('mods_status_enabled')}", ""
         elif state == "next_launch_on":
             text = f"● {tr('mods_status_enabled')} ({tr('mods_next_launch')})"
-            notice = f"ℹ️ {tr('mods_enable_restart_notice')}"
+            notice = f"{tr('mods_enable_restart_notice')}"
         elif state == "next_launch_off":
             text = f"○ {tr('mods_status_disabled')} ({tr('mods_next_launch')})"
-            notice = f"⚠️ {tr('mods_restart_required_notice')}"
+            notice = f"{tr('mods_restart_required_notice')}"
         elif state == "not_loaded":
             text = f"✕ {tr('mods_status_not_loaded')}"
-            notice = f"⚠️ {tr('mods_not_loaded_notice', reason=reason)}"
+            notice = f"{tr('mods_not_loaded_notice', reason=reason)}"
         else:
             text, notice = f"○ {tr('mods_status_disabled')}", ""
-        bg, fg = badge_styles[state]
-        self._badge_status.setText(text)
-        self._badge_status.setStyleSheet(
-            f"background: {bg}; color: {fg}; padding: 3px 8px; border-radius: 4px; font-weight: bold;"
-        )
+        origin = manifest.author if is_removable(path) and manifest.author else ""
+        if not is_removable(path):
+            origin = tr("mods_shipped")
+        self._badge_status.setText(" · ".join(x for x in (text, f"Version {manifest.version}", origin) if x))
         self._notice_lbl.setText(notice)
         self._notice_lbl.setVisible(bool(notice))
 

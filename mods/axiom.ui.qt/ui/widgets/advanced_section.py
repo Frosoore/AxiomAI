@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QFormLayout, QPushButton, QVBoxLayout, QWidget
 
 from core.localization import tr
 from ..help_bridge import doc
+from ..theme import look
 
 
 class AdvancedSection(QWidget):
@@ -16,7 +17,7 @@ class AdvancedSection(QWidget):
         self._title_key = title_key
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.toggle = doc(QPushButton(), "settings.advanced")
+        self.toggle = look(doc(QPushButton(), "settings.advanced"), "link")
         self.toggle.setCheckable(True)
         self.content = QWidget()
         self.form = QFormLayout(self.content)
