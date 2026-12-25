@@ -3129,7 +3129,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 result = creator.change_mod(changed, prompt) if changed else creator.generate_mod(prompt)
                 self.send_json(_generated_mod_json(result))
             except Exception as exc:
-                self.send_error_json(500, f"Mod generation failed: {exc}")
+                self.send_error_json(500, str(exc))
 
         elif path == "/api/mods/fix":
             problem = str(payload.get("problem") or "").strip()
@@ -3145,7 +3145,7 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             try:
                 self.send_json(_generated_mod_json(creator.fix_mod(staged, problem)))
             except Exception as exc:
-                self.send_error_json(500, f"Mod generation failed: {exc}")
+                self.send_error_json(500, str(exc))
 
         elif path == "/api/mods/apply":
             if not str(payload.get("staged_dir") or "").strip():
