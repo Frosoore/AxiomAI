@@ -455,7 +455,7 @@ def test_lot6_world_delta_zero_and_plot_armor_clamp(tmp_path: Path):
                 },
             ),
         ])
-        hero = ScriptedLLMBackend([ScriptedTurnResponse(narrative_chunks=["I follow."])])
+        hero = ScriptedLLMBackend([ScriptedTurnResponse(narrative_chunks=["I follow."], tool_call={})])
         sess = Session(info["db_path"], info["save_id"], llm=llm, time_llm=llm, hero_llm=hero)
         assert sess.get_state_snapshot()["difficulty"] == "Companion"
         sess.take_turn("Head into the forest")
