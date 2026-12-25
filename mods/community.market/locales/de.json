@@ -1,0 +1,13 @@
+{
+  "title": "Markt",
+  "description": "Preise, die sich jeden Zug ändern. Kaufe und verkaufe mit dem Geld deiner Figur im Feld des Mods.",
+  "market_title": "Markt",
+  "market_iron": "Eisen",
+  "market_silk": "Seide",
+  "market_spice": "Gewürze",
+  "market_buy": "Kaufen: {good}",
+  "market_sell": "Verkaufen: {good}",
+  "market_none": "nichts: zu wenig Geld oder Waren",
+  "market_last": "Letzte Aufträge: {told}",
+  "market_noted": "Auftrag für den nächsten Zug: {order}"
+}

@@ -104,7 +104,7 @@ def warnings(before: dict[str, int], after: dict[str, int]) -> list[str]:
 
 def render_panel(body: dict[str, int]) -> str:
     """Plain text of the side panel: one gauge per need."""
-    lines = [_text("survival_title", "Survival")]
+    lines = []
     for need in _NEW_BODY:
         worst = level(need, body[need])
         label = _text(f"survival_{need}", need.capitalize())
@@ -130,9 +130,19 @@ def init(ctx: ModContext) -> None:
         before = ctx.journal.state(turn_ctx, "body")
         after = next_body(before, elapsed, getattr(turn_ctx, "survival_report", None) or {})
         ctx.journal.emit(turn_ctx, "body", after, target=getattr(turn_ctx, "player_entity_id", "player"))
+        turn_ctx.narrative_text = tell(getattr(turn_ctx, "narrative_text", ""), before, after)
+
+    def tell(text: str, before: dict[str, int], after: dict[str, int]) -> str:
         told = warnings(before, after)
-        if told and getattr(turn_ctx, "narrative_text", ""):
-            turn_ctx.narrative_text = turn_ctx.narrative_text.rstrip() + "\n\n*" + " · ".join(told) + "*"
+        return f"{text.rstrip()}\n\n*{' · '.join(told)}*" if told and text else text
+
+    def tell_again(text: str, turn_ctx: Any) -> str:
+        """Another version of an old turn: the warnings of that turn, read and not counted again."""
+        if not getattr(turn_ctx, "is_regeneration", False):
+            return text  # the time of the turn is not known yet: see on_response_parsed
+        before, after = (ctx.journal.state_at(turn_ctx.db_path, turn_ctx.save_id, "body", at_step=step)
+                         for step in (turn_ctx.turn_id - 1, turn_ctx.turn_id))
+        return tell(text, before, after)
 
     ctx.contribute_slot(
         "axiom.turn:prompt_sections",
@@ -144,9 +154,10 @@ def init(ctx: ModContext) -> None:
         "instruction": SURVIVAL_FIELD_INSTRUCTION,
         "handler": on_report,
     })
+    ctx.contribute_slot("axiom.turn:final_text_filter", tell_again)
     ctx.contribute_slot("axiom.ui.web:side_panel", {
         "id": "community.survival.body",
-        "title": "🏕️",  # fixed when the mod loads: the translated name is in the text
+        "title": lambda: "🏕️ " + _text("survival_title", "Survival"),
         "render": lambda session: render_panel(
             ctx.journal.state_at(session.db_path, session.save_id, "body")
         ),

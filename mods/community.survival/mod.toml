@@ -1,6 +1,6 @@
 [mod]
 id = "community.survival"
-version = "1.0.0"
+version = "1.0.1"
 axiom_api = 1
 name = "Survival"
 description = "Hunger, thirst and fatigue: meals, drinks and nights count, and you are told when your body complains."
@@ -22,6 +22,7 @@ hooks = [
 slots = [
     "axiom.turn:prompt_sections",
     "axiom.turn:output_fields",
+    "axiom.turn:final_text_filter",
     "axiom.ui.web:side_panel"
 ]
 

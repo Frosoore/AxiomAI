@@ -123,7 +123,8 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.ui.web:side_panel": (
         "collect",
         "{'id', 'title', 'render': fn(session) -> str, 'order'}: a panel of the web page. PLAIN TEXT "
-        "(emoji and line breaks allowed), never HTML. Read this mod's data with `ctx.store.get(session, key, default)`.",
+        "(emoji and line breaks allowed), never HTML. `title` may be a function without argument, called each time it is "
+        "shown, for a translated text. Read this mod's data with `ctx.store.get(session, key, default)`.",
     ),
     "axiom.ui.web:settings_tab": (
         "collect",
@@ -133,6 +134,7 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.ui.web:action_button": (
         "collect",
         "{'id', 'label', 'on_click': fn(session) -> str | None (message shown), 'order'}: a button of the web page. "
+        "`label` may be a function without argument, as the title of a panel. "
         "To write data there: `ctx.store.set(session, key, value)`.",
     ),
     "axiom.help_system:contributions": ("collect", "In-app help system contributions."),

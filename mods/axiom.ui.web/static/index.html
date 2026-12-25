@@ -1541,7 +1541,10 @@
               <div id="mods-detail-content" class="hidden">
                 <div class="mods-detail-header">
                   <h3 id="mods-detail-title"></h3>
-                  <button type="button" id="mods-remove-btn" class="btn-secondary" data-tr="mods_remove">Remove</button>
+                  <span class="mods-detail-actions">
+                    <button type="button" id="mods-change-btn" class="btn-secondary" data-tr="mod_change_button">Change with AI…</button>
+                    <button type="button" id="mods-remove-btn" class="btn-secondary" data-tr="mods_remove">Remove</button>
+                  </span>
                 </div>
                 <div id="mods-detail-badges" class="mods-badges"></div>
                 <div id="mods-detail-notice" class="mods-banner mods-banner-warn hidden"></div>
@@ -1573,12 +1576,16 @@
 
         <!-- Tab 2: AI Mod Creator -->
         <div id="mods-panel-generate" class="mods-tab-panel hidden">
-          <p class="hint" data-tr="mod_creator_intro"></p>
+          <div id="mod-gen-change" class="mods-detail-header hidden">
+            <h3 id="mod-gen-change-title"></h3>
+            <button type="button" id="mod-gen-new-btn" class="btn-secondary" data-tr="mod_creator_button">Create a mod</button>
+          </div>
+          <p id="mod-gen-intro" class="hint"></p>
           <div class="form-group">
-            <textarea id="mod-gen-prompt" rows="4" data-tr-placeholder="mod_creator_placeholder"></textarea>
+            <textarea id="mod-gen-prompt" rows="4"></textarea>
           </div>
           <div style="display:flex; gap:8px; margin-bottom:12px;">
-            <button type="button" id="mod-gen-btn" class="btn-primary" data-tr="mod_creator_generate">Generate Mod</button>
+            <button type="button" id="mod-gen-btn" class="btn-primary"></button>
             <button type="button" id="mod-gen-apply-btn" class="btn-primary hidden" data-tr="mod_creator_install">Install Mod</button>
             <button type="button" id="mod-gen-fix-btn" class="btn-secondary hidden" data-tr="mod_creator_fix">Ask the AI to correct it</button>
           </div>

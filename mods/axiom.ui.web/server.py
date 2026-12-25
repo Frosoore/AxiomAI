@@ -197,6 +197,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
         STATE_DISABLED,
         STATE_ENABLED,
         STATE_NEXT_LAUNCH,
+        get_kernel_registry,
         get_load_state,
         get_mod_status,
         get_user_mod_order,
@@ -220,6 +221,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
 
     plan = plan_modpack(installed=ordered, config=cfg)
     load_state = get_load_state()
+    creator = get_kernel_registry().get_service("mod_creator")
     excl_conflicts = [
         {"slot": slot_name, "winner": contenders[0], "contenders": list(contenders)}
         for slot_name, contenders in plan.exclusive_conflicts
@@ -283,6 +285,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
             "priority": idx,
             "path": str(m_path),
             "removable": is_removable(m_path),
+            "changeable": creator is not None and creator.can_change(mid, m_path),
             "is_archive": bool(m_path.is_file() and m_path.suffix == ".axmod"),
             "axiom_api": manifest.axiom_api,
             "group": mod_group(manifest, m_path),
@@ -3118,8 +3121,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             creator = _mod_creator_or_error(self)
             if creator is None:
                 return
+            changed = str(payload.get("mod_id") or "").strip()  # an installed mod to change, or nothing for a new one
             try:
-                self.send_json(_generated_mod_json(creator.generate_mod(prompt)))
+                result = creator.change_mod(changed, prompt) if changed else creator.generate_mod(prompt)
+                self.send_json(_generated_mod_json(result))
             except Exception as exc:
                 self.send_error_json(500, f"Mod generation failed: {exc}")
 

@@ -1,0 +1,13 @@
+{
+  "title": "Market",
+  "description": "Prices that move every turn. Buy and sell with the money of your character, from the panel of the mod.",
+  "market_title": "Market",
+  "market_iron": "Iron",
+  "market_silk": "Silk",
+  "market_spice": "Spice",
+  "market_buy": "Buy: {good}",
+  "market_sell": "Sell: {good}",
+  "market_none": "nothing: not enough money or goods",
+  "market_last": "Last orders: {told}",
+  "market_noted": "Order for the next turn: {order}"
+}

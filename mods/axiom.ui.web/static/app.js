@@ -63,6 +63,7 @@ const STATE = {
   modsFilterMode: 'all',
   selectedModId: null,
   generatedModStagedDir: null,
+  modToChange: null,  // the installed mod the AI is asked to change; null: a new mod
 };
 
 // ── Application Initialization ──
@@ -6781,6 +6782,11 @@ function setupModsManagerListeners() {
     file.value = '';
   };
   document.getElementById('mods-remove-btn').onclick = () => removeSelectedMod();
+  document.getElementById('mods-change-btn').onclick = () => {
+    askModCreator(STATE.modsById[STATE.selectedModId]);
+    document.querySelector('[data-mods-tab="generate"]').click();
+  };
+  document.getElementById('mod-gen-new-btn').onclick = () => askModCreator(null);
 
   const genBtn = document.getElementById('mod-gen-btn');
   const applyBtn = document.getElementById('mod-gen-apply-btn');
@@ -6796,7 +6802,24 @@ async function openModsManager() {
   const searchEl = document.getElementById('mods-search-input');
   if (searchEl) searchEl.value = '';
   renderModsManager();
+  if (!STATE.generatedModStagedDir) askModCreator(null);
   openModal('modal-mods');
+}
+
+// What the second tab asks the AI: a new mod, or another version of `mod`.
+function askModCreator(mod) {
+  STATE.modToChange = mod ? { id: mod.id, name: mod.name } : null;
+  STATE.generatedModStagedDir = null;
+  const kind = mod ? 'mod_change' : 'mod_creator';
+  document.getElementById('mod-gen-change').classList.toggle('hidden', !mod);
+  document.getElementById('mod-gen-change-title').textContent = mod ? tr('mod_change_title', { name: mod.name }) : '';
+  document.getElementById('mod-gen-intro').textContent = tr(`${kind}_intro`);
+  document.getElementById('mod-gen-prompt').placeholder = tr(`${kind}_placeholder`);
+  document.getElementById('mod-gen-btn').textContent = tr(`${kind}_generate`);
+  document.getElementById('mod-gen-status').textContent = '';
+  document.getElementById('mod-gen-preview').classList.add('hidden');
+  document.getElementById('mod-gen-apply-btn').classList.add('hidden');
+  showModProblem('');
 }
 
 function _isModEffectivelyOn(m) {
@@ -6937,6 +6960,7 @@ function renderModDetails(m) {
   document.getElementById('mods-detail-title').textContent = `${m.category_icon || '🧩'} ${m.name}`;
 
   document.getElementById('mods-remove-btn').hidden = !m.removable;
+  document.getElementById('mods-change-btn').hidden = !m.changeable;
 
   let statusText = `○ ${tr('mods_status_disabled')}`;
   let statusCls = 'off';
@@ -7171,7 +7195,7 @@ async function generateModFromWeb(problem = '') {
     const res = await fetch(problem ? '/api/mods/fix' : '/api/mods/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(problem ? { staged_dir: stagedDir, problem } : { prompt })
+      body: JSON.stringify(problem ? { staged_dir: stagedDir, problem } : { prompt, mod_id: (STATE.modToChange || {}).id })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

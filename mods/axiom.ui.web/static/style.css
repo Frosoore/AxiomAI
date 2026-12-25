@@ -1845,6 +1845,7 @@ textarea {
 }
 .mods-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .mods-detail-header h3 { margin: 0; font-size: 17px; }
+.mods-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .mods-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .mods-badge {
   font-size: 11px;

@@ -158,6 +158,18 @@ if health is not None:  # not every world has it
 ```
 Count by the time elapsed (`elapsed_minutes`), not by the turn: a turn lasts from a minute to several days.
 
+### What costs a lot, the player may turn down
+Long instructions sent at every turn, one more request to the AI, heavy work: declare each as an option in `init`, and
+read it every time it is needed. Most mods have none: add no option for a short prompt section.
+```python
+from axiom.options import SLOT, option_value  # SLOT is "axiom.options:entries", to list in `slots`
+
+ctx.contribute_slot(SLOT, {"name": "long_weather", "title": "Weather told at every turn", "normal": True, "light": False,
+                           "saves": ["prompt"], "loses": "The narrator forgets the weather more often."})
+if option_value("<author>.<name>:long_weather", True): ...
+```
+`saves` lists what is spared ("prompt", "requests", "memory"). `title` and `loses` are read by the player.
+
 ### What makes a mod good for the player (they cannot read code):
 - Every text the player can see (name, description, panel titles and lines, button labels, messages, names of
   things the mod invents) is written in the language of the request. Plain text only: no Markdown, no HTML.
@@ -294,6 +306,8 @@ _MAX_TOKENS = 32000  # a reasoning model spends most of it before writing
 _SMALLER_MAX_TOKENS = 16000  # the most that some models accept
 _ATTEMPTS = 3
 _MAX_PROBLEM = 6000
+#: The mods shipped as examples: the only shipped ones the player may ask to change (as a copy).
+_EXAMPLES = "community."
 
 
 def _ask(llm: LLMBackend, messages: list[LLMMessage]) -> dict[str, Any]:
@@ -418,6 +432,21 @@ def _safe_relative_path(rel_path: Any) -> PurePosixPath:
     return pure
 
 
+def _read_mod(folder: Path) -> tuple[dict[str, str], dict[str, bytes]]:
+    """The files of a mod: the texts, shown to the AI, and the others (pictures), kept as they are."""
+    texts: dict[str, str] = {}
+    others: dict[str, bytes] = {}
+    for path in sorted(folder.rglob("*")):
+        if not path.is_file() or {"__pycache__", ".pytest_cache"} & set(path.parts):
+            continue
+        raw, name = path.read_bytes(), path.relative_to(folder).as_posix()
+        try:
+            texts[name] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            others[name] = raw
+    return texts, others
+
+
 def generate_mod(
     prompt: str,
     llm_backend: LLMBackend | None = None,
@@ -461,18 +490,77 @@ def fix_mod(
     confirmation in the same preparation folder.
     """
     source = Path(staged_dir).resolve()
-    files = {
-        path.relative_to(source).as_posix(): path.read_text(encoding="utf-8")
-        for path in sorted(source.rglob("*"))
-        if path.is_file() and not {"__pycache__", ".pytest_cache"} & set(path.parts)
-    }
+    files, kept = _read_mod(source)
     messages: list[LLMMessage] = [
         {"role": "system", "content": build_system_prompt()},
         {"role": "user", "content": "Here is an Axiom AI mod:\n"
             + json.dumps({"mod_id": source.name, "files": files}, ensure_ascii=False)
             + "\n\n" + _fix_request(problem)},
     ]
-    return _generate(messages, files, source.name, llm_backend, source.parent, target_mods_dir)
+    return _generate(messages, files, source.name, llm_backend, source.parent, target_mods_dir, kept)
+
+
+def can_change(mod_id: str, path: Path | str) -> bool:
+    """True for a mod of the player and for an example. The official mods hold the game together
+    and are loaded first: what one wants different there is a new mod."""
+    from axiom.kernel.store import is_removable
+
+    return is_removable(path) or mod_id.startswith(_EXAMPLES)
+
+
+def _as_a_copy(texts: dict[str, str], old_id: str, new_id: str) -> dict[str, str]:
+    """An example under the name of the player: the original would be loaded in its place.
+    The two exclude each other, or everything would happen twice."""
+    texts = {name: text.replace(old_id, new_id) for name, text in texts.items()}
+    line, toml = f'conflicts = ["{old_id}"]', texts["mod.toml"]
+    if "[ordering]" in toml:
+        toml = toml.replace("[ordering]", f"[ordering]\n{line}", 1)
+    else:
+        toml = f"{toml.rstrip()}\n\n[ordering]\n{line}\n"
+    # The player asks for it: it is not an example turned off.
+    return {**texts, "mod.toml": toml.replace("enabled_by_default = false", "enabled_by_default = true")}
+
+
+def change_mod(
+    mod_id: str,
+    prompt: str,
+    llm_backend: LLMBackend | None = None,
+    staged_mods_base_dir: Path | str | None = None,
+    target_mods_dir: Path | str | None = None,
+) -> ModGenerationResult:
+    """Ask the AI for a version of an installed mod changed as ``prompt`` says.
+
+    As in `generate_mod`, nothing is executed nor installed: the diff with the present version
+    waits for the player. A mod of the player keeps its id (its saves go on), an example becomes a copy.
+    """
+    from axiom.kernel.loader import discover_mods
+    from axiom.kernel.store import is_removable, safe_extract_zip
+
+    path = next((p for m, p in discover_mods() if m.id == mod_id), None)
+    if path is None:
+        raise ValueError(f"No installed mod is called '{mod_id}'.")
+    if not can_change(mod_id, path):
+        raise ValueError(f"'{mod_id}' is an official mod: ask for a new mod that adds what you want.")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        folder = safe_extract_zip(path, tmp) if path.is_file() else path
+        texts, kept = _read_mod(folder)
+        new_id = mod_id
+        if not is_removable(path):
+            new_id = "my." + mod_id.split(".", 1)[1]
+            texts = _as_a_copy(texts, mod_id, new_id)
+        messages: list[LLMMessage] = [
+            {"role": "system", "content": build_system_prompt()},
+            {"role": "user", "content": "Here is an Axiom AI mod that the player uses:\n"
+                + json.dumps({"mod_id": new_id, "files": texts}, ensure_ascii=False)
+                + f"\n\nChange it as the player asks:\n{prompt}\n\n"
+                "Change only what the request needs and keep the rest as it is. Keep the mod_id. Raise the version. Games in "
+                "progress use this mod: keep the names of its [storage] entries, of its store keys and of its events, and "
+                "accept the values already saved. Update its description and its tests when they are no longer true, and its "
+                'locales/ in every language present. Answer with the same JSON object; "files" may hold only the files that '
+                "change (complete content), and null for a file to delete."},
+        ]
+        return _generate(messages, texts, new_id, llm_backend, staged_mods_base_dir, target_mods_dir, kept,
+                         changed_from=folder)
 
 
 def _generate(
@@ -482,7 +570,10 @@ def _generate(
     llm_backend: LLMBackend | None,
     staged_mods_base_dir: Path | str | None,
     target_mods_dir: Path | str | None,
+    kept: dict[str, bytes] | None = None,
+    changed_from: Path | None = None,
 ) -> ModGenerationResult:
+    """``kept``: files the AI does not see. ``changed_from``: the mod it changes, whose id stays."""
     if llm_backend is None:
         cfg = load_config()
         model = resolve_extraction_model(cfg)
@@ -508,8 +599,9 @@ def _generate(
                 files = {path: text for path, text in files.items() if text is not None}
                 if refused:
                     raise ValueError(refused)
-            mod_id = answer.get("mod_id") or mod_id
-            result = _stage({"mod_id": mod_id, "files": files}, staged_mods_base_dir, target_mods_dir)
+            if changed_from is None:
+                mod_id = answer.get("mod_id") or mod_id
+            result = _stage({"mod_id": mod_id, "files": files}, staged_mods_base_dir, target_mods_dir, kept, changed_from)
             if result.validation_passed or attempt == _ATTEMPTS:
                 return result
             problem = result.error_report or ""
@@ -529,7 +621,8 @@ def _generate(
 
 
 def _stage(
-    data: dict[str, Any], staged_mods_base_dir: Path | str | None, target_mods_dir: Path | str | None
+    data: dict[str, Any], staged_mods_base_dir: Path | str | None, target_mods_dir: Path | str | None,
+    kept: dict[str, bytes] | None = None, changed_from: Path | None = None,
 ) -> ModGenerationResult:
     """Write the files of an answer into the preparation folder and check them, running nothing."""
     mod_id = data.get("mod_id")
@@ -563,6 +656,10 @@ def _stage(
             raise ValueError(f"Refused file path leaving the preparation folder: '{rel_path}'")
         file_path.parent.mkdir(parents=True, exist_ok=True)
         file_path.write_text(content, encoding="utf-8")
+    for rel_path, raw in (kept or {}).items():
+        if rel_path not in safe_files:
+            (staged_dir / rel_path).parent.mkdir(parents=True, exist_ok=True)
+            (staged_dir / rel_path).write_bytes(raw)
 
     # Static validation only: nothing of the generated code is executed (§12).
     validation: ModTestResult = validate_mod_static(staged_dir)
@@ -573,10 +670,10 @@ def _stage(
     if manifest.id != mod_id:
         errors.append(f"mod_id '{mod_id}' does not match the manifest id '{manifest.id}'.")
 
-    # Compute diff against installed mod if present
-    installed_root = _resolve_target_mods_dir(target_mods_dir)
-    existing_mod_path = installed_root / manifest.id
-    existing_dir = existing_mod_path if existing_mod_path.is_dir() else None
+    # Compute diff against the mod it changes, or the installed mod if present
+    existing_dir = changed_from or _resolve_target_mods_dir(target_mods_dir) / manifest.id
+    if not existing_dir.is_dir():
+        existing_dir = None
 
     file_diffs: dict[str, str] = {}
     for rel_path, content in safe_files.items():
@@ -584,7 +681,7 @@ def _stage(
     if existing_dir is not None:
         for old_file in sorted(existing_dir.rglob("*")):
             rel = old_file.relative_to(existing_dir).as_posix()
-            if old_file.is_file() and rel not in safe_files and "__pycache__" not in rel:
+            if old_file.is_file() and rel not in safe_files and rel not in (kept or {}) and "__pycache__" not in rel:
                 file_diffs[rel] = f"--- a/{rel}\n+++ /dev/null\n@@ file removed @@\n"
 
     return ModGenerationResult(
@@ -682,8 +779,10 @@ def apply_generated_mod(
             dest_dir.rename(backup_dir)
             moved_to_backup = True
         (tmp_dir / "mod").rename(dest_dir)
-        if moved_to_backup and backup_dir.exists():
-            shutil.rmtree(backup_dir, ignore_errors=True)
+        if moved_to_backup and backup_dir.exists():  # the AI may have spoiled it: the last version is kept, hidden
+            previous = target_root / f".{manifest.id}.replaced"
+            shutil.rmtree(previous, ignore_errors=True)
+            backup_dir.rename(previous)
     except BaseException:
         if moved_to_backup and backup_dir.exists() and not dest_dir.exists():
             try:
@@ -693,6 +792,9 @@ def apply_generated_mod(
         raise
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    from axiom.kernel.store import _set_aside_other_copies
+    _set_aside_other_copies(manifest.id, target_root, dest_dir)
 
     axmod_path: Path | None = None
     if compile_axmod:
@@ -705,10 +807,17 @@ def apply_generated_mod(
         from axiom.config import save_config
         from axiom.kernel.loader import set_mod_enabled
         set_mod_enabled(cfg, manifest.id, True)
+        for example in _replaced_examples(manifest):
+            set_mod_enabled(cfg, example, False)
         save_config(cfg)
 
     logger.info("Applied generated mod '%s' to %s (axmod: %s)", manifest.id, dest_dir, axmod_path)
     return dest_dir, axmod_path
+
+
+def _replaced_examples(manifest: ModManifest) -> list[str]:
+    """The examples this mod is a copy of (see `_as_a_copy`)."""
+    return [other for other in manifest.ordering.conflicts if other.startswith(_EXAMPLES)]
 
 
 def start_applied_mod(mod_id: str) -> tuple[str, str]:
@@ -717,10 +826,15 @@ def start_applied_mod(mod_id: str) -> tuple[str, str]:
     Returns (outcome, reason): "now", "next_launch" (it needs a restart, e.g. its previous
     version is running) or "failed" with the reason.
     """
-    from axiom.kernel.loader import enable_mod_hot, get_mod_status, is_mod_active
+    from axiom.kernel.loader import disable_mod_hot, discover_mods, enable_mod_hot, get_mod_status, is_mod_active
 
     if is_mod_active(mod_id):
         return "next_launch", ""
+    for manifest, _path in discover_mods():
+        if manifest.id == mod_id:
+            for example in _replaced_examples(manifest):
+                if is_mod_active(example):
+                    disable_mod_hot(example)
     outcome = enable_mod_hot(mod_id, config=load_config())
     if outcome == "now":
         return "now", ""

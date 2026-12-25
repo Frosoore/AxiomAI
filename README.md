@@ -283,7 +283,7 @@ axiom mod generate "<instruction>"     # Generate complete mod via LLM with stag
 | **`axiom.help_system`** | In-app tooltips, Explain This Page & Doc Directory / Infobulles et aide intégrée | Service `help_system` | Aucune |
 | **`axiom.sillytavern`** | SillyTavern character card importer / Import de cartes SillyTavern | Service `sillytavern` | Aucune |
 
-*Included example mod (disabled by default):* **`community.survival`** — demonstrates custom survival mechanics built on the public mod API.
+*Included example mods (disabled by default):* `community.survival`, `community.market`, `community.duel`, `community.stray_dog`, `community.noir_narrator` — small mods to play with and to learn from ([mods guide](docs/guides/mods.md)).
 
 ### Mod Authoring & Tooling / Création de Mods
 
