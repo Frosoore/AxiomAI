@@ -312,3 +312,17 @@ Sauvegardes : 10 copies de secours peuvent peser 160 Mo sur une très longue par
 une autre fenêtre » en anglais ; mémoire sémantique non reconstruite après une réécriture interrompue.
 
 Mods : un `mod.toml` mal écrit est ignoré sans message dans l'interface ; les mods écrits par l'IA restent inégaux.
+
+## TICKET-167 — Agent « créateur de mods » : éprouver la liberté des mods avec code (demandé par l'utilisateur le 2026-12-25)
+
+À lancer plus tard, pas avec la relecture en cours. Un agent crée et essaie des mods avec code, pour savoir :
+- à quel point on peut en créer librement et facilement (à la main avec les guides, et par une IA) ;
+- quelles fonctions peuvent mettre le moteur à mal ;
+- si des idées bizarres, de niche ou touche-à-tout (qui modifient le tour, le temps, l'inventaire, la mémoire, l'interface,
+  les sauvegardes, plusieurs mods à la fois) posent problème, seules et ensemble, avec retour en arrière et désactivation.
+
+## TICKET-168 — Décisions de l'utilisateur (2026-12-25), à faire après la relecture hostile
+
+- Choix de difficulté Facile / Normal / Difficile pour l'issue des actions risquées (Normal = comme maintenant).
+- Noms de lieux et de stats des univers fournis affichés dans la langue du joueur, sans toucher au texte d'origine.
+- `community.survival` : la faim et la soif restent narratives, sans perte de santé.
