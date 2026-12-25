@@ -209,10 +209,10 @@ class _Known:
 def world_map(db_path: str, save_id: str, turn_id: int | None = None, player_id: str = "player") -> dict[str, Any]:
     """The map as the player knows it, now or at the end of a turn.
 
-    ``{"here", "places": [{"id", "name", "scale", "parent", "x", "y", "state", "description",
+    ``{"here", "places": [{"id", "name", "scale", "parent", "x", "y", "state",
     "people": [{"id", "name"}]}], "paths": [{"from", "to", "distance_km", "minutes"}]}``.
-    ``state``: ``here``, ``visited`` or ``heard`` (a place next to one visited, or named in the story:
-    no description, it could tell a secret). A place invented by the story has no ``x`` nor ``y``.
+    ``state``: ``here``, ``visited`` or ``heard`` (a place next to one visited, or named in the story).
+    The description of a place is not given: the author wrote it for the narrator, with its secrets. A place invented by the story has no ``x`` nor ``y``.
     """
     from axiom.events import EventSourcer
 
@@ -229,11 +229,11 @@ def world_map(db_path: str, save_id: str, turn_id: int | None = None, player_id:
     for place in [*known.places, *dict.fromkeys(p for p in known.trail if p not in known.places)]:
         if place not in known.visited and place not in known.heard:
             continue
-        row = known.places.get(place) or {"scale": "poi", "parent_id": None, "x": None, "y": None, "description": ""}
+        row = known.places.get(place) or {"scale": "poi", "parent_id": None, "x": None, "y": None}
         state = HERE if place == known.here else VISITED if place in known.visited else HEARD
         places.append({
             "id": place, "name": known.name(place), "scale": row["scale"], "parent": row["parent_id"], "x": row["x"], "y": row["y"],
-            "state": state, "description": "" if state == HEARD else row["description"], "people": present if state == HERE else [],
+            "state": state, "people": present if state == HERE else [],
         })
     paths, seen = [], set()
     for a, links in known.roads.links.items():

@@ -2,10 +2,8 @@
 ui/setup_view.py
 
 Setup screen for Axiom AI.
-Replaces the old SessionLobbyDialog with a full-screen 3-tab experience:
-1. Saves (Resume existing)
-2. Persona (Global character templates)
-3. Setup (Dynamic world-specific initialization)
+Two tabs: a new game (the character, then the questions of the world, on one page) and the
+saved games of this world.
 """
 
 from __future__ import annotations
@@ -20,7 +18,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -40,39 +38,11 @@ from PySide6.QtWidgets import (
 
 from axiom.config import load_config
 from core.localization import tr
+from .theme import look, save_summary, short_date
 from workers.db_worker import DbWorker
 
 if TYPE_CHECKING:
     from .main_window import MainWindow
-
-
-class PersonaCreationDialog(QDialog):
-    """Dialog to create a new global persona."""
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle(tr("create_persona_title"))
-        self.setMinimumWidth(400)
-
-        layout = QVBoxLayout(self)
-        form = QFormLayout()
-
-        self.name_edit = QLineEdit()
-        self.name_edit.setPlaceholderText(tr("persona_name_placeholder"))
-        form.addRow(tr("name"), self.name_edit)
-
-        self.desc_edit = QPlainTextEdit()
-        self.desc_edit.setPlaceholderText(tr("persona_desc_placeholder"))
-        form.addRow(tr("description"), self.desc_edit)
-        
-        layout.addLayout(form)
-        
-        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        btns.accepted.connect(self.accept)
-        btns.rejected.connect(self.reject)
-        layout.addWidget(btns)
-
-    def get_data(self) -> tuple[str, str]:
-        return self.name_edit.text().strip(), self.desc_edit.toPlainText().strip()
 
 
 class SaveStateEditDialog(QDialog):
@@ -90,7 +60,7 @@ class SaveStateEditDialog(QDialog):
         layout = QVBoxLayout(self)
         hint = QLabel(tr("edit_save_hint"))
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: #888;")
+        look(hint, "muted")
         layout.addWidget(hint)
 
         self._editor = QPlainTextEdit()
@@ -111,6 +81,8 @@ class SaveStateEditDialog(QDialog):
 class SetupView(QWidget):
     """Full-screen setup screen for starting or resuming a game."""
 
+    _NEW, _SAVES = 0, 1  # the two tabs
+
     def __init__(self, main_window: "MainWindow" | None = None, parent=None) -> None:
         super().__init__(parent)
         self._main_window = main_window
@@ -126,57 +98,57 @@ class SetupView(QWidget):
         self._setup_ui()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setSpacing(12)
-
-        # Header
-        header = QHBoxLayout()
-        self._title_label = QLabel(tr("session_lobby"))
-        self._title_label.setStyleSheet("font-size: 24px; font-weight: bold;")
-        header.addWidget(self._title_label)
-        header.addStretch()
-        
         from .help_bridge import doc, doc_tab, make_help_button
 
-        self._back_btn = doc(QPushButton(tr("hub")), "setup.back")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 14, 24, 14)
+        layout.setSpacing(12)
+
+        header = QHBoxLayout()
+        self._back_btn = doc(QPushButton(tr("web_back_home")), "setup.back")
         self._back_btn.clicked.connect(self._on_back_clicked)
         header.addWidget(self._back_btn)
+        self._title_label = look(QLabel(tr("web_new_game")), "title")
+        self._title_label.setTextFormat(Qt.PlainText)
+        header.addWidget(self._title_label)
         self._help_btn = make_help_button("setup", self)
         header.addWidget(self._help_btn)
+        header.addStretch()
         layout.addLayout(header)
 
         self._tabs = QTabWidget()
-
-        # Tab 1: Saves
+        self._tabs.setDocumentMode(True)
+        self._new_tab = QScrollArea()
+        self._setup_new_tab()
+        self._tabs.addTab(self._new_tab, tr("web_new_game"))
+        doc_tab(self._tabs, self._NEW, "setup.tab_persona")
         self._saves_tab = QWidget()
         self._setup_saves_tab()
-        self._tabs.addTab(self._saves_tab, tr("resume_save"))
-        doc_tab(self._tabs, 0, "setup.tab_saves")
+        self._tabs.addTab(self._saves_tab, tr("web_saved_games"))
+        doc_tab(self._tabs, self._SAVES, "setup.tab_saves")
+        self._tabs.currentChanged.connect(self._update_launch_button)
+        layout.addWidget(self._tabs, 1)
 
-        # Tab 2: Persona
-        self._persona_tab = QWidget()
-        self._setup_persona_tab()
-        self._tabs.addTab(self._persona_tab, tr("tab_persona"))
-        doc_tab(self._tabs, 1, "setup.tab_persona")
-
-        # Tab 3: Story Setup
-        self._setup_tab = QWidget()
-        self._setup_story_setup_tab()
-        self._tabs.addTab(self._setup_tab, tr("tab_setup"))
-        doc_tab(self._tabs, 2, "setup.tab_story")
-
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(self._tabs)
-        layout.addWidget(scroll)
-
-        # Bottom Launch Button
-        self._launch_btn = doc(QPushButton(tr("launch_session")), "setup.launch")
-        self._launch_btn.setFixedHeight(50)
-        self._launch_btn.setStyleSheet("font-weight: bold; font-size: 16px; background-color: #2E7D32;")
+        footer = QHBoxLayout()
+        # TICKET-028 : pas de bouton « Sauvegarder » — la sauvegarde est
+        # continue (chaque tour est persisté immédiatement).
+        self._continuous_note = look(QLabel(tr("continuous_save_note")), "muted")
+        self._continuous_note.setWordWrap(True)
+        footer.addWidget(self._continuous_note, 1)
+        self._launch_btn = look(doc(QPushButton(tr("web_new_game")), "setup.launch"), "primary")
+        self._launch_btn.setMinimumSize(170, 44)
         self._launch_btn.clicked.connect(self._on_launch_clicked)
-        layout.addWidget(self._launch_btn)
+        footer.addWidget(self._launch_btn)
+        layout.addLayout(footer)
+        self._update_save_buttons()
         self.update_mod_visibility()
+
+    @Slot()
+    def _update_launch_button(self) -> None:
+        saves = self._tabs.currentIndex() == self._SAVES
+        self._launch_btn.setText(tr("web_continue_game") if saves else tr("launch_session"))
+        ready = not saves or bool(self._saves_list.selectedItems())
+        self._launch_btn.setEnabled(ready and self._pending_launch is None)
 
     def update_mod_visibility(self, config=None) -> None:
         """Update visibility of mod-dependent UI elements in SetupView."""
@@ -203,29 +175,19 @@ class SetupView(QWidget):
         sort_layout.addWidget(self._sort_label)
         sort_layout.addWidget(self._sort_combo)
         sort_layout.addStretch()
+        self._import_save_btn = doc(QPushButton(tr("import_save")), "setup.import_save")
+        self._import_save_btn.clicked.connect(self._on_import_save_clicked)
+        sort_layout.addWidget(self._import_save_btn)
         layout.addLayout(sort_layout)
 
         self._saves_list = doc(QListWidget(), "setup.saves_list")
-        self._saves_list.setStyleSheet("font-size: 14px;")
         self._saves_list.setSelectionMode(QListWidget.ExtendedSelection)
         self._saves_list.itemDoubleClicked.connect(lambda _: self._on_launch_clicked())
         self._saves_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self._saves_list.customContextMenuRequested.connect(self._on_saves_context_menu)
         layout.addWidget(self._saves_list)
 
-        # TICKET-028 : pas de bouton « Sauvegarder » — la sauvegarde est
-        # continue (chaque tour est persisté immédiatement).
-        self._continuous_note = QLabel(tr("continuous_save_note"))
-        self._continuous_note.setWordWrap(True)
-        self._continuous_note.setStyleSheet("color: #888; font-size: 12px;")
-        layout.addWidget(self._continuous_note)
-
         btn_bar = QHBoxLayout()
-        self._import_save_btn = doc(QPushButton(tr("import_save")), "setup.import_save")
-        self._import_save_btn.clicked.connect(self._on_import_save_clicked)
-        btn_bar.addWidget(self._import_save_btn)
-        btn_bar.addStretch()
-
         self._export_save_btn = doc(QPushButton(tr("export_save")), "setup.export_save")
         self._export_save_btn.clicked.connect(self._on_export_save_clicked)
         btn_bar.addWidget(self._export_save_btn)
@@ -243,13 +205,13 @@ class SetupView(QWidget):
         btn_bar.addWidget(self._edit_save_btn)
 
         self._del_save_btn = doc(QPushButton(tr("delete_save")), "setup.delete_save")
-        self._del_save_btn.setStyleSheet("color: #FF4B4B;")
+        look(self._del_save_btn, "danger")
         self._del_save_btn.clicked.connect(self._on_delete_save_clicked)
+        btn_bar.addStretch()
         btn_bar.addWidget(self._del_save_btn)
         layout.addLayout(btn_bar)
 
         self._saves_list.itemSelectionChanged.connect(self._update_save_buttons)
-        self._update_save_buttons()
 
         # Raccourcis clavier
         from PySide6.QtGui import QShortcut, QKeySequence
@@ -282,6 +244,7 @@ class SetupView(QWidget):
                     self._rename_save_btn, self._edit_save_btn):
             btn.setEnabled(count == 1)
         self._del_save_btn.setEnabled(count >= 1)
+        self._update_launch_button()
 
     # --- TICKET-028 : export / import / duplication / édition -----------
 
@@ -337,7 +300,7 @@ class SetupView(QWidget):
         from PySide6.QtWidgets import QInputDialog
         name, ok = QInputDialog.getText(
             self, tr("duplicate_save"), tr("duplicate_save_name_q"),
-            QLineEdit.Normal, f"{save['player_name']} (fork)"
+            QLineEdit.Normal, f"{save['player_name']} (2)"
         )
         if not ok or not name.strip():
             return
@@ -375,7 +338,7 @@ class SetupView(QWidget):
         """La save est resynchronisée : lancement effectif (QA-042.6)."""
         ctx = self._pending_launch
         self._pending_launch = None
-        self._launch_btn.setEnabled(True)
+        self._update_launch_button()
         if not ctx:
             return
         self._main_window.show_tabletop(
@@ -386,7 +349,7 @@ class SetupView(QWidget):
     def _on_worker_error(self, message: str) -> None:
         # Un lancement en attente ne doit pas laisser le bouton mort.
         self._pending_launch = None
-        self._launch_btn.setEnabled(True)
+        self._update_launch_button()
         QMessageBox.critical(self, tr("error"), message)
 
     @Slot()
@@ -405,66 +368,82 @@ class SetupView(QWidget):
             item.setSelected(True)
             self._saves_list.setCurrentRow(row - 1)
 
-    def _setup_persona_tab(self) -> None:
+    def _setup_new_tab(self) -> None:
+        """The character, then the questions of the world, side by side."""
         from .help_bridge import doc
 
-        layout = QVBoxLayout(self._persona_tab)
+        self._new_tab.setWidgetResizable(True)
+        self._new_tab.setFrameShape(QFrame.Shape.NoFrame)
+        page = QWidget()
+        self._new_tab.setWidget(page)
+        columns = QHBoxLayout(page)
+        columns.setContentsMargins(0, 0, 0, 0)
+        columns.setSpacing(16)
 
-        # Character Metadata
-        form = QFormLayout()
-        self._new_player_name = doc(QLineEdit(tr("hero")), "setup.player_name")
-        self._save_name_label = QLabel(tr("save_name"))
-        form.addRow(self._save_name_label, self._new_player_name)
+        def panel(title: str) -> tuple[QFrame, QLabel, QVBoxLayout]:
+            frame = look(QFrame(), "card")
+            box = QVBoxLayout(frame)
+            box.setContentsMargins(20, 16, 20, 20)
+            box.setSpacing(6)
+            heading = look(QLabel(tr(title)), "heading")
+            box.addWidget(heading)
+            box.addSpacing(4)
+            columns.addWidget(frame, 1)
+            return frame, heading, box
 
-        from axiom.config import load_config
-        from axiom.kernel.loader import is_mod_usable
+        def field(box: QVBoxLayout, text: str, widget: QWidget) -> QLabel:
+            label = QLabel(tr(text))
+            box.addWidget(label)
+            box.addWidget(widget)
+            box.addSpacing(6)
+            return label
+
+        _frame, self._character_title, box = panel("web_step_character")
+        self._persona_picker = doc(QComboBox(), "setup.persona_list")
+        self._persona_picker.activated.connect(self._on_persona_chosen)
+        self._select_persona_label = field(box, "web_saved_character", self._persona_picker)
+        self._new_player_name = doc(QLineEdit(tr("web_default_name")), "setup.player_name")
+        self._new_player_name.setMaxLength(80)
+        self._save_name_label = field(box, "save_name", self._new_player_name)
+        self._persona_edit = doc(QPlainTextEdit(), "setup.who")
+        self._persona_edit.setPlaceholderText(tr("web_character_who_ph"))
+        self._persona_edit.setFixedHeight(96)
+        self._persona_edit.setTabChangesFocus(True)
+        self._persona_label = field(box, "web_character_who", self._persona_edit)
+        self._add_persona_btn = look(doc(QPushButton(tr("web_character_save")), "setup.add_persona"), "link")
+        self._add_persona_btn.clicked.connect(self._on_keep_persona_clicked)
+        box.addWidget(self._add_persona_btn, 0, Qt.AlignLeft)
+        box.addSpacing(6)
+
         self._difficulty_combo = doc(QComboBox(), "setup.difficulty")
-        self._difficulty_combo.addItem(tr("normal"), "Normal")
-        self._difficulty_combo.addItem(tr("hardcore"), "Hardcore")
-        if is_mod_usable("axiom.companion", load_config()):
-            self._difficulty_combo.addItem(tr("companion"), "Companion")
-        self._difficulty_combo.addItem(tr("multiplayer"), "Multiplayer")
-        self._difficulty_label = QLabel(tr("difficulty"))
-        form.addRow(self._difficulty_label, self._difficulty_combo)
+        self._fill_modes(companion=False)
+        self._difficulty_label = field(box, "difficulty", self._difficulty_combo)
         self._challenge_combo = doc(QComboBox(), "setup.challenge")
         for level in ("easy", "normal", "hard"):
             self._challenge_combo.addItem(tr(f"challenge_{level}"), level)
         self._challenge_combo.setCurrentIndex(max(0, self._challenge_combo.findData(load_config().challenge)))
-        self._challenge_label = QLabel(tr("challenge"))
-        form.addRow(self._challenge_label, self._challenge_combo)
-        
-        layout.addLayout(form)
-        layout.addSpacing(10)
+        self._challenge_label = field(box, "challenge", self._challenge_combo)
+        box.addStretch()
 
-        # Persona Selection
-        self._select_persona_label = QLabel(f"<b>{tr('select_persona_label')}</b>")
-        layout.addWidget(self._select_persona_label)
-        self._persona_list = doc(QListWidget(), "setup.persona_list")
-        self._persona_list.setStyleSheet("font-size: 14px;")
-        layout.addWidget(self._persona_list)
+        self._story_panel, self._story_title, story = panel("web_step_story")
+        self._setup_form = QVBoxLayout()
+        self._setup_form.setSpacing(6)
+        story.addLayout(self._setup_form)
+        story.addStretch()
+        self._story_panel.hide()
 
-        self._add_persona_btn = doc(QPushButton(tr("add_persona_btn")), "setup.add_persona")
-        self._add_persona_btn.setFixedHeight(35)
-        self._add_persona_btn.clicked.connect(self._on_add_persona_clicked)
-        layout.addWidget(self._add_persona_btn)
-        layout.addStretch()
-
-    def _setup_story_setup_tab(self) -> None:
-        layout = QVBoxLayout(self._setup_tab)
-        self._setup_scroll = QScrollArea()
-        self._setup_scroll.setWidgetResizable(True)
-        self._setup_content = QWidget()
-        self._setup_form = QFormLayout(self._setup_content)
-        self._setup_scroll.setWidget(self._setup_content)
-        layout.addWidget(self._setup_scroll)
+    def _fill_modes(self, *, companion: bool) -> None:
+        chosen = self._difficulty_combo.currentData()
+        self._difficulty_combo.clear()
+        for mode in ("Normal", "Hardcore", "Companion", "Multiplayer"):
+            if mode != "Companion" or companion:
+                self._difficulty_combo.addItem(tr(f"web_mode_{mode.lower()}"), mode)
+        self._difficulty_combo.setCurrentIndex(max(0, self._difficulty_combo.findData(chosen)))
 
     def retranslate_ui(self) -> None:
-        self._title_label.setText(tr("session_lobby"))
-        self._back_btn.setText(tr("hub"))
-        self._tabs.setTabText(0, tr("resume_save"))
-        self._tabs.setTabText(1, tr("tab_persona"))
-        self._tabs.setTabText(2, tr("tab_setup"))
-        self._launch_btn.setText(tr("launch_session"))
+        self._back_btn.setText(tr("web_back_home"))
+        self._tabs.setTabText(self._NEW, tr("web_new_game"))
+        self._tabs.setTabText(self._SAVES, tr("web_saved_games"))
         self._del_save_btn.setText(tr("delete_save"))
         self._import_save_btn.setText(tr("import_save"))
         self._export_save_btn.setText(tr("export_save"))
@@ -472,19 +451,20 @@ class SetupView(QWidget):
         self._rename_save_btn.setText(tr("rename_save"))
         self._edit_save_btn.setText(tr("edit_save"))
         self._continuous_note.setText(tr("continuous_save_note"))
-        # Persona tab (these labels were missed before — they kept the
-        # language the view was built in).
-        self._select_persona_label.setText(f"<b>{tr('select_persona_label')}</b>")
-        self._add_persona_btn.setText(tr("add_persona_btn"))
+        self._character_title.setText(tr("web_step_character"))
+        self._story_title.setText(tr("web_step_story"))
+        self._select_persona_label.setText(tr("web_saved_character"))
+        self._persona_picker.setItemText(0, tr("web_character_new"))
         self._save_name_label.setText(tr("save_name"))
+        self._persona_label.setText(tr("web_character_who"))
+        self._persona_edit.setPlaceholderText(tr("web_character_who_ph"))
+        self._add_persona_btn.setText(tr("web_character_save"))
         self._difficulty_label.setText(tr("difficulty"))
         self._challenge_label.setText(tr("challenge"))
         for i in range(self._challenge_combo.count()):
             self._challenge_combo.setItemText(i, tr(f"challenge_{self._challenge_combo.itemData(i)}"))
         for i in range(self._difficulty_combo.count()):
-            data = self._difficulty_combo.itemData(i)  # "Normal"/"Hardcore"/"Companion"
-            if data:
-                self._difficulty_combo.setItemText(i, tr(data.lower()))
+            self._difficulty_combo.setItemText(i, tr(f"web_mode_{self._difficulty_combo.itemData(i).lower()}"))
 
         # Translate sorting controls
         self._sort_label.setText(tr("sort_by"))
@@ -492,26 +472,9 @@ class SetupView(QWidget):
         self._sort_combo.setItemText(1, tr("sort_creation_date"))
         self._display_saves()
 
-    def load_universe(self, db_path: str) -> None:
+    def _new_worker(self, db_path: str) -> None:
+        """The worker of this world, with what the screen expects from it."""
         self._db_path = db_path
-        self._save_id = None
-        self._player_persona = ""
-        self._all_personas = []
-        self._setup_configs = []
-        
-        # Clear UI
-        self._saves_list.clear()
-        self._persona_list.clear()
-        self._new_player_name.setText(tr("hero"))
-        
-        # Clear dynamic setup
-        while self._setup_form.count():
-            child = self._setup_form.takeAt(0)
-            if child.widget():
-                child.widget().deleteLater()
-        self._setup_widgets = {}
-
-        # 1. Load Saves
         self._db_worker = DbWorker(db_path)
         self._db_worker.saves_loaded.connect(self._on_saves_loaded)
         self._db_worker.full_universe_loaded.connect(self._on_universe_loaded)
@@ -523,7 +486,46 @@ class SetupView(QWidget):
         self._db_worker.save_state_exported.connect(self._on_save_state_exported)
         self._db_worker.save_edited.connect(self._on_save_edited)
         self._db_worker.save_prepared.connect(self._on_save_prepared)
-        
+
+    def resume(self, db_path: str, save: dict) -> None:
+        """Open a game at once ("Continue" on the home page or here)."""
+        if self._pending_launch is not None:
+            return  # a double click opens it once
+        if self._db_path != db_path or getattr(self, "_db_worker", None) is None:
+            self._new_worker(db_path)
+        self._pending_launch = {"save_id": save["save_id"], "persona": save.get("player_persona", "")}
+        self._update_launch_button()
+        # Resync (si l'univers a été patché) hors main thread — la recompile
+        # in-place peut prendre du temps sur un gros univers (QA-042.6).
+        # §7.6 : la save peut vivre dans son propre fichier (storage='separated').
+        self._db_worker.prepare_save_for_play(save.get("db_path") or db_path)
+
+    def load_universe(self, db_path: str, *, saves: bool = False) -> None:
+        """Show the world ``db_path``: a new game, or its saved games."""
+        self._save_id = None
+        self._player_persona = ""
+        self._all_personas = []
+        self._setup_configs = []
+        self._pending_launch = None
+
+        # Clear UI
+        self._saves_list.clear()
+        self._loaded_saves = []
+        self._title_label.setText("")
+        self._new_player_name.setText(tr("web_default_name"))
+        self._persona_edit.clear()
+        self._tabs.setCurrentIndex(self._SAVES if saves else self._NEW)
+        self._tabs.setTabText(self._SAVES, tr("web_saved_games"))
+        self._story_panel.hide()
+        while self._setup_form.count():
+            child = self._setup_form.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
+        self._setup_widgets = {}
+        self._update_launch_button()
+
+        # 1. Load Saves
+        self._new_worker(db_path)
         self._db_worker.load_saves_async()
         self._db_worker.load_full_universe()
 
@@ -536,31 +538,12 @@ class SetupView(QWidget):
     @Slot(list)
     def _on_saves_loaded(self, saves: list[dict]) -> None:
         self._loaded_saves = saves
+        self._tabs.setTabText(self._SAVES, f"{tr('web_saved_games')} ({len(saves)})" if saves else tr("web_saved_games"))
         self._display_saves()
-        
-        # If saves exist, default to the Saves tab
-        if saves:
-            self._tabs.setCurrentIndex(0)
-        else:
-            self._tabs.setCurrentIndex(1)
 
     @Slot(int)
     def _on_sort_changed(self, index: int) -> None:
         self._display_saves()
-
-    def _format_datetime(self, dt_str: str) -> str:
-        if not dt_str:
-            return ""
-        try:
-            from datetime import datetime
-            dt = datetime.fromisoformat(dt_str)
-            if dt.tzinfo is not None:
-                dt = dt.astimezone()  # Convert UTC to local system time
-            return dt.strftime("%Y-%m-%d %H:%M")
-        except Exception:
-            if len(dt_str) >= 16:
-                return dt_str[:16].replace("T", " ")
-            return dt_str[:10]
 
     def _display_saves(self) -> None:
         if not hasattr(self, "_loaded_saves"):
@@ -588,15 +571,17 @@ class SetupView(QWidget):
             )
             
         for s in sorted_saves:
-            last_up = self._format_datetime(s.get("last_updated") or "")
-            created = self._format_datetime(s.get("created_at") or "")
-            label = f"{s['player_name']} ({s['difficulty']}) - {tr('sort_last_updated')}: {last_up} | {tr('sort_creation_date')}: {created}"
-            item = QListWidgetItem(label)
+            shown = {**s, "last_updated": s.get(sort_key) or s.get("last_updated")}
+            item = QListWidgetItem(f"{s['player_name']}\n{save_summary(shown)}")
+            item.setToolTip(f"{tr('sort_last_updated')}: {short_date(s.get('last_updated'))}\n"
+                            f"{tr('sort_creation_date')}: {short_date(s.get('created_at'))}")
             item.setData(Qt.UserRole, s)
             self._saves_list.addItem(item)
             if s.get("save_id") in selected_ids:
                 item.setSelected(True)
                 
+        if not self._saves_list.selectedItems() and self._saves_list.count():
+            self._saves_list.setCurrentRow(0)
         self._saves_list.blockSignals(False)
         self._update_save_buttons()
 
@@ -607,7 +592,8 @@ class SetupView(QWidget):
         with get_connection(self._db_path) as conn:
             self._setup_configs = translate_questions(conn, data.get("story_setup", []))
         self._build_dynamic_setup()
-        self._tabs.setTabVisible(2, bool(self._setup_configs))
+        self._story_panel.setVisible(bool(self._setup_configs))
+        self._title_label.setText(data.get("meta", {}).get("universe_name", ""))
         
         # Check Companion support
         meta = data.get("meta", {})
@@ -617,14 +603,7 @@ class SetupView(QWidget):
             meta.get("companion_mode_enabled") == "1" and is_mod_usable("axiom.companion", load_config())
         )
         
-        self._difficulty_combo.clear()
-        self._difficulty_combo.addItem(tr("normal"), "Normal")
-        self._difficulty_combo.addItem(tr("hardcore"), "Hardcore")
-        if companion_enabled:
-            self._difficulty_combo.addItem(tr("companion"), "Companion")
-        # Multiplayer is always available (the players are added later via the
-        # Creator Studio, so we cannot gate it on the universe having ≥2 players).
-        self._difficulty_combo.addItem(tr("multiplayer"), "Multiplayer")
+        self._fill_modes(companion=companion_enabled)
 
     def _build_dynamic_setup(self) -> None:
         for config in self._setup_configs:
@@ -636,7 +615,7 @@ class SetupView(QWidget):
             widget: QWidget | None = None
             if stype == "text":
                 widget = QLineEdit()
-                widget.setPlaceholderText("...")
+                widget.setPlaceholderText(tr("web_answer_ph"))
             elif stype == "single_choice":
                 widget = QComboBox()
                 widget.addItems(options)
@@ -651,44 +630,51 @@ class SetupView(QWidget):
                 # Note: max_sel enforcement will happen on Launch
             
             if widget:
-                self._setup_form.addRow(f"<b>{q_text}</b>", widget)
+                question = QLabel(q_text)
+                question.setTextFormat(Qt.PlainText)
+                question.setWordWrap(True)
+                self._setup_form.addWidget(question)
+                if stype == "multi_choice":
+                    self._setup_form.addWidget(look(QLabel(tr("web_choose_up_to", count=max_sel)), "muted"))
+                self._setup_form.addWidget(widget)
+                self._setup_form.addSpacing(6)
                 self._setup_widgets[sid] = widget
 
     @Slot(list)
     def _on_personas_loaded(self, personas: list[dict]) -> None:
         self._all_personas = personas
-        self._persona_list.clear()
-        
-        # Add a default option
-        none_item = QListWidgetItem(tr("no_persona"))
-        none_item.setData(Qt.UserRole, "")
-        self._persona_list.addItem(none_item)
-        
+        self._persona_picker.clear()
+        self._persona_picker.addItem(tr("web_character_new"), None)
         for p in personas:
-            item = QListWidgetItem(p["name"])
-            item.setData(Qt.UserRole, p["description"])
-            item.setToolTip(p["description"][:200] + "..." if len(p["description"]) > 200 else p["description"])
-            self._persona_list.addItem(item)
-            
-        self._persona_list.setCurrentRow(0)
+            self._persona_picker.addItem(p["name"], p)
+        self._persona_picker.setVisible(bool(personas))
+        self._select_persona_label.setVisible(bool(personas))
 
-    def _on_add_persona_clicked(self) -> None:
-        dialog = PersonaCreationDialog(self)
-        if dialog.exec() == QDialog.Accepted:
-            name, desc = dialog.get_data()
-            if not name:
-                return
-                
-            new_p = {"persona_id": str(uuid.uuid4()), "name": name, "description": desc}
-            self._all_personas.append(new_p)
-            
-            # Save to global DB
-            self._global_worker.save_global_personas(self._all_personas)
-            
-            # Re-populate list and select the new one
-            self._on_personas_loaded(self._all_personas)
-            # Select the new one (it's the last one)
-            self._persona_list.setCurrentRow(self._persona_list.count() - 1)
+    @Slot(int)
+    def _on_persona_chosen(self, index: int) -> None:
+        persona = self._persona_picker.itemData(index)
+        if persona:
+            self._new_player_name.setText(persona["name"])
+            self._persona_edit.setPlainText(persona.get("description") or "")
+
+    @Slot()
+    def _on_keep_persona_clicked(self) -> None:
+        """Keep the character being written, for other games."""
+        name = self._new_player_name.text().strip()
+        if not name:
+            self._new_player_name.setFocus()
+            return
+        description = self._persona_edit.toPlainText().strip()
+        known = next((p for p in self._all_personas if p["name"] == name), None)
+        if known:
+            known["description"] = description
+        else:
+            known = {"persona_id": str(uuid.uuid4()), "name": name, "description": description}
+            self._all_personas.append(known)
+        self._global_worker.save_global_personas(self._all_personas)
+        self._on_personas_loaded(self._all_personas)
+        self._persona_picker.setCurrentIndex(self._all_personas.index(known) + 1)
+        self._main_window.on_status_update(tr("web_character_saved", name=name))
 
     @Slot()
     def _on_delete_save_clicked(self) -> None:
@@ -786,21 +772,11 @@ class SetupView(QWidget):
     def _on_launch_clicked(self) -> None:
         # 1. Check if we are resuming
         items = self._saves_list.selectedItems()
-        if items and self._tabs.currentIndex() == 0:
+        if self._tabs.currentIndex() == self._SAVES:
             if len(items) > 1:
                 QMessageBox.warning(self, tr("warning"), tr("choose_one_save"))
-                return
-            save = items[0].data(Qt.UserRole)
-            # §7.6 : la save peut vivre dans son propre fichier (storage='separated').
-            save_db = save.get("db_path") or self._db_path
-            # Resync (si l'univers a été patché) hors main thread — la recompile
-            # in-place peut prendre du temps sur un gros univers (QA-042.6).
-            self._launch_btn.setEnabled(False)
-            self._pending_launch = {
-                "save_id": save["save_id"],
-                "persona": save.get("player_persona", ""),
-            }
-            self._db_worker.prepare_save_for_play(save_db)
+            elif items:
+                self.resume(self._db_path, items[0].data(Qt.UserRole))
             return
 
         # 2. Check if we are creating a new game
@@ -809,9 +785,7 @@ class SetupView(QWidget):
             QMessageBox.warning(self, tr("warning"), tr("enter_character_name"))
             return
 
-        # Get Selected Persona
-        persona_item = self._persona_list.currentItem()
-        persona = persona_item.data(Qt.UserRole) if persona_item else ""
+        persona = self._persona_edit.toPlainText().strip()
 
         # Collect setup answers
         answers = {}

@@ -77,8 +77,8 @@ def test_the_map_grows_with_the_story_and_follows_a_rewind(game):
     start = {"town": "visited", "inn": "here", "cellar": "heard", "mill": "heard"}
     assert _states(session) == start
     told = {p["id"]: p for p in session.world_map()["places"]}
-    assert told["inn"]["people"] == [{"id": "ann", "name": "Ann"}] and told["inn"]["description"]
-    assert told["mill"]["description"] == "" and told["mill"]["people"] == []  # Bob is there: not known yet
+    assert told["inn"]["people"] == [{"id": "ann", "name": "Ann"}] and "description" not in told["inn"]
+    assert told["mill"]["people"] == []  # Bob is there: not known yet
     turn(to="mill")
     assert _states(session) == {**start, "inn": "visited", "mill": "here", "crypt": "heard"}
     turn("Someone speaks of the Grey Tower.")

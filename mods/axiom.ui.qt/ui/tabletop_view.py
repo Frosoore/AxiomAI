@@ -39,6 +39,9 @@ from .checkpoint_dialog import CheckpointDialog
 from .constants_sidebar import ConstantsSidebar
 from .mini_dico_panel import MiniDicoPanel
 from .tabletop_hardcore import HardcoreMixin
+from .place_panel import PlacePanel
+from .theme import ShortLabel, look
+from .turn_changes import ChangesDialog, error_text, told, worth_telling
 from .widgets.chat_display import ChatDisplayWidget
 from axiom.db_helpers import get_max_turn_id, load_rules_for_session, load_saves, get_current_time
 from workers.db_worker import DbWorker
@@ -46,6 +49,7 @@ from workers.hardcore_worker import HardcoreWorker
 from workers.vector_worker import VectorInitWorker
 from axiom.config import load_config, memory_mode_is_living, save_config
 from axiom.logger import logger
+from axiom.shortcuts import expand, shortcut_of
 from core.localization import tr, format_time
 
 if TYPE_CHECKING:
@@ -117,6 +121,8 @@ class TabletopView(HardcoreMixin, QWidget):
         self._llm_dry_multiplier: float = getattr(_init_cfg, "llm_dry_multiplier", getattr(_init_cfg, "universal_dry_multiplier", 0.8))
         self._llm_verbosity: str = get_default_verbosity()
         self._active_session_name: str = ""
+        self._place_name: str = ""
+        self._changes: list[dict] = []
         self._arbitrator = None
         self._chronicler = None
         self._vector_memory = None
@@ -153,144 +159,137 @@ class TabletopView(HardcoreMixin, QWidget):
     # ------------------------------------------------------------------
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setSpacing(4)
-        
-        # --- Top Bar ---
-        # One row for what a player does every turn; the rest opens on demand.
-        top_bar_container = QWidget()
-        top_bar_container.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        top_bar = QHBoxLayout(top_bar_container)
-        top_bar.setContentsMargins(10, 5, 10, 5)
+        """The characters on the left, the story in the middle, the world on the right."""
+        from PySide6.QtWidgets import QCheckBox, QFrame, QMenu, QScrollArea, QWidgetAction
+
+        from axiom.session import get_auto_canonize
 
         from .help_bridge import doc, make_help_button
 
-        self._hub_btn = doc(QPushButton(tr("hub")), "tabletop.back")
-        top_bar.addWidget(self._hub_btn)
-        top_bar.addSpacing(10)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
 
-        # 1. Left Section
-        left_layout = QHBoxLayout()
-        self._save_label = doc(QLabel(tr("no_sessions")), "tabletop.turn_time")
-        self._save_label.setStyleSheet("font-weight: bold; color: #aaa;")
-        self._turn_label = doc(QLabel(tr("turn_fmt", count=0)), "tabletop.turn_time")
-        self._time_label = doc(QLabel(tr("day_fmt", count=1) + ", 00:00"), "tabletop.turn_time")
-        self._time_label.setStyleSheet("color: #4CAF50; font-family: monospace; font-size: 14px;")
-        
-        left_layout.addWidget(self._save_label)
-        self._left_sep1 = QLabel(" | ")
-        left_layout.addWidget(self._left_sep1)
-        left_layout.addWidget(self._turn_label)
-        self._left_sep2 = QLabel(" | ")
-        left_layout.addWidget(self._left_sep2)
-        left_layout.addWidget(self._time_label)
-        top_bar.addLayout(left_layout)
-
-        # 2. Player Selector (NEW Phase 11)
-        player_layout = QHBoxLayout()
-        player_layout.setSpacing(5)
+        # --- What one does every turn, above the story ---
+        self._hub_btn = doc(QPushButton(tr("web_back_home")), "tabletop.back")
+        self._save_label = look(doc(ShortLabel(tr("no_sessions")), "tabletop.turn_time"), "place")
+        self._time_label = look(doc(ShortLabel(), "tabletop.turn_time"), "muted")
+        self._turn_label = look(doc(QLabel(tr("turn_fmt", count=0)), "tabletop.turn_time"), "muted")
+        for label in (self._save_label, self._time_label):
+            label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        # Shown with several players only
         self._active_player_label = QLabel(tr("active_player"))
-        player_layout.addWidget(self._active_player_label)
         self._player_selector = doc(QComboBox(), "tabletop.player_selector")
         self._player_selector.setFixedWidth(120)
-        self._player_selector.addItem("player_1") # Fallback
-        player_layout.addWidget(self._player_selector)
-        self._active_player_label.hide()  # shown only with several players
+        self._player_selector.addItem("player_1")  # Fallback
+        self._active_player_label.hide()
         self._player_selector.hide()
-        top_bar.addSpacing(20)
-        top_bar.addLayout(player_layout)
+        self._undo_btn = doc(QPushButton(tr("web_undo_turn")), "tabletop.undo")
+        self._undo_btn.setEnabled(False)
+        self._memory_btn = doc(QPushButton(tr("web_memory_btn")), "tabletop.memory")
+        self._more_btn = doc(QPushButton(tr("web_more")), "tabletop.more")
+        self._help_btn = make_help_button("tabletop", self)
 
-        # 3. Spacer (Pushes everything to the right)
-        top_bar.addStretch()
+        where = QVBoxLayout()
+        where.setSpacing(1)
+        when = QHBoxLayout()
+        when.setSpacing(10)
+        when.addWidget(self._turn_label)
+        when.addWidget(self._time_label, 1)
+        where.addWidget(self._save_label)
+        where.addLayout(when)
+        top_bar = QHBoxLayout()
+        top_bar.setContentsMargins(14, 10, 14, 10)
+        top_bar.setSpacing(8)
+        top_bar.addWidget(self._hub_btn)
+        top_bar.addSpacing(6)
+        top_bar.addLayout(where, 1)
+        for widget in (self._active_player_label, self._player_selector, self._undo_btn, self._memory_btn,
+                       self._more_btn, self._help_btn):
+            top_bar.addWidget(widget)
+        for button in (self._hub_btn, self._undo_btn, self._memory_btn, self._more_btn):
+            look(button, "small")
 
-        # 3. Right Section
-        right_layout = QHBoxLayout()
-        right_layout.setSpacing(10)
-        
-        # Align content to the far right to keep it compact
-        right_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        
-        # Second row, hidden until asked for: the occasional actions.
-        self._extras_row = QWidget()
-        self._extras_row.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        extras = QHBoxLayout(self._extras_row)
-        extras.setContentsMargins(10, 0, 10, 0)
-        # Verbosity
-        self._verb_label = QLabel(tr("verbosity"))
-        self._verb_label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed) # Compact label
-        extras.addWidget(self._verb_label)
-        
+        # --- "More": what is wanted once in a while ---
+        extras = QWidget()
+        rows = QVBoxLayout(extras)
+        rows.setContentsMargins(14, 12, 14, 12)
+        rows.setSpacing(8)
+        length = QHBoxLayout()
+        self._verb_label = QLabel(tr("web_reply_length"))
+        self._verbosity_status_label = look(QLabel(tr(self._llm_verbosity).capitalize()), "value")
+        length.addWidget(self._verb_label, 1)
+        length.addWidget(self._verbosity_status_label)
+        rows.addLayout(length)
         self._verbosity_slider = doc(QSlider(Qt.Horizontal), "tabletop.verbosity")
         self._verbosity_slider.setRange(0, 2)
-        _v0 = {"short": 0, "balanced": 1, "talkative": 2}.get(self._llm_verbosity, 1)
-        self._verbosity_slider.setValue(_v0)
-        self._verbosity_slider.setFixedWidth(70) # Keep slider compact
+        self._verbosity_slider.setPageStep(1)
+        self._verbosity_slider.setValue({"short": 0, "balanced": 1, "talkative": 2}.get(self._llm_verbosity, 1))
         self._verbosity_slider.valueChanged.connect(self._on_verbosity_changed)
-        extras.addWidget(self._verbosity_slider)
-        
-        self._verbosity_status_label = QLabel(tr(self._llm_verbosity).capitalize())
-        self._verbosity_status_label.setMinimumWidth(60)
-        extras.addWidget(self._verbosity_status_label)
-        
-        # Small fixed spacing between verbosity and buttons
-        extras.addSpacing(15)
-        
-        extras.addStretch()
-
-        # TICKET-030 : canonisation de l'histoire vers l'univers (OFF par défaut).
-        from PySide6.QtWidgets import QCheckBox
-        from axiom.session import get_auto_canonize
-        self._canon_auto_check = doc(QCheckBox(tr("canon_auto")), "tabletop.canon_auto")
+        rows.addWidget(self._verbosity_slider)
+        self._image_btn = doc(QPushButton(tr("web_draw_scene")), "tabletop.image")
+        self._image_btn.clicked.connect(self._on_generate_image_clicked)
+        self._canonize_btn = doc(QPushButton(tr("web_canonize")), "tabletop.canonize")
+        self._canon_auto_check = doc(QCheckBox(tr("web_canon_auto")), "tabletop.canon_auto")
         self._canon_auto_check.setChecked(get_auto_canonize(load_config()))
         self._canon_auto_check.toggled.connect(self._on_canon_auto_toggled)
-        extras.addWidget(self._canon_auto_check)
-        self._canonize_btn = doc(QPushButton(tr("canonize_btn")), "tabletop.canonize")
-        extras.addWidget(self._canonize_btn)
+        self._ending_btn = doc(QPushButton(tr("web_end_story")), "tabletop.ending")
+        self._ending_btn.clicked.connect(lambda: self._chat.message_submitted.emit("/ending"))
+        for widget in (self._image_btn, self._canonize_btn, self._canon_auto_check, self._ending_btn):
+            rows.addWidget(widget)
+        self._more_menu = QMenu(self)
+        held = QWidgetAction(self._more_menu)
+        held.setDefaultWidget(extras)
+        self._more_menu.addAction(held)
+        self._more_btn.setMenu(self._more_menu)
+        for button in (self._image_btn, self._canonize_btn, self._ending_btn):
+            button.clicked.connect(self._more_menu.close)
 
-        # Image generation button (axiom.illustrations)
-        self._image_btn = doc(QPushButton("🎨 " + tr("image_gen_btn")), "tabletop.image")
-        self._image_btn.clicked.connect(self._on_generate_image_clicked)
-        extras.addWidget(self._image_btn)
-
-        # Living-memory editor (facts / beliefs / mental models).
-        self._memory_btn = doc(QPushButton(tr("memory_short")), "tabletop.memory")
-        self._memory_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        right_layout.addWidget(self._memory_btn)
-
-        # Buttons (Dynamic size based on content)
-        self._rewind_btn = doc(QPushButton(tr("rewind")), "tabletop.rewind")
-        self._rewind_btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        right_layout.addWidget(self._rewind_btn)
-        self._more_btn = doc(QPushButton(tr("more_options") + " ▾"), "tabletop.more")
-        self._more_btn.setCheckable(True)
-        self._more_btn.toggled.connect(self._extras_row.setVisible)
-        right_layout.addWidget(self._more_btn)
-        self._help_btn = make_help_button("tabletop", self)
-        right_layout.addWidget(self._help_btn)
-
-        top_bar.addLayout(right_layout)
-        layout.addWidget(top_bar_container)
-        layout.addWidget(self._extras_row)
-        self._extras_row.hide()
-
-        # --- Splitter (Main Content) ---
-        self._splitter = QSplitter(Qt.Horizontal)
+        # --- The three columns ---
         self._sidebar = ConstantsSidebar()
         self._chat = ChatDisplayWidget()
+        story = look(QFrame(), "card")
+        middle = QVBoxLayout(story)
+        middle.setContentsMargins(1, 1, 1, 1)
+        middle.setSpacing(0)
+        middle.addLayout(top_bar)
+        middle.addWidget(look(QFrame(), "line"))
+        middle.addWidget(self._chat, 1)
+
+        self._place_panel = PlacePanel()
+        self._place_panel.hide()
         self._mini_dico = MiniDicoPanel()
-        
-        self._sidebar.extensions.action_done.connect(self._on_mod_action_done)
-        self._splitter.addWidget(self._sidebar)
-        self._splitter.addWidget(self._chat)
-        self._splitter.addWidget(self._mini_dico)
-        self._splitter.setStretchFactor(0, 2)
-        self._splitter.setStretchFactor(1, 6)
-        self._splitter.setStretchFactor(2, 2)
-        self._splitter.setSizes([260, 780, 240])
+        self._rewind_btn = doc(QPushButton(tr("web_go_back")), "tabletop.rewind")
+        world = QWidget()
+        column = QVBoxLayout(world)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(12)
+        column.addWidget(self._place_panel)
+        column.addWidget(self._sidebar.extensions, 1)
+        column.addWidget(self._mini_dico)
+        column.addWidget(self._rewind_btn)
+        column.addStretch()
+        right = QScrollArea()
+        right.setWidgetResizable(True)
+        right.setFrameShape(QFrame.Shape.NoFrame)
+        right.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        right.setMinimumWidth(268)
+        right.setMaximumWidth(380)
+        right.setWidget(world)
+
+        self._splitter = QSplitter(Qt.Horizontal)
+        self._splitter.setHandleWidth(12)
+        self._splitter.setChildrenCollapsible(False)
+        for widget, part in ((self._sidebar, 2), (story, 6), (right, 2)):
+            self._splitter.addWidget(widget)
+            self._splitter.setStretchFactor(self._splitter.count() - 1, part)
+        self._splitter.setSizes([290, 790, 270])
         layout.addWidget(self._splitter, 1)
 
         # --- Connections ---
         self._rewind_btn.clicked.connect(self._on_rewind_clicked)
+        self._undo_btn.clicked.connect(self._on_undo_clicked)
+        self._place_panel.travel_requested.connect(lambda name: self._chat.write_input(tr("web_i_go_to", name=name)))
+        self._chat.changes_btn.clicked.connect(self._show_changes)
         self._hub_btn.clicked.connect(self._on_hub_clicked)
         self._canonize_btn.clicked.connect(self._on_canonize_clicked)
         self._memory_btn.clicked.connect(self.open_memory_browser)
@@ -303,7 +302,7 @@ class TabletopView(HardcoreMixin, QWidget):
         # Shortcuts
         from PySide6.QtGui import QShortcut, QKeySequence
         self._undo_shortcut = QShortcut(QKeySequence("Ctrl+Z"), self)
-        self._undo_shortcut.activated.connect(self._on_rewind_clicked)
+        self._undo_shortcut.activated.connect(self._on_undo_clicked)
         self._redo_shortcut = QShortcut(QKeySequence("Ctrl+Y"), self)
         self._redo_shortcut.activated.connect(self._on_rewind_clicked)
 
@@ -428,6 +427,75 @@ class TabletopView(HardcoreMixin, QWidget):
         """Panels and buttons of the mods, for the game as it now stands."""
         self._sidebar.extensions.refresh(self._db_path, self._save_id, self._turn_id, self._is_busy)
 
+    @Slot(list)
+    def _refresh_scene(self, snapshots: list[dict]) -> None:
+        """The map and what the last turn counted, for the character being played."""
+        wanted = self._player_selector.currentData()
+        players = [s for s in snapshots if s.get("entity_type") == "player"]
+        player = next((s for s in players if s["entity_id"] == wanted), players[0] if players else None)
+        if player is not None and self._db_worker is not None:
+            self._db_worker.load_scene(self._save_id, player["entity_id"], (player.get("stats") or {}).get("Location") or "")
+
+    @Slot(dict)
+    def _on_scene_loaded(self, scene: dict) -> None:
+        self._place_panel.show_map(scene["map"])
+        self._place_name = next((p["name"] for p in scene["map"]["places"] if p["state"] == "here"), "")
+        if self._session_ready:
+            self._show_place()
+        self._changes = scene["changes"]
+        counted = [told(c, who=False) for c in self._changes if worth_telling(c, self._active_session_name)]
+        text = tr("changes_turn", changes=" · ".join(counted)) if counted else tr("changes_title")
+        button = self._chat.changes_btn
+        width = max(200, self._chat.width() - 60)
+        button.setText(button.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, width).replace("&", "&&"))
+        button.setVisible(bool(self._changes))
+
+    def _show_turn(self) -> None:
+        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        self._undo_btn.setEnabled(self._turn_id > 0)
+
+    def _show_place(self) -> None:
+        """Where the story is; the name of the character in a world without places."""
+        self._save_label.setText(self._place_name or self._active_session_name)
+
+    @Slot()
+    def _show_changes(self) -> None:
+        if self._is_busy() or not self._changes:
+            return
+        dialog = ChangesDialog(self._changes, self)
+        dialog.counted_changed.connect(
+            lambda change_id, counted: self._db_worker.set_change_counted(self._save_id, change_id, counted))
+        dialog.exec()
+
+    @Slot(str)
+    def _on_change_counted(self, refused: str) -> None:
+        if refused:
+            QMessageBox.information(self, tr("changes_title"), error_text(refused))
+        self._db_worker.load_full_game_state(self._save_id)
+
+    @Slot()
+    def _on_undo_clicked(self) -> None:
+        """One turn back; the action returns to the writing box, to be said otherwise."""
+        turn = self._turn_id
+        if turn <= 0 or not self._session_ready or self._is_busy():
+            return
+        if QMessageBox.question(self, tr("web_undo_turn"), tr("web_undo_q")) != QMessageBox.StandardButton.Yes:
+            return
+        if self._is_busy() or turn != self._turn_id:
+            return
+        said = next((e.get("payload") for e in self._history
+                     if e.get("event_type") == "user_input" and e.get("turn_id") == turn), "")
+        text = str(said.get("text", "")) if isinstance(said, dict) else str(said or "")
+        if text and not shortcut_of(expand(text)) and self._mode != "Multiplayer":
+            self._chat.restore_input(text)
+        self._start_rewind(turn - 1)
+
+    def _start_rewind(self, target_turn: int) -> None:
+        self._rewind_in_progress = True
+        self._chat.set_send_enabled(False)
+        self._main_window.on_status_update(f"{tr('rewind')}...")
+        self._db_worker.execute_rewind(self._save_id, target_turn)
+
     @Slot(str)
     def _on_mod_action_done(self, message: str) -> None:
         if message:
@@ -444,8 +512,6 @@ class TabletopView(HardcoreMixin, QWidget):
         time_enabled = is_mod_usable("axiom.time", cfg)
         if hasattr(self, "_time_label"):
             self._time_label.setVisible(time_enabled)
-        if hasattr(self, "_left_sep2"):
-            self._left_sep2.setVisible(time_enabled)
 
         memory_enabled = is_mod_usable("axiom.living_memory", cfg)
         if hasattr(self, "_memory_btn"):
@@ -485,21 +551,24 @@ class TabletopView(HardcoreMixin, QWidget):
         if not self._db_path:
             self._save_label.setText(tr("no_sessions"))
         else:
-            self._save_label.setText(self._active_session_name)
+            self._show_place()
 
-        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        self._show_turn()
         self._time_label.setText(self._format_time(self._current_time))
         self._active_player_label.setText(tr("active_player"))
-        self._verb_label.setText(tr("verbosity"))
+        self._verb_label.setText(tr("web_reply_length"))
         self._verbosity_status_label.setText(tr(self._llm_verbosity).capitalize())
-        self._rewind_btn.setText(tr("rewind"))
-        self._more_btn.setText(tr("more_options") + " ▾")
-        self._hub_btn.setText(tr("hub"))
-        self._canon_auto_check.setText(tr("canon_auto"))
-        self._canonize_btn.setText(tr("canonize_btn"))
-        self._memory_btn.setText(tr("memory_short"))
+        self._rewind_btn.setText(tr("web_go_back"))
+        self._undo_btn.setText(tr("web_undo_turn"))
+        self._ending_btn.setText(tr("web_end_story"))
+        self._place_panel.retranslate_ui()
+        self._more_btn.setText(tr("web_more"))
+        self._hub_btn.setText(tr("web_back_home"))
+        self._canon_auto_check.setText(tr("web_canon_auto"))
+        self._canonize_btn.setText(tr("web_canonize"))
+        self._memory_btn.setText(tr("web_memory_btn"))
         if hasattr(self, "_image_btn"):
-            self._image_btn.setText("🎨 " + tr("image_gen_btn"))
+            self._image_btn.setText(tr("web_draw_scene"))
         # NB: les tooltips (doc intégrée) sont retraduits globalement par
         # ui.help_system.retranslate_tooltips() via MainWindow.retranslate_ui().
 
@@ -597,12 +666,13 @@ class TabletopView(HardcoreMixin, QWidget):
         self._history = []
         self._chat.rebuild_from_history([])
         self._sidebar.refresh([])
+        self._on_scene_loaded({"map": {"here": "", "places": [], "links": []}, "changes": []})
         self._sidebar.refresh_inventory({})
         self._sidebar.refresh_timeline([])
 
         self._chat.set_send_enabled(False)
         self._save_label.setText(tr("loading_universe"))
-        self._turn_label.setText(tr("turn_fmt", count=0))
+        self._undo_btn.setEnabled(False)
 
         # Start Vector Memory Init (only with the mod that uses it)
         self._vector_memory = None
@@ -624,6 +694,9 @@ class TabletopView(HardcoreMixin, QWidget):
         self._db_worker.stats_loaded.connect(self._sidebar.refresh)
         # Every turn, rewind and variant ends by reading the stats again.
         self._db_worker.stats_loaded.connect(self._refresh_mod_extensions)
+        self._db_worker.stats_loaded.connect(self._refresh_scene)
+        self._db_worker.scene_loaded.connect(self._on_scene_loaded)
+        self._db_worker.change_counted.connect(self._on_change_counted)
         self._db_worker.inventory_loaded.connect(self._sidebar.refresh_inventory)
         self._db_worker.timeline_loaded.connect(self._sidebar.refresh_timeline)
         self._db_worker.entities_loaded.connect(self._on_entities_loaded)
@@ -726,7 +799,7 @@ class TabletopView(HardcoreMixin, QWidget):
         self._turn_id = turn_id
         self._mode = difficulty
         self._history_loaded = True
-        self._turn_label.setText(tr("turn_fmt", count=turn_id))
+        self._show_turn()
         
         from axiom import paths
         assets_dir = paths.get_assets_dir() / self._save_id
@@ -846,7 +919,7 @@ class TabletopView(HardcoreMixin, QWidget):
             # Re-read name from DB path
             # The character's name says which game this is; a file name does not.
             self._active_session_name = self._player_selector.currentText()
-            self._save_label.setText(self._active_session_name)
+            self._show_place()
             self._chat.set_send_enabled(True)
 
             # Finalize backend objects (LLM)
@@ -956,7 +1029,7 @@ class TabletopView(HardcoreMixin, QWidget):
 
         # Advance turn count FIRST (aligning memory turn_id with engine/database turn_id)
         self._turn_id += 1
-        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        self._show_turn()
 
         self._chat.append_user_message(text, turn_id=self._turn_id)
         self._history.append({
@@ -1053,7 +1126,7 @@ class TabletopView(HardcoreMixin, QWidget):
         self._chat.set_send_enabled(False)
 
         self._turn_id += 1
-        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        self._show_turn()
 
         # Record a combined history entry (the engine also logs each intent
         # individually from the Event_Log when it rebuilds history).
@@ -1172,7 +1245,7 @@ class TabletopView(HardcoreMixin, QWidget):
 
         if self._check_for_player_death(result):
             return
-        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        self._show_turn()
 
         # Multiplayer: the pool resolved, clear it for the next round and hand the
         # baton back to the first player.
@@ -1415,10 +1488,7 @@ class TabletopView(HardcoreMixin, QWidget):
         if dialog.exec() == QDialog.Accepted:
             target_id = dialog.selected_turn_id()
             if target_id is not None and not self._is_busy():
-                self._rewind_in_progress = True
-                self._chat.set_send_enabled(False)
-                self._main_window.on_status_update(f"{tr('rewind')}...")
-                self._db_worker.execute_rewind(self._save_id, target_id)
+                self._start_rewind(target_id)
 
     @Slot(dict)
     def _on_rewind_done(self, summary: dict) -> None:
@@ -1624,7 +1694,7 @@ class TabletopView(HardcoreMixin, QWidget):
         # Roll back UI state that was advanced optimistically for this failed turn
         self._history = [e for e in self._history if e.get("turn_id") != self._turn_id]
         self._turn_id = max(0, self._turn_id - 1)
-        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        self._show_turn()
         from axiom import paths
         assets_dir = (paths.get_assets_dir() / self._save_id) if self._save_id else None
         self._chat.rebuild_from_history(self._history, assets_dir=assets_dir)
@@ -1663,7 +1733,7 @@ class TabletopView(HardcoreMixin, QWidget):
         """Read the highest existing turn_id from Event_Log to resume saves."""
         turn_id = get_max_turn_id(self._db_path, self._save_id)
         self._turn_id = max(0, int(turn_id or 0))
-        self._turn_label.setText(tr("turn_fmt", count=self._turn_id))
+        self._show_turn()
 
         current_time = get_current_time(self._db_path, self._save_id)
         self._time_label.setText(self._format_time(current_time))

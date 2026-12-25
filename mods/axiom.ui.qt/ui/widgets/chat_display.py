@@ -2,9 +2,9 @@ import json
 import urllib.request
 import re
 from pathlib import Path
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QTextBrowser, QHBoxLayout, QTextEdit, QPushButton, QMenu, QToolButton
-from PySide6.QtGui import QTextCursor, QTextCharFormat, QTextBlockFormat, QColor, QFont, QKeyEvent, QImage, QTextDocument
-from PySide6.QtCore import Signal, QUrl, Qt
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QTextBrowser, QHBoxLayout, QTextEdit, QPushButton
+from PySide6.QtGui import QAction, QTextCursor, QTextCharFormat, QTextBlockFormat, QColor, QFont, QFontMetricsF, QKeyEvent, QImage, QPainter, QPen, QTextDocument, QTextFormat
+from PySide6.QtCore import QRectF, Signal, QUrl, Qt
 
 from axiom.shortcuts import expand, shortcut_of
 from core.localization import tr
@@ -12,9 +12,65 @@ from core.localization import tr
 _SHORTCUTS = {
     "continue": "web_continue_story", "evening": "web_to_evening", "morning": "web_to_morning", "ending": "web_end_story",
 }
+# What a block of the text is, for the shapes painted behind it.
+_KIND = QTextFormat.Property.UserProperty + 1
+_BUBBLE, _NAV = 1, 2
+_BUBBLE_COLOUR, _BUTTON_COLOUR = QColor("#89b4fa"), QColor("#313244")
 
 
 class _RichTextBrowser(QTextBrowser):
+    """The story. The words of the player are in a bubble on the right, the links under the
+    text look like buttons: a text document has no rounded box, so they are painted here."""
+
+    context_asked = Signal(int, object)  # position in the document, QMenu
+
+    def paintEvent(self, event):  # noqa: N802
+        painter = QPainter(self.viewport())
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.translate(-self.horizontalScrollBar().value(), -self.verticalScrollBar().value())
+        view = QRectF(self.viewport().rect()).translated(
+            self.horizontalScrollBar().value(), self.verticalScrollBar().value())
+        layout = self.document().documentLayout()
+        block = self.document().begin()
+        while block.isValid():
+            kind = block.blockFormat().property(_KIND)
+            if kind and layout.blockBoundingRect(block).adjusted(0, -20, 0, 20).intersects(view):
+                self._paint_block(painter, block, kind)
+            block = block.next()
+        painter.end()
+        super().paintEvent(event)
+
+    @staticmethod
+    def _paint_block(painter, block, kind):
+        lines = block.layout()
+        if not lines.lineCount():
+            return
+        if kind == _BUBBLE:
+            box = QRectF()
+            for i in range(lines.lineCount()):
+                box = box.united(lines.lineAt(i).naturalTextRect())
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(_BUBBLE_COLOUR)
+            painter.drawRoundedRect(box.translated(lines.position()).adjusted(-14, -9, 14, 9), 12, 12)
+            return
+        parts = block.begin()
+        while not parts.atEnd():
+            piece = parts.fragment()
+            if piece.isValid() and piece.charFormat().isAnchor():
+                at = piece.position() - block.position()
+                line = lines.lineForTextPosition(at)
+                left, right = line.cursorToX(at)[0], line.cursorToX(at + piece.length())[0]
+                box = QRectF(left, line.y(), right - left, line.height()).translated(lines.position())
+                painter.setPen(QPen(QColor("#45475a"), 1))
+                painter.setBrush(_BUTTON_COLOUR)
+                painter.drawRoundedRect(box.adjusted(-10, -5, 10, 5), 6, 6)
+            parts += 1
+
+    def contextMenuEvent(self, event):  # noqa: N802
+        menu = self.createStandardContextMenu(event.pos())
+        self.context_asked.emit(self.cursorForPosition(event.pos()).position(), menu)
+        menu.exec(event.globalPos())
+
     def loadResource(self, resource_type: int, url: QUrl):
         # An image kept on another site would tell that site who reads (cards, texts of the AI).
         if resource_type == QTextDocument.ImageResource and url.scheme() in ("http", "https"):
@@ -96,7 +152,7 @@ class ChatDisplayWidget(QWidget):
         super().__init__(parent)
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.setSpacing(6)
+        self._layout.setSpacing(8)
 
         # Use our custom browser to fetch HTTP images
         self._narrative_display = _RichTextBrowser()
@@ -105,6 +161,10 @@ class ChatDisplayWidget(QWidget):
         self._narrative_display.document().setMaximumBlockCount(1000)
         self._narrative_display.setOpenLinks(False)
         self._narrative_display.anchorClicked.connect(self._on_link_clicked)
+        self._narrative_display.context_asked.connect(self._add_edit_entry)
+        self._narrative_display.document().setDocumentMargin(26)
+        self._narrative_display.document().documentLayout().documentSizeChanged.connect(self._on_size)
+        self._bubble_width = 0
 
         from axiom.config import load_config
         cfg = load_config()
@@ -121,10 +181,10 @@ class ChatDisplayWidget(QWidget):
             for italic in [False, True]:
                 fmt = QTextCharFormat()
                 if italic:
-                    fmt.setForeground(QColor("#9EADC8"))
+                    fmt.setForeground(QColor("#a6adc8"))
                     fmt.setFontItalic(True)
                 else:
-                    fmt.setForeground(QColor("#E0E0E0"))
+                    fmt.setForeground(QColor("#cdd6f4"))
                     fmt.setFontItalic(False)
                 if bold:
                     fmt.setFontWeight(QFont.Weight.Bold)
@@ -133,30 +193,48 @@ class ChatDisplayWidget(QWidget):
                 self._formats[(bold, italic)] = fmt
 
         from ..help_bridge import doc
+        from ..theme import look
         doc(self._narrative_display, "tabletop.chat_log")
+
+        # What the last turn counted (filled by the game screen)
+        self.changes_btn = look(doc(QPushButton(), "tabletop.changes"), "link")
+        self.changes_btn.hide()
+        self._bottom = QVBoxLayout()
+        self._bottom.setContentsMargins(16, 0, 16, 14)
+        self._bottom.setSpacing(8)
+        self._bottom.addWidget(self.changes_btn)
+
+        # What one can ask besides an action
+        shortcuts = QHBoxLayout()
+        shortcuts.setSpacing(8)
+        self._shortcut_btns = {}
+        for key in ("continue", "evening", "morning"):
+            button = look(doc(QPushButton(), "tabletop.shortcuts"), "small")
+            button.clicked.connect(lambda _=False, key=key: self.message_submitted.emit(f"/{key}"))
+            self._shortcut_btns[key] = button
+            shortcuts.addWidget(button)
+        shortcuts.addStretch()
+        self._bottom.addLayout(shortcuts)
 
         # Input row
         input_row = QHBoxLayout()
+        input_row.setSpacing(10)
         self._input_box = doc(_MultiLineInput(), "tabletop.chat_input")
         self._input_box.setFixedHeight(60)
-        self._input_box.setPlaceholderText(tr("type_message"))
-        self._send_button = doc(QPushButton(tr("send")), "tabletop.send")
-        self._send_button.setFixedWidth(90)
+        self._input_box.setPlaceholderText(tr("web_input_ph"))
+        self._send_button = look(doc(QPushButton(tr("send")), "tabletop.send"), "primary")
+        self._send_button.setMinimumWidth(100)
         self._send_button.setFixedHeight(60)
-        self._go_on = QToolButton()
-        self._go_on.setPopupMode(QToolButton.MenuButtonPopup)
-        self._go_on.setFixedHeight(60)
-        self._go_on.setMenu(QMenu(self._go_on))
-        self._go_on.clicked.connect(lambda: self.message_submitted.emit("/continue"))
         self._name_shortcuts()
         input_row.addWidget(self._input_box)
-        input_row.addWidget(self._go_on)
         input_row.addWidget(self._send_button)
-        self._layout.addLayout(input_row)
+        self._bottom.addLayout(input_row)
+        self._layout.addLayout(self._bottom)
 
         self._send_button.clicked.connect(self._on_send_clicked)
         self._input_box.submit_requested.connect(self._on_send_clicked)
 
+        self._forget_texts()
         self._reset_states()
         self._in_json_fence = False
         self._json_fence_close = "~~~"
@@ -194,19 +272,73 @@ class ChatDisplayWidget(QWidget):
             self._auto_scroll = True
 
     def retranslate_ui(self):
-        self._input_box.setPlaceholderText(tr("type_message"))
+        self._input_box.setPlaceholderText(tr("web_input_ph"))
         self._send_button.setText(tr("send"))
         self._name_shortcuts()
 
     def set_send_enabled(self, enabled: bool):
         self._send_button.setEnabled(enabled)
-        self._go_on.setEnabled(enabled)
+        for button in self._shortcut_btns.values():
+            button.setEnabled(enabled)
+        self.changes_btn.setEnabled(enabled)
         self._input_box.setEnabled(enabled)
 
     def restore_input(self, text: str) -> None:
         """Give a message back to the player, unless they already type another one."""
         if not self._input_box.toPlainText().strip():
             self._input_box.setPlainText(text)
+
+    def write_input(self, text: str) -> None:
+        """Put an action in the writing box; the player may change it before sending."""
+        self._input_box.setPlainText(text)
+        cursor = self._input_box.textCursor()
+        cursor.movePosition(QTextCursor.End)
+        self._input_box.setTextCursor(cursor)
+        self._input_box.setFocus()
+
+    def _on_size(self, _size=None) -> None:
+        """The bubbles keep to the right when the window changes width."""
+        width = self._narrative_display.viewport().width()
+        if width != self._bubble_width:
+            self._bubble_width = width
+            block = self._narrative_display.document().begin()
+            while block.isValid():
+                self._place_bubble(block)
+                block = block.next()
+
+    def _place_bubble(self, block) -> None:
+        if block.blockFormat().property(_KIND) != _BUBBLE:
+            return
+        document = self._narrative_display.document()
+        room = self._narrative_display.viewport().width() - 2 * document.documentMargin() - 16
+        metrics = QFontMetricsF(document.defaultFont())
+        wide = max((metrics.horizontalAdvance(line) for line in block.text().split("\u2028")), default=0) + 8
+        fmt = block.blockFormat()
+        fmt.setLeftMargin(max(room * 0.2, room - wide))
+        fmt.setRightMargin(16)
+        QTextCursor(block).setBlockFormat(fmt)
+
+    def _add_edit_entry(self, position: int, menu) -> None:
+        """Any text of the story can be corrected, from the menu of the right button."""
+        found = [(kind, turn) for cursor, kind, turn in self._texts if cursor.position() <= position]
+        if found and found[-1][1]:
+            kind, turn = found[-1]
+            entry = QAction(tr("chat_edit_this"), menu)
+            entry.triggered.connect(lambda: self.edit_message_requested.emit(kind, turn))
+            menu.insertAction(menu.actions()[0] if menu.actions() else None, entry)
+
+    def _mark_text(self, kind: str, turn_id: int | None, position: int) -> None:
+        cursor = QTextCursor(self._narrative_display.document())
+        cursor.setPosition(position)
+        cursor.setKeepPositionOnInsert(True)
+        self._texts.append((cursor, kind, turn_id or 0))
+
+    @staticmethod
+    def _plain_block() -> QTextBlockFormat:
+        fmt = QTextBlockFormat()
+        fmt.setAlignment(Qt.AlignLeft)
+        fmt.setLineHeight(130, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+        return fmt
 
     def update_font_size(self, size: int):
         """Update the font size dynamically without restarting."""
@@ -222,6 +354,11 @@ class ChatDisplayWidget(QWidget):
         self._input_box.clear()
         self.message_submitted.emit(text)
 
+    def _forget_texts(self) -> None:
+        self._texts: list[tuple[QTextCursor, str, int]] = []  # where each text starts, its kind, its turn
+        self._nav_shown: tuple[int, int, int] | None = None
+        self._nav_at = QTextCursor()
+
     def _reset_states(self):
         self._is_italic = False
         self._is_bold = False
@@ -232,7 +369,7 @@ class ChatDisplayWidget(QWidget):
         cursor = self._narrative_display.textCursor()
         cursor.movePosition(QTextCursor.End)
         fmt = QTextCharFormat()
-        fmt.setForeground(QColor("#E0E0E0"))
+        fmt.setForeground(QColor("#cdd6f4"))
         fmt.setFontItalic(False)
         fmt.setFontWeight(QFont.Weight.Normal)
         self._narrative_display.setCurrentCharFormat(fmt)
@@ -262,61 +399,44 @@ class ChatDisplayWidget(QWidget):
         pass
 
     def _name_shortcuts(self) -> None:
-        """What one can ask besides an action: go on, jump in time, end the story."""
-        self._go_on.setText(tr(_SHORTCUTS["continue"]))
-        self._go_on.setToolTip(tr("web_continue_story_tip"))
-        menu = self._go_on.menu()
-        menu.clear()
-        menu.setToolTipsVisible(True)
-        for key in ("evening", "morning", "ending"):
-            entry = menu.addAction(tr(_SHORTCUTS[key]))
-            entry.setToolTip(tr(f"{_SHORTCUTS[key]}_tip"))
-            entry.triggered.connect(lambda _=False, key=key: self.message_submitted.emit(f"/{key}"))
+        for key, button in self._shortcut_btns.items():
+            button.setText(tr(_SHORTCUTS[key]))
+
+    def _append_bubble(self, text: str, kind: str, turn_id: int | None, *, colour: str = "#11111b") -> None:
+        """The words of a player, on the right. A click corrects them."""
+        self._retire_nav()
+        cursor = self._narrative_display.textCursor()
+        cursor.movePosition(QTextCursor.End)
+        fmt = QTextBlockFormat()
+        fmt.setProperty(_KIND, _BUBBLE)
+        fmt.setTopMargin(24)
+        fmt.setBottomMargin(24)
+        if cursor.block().text():
+            cursor.insertBlock(fmt)
+        else:
+            cursor.setBlockFormat(fmt)
+        self._mark_text(kind, turn_id, cursor.position())
+        words = QTextCharFormat()
+        words.setForeground(QColor(colour))
+        if turn_id is not None:
+            words.setAnchor(True)
+            words.setAnchorHref(f"edit:{kind}:{turn_id}")
+            words.setToolTip(tr("chat_edit_this"))
+        cursor.insertText(text.replace("\n", "\u2028"), words)
+        self._place_bubble(cursor.block())
+        cursor.insertBlock(self._plain_block(), self._formats[(False, False)])
 
     def append_user_message(self, text: str, turn_id: int | None = None):
         shortcut = shortcut_of(expand(text))
         if shortcut:
             text, turn_id = tr(_SHORTCUTS[shortcut]), None  # not words to correct
-        cursor = self._narrative_display.textCursor()
-        cursor.movePosition(QTextCursor.End)
-        
-        fmt = QTextCharFormat()
-        fmt.setForeground(QColor("#4FC1FF"))
-        fmt.setFontWeight(QFont.Weight.Bold)
-        
-        prefix = "" if cursor.position() == 0 else "\n\n"
-        cursor.insertText(f"{prefix}{text}", fmt)
-        
-        if turn_id is not None:
-            edit_text = tr("edit")
-            cursor.insertHtml(f" <a href='edit:user_input:{turn_id}' style='color: #555555; text-decoration: none; font-size: 8pt;'>[{edit_text}]</a>")
-            
-        cursor.insertText("\n\n")
+        self._append_bubble(text, "user_input", turn_id)
         self._reset_states()
         self.scroll_to_bottom(force=True)
 
     def append_hero_intent(self, text: str, turn_id: int | None = None):
-        """Display the AI Hero's intended action in a distinct style."""
-        cursor = self._narrative_display.textCursor()
-        cursor.movePosition(QTextCursor.End)
-        
-        # Header "HERO INTENT"
-        header_fmt = QTextCharFormat()
-        header_fmt.setForeground(QColor("#FFB000")) # Amber
-        header_fmt.setFontWeight(QFont.Weight.Bold)
-        cursor.insertText("[HERO INTENT]: ", header_fmt)
-        
-        # The intent text itself
-        text_fmt = QTextCharFormat()
-        text_fmt.setForeground(QColor("#FFD54F")) # Light Amber
-        text_fmt.setFontItalic(True)
-        cursor.insertText(f"{text}", text_fmt)
-        
-        if turn_id is not None:
-            edit_text = tr("edit")
-            cursor.insertHtml(f" <a href='edit:hero_intent:{turn_id}' style='color: #555555; text-decoration: none; font-size: 8pt;'>[{edit_text}]</a>")
-            
-        cursor.insertText("\n\n")
+        """What the hero of the AI does, in Companion mode."""
+        self._append_bubble(tr("stat_fmt", stat=tr("hero"), val=text), "hero_intent", turn_id)
         self._reset_states()
         self.scroll_to_bottom(force=False)
 
@@ -344,10 +464,14 @@ class ChatDisplayWidget(QWidget):
         cursor.movePosition(QTextCursor.End)
         
         fmt = QTextCharFormat()
-        fmt.setForeground(QColor("#E0E0E0"))
+        fmt.setForeground(QColor("#cdd6f4"))
         fmt.setFontItalic(False)
         fmt.setFontWeight(QFont.Weight.Normal)
-        cursor.insertText("\n-------\n", fmt)
+        if cursor.block().text():
+            cursor.insertBlock(self._plain_block(), fmt)
+        else:
+            cursor.setBlockFormat(self._plain_block())
+        self._mark_text("narrative_text", None, cursor.position())
         self._narrative_display.setTextCursor(cursor)
 
     def append_token(self, token: str):
@@ -521,57 +645,68 @@ class ChatDisplayWidget(QWidget):
             sb.setValue(sb.maximum())
 
     def append_variants_nav(self, turn_id: int, active_index: int, total_variants: int, is_latest: bool = False):
+        """Under a text: its other versions, and for the last one what can be done with it."""
+        for i in range(len(self._texts) - 1, -1, -1):  # the text just written now has its turn
+            if self._texts[i][1] == "narrative_text":
+                self._texts[i] = (*self._texts[i][:2], turn_id)
+                break
+        if self._write_nav(turn_id, active_index, total_variants, is_latest) and is_latest and turn_id > 0:
+            self._nav_shown = (turn_id, active_index, total_variants)
+
+    def _write_nav(self, turn_id: int, active_index: int, total_variants: int, is_latest: bool) -> bool:
+        links: list[tuple[str, str]] = []
+        if is_latest and turn_id > 0:  # turn 0 is written by the universe, not the AI
+            links += [(tr("web_rewrite"), f"regenerate:{turn_id}"), (tr("edit"), f"edit:narrative_text:{turn_id}")]
+        if total_variants > 1:
+            links += [(str(i + 1), "" if i == active_index else f"variant:{turn_id}:{i}") for i in range(total_variants)]
+        if not links:
+            return False
         cursor = self._narrative_display.textCursor()
         cursor.movePosition(QTextCursor.End)
-        
-        nav_parts = []
-        if total_variants > 1:
-            if turn_id == 0:
-                nav_parts.append(f"<span style='color: #888888;'>{tr('other_openings')}</span>")
-            for i in range(total_variants):
-                if i == active_index:
-                    nav_parts.append(f"<span style='color: #666666;'>[{i+1}]</span>")
-                else:
-                    nav_parts.append(f"<a href='variant:{turn_id}:{i}' style='color: #4FC1FF; text-decoration: none;'>[{i+1}]</a>")
-        
-        # Always allow editing narrative_text if turn_id > 0
-        if turn_id > 0:
-            edit_text = tr("edit")
-            nav_parts.append(f"<a href='edit:narrative_text:{turn_id}' style='color: #888888; text-decoration: none;'>[{edit_text}]</a>")
-
-        if is_latest and turn_id > 0:  # turn 0 is written by the universe, not the AI
-            reg_text = tr("regenerate")
-            nav_parts.append(f"<a href='regenerate:{turn_id}' style='color: #FFB000; text-decoration: none;'>[⟳ {reg_text}]</a>")
-            
-        if not nav_parts:
-            return
-
-        html_nav = "&nbsp;&nbsp;".join(nav_parts)
-
-        
-        # Force a new block centered
-        block_fmt = QTextBlockFormat()
-        block_fmt.setAlignment(Qt.AlignCenter)
-        block_fmt.setTopMargin(10)
-        block_fmt.setBottomMargin(15)
-        cursor.insertBlock(block_fmt)
-        
-        # Insert the links
-        cursor.insertHtml(f"<span style='font-size: 10pt;'>{html_nav}</span>")
-        
-        # Restore normal left alignment for subsequent text
-        reset_fmt = QTextBlockFormat()
-        reset_fmt.setAlignment(Qt.AlignLeft)
-        reset_fmt.setTopMargin(0)
-        reset_fmt.setBottomMargin(0)
-        cursor.insertBlock(reset_fmt)
-        
+        block = QTextBlockFormat()
+        block.setProperty(_KIND, _NAV)
+        block.setTopMargin(16)
+        block.setBottomMargin(20)
+        block.setLeftMargin(10)
+        cursor.insertBlock(block)
+        self._nav_at = QTextCursor(cursor)
+        self._nav_at.setKeepPositionOnInsert(True)
+        size = max(8, self._narrative_display.font().pointSize() - 2)
+        quiet, link = QTextCharFormat(), QTextCharFormat()
+        quiet.setForeground(QColor("#7f849c"))
+        link.setForeground(QColor("#cdd6f4"))
+        link.setAnchor(True)
+        for fmt in (quiet, link):
+            fmt.setFontPointSize(size)
+        if turn_id == 0 and total_variants > 1:
+            cursor.insertText(tr("other_openings") + "\u2003", quiet)
+        for i, (text, target) in enumerate(links):
+            if i:
+                cursor.insertText("\u2003\u2003 ", quiet)
+            link.setAnchorHref(target)
+            cursor.insertText(text, link if target else quiet)
+        cursor.insertBlock(self._plain_block(), self._formats[(False, False)])
         self._reset_states()
+        return True
+
+    def _retire_nav(self) -> None:
+        """The story goes on: the buttons of the text before it go, its other versions stay."""
+        if self._nav_shown is None:
+            return
+        (turn_id, active, total), self._nav_shown = self._nav_shown, None
+        block = self._nav_at.block()
+        cursor = QTextCursor(block)
+        cursor.setPosition(block.position() + block.length() - 1, QTextCursor.MoveMode.KeepAnchor)
+        cursor.removeSelectedText()
+        cursor.setBlockFormat(self._plain_block())
+        if total > 1:
+            self._write_nav(turn_id, active, total, False)
 
     def rebuild_from_history(self, history: list[dict], assets_dir: str | Path | None = None):
         self._narrative_display.viewport().setUpdatesEnabled(False)
         try:
             self._narrative_display.clear()
+            self._forget_texts()
             self._reset_states()
             self._token_buf = ""
             self._in_json_fence = False

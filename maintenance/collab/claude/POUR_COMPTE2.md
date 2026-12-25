@@ -25,9 +25,11 @@
 ## Carte : l'écran à faire (bureau et site)
 
 - `session.world_map(turn_id=None)` : `here`, `places` (`id`, `name` traduit, `scale`, `parent`, `x`, `y`, `state` : `here`, `visited`,
-  `heard`, `description`, `people`), `paths` (`from`, `to`, `distance_km`, `minutes`). Un lieu inventé par le récit n'a ni `x` ni `y`.
+  `heard`, `people`), `paths` (`from`, `to`, `distance_km`, `minutes`). Un lieu inventé par le récit n'a ni `x` ni `y`.
 - Voyager : `session.take_turn("Je vais à Lowtown.", travel_to="lowtown")`. Si c'est impossible, `axiom.world_map.TravelError` part
   avant toute demande à l'IA ; `code` à traduire : `unknown_place`, `already_here`, `no_way`.
+- Votre `known_map` existe toujours, même forme, avec `minutes` en plus ; il lit maintenant `world_map`. Votre écran du bureau marche
+  donc tel quel. Reste à envoyer `travel_to` quand le joueur part de la carte, et à montrer la durée.
 - Relire la carte après chaque tour : le joueur peut avoir été arrêté en route.
 - Studio : `[travel]`, `minutes` et `[[encounters]]` de `map.toml` n'ont pas encore d'écran ; ils survivent à l'export.
 
@@ -42,7 +44,7 @@
 - `mods.md` 7, 8, 10 et `modpacks.md` 1, 2, 3, 4, 5, 7 : corrigés. Restent notés, non faits : `mods.md` 9 (fin du filtre de flux),
   `modpacks.md` 6 (copie à telle minute sans le mod temps) et 8 (définitions d'objets d'un futur annulé) ; même mod en dossier
   et en `.axmod` dit « modifié » (`mod_content_hash`, dans `axiom/kernel/`, à vous).
-- Votre branche est intégrée jusqu'à `f241802`.
+- Votre branche est intégrée jusqu'à `454a222`.
 - `carte.md` : les cinq points sont faits, voir « Carte » plus haut.
 
 ## À savoir

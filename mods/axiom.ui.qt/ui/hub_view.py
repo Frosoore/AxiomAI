@@ -19,29 +19,22 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtWidgets import (
-    QComboBox,
-    QDialog,
-    QDialogButtonBox,
     QFileDialog,
-    QFormLayout,
-    QGroupBox,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
-    QLineEdit,
-    QListWidget,
-    QListWidgetItem,
+    QMenu,
     QMessageBox,
-    QPlainTextEdit,
     QProgressDialog,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from .theme import look, save_summary
 from .widgets.universe_card import UniverseCard
 from core.localization import tr
 from axiom.db_helpers import provision_blank_universe
@@ -51,6 +44,11 @@ from axiom.paths import get_universes_dir
 
 if TYPE_CHECKING:
     from .main_window import MainWindow
+
+
+def _last_played(universe: dict) -> str:
+    saves = universe.get("saves") or []
+    return str(saves[0].get("last_updated") or "") if saves else ""
 
 
 class HubView(QWidget):
@@ -64,6 +62,7 @@ class HubView(QWidget):
     ai_checked = Signal(bool)
 
     _GRID_COLUMNS: int = 3
+    _CARD_WIDTH: int = 320  # below it, one column less
     _LIBRARY_DIR: str = ""  # empty: the data folder in use
 
     def __init__(self, main_window: "MainWindow" | None = None, parent=None) -> None:
@@ -73,6 +72,9 @@ class HubView(QWidget):
         self._export_worker: ImportExportWorker | None = None
         self._db_worker: DbWorker | None = None
         self._active_cards: dict[str, UniverseCard] = {}
+        self._order: list[str] = []
+        self._columns = 0
+        self._last_game: tuple[str, dict] | None = None
 
         # Ensure library dir exists
         self._LIBRARY_DIR = self._LIBRARY_DIR or str(get_universes_dir())
@@ -90,68 +92,77 @@ class HubView(QWidget):
         layout = QVBoxLayout(self)
         layout.setSpacing(12)
 
+        layout.setContentsMargins(24, 18, 24, 12)
+        from .help_bridge import doc, make_help_button
+
+        # The last game played, one click away.
+        self._resume_card = look(QFrame(), "accent")
+        resume = QHBoxLayout(self._resume_card)
+        resume.setContentsMargins(24, 16, 20, 16)
+        texts = QVBoxLayout()
+        texts.setSpacing(2)
+        self._resume_hint = look(QLabel(tr("hub_resume")), "muted")
+        self._resume_title = look(QLabel(), "title")
+        self._resume_info = look(QLabel(), "muted")
+        for label in (self._resume_hint, self._resume_title, self._resume_info):
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            texts.addWidget(label)
+        resume.addLayout(texts, 1)
+        self._resume_btn = look(doc(QPushButton(tr("web_continue_game")), "hub.resume"), "primary")
+        self._resume_btn.setMinimumSize(130, 44)
+        resume.addWidget(self._resume_btn)
+        self._resume_card.hide()
+        layout.addWidget(self._resume_card)
+
         # Header toolbar
         toolbar = QHBoxLayout()
-        self._header_label = QLabel(tr("hub_title"))
-        self._header_label.setStyleSheet("font-size: 24px; font-weight: bold;")
+        self._header_label = look(QLabel(tr("web_hub_title")), "title")
         toolbar.addWidget(self._header_label)
-        toolbar.addStretch()
-
-        from .help_bridge import doc, make_help_button
-        self._import_st_btn = QPushButton(tr("import_st"))
-        doc(self._import_st_btn, "hub.import_st")
-        self._import_btn = QPushButton(tr("import"))
-        doc(self._import_btn, "hub.import")
-        self._create_btn = QPushButton(tr("new_universe"))
-        doc(self._create_btn, "hub.create")
-        self._create_btn.setStyleSheet("font-weight: bold; background-color: #2E7D32;")
-        toolbar.addWidget(self._create_btn)
-        toolbar.addWidget(self._import_btn)
-        toolbar.addWidget(self._import_st_btn)
         self._help_btn = make_help_button("hub", self)
         toolbar.addWidget(self._help_btn)
-        layout.addLayout(toolbar)
+        toolbar.addStretch()
+        self._import_btn = doc(QPushButton(tr("doc_hub_import_t")), "hub.import")
+        import_menu = QMenu(self._import_btn)
+        self._import_world_btn = import_menu.addAction(tr("import"))
+        self._import_st_btn = import_menu.addAction(tr("import_st"))
+        self._import_btn.setMenu(import_menu)
+        toolbar.addWidget(self._import_btn)
+        self._create_btn = doc(QPushButton(tr("web_create_world")), "hub.create")
+        toolbar.addWidget(self._create_btn)
 
         # Without an AI nothing can be played: say it here, not at the first turn.
-        self._ai_banner = QWidget()
+        self._ai_banner = look(QFrame(), "card")
         banner = QHBoxLayout(self._ai_banner)
         self._ai_banner_label = QLabel(tr("no_ai_banner"))
         self._ai_banner_label.setWordWrap(True)
-        self._ai_banner_label.setStyleSheet("color: #f9e2af; font-weight: bold;")
+        self._ai_banner_label.setStyleSheet("color: #f9e2af;")
         banner.addWidget(self._ai_banner_label, 1)
-        self._ai_banner_btn = doc(QPushButton(tr("connect_ai")), "hub.connect_ai")
+        self._ai_banner_btn = look(doc(QPushButton(tr("connect_ai")), "hub.connect_ai"), "primary")
         self._ai_banner_btn.clicked.connect(lambda: self._main_window._show_settings())
         banner.addWidget(self._ai_banner_btn)
         self._ai_banner.hide()
         layout.addWidget(self._ai_banner)
+        layout.addLayout(toolbar)
         self.ai_checked.connect(lambda ok: self._ai_banner.setVisible(not ok))
 
         # Scroll area for universe cards
         self._scroll_area = QScrollArea()
         self._scroll_area.setWidgetResizable(True)
+        self._scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         self._scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-
         self._grid_container = QWidget()
-        self._grid_layout_widget = QVBoxLayout(self._grid_container)
-        self._grid_layout_widget.setAlignment(Qt.AlignTop)
-
-        # Inner grid holder
-        self._cards_row_widget = QWidget()
-        from PySide6.QtWidgets import QGridLayout
-        self._grid_layout = QGridLayout(self._cards_row_widget)
+        self._grid_layout = QGridLayout(self._grid_container)
+        self._grid_layout.setContentsMargins(0, 0, 6, 0)
         self._grid_layout.setSpacing(16)
-        self._grid_layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-
-        self._grid_layout_widget.addWidget(self._cards_row_widget)
-        self._grid_layout_widget.addStretch()
+        self._grid_layout.setAlignment(Qt.AlignTop)
         self._scroll_area.setWidget(self._grid_container)
-        layout.addWidget(self._scroll_area)
+        layout.addWidget(self._scroll_area, 1)
 
         # Connections
-        self._import_st_btn.clicked.connect(self._on_import_st_clicked)
-        self._import_btn.clicked.connect(self._on_import_clicked)
+        self._import_st_btn.triggered.connect(self._on_import_st_clicked)
+        self._import_world_btn.triggered.connect(self._on_import_clicked)
         self._create_btn.clicked.connect(self._on_create_new_clicked)
-        self.update_mod_visibility()
+        self._resume_btn.clicked.connect(self._on_resume_last)
 
     # ------------------------------------------------------------------
     # Public API
@@ -195,10 +206,13 @@ class HubView(QWidget):
 
     def retranslate_ui(self) -> None:
         """Refresh all UI text for the current language."""
-        self._header_label.setText(tr("hub_title"))
+        self._header_label.setText(tr("web_hub_title"))
+        self._import_btn.setText(tr("doc_hub_import_t"))
+        self._import_world_btn.setText(tr("import"))
         self._import_st_btn.setText(tr("import_st"))
-        self._import_btn.setText(tr("import"))
-        self._create_btn.setText(tr("new_universe"))
+        self._create_btn.setText(tr("web_create_world"))
+        self._resume_hint.setText(tr("hub_resume"))
+        self._resume_btn.setText(tr("web_continue_game"))
         self._ai_banner_label.setText(tr("no_ai_banner"))
         self._ai_banner_btn.setText(tr("connect_ai"))
         
@@ -216,15 +230,20 @@ class HubView(QWidget):
                 self._grid_layout.removeWidget(card)
                 card.deleteLater()
 
-        # 2. Add or re-position cards
-        for idx, u in enumerate(universes):
+        # 2. Add or re-position cards; the world played last comes first
+        universes = sorted(universes, key=lambda u: str(u["name"]).lower())
+        universes.sort(key=_last_played, reverse=True)
+        self._show_last_game(universes[0] if universes else None)
+        self._order = [u["db_path"] for u in universes]
+        for u in universes:
             db_path = u["db_path"]
             card = self._active_cards.get(db_path)
             if card:
                 if (card._universe_name != u["name"] or
                     card._difficulty != u["difficulty"] or
                     card._description != u.get("description", "") or
-                    card._last_updated != u["last_updated"]):
+                    card._last_updated != u["last_updated"] or
+                    card._saves != u.get("saves", [])):
                     self._grid_layout.removeWidget(card)
                     card.deleteLater()
                     del self._active_cards[db_path]
@@ -238,16 +257,19 @@ class HubView(QWidget):
                     u["name"],
                     u["last_updated"],
                     u["difficulty"],
-                    u.get("description", "")
+                    u.get("description", ""),
+                    u.get("saves", []),
                 )
                 card.play_requested.connect(self._on_card_play_requested)
+                card.saves_requested.connect(lambda path: self._main_window.show_setup(path, saves=True))
+                card.resume_requested.connect(self._main_window.resume_game)
                 card.export_requested.connect(self._on_card_export_requested)
                 card.edit_requested.connect(self._on_card_edit_requested)
                 card.delete_requested.connect(self._on_card_delete_requested)
                 self._active_cards[db_path] = card
 
-            row, col = divmod(idx, self._GRID_COLUMNS)
-            self._grid_layout.addWidget(card, row, col)
+
+        self._place_cards()
 
         # 3. Placeholder if empty
         if getattr(self, "_placeholder", None) is not None:
@@ -264,6 +286,34 @@ class HubView(QWidget):
             placeholder.setAlignment(Qt.AlignCenter)
             placeholder.setStyleSheet("color: gray; font-size: 14px;")
             self._grid_layout.addWidget(placeholder, 0, 0)
+
+    def _place_cards(self) -> None:
+        """Cards of the same width, as many a row as the window holds."""
+        columns = max(1, min(self._GRID_COLUMNS, self._scroll_area.viewport().width() // self._CARD_WIDTH))
+        self._columns = columns
+        for idx, db_path in enumerate(self._order):
+            self._grid_layout.addWidget(self._active_cards[db_path], *divmod(idx, columns))
+        for col in range(self._GRID_COLUMNS):
+            self._grid_layout.setColumnStretch(col, 1 if col < columns else 0)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        columns = max(1, min(self._GRID_COLUMNS, self._scroll_area.viewport().width() // self._CARD_WIDTH))
+        if columns != self._columns and self._order:
+            self._place_cards()
+
+    def _show_last_game(self, universe: dict | None) -> None:
+        saves = (universe or {}).get("saves") or []
+        self._last_game = (universe["db_path"], saves[0]) if saves else None
+        self._resume_card.setVisible(bool(saves))
+        if saves:
+            self._resume_title.setText(f"{saves[0]['player_name']} · {universe['name']}")
+            self._resume_info.setText(save_summary(saves[0]))
+
+    @Slot()
+    def _on_resume_last(self) -> None:
+        if self._last_game:
+            self._main_window.resume_game(*self._last_game)
 
     def update_mod_visibility(self, config=None) -> None:
         """Update visibility of mod-dependent UI elements in HubView."""
@@ -362,8 +412,8 @@ class HubView(QWidget):
         """Prompt for a universe name and transition to Creator Studio."""
         name, ok = QInputDialog.getText(
             self,
-            tr("new_universe"),
-            tr("universe_name"),
+            tr("web_create_world"),
+            tr("web_world_name_q"),
         )
         if not ok or not name.strip():
             return
@@ -397,8 +447,8 @@ class HubView(QWidget):
         universe_name = target.stem.replace("_", " ").title()
         reply = QMessageBox.warning(
             self,
-            tr("delete_universe"),
-            tr("confirm_delete_universe", name=universe_name),
+            tr("web_delete_world"),
+            tr("web_delete_world_q", name=universe_name),
             QMessageBox.Yes | QMessageBox.Cancel,
             QMessageBox.Cancel,
         )

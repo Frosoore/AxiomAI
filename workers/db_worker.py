@@ -39,6 +39,8 @@ class DbWorker(QObject):
     inventory_loaded = Signal(dict)
     timeline_loaded = Signal(list)
     checkpoints_loaded = Signal(list)
+    scene_loaded = Signal(dict)
+    change_counted = Signal(str)
     rewind_complete = Signal(dict)
     universe_meta_loaded = Signal(dict)
     stat_definitions_loaded = Signal(list)
@@ -130,6 +132,19 @@ class DbWorker(QObject):
             self.inventory_loaded.emit(res[1]),
             self.timeline_loaded.emit(res[2])
         ))
+        self._setup_task(task)
+
+    def load_scene(self, save_id: str, player_id: str, place: str) -> None:
+        """The map known to the player and what the last turn counted."""
+        from workers.db_tasks import LoadSceneTask
+        task = LoadSceneTask(self._db_path, save_id, player_id, place)
+        task.signals.result.connect(self.scene_loaded.emit)
+        self._setup_task(task)
+
+    def set_change_counted(self, save_id: str, change_id: int, counted: bool) -> None:
+        from workers.db_tasks import SetChangeCountedTask
+        task = SetChangeCountedTask(self._db_path, save_id, change_id, counted)
+        task.signals.result.connect(self.change_counted.emit)
         self._setup_task(task)
 
     def load_checkpoints(self, save_id: str) -> None:
