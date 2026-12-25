@@ -1763,3 +1763,5 @@ Bien : les relations et les actions hors champ reviennent au bon moment, un nom 
 - Après une nuit ou un long trajet, le narrateur sait que le bateau est parti et que les rendez-vous d'avant sont passés.
 - La vérification d'un monde signale une règle dont l'événement a été effacé. Genres de stats traduits dans les dix langues ; « e.g. »
   retirés des réglages d'IA ; `axiom mod generate --change <id> "..."` modifie un mod installé.
+- « Je dors jusqu'au matin » était ignoré quand une discussion était en cours (4 à 5 essais sur 6) : l'action du joueur est redite
+  après les notes des mods ; 14 nuits sur 16 passent.

@@ -230,3 +230,19 @@ def test_after_a_night_the_narrator_knows_that_the_ship_has_left(play):
     assert "About 8 hours went by" in note()
     play("You wake up.")
     assert "went by" not in note()
+
+
+def test_the_action_is_said_again_after_the_notes_of_the_mods(play):
+    from types import SimpleNamespace
+
+    from mods.axiom.turn.prompt_sections import _apply_prompt_sections
+
+    def last(sections, **turn):
+        ctx = SimpleNamespace(intents={"Ann": "I sleep until morning"}, hero_entity_id=None, **turn)
+        ctx.prompt_messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "[Ann] INTENT: I sleep until morning"}]
+        _apply_prompt_sections(ctx, sections)
+        return ctx.prompt_messages[-1]["content"]
+
+    note = {"position": "user", "depth": 0, "text": "(It is late.)", "order": 0}
+    assert last([note]).split("(It is late.)")[1].count("I sleep until morning") == 1
+    assert last([]).count("I sleep until morning") == 1  # nothing after it: once is enough

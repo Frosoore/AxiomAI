@@ -207,6 +207,8 @@ def _apply_prompt_sections(
     pre_history_offset = 1
     in_chat_sections: list[dict[str, Any]] = []
     messages = ctx.prompt_messages
+    if any(s["position"] == "user" for s in sections) and (again := _action_again(ctx)):
+        sections = [*sections, {"position": "user", "depth": 0, "text": again, "order": 0}]
     for sec in sections:
         pos, text = sec["position"], sec["text"]
         if pos == "after_lore" and messages:
@@ -254,6 +256,23 @@ def _apply_prompt_sections(
             idx = max(1, base_len - max(0, sec["depth"])) + inserted_so_far
             messages.insert(idx, {"role": "system", "content": sec["text"]})
             inserted_so_far += 1
+
+
+def _action_again(ctx: TurnContext) -> str:
+    """The player's action once more, for the end of their message. The notes of the mods put pages after it: "I sleep until
+    morning" was then left out four times out of six, and the talk under way went on."""
+    from axiom.shortcuts import shortcut_of
+
+    action = " ".join(ctx.intents.values()).strip()
+    if not action or len(ctx.intents) > 1 or ctx.hero_entity_id or shortcut_of(action):
+        return ""
+    if len(action) > 800:
+        action = action[:800].rsplit(" ", 1)[0] + " (...)"
+    return (
+        f"(THE ACTION TO ANSWER, now, at the place and among the people of your last answer: {action}\n"
+        "It happens, even if it leaves a talk unfinished. If the action is to sleep, to wait or to go elsewhere, nobody goes on "
+        "with the talk: your FIRST sentence is already in that bed, that wait or on that way, and the rest is what the player finds after it.)"
+    )
 
 
 def filter_final_text(mod_ctx: ModContext, text: str, ctx: TurnContext) -> str:

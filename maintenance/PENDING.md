@@ -365,7 +365,8 @@ Moteur et réglages du bureau faits (`DONE.md`). Reste :
 - en Léger, Myria demande encore 6 000 à 8 000 tokens par tour : trop pour une IA locale réglée sur 8 192 ;
 - le déplacement du joueur, que l'IA oublie de noter : seule la seconde lecture le rattrape.
 
-**Vu dans les parties de 40 tours** (2026-12-25), à reprendre : le texte envoyé à l'IA passe de 40 000 à 100 000 caractères en 40 tours.
+**Vu dans les parties de 40 tours** (2026-12-25), à reprendre : le texte envoyé à l'IA monte de 40 000 à 90 000 caractères en 25 tours,
+puis reste stable (deuxième partie). Une action qui coupe une discussion (dormir) est encore ignorée environ 1 fois sur 10 avec DeepSeek.
 
 **Restes des rapports du compte 2** (mineurs) : `mods.md` 9 (fin du filtre de flux), `modpacks.md` 6 et 8, même mod en dossier et en
 `.axmod` dit « modifié » ; réglages de `map.toml` (vitesse, rencontres) absents du studio.
