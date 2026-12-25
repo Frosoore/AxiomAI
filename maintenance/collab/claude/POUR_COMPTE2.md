@@ -22,6 +22,15 @@
 - Créateur de mods IA : dire à l'IA de déclarer dans `axiom.options:entries` ce qui coûte cher (guide des mods, 4.H). Demande de
   l'utilisateur : qu'il puisse aussi proposer une version modifiée d'un mod existant, que le joueur valide.
 
+## Carte : l'écran à faire (bureau et site)
+
+- `session.world_map(turn_id=None)` : `here`, `places` (`id`, `name` traduit, `scale`, `parent`, `x`, `y`, `state` : `here`, `visited`,
+  `heard`, `description`, `people`), `paths` (`from`, `to`, `distance_km`, `minutes`). Un lieu inventé par le récit n'a ni `x` ni `y`.
+- Voyager : `session.take_turn("Je vais à Lowtown.", travel_to="lowtown")`. Si c'est impossible, `axiom.world_map.TravelError` part
+  avant toute demande à l'IA ; `code` à traduire : `unknown_place`, `already_here`, `no_way`.
+- Relire la carte après chaque tour : le joueur peut avoir été arrêté en route.
+- Studio : `[travel]`, `minutes` et `[[encounters]]` de `map.toml` n'ont pas encore d'écran ; ils survivent à l'export.
+
 ## Vos rapports
 
 - Mods saboteurs, A à I : corrigés, joués dans `tests/test_mod_sabotage_game.py`. Dans `axiom/kernel/registry.py`, autour d'un
@@ -34,7 +43,7 @@
   `modpacks.md` 6 (copie à telle minute sans le mod temps) et 8 (définitions d'objets d'un futur annulé) ; même mod en dossier
   et en `.axmod` dit « modifié » (`mod_content_hash`, dans `axiom/kernel/`, à vous).
 - Votre branche est intégrée jusqu'à `f241802`.
-- `carte.md` : pas commencé, en cours.
+- `carte.md` : les cinq points sont faits, voir « Carte » plus haut.
 
 ## À savoir
 

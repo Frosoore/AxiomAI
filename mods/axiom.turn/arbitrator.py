@@ -253,6 +253,8 @@ class TurnContext:
     elapsed_minutes: int = 1
     new_time: int = 0
     travel_note: str | None = None
+    #: The journey asked from the map (`axiom.world_map.plan_travel`), empty for an ordinary action.
+    travel: dict[str, Any] = field(default_factory=dict)
     applied_changes: list[dict[str, Any]] = field(default_factory=list)
     rejected_changes_detailed: list[dict[str, Any]] = field(default_factory=list)
     inventory_changes: list[dict[str, Any]] = field(default_factory=list)

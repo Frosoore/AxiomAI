@@ -484,7 +484,9 @@ def get_spatial_context(db_path: str, location_id: str) -> dict:
                 """,
                 (location_id,)
             ).fetchall()
-            neighbors = [dict(r) for r in n_rows]
+            from axiom.world_map import Roads
+            roads = Roads.read(conn).links.get(location_id, {})
+            neighbors = [{**dict(r), "minutes": roads[r["location_id"]][1]} for r in n_rows]
             near = {location_id, *(n["location_id"] for n in neighbors)}
             if location_id:  # the routes are rarely all drawn: the narrator must know every ID
                 known_places = [dict(r) for r in conn.execute(

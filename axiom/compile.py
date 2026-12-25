@@ -25,6 +25,7 @@ from typing import Any
 from axiom.fsutil import replace_with_retry, unlink_with_retry
 from axiom.schema import create_universe_db
 from axiom.universe_format import calendar_to_meta, fold_stat_parameters
+from axiom.world_map import META_MAP, map_rules_from_toml
 
 # ---------------------------------------------------------------------------
 # Constantes
@@ -62,6 +63,7 @@ _STRUCTURED_META_KEYS = frozenset({
     _META_COMPANION_ENABLED,
     _META_COMPANION_HERO,
     META_RECOMMENDED_MODS,
+    META_MAP,
 })
 
 
@@ -333,6 +335,13 @@ def _parse_locations(src_dir: Path) -> tuple[list[tuple], list[tuple]]:
     return locations, connections
 
 
+def _parse_map_rules(src_dir: Path) -> dict[str, str]:
+    """locations/map.toml → Universe_Meta: durations and encounters (axiom.world_map)."""
+    path = src_dir / "locations" / "map.toml"
+    rules = map_rules_from_toml(_load_toml(path)) if path.exists() else {}
+    return {META_MAP: json.dumps(rules, ensure_ascii=False, sort_keys=True)} if rules else {}
+
+
 def _parse_lore(src_dir: Path, referenced: set[str]) -> list[tuple]:
     """lore/**/*.md → lignes Lore_Book.
 
@@ -560,6 +569,7 @@ def _parse_tree(src_dir: Path) -> dict[str, Any]:
 
     meta, referenced = part("universe.toml", _parse_universe)
     locations, connections = part("locations/", _parse_locations)
+    meta.update(part("locations/map.toml", _parse_map_rules))
     setup = part("setup/", _parse_setup)
     meta.update(part("translations/", _parse_translations, meta, setup))
     stat_defs, stat_links = part("stats/definitions.toml", _parse_stat_definitions)

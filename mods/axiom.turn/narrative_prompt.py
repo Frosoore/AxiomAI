@@ -19,6 +19,7 @@ from axiom.prompts import (
     substitute_macros,
 )
 from axiom.shortcuts import SHORTCUTS
+from axiom.world_map import told_duration
 from mods.axiom.turn.prose import last_sentence, marked, without_repeats, worn_phrases
 
 NARRATIVE_TOOL_CALL_SCHEMA: str = """\
@@ -252,7 +253,8 @@ def build_narrative_prompt(
                 "Available connected routes (must move to these nodes; on arrival set the Location stat to the exact ID):"
             )
             for n in neighbors:
-                sc_lines.append(f"- {n['name']} (ID: {n['location_id']}, {n['distance_km']} km)")
+                walk = f", about {told_duration(n['minutes'])}" if n.get("minutes") else ""
+                sc_lines.append(f"- {n['name']} (ID: {n['location_id']}, {n['distance_km']} km{walk})")
         
         known = spatial_context.get("known_places", [])
         if known:

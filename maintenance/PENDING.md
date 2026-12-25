@@ -340,9 +340,7 @@ arrière avant et après un changement, partager une partie à quelqu'un qui n'a
 
 Écrans regardés un par un et code vérifié. Bureau : voir aussi TICKET-157 (demandé en priorité par l'utilisateur).
 
-1. **Carte** : visible seulement dans le studio, jamais en jeu ; ronds identiques sur fond noir ; une distance n'est qu'une
-   note donnée au narrateur (`travel_note`), sans effet garanti sur la durée ; lieux superposés. À viser : carte en jeu, lieux
-   découverts au fur et à mesure, clic pour voyager, durée calculée depuis la distance, rencontres en route.
+1. **Carte** : moteur fait (`DONE.md`) : lieux découverts, durées, voyage d'un clic, rencontres. Reste l'écran, bureau et site (compte 2).
 2. **Studio** : dix onglets de tableaux ; il faut connaître identifiants, priorités, « numérique / catégoriel ».
    À viser : assistant pas à pas, fiches lisibles, identifiants cachés.
 3. **Règles** : puissantes mais écrites comme un programme. À viser : phrases « Quand… alors… ».

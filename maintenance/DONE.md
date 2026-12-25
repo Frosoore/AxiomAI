@@ -1717,3 +1717,11 @@ rien de ce qu'il préparait n'est gardé. Une écriture qui échoue à l'enregis
 Disque plein ou fichier occupé : aucun mod accusé. Stockage cassé : les tours continuent, retour et copie disent quel mod les
 empêche. Mise à jour de données qui plante : ce mod seul s'arrête. Le terminal dit qu'un mod s'est arrêté. Reste : une écriture déjà
 faite par le même mod, avant celle qui échoue, est gardée.
+
+**TICKET-171, carte : partie moteur** (2026-12-25 ; demandes de `collab/compte2/rapports/carte.md`). `Session.world_map()` rend la
+carte telle que le joueur la connaît : lieux visités, voisins, lieux nommés dans le récit, durées ; rien de plus n'est enregistré,
+tout vient des déplacements déjà notés. `take_turn(..., travel_to=lieu)` : trajet le plus court entre lieux connus, durée
+garantie, arrivée garantie sauf si le récit l'empêche. Univers : `[travel]`, `minutes` par chemin, `[[encounters]]` dans `map.toml`.
+Terminal : `/map` et `/go <lieu>`. Myria : grands trajets en train ou en bateau (1 à 2 jours, au lieu de 9 à 20 jours à pied).
+Essayé avec DeepSeek V4 Flash et Gemma 12B : arrivées, durées et rencontre justes dans les six voyages. Limites : un déplacement
+raconté, sans la carte, dépend toujours de l'IA ; pas de rencontre hors des voyages demandés sur la carte.

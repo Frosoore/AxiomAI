@@ -23,6 +23,7 @@ from axiom.backends.base import LLMConnectionError
 from axiom.kernel.loader import take_stopped_mods
 from axiom.logger import logger
 from axiom.shortcuts import SHORTCUTS
+from axiom.world_map import TravelError
 
 _HELP_TEXT = """\
 Commands:
@@ -31,6 +32,8 @@ Commands:
   /evening, /morning   let the time go by until then
   /ending              ask for the end of the story
   /stats               show the characters and their state
+  /map                 show the places you know, and how far the next ones are
+  /go <place>          go to one of them
   /retry               play the last action again (after an error, or for another story)
   /checkpoints         list the turns you can go back to
   /rewind <turn>       go back to that turn
@@ -223,6 +226,27 @@ def _entity_names(session) -> dict[str, str]:
         return {}
 
 
+def _map_text(told: dict) -> str:
+    from axiom.world_map import told_duration
+
+    ways = {p["to"] if p["from"] == told["here"] else p["from"]: p for p in told["paths"]
+            if told["here"] in (p["from"], p["to"])}
+    lines = []
+    for place in told["places"]:
+        way = ways.get(place["id"])
+        about = "you are here" if place["state"] == "here" else place["state"]
+        lines.append(f"  {place['name']} ({about}{', ' + told_duration(way['minutes']) + ' away' if way else ''})\n")
+    return "".join(lines) or "(no map)\n"
+
+
+def _place_named(told: dict, said: str) -> str:
+    """Id of the place of the map that the player typed, else what they typed."""
+    said = said.strip().lower()
+    found = [p["id"] for p in told["places"] if said in (p["id"].lower(), p["name"].lower())]
+    found = found or [p["id"] for p in told["places"] if said and said in p["name"].lower()]
+    return found[0] if len(found) == 1 else said
+
+
 def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
     """Traite une commande slash. Retourne 'quit' pour sortir, sinon 'continue'."""
     parts = line[1:].split()
@@ -249,6 +273,11 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
             for key, value in kv.items():
                 if not str(key).startswith("__"):
                     out.write(f"  {words.get(key, key)} = {words.get(str(value), value)}\n")
+        out.flush()
+        return "continue"
+
+    if cmd == "map":
+        out.write(_map_text(session.world_map()))
         out.flush()
         return "continue"
 
@@ -318,6 +347,7 @@ def play_loop(
     out.write("\n(Type /help for commands, /quit to exit.)\n")
     out.flush()
 
+    travel_to = ""
     last_action, told = "", False  # told: that action has its turn in the story
     while True:
         try:
@@ -334,7 +364,13 @@ def play_loop(
             err.write("There is no action to play again.\n")
             err.flush()
             continue
-        if line.startswith("/") and not again and line[1:].lower() not in SHORTCUTS:
+        if not again:
+            travel_to = ""
+        if line.lower().startswith("/go ") or line.lower() == "/go":
+            told_map = session.world_map()
+            travel_to = _place_named(told_map, line[3:])
+            line = f"I go to {next((p['name'] for p in told_map['places'] if p['id'] == travel_to), travel_to)}."
+        elif line.startswith("/") and not again and line[1:].lower() not in SHORTCUTS:
             if line.lower().startswith("/rewind"):
                 last_action = ""
             if _handle_command(line, session, out, err) == "quit":
@@ -350,6 +386,7 @@ def play_loop(
                 err.write(f"… {status}\n")
                 err.flush()
 
+        travel = {"travel_to": travel_to} if travel_to else {}
         play = partial(session.replace_player_message, session.turn_id) if again and told else session.take_turn
         if not again:
             last_action, told = line, False
@@ -363,12 +400,16 @@ def play_loop(
                 temperature=temperature,
                 top_p=top_p,
                 verbosity_level=verbosity,
+                **travel,
             )
             told = True
             out.write("\n")
             out.flush()
         except KeyboardInterrupt:
             err.write("\n(Stopped: this turn does not count. /retry plays it again, /quit leaves the game.)\n")
+            err.flush()
+        except TravelError as exc:
+            err.write(f"{exc} (/map shows the places you know.)\n")
             err.flush()
         except LLMConnectionError as exc:
             err.write(f"\n{exc}\n\n{_KEPT}")

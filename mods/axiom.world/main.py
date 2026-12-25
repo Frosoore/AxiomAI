@@ -21,6 +21,7 @@ from axiom.db_helpers import (
     unpaid_amounts,
 )
 from axiom.textfmt import fmt_num
+from axiom.world_map import told_duration
 
 
 NATIVE_ENTITY_TYPES = ["player", "npc", "faction", "world"]
@@ -113,17 +114,59 @@ def _amount(stat_key: str, delta: Any) -> tuple[str, float] | None:
         return None
 
 
-def _travel_distance(db_path: str, source_id: str, target_id: str) -> int:
-    """Distance in km between two connected locations (0 if unknown)."""
+def _route(db_path: str, source_id: str, target_id: str) -> dict[str, Any] | None:
+    """The quickest way between two places of the map: {"places", "km", "minutes"}."""
+    from axiom.world_map import Roads
     try:
         with get_connection(db_path) as conn:
-            row = conn.execute(
-                "SELECT distance_km FROM Location_Connections WHERE source_id = ? AND target_id = ?;",
-                (source_id, target_id),
-            ).fetchone()
-        return int(row[0]) if row else 0
-    except Exception:
-        return 0
+            roads = Roads.read(conn)
+        found = roads.route(source_id, target_id)
+        return found and {**found, "fastest_kmh": roads.fastest_kmh}
+    except sqlite3.Error:
+        return None
+
+
+def _finish_journey(ctx: Any, raw_changes: list[Any], db_path: str) -> None:
+    """The player asked to go somewhere from the map: unless the narrator put them elsewhere, they are there."""
+    goal = (getattr(ctx, "travel", None) or {}).get("to")
+    if not goal:
+        return
+    player = ctx.player_entity_id
+    meta = _load_entity_meta(db_path)
+    for change in raw_changes:
+        if (isinstance(change, dict) and str(change.get("stat_key")).lower() == "location" and change.get("value")
+                and _resolve_entity_id(change.get("entity_id", ""), ctx.all_stats, meta) == player):
+            return
+    raw_changes.append({"entity_id": player, "stat_key": "Location", "value": goal})
+
+
+def _take_time_to_travel(ctx: Any, route: dict[str, Any]) -> None:
+    """A journey from the map takes what the map says; one that the story tells, faster than
+    anything of this world, too."""
+    from_the_map = bool(getattr(ctx, "travel", None))
+    if from_the_map or route["km"] * 60 > route["fastest_kmh"] * max(0, ctx.elapsed_minutes):
+        ctx.elapsed_minutes = max(ctx.elapsed_minutes, route["minutes"])
+        ctx.new_time = ctx.total_mins + ctx.elapsed_minutes
+
+
+def journey_note(ctx: Any) -> dict[str, Any] | None:
+    """What the narrator must tell when the player travels from the map."""
+    trip = getattr(ctx, "travel", None)
+    if not trip:
+        return None
+    way = [p for p in trip["places"][1:-1]]
+    text = (
+        f"(The player goes to {trip['name']} (ID: {trip['to']}), {trip['km']} km, about {told_duration(trip['minutes'])}"
+        f"{', by way of ' + ', '.join(way) if way else ''}. Tell the way in a few lines, then the arrival: at the end of the answer the "
+        f"player is there, Location is \"{trip['to']}\" and elapsed_minutes counts the way."
+    )
+    if trip.get("encounter"):
+        text += f" On the way this happens: {trip['encounter']}"
+    text += (
+        " Only if the story really keeps them from arriving, tell what stops them and set Location to the ID of the place where "
+        f"they are ({', '.join(trip['places'][:-1])}).)"
+    )
+    return {"position": "user", "text": text, "check": True}
 
 
 def _validate_change(
@@ -227,6 +270,7 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
     db_path = getattr(ctx, "db_path", "")
     all_stats = getattr(ctx, "all_stats", {})
     raw_changes = getattr(ctx, "raw_state_changes", None) or []
+    _finish_journey(ctx, raw_changes, db_path)
     defined_stats = _load_defined_stats(db_path) if raw_changes else set()
     entity_meta = _load_entity_meta(db_path) if raw_changes else {}
     aliases = _stat_aliases(db_path)
@@ -300,9 +344,11 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
                 old_loc = ent_stats.get("Location") or ent_stats.get(stat_key)
                 all_stats.setdefault(entity_id, {})[stat_key] = str(value)
                 if entity_id == player_id and stat_key.lower() == "location" and value and old_loc != value:
-                    dist = _travel_distance(db_path, old_loc, value) if old_loc else 0
-                    if dist > 0:
-                        ctx.travel_note = f"Traveled to {value} ({dist} km)"
+                    route = _route(db_path, old_loc, value) if old_loc else None
+                    if route:
+                        if route["km"]:
+                            ctx.travel_note = f"Traveled to {value} ({route['km']} km)"
+                        _take_time_to_travel(ctx, route)
 
             if write_batch is not None:
                 write_batch.events.append((save_id, turn_id, event_type, entity_id, payload))
@@ -498,6 +544,7 @@ def init(ctx: ModContext) -> None:
 
     ctx.contribute_slot("axiom.turn:prompt_sections", numbers_note)
     ctx.contribute_slot("axiom.turn:prompt_sections", automatic_note)
+    ctx.contribute_slot("axiom.turn:prompt_sections", journey_note)
     ctx.register_hook("axiom.step:gather_context", on_gather_context)
     ctx.register_hook(
         "axiom.step:arbitrate_mutations",

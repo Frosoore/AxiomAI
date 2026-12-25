@@ -8,5 +8,5 @@ Réservé au compte 1 :
 - fichiers-index : `maintenance/PENDING.md`, `maintenance/DONE.md`, `maintenance/Mods/CHANGELOG.md`, `AXIOM_STATUS.md`.
 
 Fait : mémoire (TICKET-172), comptes du tour (TICKET-169, moteur), options et profils (TICKET-173, moteur et bureau),
-mods saboteurs (points A à I de `rapports/mods.md`).
-En cours : besoins de la carte (`rapports/carte.md`).
+mods saboteurs (points A à I de `rapports/mods.md`), carte (moteur, `rapports/carte.md`).
+Ensuite : restes de vos rapports, au fil de l'eau.
