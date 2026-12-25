@@ -196,6 +196,53 @@ class LoadStatsTask(BaseDbTask):
         return snapshots
 
 
+class LoadSceneTask(BaseDbTask):
+    """The map known to the player and what the last turn counted."""
+
+    def __init__(self, db_path: str, save_id: str, player_id: str, place: str):
+        super().__init__(db_path)
+        self.save_id, self.player_id, self.place = save_id, player_id, place
+
+    def execute(self) -> dict:
+        from axiom.player_map import known_map
+        from axiom.translations import translated_names
+        from core.localization import tr
+        from axiom.turn_changes import turn_changes
+
+        words = translated_names(self.db_path)
+        with get_connection(self.db_path) as conn:
+            places = {r[0]: words.get(r[1], r[1]) for r in conn.execute("SELECT location_id, name FROM Locations;")}
+        changes = turn_changes(self.db_path, self.save_id, None, self.player_id)
+        for change in changes:  # ids and names of the author, in the words of the player
+            for key in ("before", "after"):
+                if key in change:
+                    value = change[key]
+                    change[key] = places.get(value, words.get(value, value)) if change.get("stat") == "Location" else words.get(value, value)
+            for key in ("entity_name", "item_name", "from_name", "to_name", "stat"):
+                if change.get(key):
+                    change[key] = words.get(change[key], change[key])
+            if change.get("stat") == "Location":
+                change["stat"] = tr("stat_location")
+        return {"map": known_map(self.db_path, self.save_id, self.player_id, self.place), "changes": changes}
+
+
+class SetChangeCountedTask(BaseDbTask):
+    """Count a change of the last turn, or not. Result: "" or the reason it is refused."""
+
+    def __init__(self, db_path: str, save_id: str, change_id: int, counted: bool):
+        super().__init__(db_path)
+        self.save_id, self.change_id, self.counted = save_id, change_id, counted
+
+    def execute(self) -> str:
+        from axiom.turn_changes import ChangeError, set_change_counted
+
+        try:
+            set_change_counted(self.db_path, self.save_id, self.change_id, self.counted)
+        except ChangeError as err:
+            return err.code
+        return ""
+
+
 class LoadCheckpointsTask(BaseDbTask):
     def __init__(self, db_path: str, save_id: str):
         super().__init__(db_path)

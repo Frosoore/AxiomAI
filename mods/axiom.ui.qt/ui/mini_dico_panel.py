@@ -15,6 +15,8 @@ from __future__ import annotations
 from PySide6.QtCore import Slot
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -28,8 +30,10 @@ from PySide6.QtWidgets import (
 from workers.mini_dico_worker import MiniDicoWorker
 from core.localization import tr
 
+from .theme import look
 
-class MiniDicoPanel(QWidget):
+
+class MiniDicoPanel(QFrame):
     """Encyclopedic lore-lookup panel, siloed from the narrative context.
 
     The panel is always visible alongside the chat but shares zero context
@@ -38,8 +42,7 @@ class MiniDicoPanel(QWidget):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setMinimumWidth(200)
-        self.setMaximumWidth(360)
+        look(self, "card")
 
         # Set via configure() when the tabletop session starts
         self._llm = None
@@ -60,29 +63,32 @@ class MiniDicoPanel(QWidget):
         from .help_bridge import doc
 
         layout = QVBoxLayout(self)
-        layout.setSpacing(6)
-        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(8)
+        layout.setContentsMargins(14, 12, 14, 14)
 
-        self._header = doc(QLabel(f"<b>{tr('dico_title')}</b>"), "tabletop.mini_dico")
+        self._header = look(doc(QLabel(tr("web_ask_world")), "tabletop.mini_dico"), "heading")
         layout.addWidget(self._header)
+
+        row = QHBoxLayout()
+        self._question_input = doc(QLineEdit(), "tabletop.mini_dico")
+        self._question_input.setPlaceholderText(tr("web_ask_world_ph"))
+        self._ask_button = doc(QPushButton(tr("ask")), "tabletop.mini_dico")
+        row.addWidget(self._question_input, 1)
+        row.addWidget(self._ask_button)
+        layout.addLayout(row)
+        self._hint = look(QLabel(tr("dico_hint")), "muted")
+        self._hint.setWordWrap(True)
+        layout.addWidget(self._hint)
 
         self._answer_display = doc(QTextEdit(), "tabletop.mini_dico")
         self._answer_display.setReadOnly(True)
         self._answer_display.setAcceptRichText(False)
-        self._answer_display.setPlaceholderText(
-            tr("dico_hint")
-        )
-        self._answer_display.setSizePolicy(
-            QSizePolicy.Expanding, QSizePolicy.Expanding
-        )
-        layout.addWidget(self._answer_display)
-
-        self._question_input = doc(QLineEdit(), "tabletop.mini_dico")
-        self._question_input.setPlaceholderText(tr("dico_placeholder"))
-        layout.addWidget(self._question_input)
-
-        self._ask_button = doc(QPushButton(tr("ask")), "tabletop.mini_dico")
-        layout.addWidget(self._ask_button)
+        self._answer_display.setMinimumHeight(140)
+        self._answer_display.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self._answer_display.textChanged.connect(
+            lambda: self._answer_display.setVisible(bool(self._answer_display.toPlainText())))
+        self._answer_display.hide()
+        layout.addWidget(self._answer_display, 1)
 
         self._ask_button.clicked.connect(self._on_ask_clicked)
         self._question_input.returnPressed.connect(self._on_ask_clicked)
@@ -93,9 +99,9 @@ class MiniDicoPanel(QWidget):
 
     def retranslate_ui(self) -> None:
         """Refresh all UI text."""
-        self._header.setText(f"<b>{tr('dico_title')}</b>")
-        self._answer_display.setPlaceholderText(tr("dico_hint"))
-        self._question_input.setPlaceholderText(tr("dico_placeholder"))
+        self._header.setText(tr("web_ask_world"))
+        self._hint.setText(tr("dico_hint"))
+        self._question_input.setPlaceholderText(tr("web_ask_world_ph"))
         self._ask_button.setText(tr("ask"))
 
     def configure(

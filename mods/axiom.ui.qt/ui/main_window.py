@@ -103,6 +103,7 @@ class MainWindow(QMainWindow):
         get_kernel_registry()
 
         self._ai_ok: bool | None = None
+        self._sound_on = False
         self._setup_stack()
         self._setup_menu()
         self._setup_status_bar()
@@ -149,6 +150,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._volume_slider)
         
         self._status_bar.addPermanentWidget(self._volume_container)
+        self._volume_container.setVisible(self._sound_on)  # nothing plays: no volume to set
 
     def _install_qt_translator(self, language: str | None = None) -> None:
         """Qt's own buttons (OK, Cancel, Close...) in the player's language."""
@@ -197,6 +199,8 @@ class MainWindow(QMainWindow):
         
         if not cfg.enable_audio:
             self._current_ambiance_tag = None
+            self._sound_on = False
+            self._volume_container.hide()
             return
 
         if tag == self._current_ambiance_tag:
@@ -205,7 +209,9 @@ class MainWindow(QMainWindow):
         self._current_ambiance_tag = tag
         # Only announce the cross-fade if a track actually started — otherwise
         # (no audio assets in this build) the message would be misleading.
-        if self._ambiance_manager.update_ambiance(tag):
+        self._sound_on = self._ambiance_manager.update_ambiance(tag)
+        self._volume_container.setVisible(self._sound_on)
+        if self._sound_on:
             self.on_status_update(f"{tr('ambiance')} {tag} ({tr('fading')})")
 
     # ------------------------------------------------------------------
@@ -453,6 +459,7 @@ class MainWindow(QMainWindow):
     def _on_session_ready(self) -> None:
         """Switch from LoadingView to TabletopView once data is ready."""
         self._stack.setCurrentIndex(self._TABLETOP_INDEX)
+        self.on_status_update(tr("ready"))
 
     @Slot(str)
     def on_status_update(self, message: str) -> None:

@@ -132,7 +132,7 @@ QScrollBar::handle:horizontal {
 
 /* ── Splitter ───────────────────────────────────────────────── */
 QSplitter::handle {
-    background-color: #313244;
+    background-color: transparent;
 }
 
 /* ── Status bar ─────────────────────────────────────────────── */
@@ -247,11 +247,12 @@ QProgressBar::chunk {
 
 /* ── Chat display ───────────────────────────────────────────── */
 ChatDisplayWidget QTextEdit {
-    border: none;
-    background-color: #1e1e2e;
-    padding: 12px 16px;
-    line-height: 1.6;
+    background-color: #11111b;
+    border-radius: 8px;
+    padding: 8px 12px;
 }
+ChatDisplayWidget QTextBrowser { background: transparent; border: none; padding: 0; }
+QCheckBox, QRadioButton { background: transparent; }
 QCheckBox::indicator, QRadioButton::indicator, QListView::indicator {
     width: 14px; height: 14px; border: 1px solid #7f849c; background: #181825; border-radius: 3px;
 }
@@ -281,6 +282,13 @@ QPushButton[look="link"] {
 QPushButton[look="link"]:hover { text-decoration: underline; }
 QPushButton[look="quiet"] { background: transparent; border: none; color: #a6adc8; padding: 2px 8px; }
 QPushButton[look="quiet"]:hover { background-color: #313244; }
+QPushButton[look="small"] { padding: 4px 12px; font-size: 10pt; }
+QPushButton[look="way"] { text-align: left; padding: 5px 12px; }
+QLabel[look="value"] { color: #a6e3a1; }
+QLabel[look="place"] { font-size: 12pt; font-weight: 600; color: #f9e2af; }
+QFrame[look="line"] { background-color: #313244; max-height: 1px; min-height: 1px; border: none; }
+QTabWidget[look="side"]::pane { border: none; background: transparent; }
+QTabWidget[look="side"] QTabBar::tab { padding: 6px 8px; font-size: 10pt; }
 QPushButton[look="pill"], QPushButton[look="pill-off"] {
     border: none; border-radius: 10px; padding: 3px 12px; margin: 5px 14px; font-size: 10pt;
     background-color: #253a30; color: #a6e3a1;

@@ -9,7 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QDateTime, QLocale, Qt
-from PySide6.QtWidgets import QWidget
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QLabel, QWidget
 
 from core.localization import tr
 
@@ -25,6 +26,19 @@ def look(widget: Any, name: str) -> Any:
             widget.style().unpolish(widget)
             widget.style().polish(widget)
     return widget
+
+
+class ShortLabel(QLabel):
+    """One line cut with "…" when there is no room; the whole text is then in its tooltip."""
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(self.rect(), int(self.alignment()), self.fontMetrics().elidedText(
+            self.text(), Qt.TextElideMode.ElideRight, self.width()))
+
+    def is_cut(self) -> bool:
+        return self.fontMetrics().horizontalAdvance(self.text()) > self.width()
 
 
 def short_date(iso: str | None) -> str:
