@@ -13,6 +13,9 @@ Récapitulatifs des tickets traités. Les tickets restent numérotés dans
 
 ---
 
+- **TICKET-065** (clos le 2026-12-25) — le curseur « tension du monde » du studio agit enfin sur le monde hors champ :
+  une seule clé écrite (`world_tension_level`), l'ancienne reste lue.
+
 ## Lot Hindsight 072→082 — clos 2026-06-19/20 (commités)
 
 Cluster issu du chantier Hindsight (mémoire moteur). Tous **commités** (072→076 :

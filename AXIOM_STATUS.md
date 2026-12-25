@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-25** · `engine`/`docs` · fix: the "world tension" slider of the studio had no effect; list of the features to rework, and measures of what the application weighs.
 - **2026-12-25** · `engine`/`mods`/`ui`/`content` · feat: hostile review by four reviewers and its fixes — counts that follow the story better, choice of difficulty for risky actions, "go on / evening / next morning / end" shortcuts, shipped worlds shown in the player's language, mods installed and removed from the application, "Check my world" in the studio.
 - **2026-12-24** · `engine`/`mods`/`content` · feat: every part played and improved by its own reviewer — web rebuilt, simpler desktop, three new universes and a richer Myria, records checked against the story, actions that can fail, local AIs that read the whole turn, plain AI errors, saves that survive anything tried, playable survival; long memory on by default online.
 - **2026-12-24** · `engine`/`mods` · feat: measured with a real AI and improved — story-so-far memory (200 turns), narrator instructions next to the action, clock/news/events/health that follow the story, `populate` gives playable universes, objects no longer doubled.

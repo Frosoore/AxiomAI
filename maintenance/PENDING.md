@@ -13,7 +13,6 @@
 | TICKET-059| Test threadé flaky : `test_generation_cancel.py::test_registre_cancel_active_generations` (passe en isolation, flanche sous charge) | ouvert — fiabilité de la suite |
 | TICKET-061| i18n : placeholders/titres encore en dur dans les éditeurs du Studio | ouvert — mineur (textes traduits le 2026-12-24 ; il reste environ 25 infobulles en anglais dans les éditeurs) |
 | TICKET-062| 🚀 **Préparation bêta publique** : items 1/2/4 ✅ **validés GUI (2026-06-13)** ; reste **check Windows** + **screens/GIF** | ouvert — chantier, priorité haute |
-| TICKET-065| `world_tension_level` : **deux casses de clé** (`World_Tension_Level` seedée/lue par le Chronicler vs `world_tension_level` écrite par Studio/compilateur) → le curseur de tension du Studio est sans effet réel | ouvert — bug latent |
 | TICKET-067| Suite de tests : **segfault** quand `test_ambiance_manager.py` (Qt multimédia) précède `test_arbitrator.py` (import torch→triton) — `pytest tests/` plante, chaque moitié passe seule | ouvert — fiabilité de la suite, environnement (Python 3.14/Fedora) |
 | TICKET-069| **Validation Windows sur machine réelle** : 🔄 **gros lot fait les 2026-06-14** (crash WinError 32 résolu, classe connexion-non-fermée corrigée moteur+app, suite 753✅, **`run.bat`/startup_check OK + `main.py` atteint la boucle d'événements sans crash**, **audio requalifié quasi nul** : Ogg/FLAC/AAC supportés sur Win11 + aucun asset audio embarqué — cf. `TICKET-062-windows-support/CHANGELOG.md`). Reste : **un vrai tour de jeu GUI** + génération d'images locale | ouvert — bien allégé |
 | TICKET-070| **torch ne charge pas sous Windows** (`OSError WinError 126`) : **VC++ Redistributable x64 manquant**. App dégradée gracieusement (no-op + warning) ; **diagnostic FAIL actionnable** (`_check_embedding_runtime`) **+ alerte GUI au lancement** avec lien de téléchargement (`ui/runtime_check.py`, i18n ×10, marqueur « ne plus afficher »). `requirements.txt` impossible (composant système, pas un paquet pip). Reste action utilisateur → **installer vc_redist.x64.exe** | ouvert — environnement (code côté app = FAIT) |
@@ -22,6 +21,9 @@
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |
 | TICKET-157| **Refaire toutes les interfaces** (web, bureau) : jugées trop ardues, pas assez claires (utilisateur, 2026-12-24) | ouvert — à terme ; à grouper avec TICKET-154 |
 | TICKET-169| **Reste après la relecture hostile du 2026-12-25** (moteur, partie, interfaces, mods) | ouvert |
+| TICKET-167| **Agent « créateur de mods »** avec code, y compris bizarres | ouvert — à lancer sur feu vert |
+| TICKET-170| **Agent « modpacks »** : ajouter, retirer et combiner des mods pendant de vraies parties | ouvert — à lancer sur feu vert |
+| TICKET-171| **Fonctions à refaire** : liste et raisons (carte en premier) | ouvert — ordre à choisir par l'utilisateur |
 | TICKET-159| **Version française de la doc incomplète** : 37 paragraphes (mémoire, sauvegardes, format des univers) s'affichent en anglais | ouvert — mineur |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
@@ -191,25 +193,6 @@ itch.io (app), Show HN + r/Python (lib). Prérequis conseillés avant annonce : 
 bugs scripts corrigés** (reste un test sur vraie machine Windows) ; **reste à produire : item 5
 (screens/GIF)** — et le test Windows réel quand une machine sera dispo.
 
-## TICKET-065 — `world_tension_level` : clé en deux casses, curseur Studio sans effet
-
-**Découvert le 2026-06-12** en corrigeant le crash du Studio sur l'univers Myria
-(`maintenance/TICKET-062-univers-par-defaut/`).
-
-La même méta existe sous deux clés selon le chemin d'écriture :
-- `axiom/db_helpers.py:115` (création wizard) seed **`World_Tension_Level`** = "0.3" ;
-- `mods/axiom.time/chronicler.py:290` (`_fetch_world_tension`) lit **`World_Tension_Level`** ;
-- `ui/creator_studio_view.py` (charge/sauve) et `axiom/compile.py` (univers-dossier)
-  utilisent **`world_tension_level`** (minuscules).
-
-Conséquences : pour un univers wizard, le Chronicler lit à vie le 0.3 seedé (le Studio
-écrit l'autre clé) ; pour un univers-dossier, la clé majuscule n'existe pas → défaut 0.3.
-**Le curseur « World Tension » du Studio n'influence donc jamais le Chronicler.**
-
-Piste : normaliser sur une seule clé (minuscules, cohérente avec compile/decompile) +
-migration de lecture tolérante (lire les deux, écrire la canonique) dans le Chronicler
-et `db_helpers`. Vérifier au passage s'il existe d'autres méta à double casse.
-
 ## TICKET-067 — Suite de tests : segfault Qt multimédia + torch/triton
 
 **Découvert le 2026-06-12** en validant TICKET-066 (la grande suite plantait).
@@ -345,3 +328,32 @@ Interfaces :
 Mods :
 - mod cassé visible pendant la partie ; essai montrant « après N tours, X vaut Y » ; service officiel de dé ;
 - `run.bat` : fins de ligne et faux Python du Store Windows ; catalogue (plus tard, sur le serveur de l'utilisateur).
+
+## TICKET-170 — Agent « modpacks » (demandé par l'utilisateur le 2026-12-25, à lancer sur feu vert seulement)
+
+Jouer de vraies parties en changeant les mods : en retirer et en ajouter en cours de partie (tour, temps, inventaire, mémoire,
+survie, chat minimal…), changer leur ordre, composer plusieurs modpacks, rouvrir une partie avec d'autres mods, revenir en
+arrière avant et après un changement, partager une partie à quelqu'un qui n'a pas les mêmes mods.
+
+## TICKET-171 — Fonctions à refaire, et pourquoi (2026-12-25)
+
+Écrans regardés un par un et code vérifié. Bureau : voir aussi TICKET-157 (demandé en priorité par l'utilisateur).
+
+1. **Carte** : visible seulement dans le studio, jamais en jeu ; ronds identiques sur fond noir ; une distance n'est qu'une
+   note donnée au narrateur (`travel_note`), sans effet garanti sur la durée ; lieux superposés. À viser : carte en jeu, lieux
+   découverts au fur et à mesure, clic pour voyager, durée calculée depuis la distance, rencontres en route.
+2. **Studio** : dix onglets de tableaux ; il faut connaître identifiants, priorités, « numérique / catégoriel ».
+   À viser : assistant pas à pas, fiches lisibles, identifiants cachés.
+3. **Règles** : puissantes mais écrites comme un programme. À viser : phrases « Quand… alors… ».
+4. **Monde hors champ** : le curseur de tension n'a que deux crans réels (sous 0,5 ou au-dessus) et le joueur voit peu ce qui
+   se passe ailleurs. À viser : vrai dosage, nouvelles et rumeurs visibles.
+5. **Personnages** : une humeur en un mot et une santé ; la relation avec le joueur n'est pas suivie.
+6. **Comptes du tour** : invisibles et non corrigeables (déjà dans TICKET-169).
+7. **Compagnon** : héros peu présent à l'écran, `Mental_Models` reste vide.
+8. **Ambiance sonore** : curseur de volume et code présents, aucun son fourni. À compléter ou à retirer de l'écran.
+9. **Mémoire par le sens** (`axiom.rag`) : environ 800 Mo de mémoire vive, plusieurs Go sur le disque. À viser : installation
+   facultative, ou moteur plus léger.
+10. **Consignes à l'IA** : 41 000 caractères au premier tour de Myria, 68 000 en longue partie. À viser : mode court.
+
+Mesures (un seul cœur, IA simulée, Myria, 300 tours) : 0,04 à 0,08 s par tour hors IA, 89 Mo de mémoire, partie de 1,2 Mo ;
+bureau ouvert : 209 Mo, en jeu 250 Mo ; mémoire par le sens : 764 Mo de plus rien qu'au chargement des bibliothèques.

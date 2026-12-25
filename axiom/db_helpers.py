@@ -126,7 +126,7 @@ def provision_blank_universe(db_path: str, name: str) -> None:
         )
         conn.execute(
             "INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);",
-            ("World_Tension_Level", "0.3"),
+            ("world_tension_level", "0.3"),
         )
         conn.execute(
             "INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);",

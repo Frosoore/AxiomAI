@@ -2660,7 +2660,7 @@ function fillCreatorMeta() {
   document.getElementById('meta-system-prompt').value = meta.system_prompt || '';
   document.getElementById('meta-global-lore').value = meta.global_lore || '';
   document.getElementById('meta-first-message').value = meta.first_message || '';
-  document.getElementById('meta-tension').value = meta.world_tension_level ?? 0.5;
+  document.getElementById('meta-tension').value = meta.world_tension_level ?? 0.3;
   const rawComp = meta.companion_mode_enabled !== undefined ? meta.companion_mode_enabled : meta.companion_enabled;
   document.getElementById('meta-companion-enabled').checked = (rawComp === true || rawComp === 1 || rawComp === '1' || rawComp === 'true');
   document.getElementById('meta-companion-hero-id').value = meta.companion_hero_id || 'hero';
@@ -3747,7 +3747,7 @@ function collectCreator() {
   meta.global_lore = document.getElementById('meta-global-lore').value;
   meta.first_message = document.getElementById('meta-first-message').value;
   meta.world_tension_level = parseFloat(document.getElementById('meta-tension').value);
-  if (isNaN(meta.world_tension_level)) meta.world_tension_level = 0.5;
+  if (isNaN(meta.world_tension_level)) meta.world_tension_level = 0.3;
   meta.companion_mode_enabled = document.getElementById('meta-companion-enabled').checked ? '1' : '0';
   meta.companion_hero_id = document.getElementById('meta-companion-hero-id').value;
 

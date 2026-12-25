@@ -373,8 +373,10 @@ class ChroniclerEngine:
         """
         try:
             with get_connection(self._db_path) as conn:
+                # The capital letters are those of worlds made before 2026-12: the studio writes the other.
                 row = conn.execute(
-                    "SELECT value FROM Universe_Meta WHERE key = 'World_Tension_Level';",
+                    "SELECT value FROM Universe_Meta WHERE key IN ('world_tension_level', 'World_Tension_Level') "
+                    "ORDER BY key = 'world_tension_level' DESC LIMIT 1;",
                 ).fetchone()
             if row is None:
                 return _DEFAULT_TENSION

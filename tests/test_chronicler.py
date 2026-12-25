@@ -244,6 +244,13 @@ class TestRunValid:
         combined = " ".join(m["content"] for m in system_msgs).lower()
         assert "high" in combined or "dramatic" in combined
 
+    def test_the_tension_set_in_the_studio_wins(self, db_path) -> None:
+        with sqlite3.connect(db_path) as conn:
+            conn.executemany("INSERT OR REPLACE INTO Universe_Meta VALUES (?,?);",
+                             [("World_Tension_Level", "0.3"), ("world_tension_level", "0.8")])
+        engine, _ = _make_chronicler(db_path, LLMResponse("", None, "stop"))
+        assert engine.run("s1", 55).world_tension_used == 0.8
+
     def test_default_tension_when_key_absent(self, db_path) -> None:
         """When World_Tension_Level is unset, the default tension (0.3) is used."""
         response = LLMResponse("", None, "stop")
