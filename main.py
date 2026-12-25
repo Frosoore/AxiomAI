@@ -402,15 +402,13 @@ def main() -> None:
     if is_debug():
         logger.debug("Debug mode enabled — verbose console output active.")
 
-    # Front-load torch's native runtime on the main thread. The embedding model
-    # runs on worker threads, and its first encode dlopen()s libtriton.so —
-    # which segfaults if that dlopen happens off the main thread under Qt. Doing
-    # it here (once, on the main thread) makes the later cross-thread use safe.
+    # The search model of the memory runs on worker threads: its native libraries are loaded
+    # here, on the main thread (off it, under Qt, such a load has crashed the process).
     from axiom.memory import preload_embedding_runtime
     if preload_embedding_runtime():
         logger.info("Embedding runtime pre-loaded on main thread.")
     else:
-        logger.warning("Embedding runtime not pre-loaded (torch unavailable).")
+        logger.warning("Embedding runtime not pre-loaded (memories are searched by keywords).")
 
     # TICKET-062 : the bundled default universe (Myria) is offered to the
     # library on first launch, before the Hub's first discovery.
@@ -457,7 +455,7 @@ def main() -> None:
     window = MainWindow()
     window.show()
 
-    # GUI-only: if torch's native runtime failed to load (typically a missing
+    # GUI-only: if its native runtime failed to load (typically a missing
     # Visual C++ Redistributable on Windows), tell the user how to fix it. The
     # engine already degraded silently; this surfaces the actionable link.
     from mods.axiom.ui.qt.ui.runtime_check import maybe_warn_missing_runtime

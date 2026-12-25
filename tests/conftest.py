@@ -313,6 +313,13 @@ def no_first_launch(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_search_model(monkeypatch):
+    """No test downloads the search model: memories are found by keywords."""
+    from axiom.memory import _EmbeddingSingleton
+    monkeypatch.setattr(_EmbeddingSingleton, "_failed", True)
+
+
+@pytest.fixture(autouse=True)
 def reset_i18n_cache():
     """Vide le cache i18n (langue courante + tables) avant ET après chaque test.
 

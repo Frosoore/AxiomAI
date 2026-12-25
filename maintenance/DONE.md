@@ -1672,3 +1672,23 @@ sont aussi à compléter.
 | TICKET-162| **Objet repris compté deux fois** (l'IA écrit « add » au lieu de « move ») | ✅ résolu (2026-12-24 : un ajout d'un objet déjà dans la scène, ou que le joueur a eu, devient un déplacement, sauf achat ; les déplacements incomplets des IA sont compris ; 9 actions sur 9 justes en partie réelle avec DeepSeek) |
 | TICKET-083| **Croyances : fuite temporelle au rewind** | ✅ résolu (2026-12-24 : une croyance écrite après le tour visé, à partir de tours annulés, est effacée) |
 | TICKET-084| **Budget de prompt `living` jusqu'à 3×** | ✅ clos sans suite (2026-12-24 : mesuré, environ 2 000 caractères sur 42 000) |
+
+## TICKET-172 — Mémoire par le sens inefficace hors de l'anglais (clos le 2026-12-25)
+
+Mesuré avec le vrai modèle, 250 tours de vrais récits français, faits cachés à la fin d'un tour, bon tour dans les 5 premiers :
+
+| | avant | après | après, mots-clés seuls |
+|---|---|---|---|
+| question directe | 0/8 | 7/8 | 7/8 |
+| phrase de joueur, avec d'autres mots | 2/16 | 6/16 | 5/16 |
+| texte donné au narrateur | 6 180 caractères | 1 720 | 1 950 |
+| ajout d'un tour / recherche | 61 / 51 ms | 127 / 94 ms | 38 / 48 ms |
+
+- Tours découpés en passages de 500 caractères ; deux passages au plus par tour, un par fiche de lore.
+- Le premier résultat de chaque méthode a toujours sa place ; mots-clés sans accents, chinois et japonais compris, efficaces dès le premier tour.
+- Modèle ONNX, sans PyTorch : environ 140 Mo de mémoire au lieu de 800. Téléchargé en arrière-plan ; d'ici là, mots-clés.
+- Réglage `memory_semantic_enabled` (pas encore à l'écran : TICKET-173). PyTorch ne sert plus qu'au tri fin, facultatif.
+- Anciennes parties : souvenirs gardés, retrouvés, sans charger PyTorch (vérifié avec une mémoire créée par l'ancienne version).
+- Modèles multilingues essayés : pas mieux dans des récits (2 à 5/16), meilleurs sur des faits courts (12/16 contre 7/16 en premier),
+  mais 400 Mo de mémoire. Piste pour les faits de la mémoire longue et les fiches de lore, non retenue pour l'instant.
+- Limite : sans mot commun avec le récit, la plupart des souvenirs restent introuvables (10/16).

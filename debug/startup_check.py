@@ -141,7 +141,7 @@ def check_imports(desktop: bool = True):
         except ImportError as e:
             print(f"  FAILED: Could not import '{mod_name}' (package: {pkg_name})")
             print(f"  Error: {e}")
-            if pkg_name in ['pyside6', 'chromadb', 'sentence-transformers']:
+            if pkg_name in ['pyside6', 'chromadb']:
                 print(f"  HINT: Try running 'pip install {pkg_name}' manually in the .venv")
             all_ok = False
         except Exception as e:

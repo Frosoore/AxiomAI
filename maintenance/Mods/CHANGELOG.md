@@ -133,3 +133,6 @@
 - Raccourcis « La suite / Jusqu'au soir / Au lendemain matin / Conclure l'histoire » (site, bureau, terminal).
 - Gestionnaire de mods : « Installer depuis un fichier » et « Retirer ». Studio : « Vérifier mon monde ».
 - Bibliothèque Python : une partie ouverte sans préciser son mode garde le sien (une partie Hardcore se jouait en Normal).
+
+- **TICKET-172 clos — mémoire des tours passés** : passages, mots-clés toujours actifs, modèle sans PyTorch, téléchargement en
+  arrière-plan, anciennes parties compatibles. Mesures avant/après dans `DONE.md`.

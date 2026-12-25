@@ -58,8 +58,12 @@ value resolves to `lite`).
 ## Search layer (both modes)
 
 Long-term narrative is embedded into a local
-[ChromaDB](https://www.trychroma.com/) store, one collection per save, with the
-offline `all-MiniLM-L6-v2` model. Each chunk is tagged with the `turn_id` that
+[ChromaDB](https://www.trychroma.com/) store, one collection per save, cut into
+passages of about 500 characters: the model does not read further. The model is
+`all-MiniLM-L6-v2` in its ONNX form (no PyTorch): about 80 MB, downloaded in the
+background the first time you play, then offline. Until it is there, when it cannot
+load, or when {py:attr}`axiom.config.AppConfig.memory_semantic_enabled` is off, the
+same store is searched by keywords alone (about 150 MB of memory less). Each chunk is tagged with the `turn_id` that
 produced it, which makes rollback surgical: rewinding to turn *N* deletes every
 chunk from a later turn.
 
@@ -72,9 +76,11 @@ chunk from a later turn.
    The BM25 index is cached and only rebuilt when the corpus actually changes
    (keyed by the chunk id-set), so a stable subset like the lore is not
    re-indexed every turn.
+   Accents are ignored, and Chinese and Japanese are read by pairs of characters.
 3. **Rank fusion** — the two ranked lists are merged with Reciprocal Rank Fusion
    ({py:func}`axiom.retrieval.fusion.reciprocal_rank_fusion`); the normalised RRF
-   score is the base relevance.
+   score is the base relevance. The first answer of each arm always has its place in the
+   result, and one turn gives two passages at most.
 4. **Recency modulation** — turn-age nudges the score by a small factor
    (±10%) so a relevant-but-old memory is ranked down, never crushed.
 5. **Focus boost** — chunks that mention the current scene get a flat additive
@@ -85,7 +91,7 @@ chunk from a later turn.
    {py:attr}`axiom.config.AppConfig.memory_reranker_enabled` is set, a
    cross-encoder ({py:class}`axiom.retrieval.reranker.CrossEncoderReranker`)
    re-scores the fused candidates jointly against the query for the most precise
-   ordering. It is **off by default** (it needs a ~90 MB torch model) and
+   ordering. It is **off by default** (it needs PyTorch: `pip install "axiomai-engine[rerank]"`, and a ~90 MB model) and
    degrades to a no-op when its runtime is unavailable.
 
 Every step is offline and deterministic; the reranker is the only optional
@@ -106,7 +112,7 @@ entries relevant to the player's input in two steps:
    link expansion. It is computed at query time over the small lore table (no
    precomputed graph), giving the narrator associative context, not just direct hits.
 
-When the embedding runtime is unavailable (e.g. Windows without the torch runtime),
+When the embedding runtime is unavailable (e.g. Windows without the Visual C++ runtime),
 retrieval falls back to a deterministic keyword overlap on the structured table, so
 the lore never disappears.
 

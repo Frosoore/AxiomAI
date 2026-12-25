@@ -64,7 +64,7 @@ Traditionally, AI-driven narrative games suffer from "hallucinations" where the 
 - **Web Application:** Python HTTP/REST API + Vanilla JavaScript Single-Page Application (SPA).
 - **Storage & Event Sourcing:** SQLite (ACID transactions, open schema, versioned migrations).
 - **Cognitive Memory:**
-  - *Vector Memory (RAG):* Local ChromaDB + Sentence-Transformers (`all-MiniLM-L6-v2`) with offline embedding fallback and hybrid BM25 lexical fusion.
+  - *Vector Memory (RAG):* Local ChromaDB and a small search model (`all-MiniLM-L6-v2`, no PyTorch needed), fused with a keyword search (BM25) that works alone on small computers.
   - *Living Memory:* Structured facts, observations, and entity mental models.
 - **AI Inference:**
   - *Local:* [Ollama](https://ollama.com) / Universal OpenAI-compatible HTTP endpoints (LM Studio, llama.cpp, vLLM).
@@ -103,7 +103,7 @@ bash run.sh
 # Windows
 run.bat
 ```
-*(The first run creates a virtual environment and installs the dependencies: several minutes, 1 to 2 GB. The small model of the long memory, about 90 MB, is downloaded the first time you play.)*
+*(The first run creates a virtual environment and installs the dependencies: several minutes, about 1 GB. The small search model of the memory, about 80 MB, is downloaded in the background the first time you play.)*
 
 #### Option B: Modern Web Interface (SPA)
 ```bash
@@ -358,7 +358,7 @@ Full guides available: **[English Guide](docs/guides/mods.en.md)** | **[Guide en
 - **Causal Time:** A *Timekeeper* model estimates how much in-game time each action takes; the world clock, custom calendars and the Chronicler's "World Turns" all run on in-game minutes. Long journeys make the world move on without you.
 - **AI Illustrations (optional):** Each turn can be illustrated via a local Stable Diffusion WebUI, ComfyUI, or Google Gemini Image backend; images follow their save through duplication, export, and rewind.
 - **Spreadsheet Studio:** Powerful universe creator with bulk-editing, keyboard navigation, a Files tab over the source tree, and AI-assisted population: targeted generation with a diff preview before anything is written, plus in-game "canonization" of story events into universe lore.
-- **Hybrid Memory (RAG + Living Memory):** Local semantic search via ChromaDB + Sentence-Transformers combined with lexical BM25 and structured facts/observations for deep, long-term consistency.
+- **Hybrid Memory (RAG + Living Memory):** Local semantic search via ChromaDB combined with lexical BM25 and structured facts/observations for deep, long-term consistency.
 - **Resilient Free-Tier Usage:** Automatic retry with countdown on LLM quota errors (429), request-rate throttling, fallback model, and cancellable generations. Large AI population jobs resume where they stopped.
 - **Architecture Optimized:**
   - *Headless Micro-Kernel:* All game logic lives in the `axiom` package (zero Qt): the GUI, the Web SPA, the terminal CLI, and your own scripts drive the exact same code.

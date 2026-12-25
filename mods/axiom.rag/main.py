@@ -263,15 +263,8 @@ def on_after_step(ctx: Any) -> None:
     def _embed() -> None:
         try:
             target_vm = getattr(ctx, "vector_memory", None) or svc.get_vector_memory(save_id)
-            # One narrative chunk per turn: index 0, so a turn replayed after a
-            # rewind overwrites its chunk instead of duplicating it (TICKET-100).
-            target_vm.embed_chunk(
-                save_id,
-                turn_id,
-                narrative,
-                chunk_type="narrative",
-                chunk_index=0,
-            )
+            # Replaces what a replayed turn had left, never adds to it (TICKET-100).
+            target_vm.update_turn_narrative(save_id, turn_id, narrative)
         except Exception as exc:
             logger.warning("[axiom.rag] Narrative embedding failed: %s", exc)
 

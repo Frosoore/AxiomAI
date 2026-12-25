@@ -24,7 +24,6 @@
 | TICKET-167| **Agent « créateur de mods »** avec code, y compris bizarres | ouvert — confié au compte 2 (`collab/compte2/PROMPT.md`) |
 | TICKET-170| **Agent « modpacks »** : ajouter, retirer et combiner des mods pendant de vraies parties | ouvert — confié au compte 2 (`collab/compte2/PROMPT.md`) |
 | TICKET-171| **Fonctions à refaire** : liste et raisons (carte en premier) | ouvert — ordre à choisir par l'utilisateur |
-| TICKET-172| **Mémoire par le sens inefficace hors de l'anglais** : mesurée pour la première fois avec le vrai modèle | ouvert — compte 1 |
 | TICKET-173| **Options activables par mod, profils de performance, mode Léger** | ouvert — compte 1 |
 | TICKET-159| **Version française de la doc incomplète** : 37 paragraphes (mémoire, sauvegardes, format des univers) s'affichent en anglais | ouvert — mineur |
 
@@ -353,30 +352,11 @@ arrière avant et après un changement, partager une partie à quelqu'un qui n'a
 6. **Comptes du tour** : invisibles et non corrigeables (déjà dans TICKET-169).
 7. **Compagnon** : héros peu présent à l'écran, `Mental_Models` reste vide.
 8. **Ambiance sonore** : curseur de volume et code présents, aucun son fourni. À compléter ou à retirer de l'écran.
-9. **Mémoire par le sens** (`axiom.rag`) : environ 800 Mo de mémoire vive, plusieurs Go sur le disque. À viser : installation
-   facultative, ou moteur plus léger.
+9. **Mémoire par le sens** : fait (TICKET-172, voir `DONE.md`).
 10. **Consignes à l'IA** : 41 000 caractères au premier tour de Myria, 68 000 en longue partie. À viser : mode court.
 
 Mesures (un seul cœur, IA simulée, Myria, 300 tours) : 0,04 à 0,08 s par tour hors IA, 89 Mo de mémoire, partie de 1,2 Mo ;
 bureau ouvert : 209 Mo, en jeu 250 Mo ; mémoire par le sens : 764 Mo de plus rien qu'au chargement des bibliothèques.
-
-## TICKET-172 — Mémoire par le sens (`axiom.rag`, ChromaDB) inefficace hors de l'anglais (mesuré le 2026-12-25)
-
-Les tests remplacent tous le modèle par un faux. Essai avec le vrai (`all-MiniLM-L6-v2`, format ONNX), 8 faits cachés dans
-451 vrais récits français, présence du bon tour dans les 5 premiers :
-
-| Question | Mémoire actuelle | Sens seul |
-|---|---|---|
-| directe, fait au début du tour | 7/8 | 4/8 |
-| directe, fait à la fin du tour | 3/8 | 0/8 |
-| avec d'autres mots, fait au début ou à la fin | 0/8 | 0/8 |
-
-Sur 220 récits : mots-clés seuls 8/8 (question directe, fait à la fin) et 0/8 (autres mots) ; découpage par paragraphe,
-sens seul : 7/8 et 0/8 en français ; faits et questions en anglais, autres mots : 7/8 (flatteur : récits français autour).
-Le modèle ONNX se charge sans torch : +142 Mo au lieu d'environ 800, 50 ms par ajout et par recherche.
-
-À faire : découper par paragraphe ; ne pas laisser le sens faire perdre un résultat trouvé par les mots-clés ; se passer de
-torch ; essayer un modèle multilingue léger ; un test avec un vrai modèle.
 
 ## TICKET-173 — Options activables par mod, profils de performance, mode Léger (demandé par l'utilisateur le 2026-12-25)
 

@@ -644,13 +644,8 @@ class TestStreamingCallback:
             conn.execute("INSERT INTO Entities (entity_id, entity_type, name, is_active) VALUES (?,?,?,?);",
                          ("player1", "player", "A", 1))
             conn.commit()
-        from unittest.mock import patch
-        with patch(
-            "axiom.memory.SentenceTransformerEmbeddingFunction",
-            return_value=_FakeEmbeddingFn(),
-        ):
-            from axiom.memory import VectorMemory
-            import os
+        from axiom.memory import VectorMemory
+        with patch.object(_EmbeddingSingleton, "_instance", _FakeEmbeddingFn()):
             vm2 = VectorMemory(persist_dir=str(Path(tmp2) / "chroma"))
 
         llm_s = self._StreamingStubLLM(response)

@@ -752,9 +752,7 @@ class Session:
             active = payload.get("active") or 0
             text = variants[active] if 0 <= active < len(variants) else variants[0]
             try:
-                self._vector_memory.embed_chunk(
-                    self._save_id, event["turn_id"], text, chunk_type="narrative", chunk_index=0
-                )
+                self._vector_memory.update_turn_narrative(self._save_id, event["turn_id"], text)
             except Exception as exc:
                 logger.warning("Semantic memory of turn %s not restored: %s", event["turn_id"], exc)
 
