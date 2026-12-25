@@ -17,7 +17,9 @@ SQL is not portable, so we reimplement the *idea* with the pure-Python
 
 from __future__ import annotations
 
+import math
 import re
+import unicodedata
 
 try:  # heavy/optional dependency — degrade gracefully if missing
     from rank_bm25 import BM25Okapi
@@ -26,6 +28,20 @@ except Exception:  # pragma: no cover - exercised only when the lib is absent
 
 
 _TOKEN_RE = re.compile(r"[^\W_]+", flags=re.UNICODE)
+
+
+# Chinese and Japanese put no space between words: pairs of characters stand for them.
+_UNSPACED_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]+")
+
+
+if BM25Okapi is not None:
+    class _BM25(BM25Okapi):
+        """With the original weights, a word of more than half of the texts counts against
+        them: at the beginning of a game, nothing was found."""
+
+        def _calc_idf(self, nd: dict[str, int]) -> None:
+            for word, count in nd.items():
+                self.idf[word] = math.log(1 + (self.corpus_size - count + 0.5) / (count + 0.5))
 
 
 def is_available() -> bool:
@@ -39,8 +55,16 @@ def tokenize(text: str) -> list[str]:
     Splits on anything that is not a word character, so punctuation and
     underscores act as separators. Keeps accented letters and non-Latin scripts
     (the game ships 10 languages), so a name like ``"Kaël"`` stays one token.
+    Accents are ignored ("epee" finds "épée").
     """
-    return _TOKEN_RE.findall(text.lower())
+    bare = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not "\u0300" <= c <= "\u036f")
+    words: list[str] = []
+    for word in _TOKEN_RE.findall(unicodedata.normalize("NFC", bare)):
+        spaced = _UNSPACED_RE.sub(" ", word).split()
+        words.extend(spaced)
+        for run in _UNSPACED_RE.findall(word):
+            words.extend(run[i:i + 2] for i in range(max(1, len(run) - 1)))
+    return words
 
 
 def build_bm25(corpus_texts: list[str]):
@@ -56,7 +80,7 @@ def build_bm25(corpus_texts: list[str]):
     # BM25Okapi requires every document to have at least one token; substitute a
     # neutral placeholder for empty docs so indices stay aligned with corpus_ids.
     tokenized_corpus = [toks if toks else [""] for toks in tokenized_corpus]
-    return BM25Okapi(tokenized_corpus)
+    return _BM25(tokenized_corpus)
 
 
 def rank_with_bm25(bm25, query_text: str, corpus_ids: list[str]) -> list[str]:

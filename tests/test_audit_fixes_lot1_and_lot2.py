@@ -160,7 +160,6 @@ def test_lot1_memory_bm25_cache_cleared_on_mutations():
     vm._collection = _FakeCol()
     vm._bm25_cache = {}
     vm._ensure_connected = lambda: None
-    vm._embed = lambda text: [0.1] * 4
 
     vm.embed_chunk("s1", 1, "gate harbor", chunk_index=0)
     vm.embed_chunk("s1", 2, "dragon cavern", chunk_index=0)

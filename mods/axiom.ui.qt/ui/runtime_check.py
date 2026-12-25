@@ -1,11 +1,11 @@
 """ui/runtime_check.py — GUI-only warning when the embedding runtime can't load.
 
 Lives in the UI layer on purpose: the engine (``axiom/``) stays Qt-free and just
-degrades silently to a no-op semantic memory (``axiom/memory.py``). This module
+searches past turns by keywords only (``axiom/memory.py``). This module
 turns that silent degradation into a visible, actionable dialog for the user.
 
-The typical cause is Windows-specific: ``torch`` installs fine via pip, but its
-native DLLs (``torch_python.dll`` & co.) need the **Microsoft Visual C++
+The typical cause is Windows-specific: ``onnxruntime`` installs fine via pip, but its
+native DLLs need the **Microsoft Visual C++
 Redistributable**. Without it the import raises ``OSError`` (WinError 126). A
 system component like that cannot ship in ``requirements.txt`` (pip only installs
 Python packages), so we point the user at the free installer instead.
@@ -21,15 +21,15 @@ _MARKER_NAME = "vcredist_warning_dismissed"
 
 
 def embedding_runtime_status() -> str:
-    """Return the load state of torch's native runtime.
+    """Return the load state of the search model's native runtime.
 
     Returns:
-        ``"ok"`` if torch imports; ``"missing_dll"`` if it is installed but its
+        ``"ok"`` if onnxruntime imports; ``"missing_dll"`` if it is installed but its
         native libraries fail to load (the VC++ Redistributable case);
-        ``"not_installed"`` if torch is absent.
+        ``"not_installed"`` if it is absent.
     """
     try:
-        import torch  # noqa: F401
+        import onnxruntime  # noqa: F401
         return "ok"
     except OSError:        # WinError 126: a dependent DLL is missing
         return "missing_dll"
@@ -43,9 +43,9 @@ def _marker_path():
 
 
 def maybe_warn_missing_runtime(parent=None) -> bool:
-    """On Windows, warn (once) when torch's native libraries fail to load.
+    """On Windows, warn (once) when its native libraries fail to load.
 
-    No-op when: not on Windows, the runtime loads fine, torch is simply absent
+    No-op when: not on Windows, the runtime loads fine, it is simply absent
     (a different problem), or the user already ticked "don't remind me again".
     Best-effort and never raises — a warning dialog must not break startup.
 

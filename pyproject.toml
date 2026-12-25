@@ -34,7 +34,6 @@ classifiers = [
 # Dépendances du MOTEUR seul — jamais de Qt ici (contrat headless, testé).
 dependencies = [
     "chromadb>=1.0.0",
-    "sentence-transformers>=2.2.0",
     "rank-bm25>=0.2.2",
     "httpx>=0.24.0",
     "google-genai>=1.0.0",
@@ -42,6 +41,10 @@ dependencies = [
     "requests>=2.31.0",
     "packaging>=23.0",
 ]
+
+# Le tri fin des souvenirs (réglage `memory_reranker_enabled`) : tire PyTorch, 1 à 5 Go.
+[project.optional-dependencies]
+rerank = ["sentence-transformers>=2.2.0"]
 
 # Liens affichés dans la barre latérale de la page PyPI — sans eux, impossible
 # de retrouver le repo (l'app GUI vit dans le même mono-repo que le moteur).

@@ -17,8 +17,8 @@ Usage
 
 What it checks (each → OK / WARN / FAIL, never crashes the whole report):
   * Python & OS, virtualenv.
-  * Versions of the heavy dependencies (torch, chromadb, PySide6, …).
-  * Whether torch's native libraries actually LOAD (on Windows a missing MS
+  * Versions of the heavy dependencies (onnxruntime, chromadb, PySide6, …).
+  * Whether the search model's native libraries actually LOAD (on Windows a missing MS
     Visual C++ Redistributable makes the import fail and disables memory).
   * Whether the embedding model is already cached (a cold first turn otherwise
     downloads it; on a broken-IPv6 host that stall is what makes the narrative
@@ -60,16 +60,14 @@ _GLYPH = {OK: "✅", WARN: "⚠️ ", FAIL: "❌"}
 _MIN_PYTHON = (3, 11)
 # Heavy deps worth reporting a version for (import name → friendly label).
 _REPORTED_PACKAGES: dict[str, str] = {
-    "torch": "torch",
+    "onnxruntime": "onnxruntime",
     "chromadb": "chromadb",
-    "sentence_transformers": "sentence-transformers",
     "PySide6": "PySide6",
     "httpx": "httpx",
     "google.genai": "google-genai",
     "requests": "requests",
 }
-# Embedding model repo (see axiom/memory.py::_EMBEDDING_MODEL).
-_EMBEDDING_REPO = "sentence-transformers/all-MiniLM-L6-v2"
+
 
 
 def _tr(key: str, **kwargs) -> str:
@@ -92,7 +90,7 @@ def _maybe_reexec_in_venv() -> None:
     """Re-launch this diagnostic inside the project's virtualenv when needed.
 
     The #1 reason ``python -m tools.diagnostic`` looks broken is that a tester
-    runs it with the *system* interpreter: the heavy deps (torch, chromadb,
+    runs it with the *system* interpreter: the heavy deps (chromadb,
     google-genai, …) live in the project's ``.venv`` (created by run.sh/run.bat),
     so every dependency check screams "not importable" even though the app runs
     fine. The app itself always runs from ``.venv``, so the diagnostic should
@@ -230,16 +228,14 @@ def _check_packages() -> Section:
 
 
 def _check_embedding_runtime() -> Section:
-    """Verify torch's native libraries actually LOAD (not just that it's installed).
+    """Verify that the native libraries of the search model LOAD (not just that they are installed).
 
-    On Windows, torch ships fine via pip but its DLLs (torch_python.dll & co.)
-    need the Microsoft Visual C++ Redistributable. Without it the import raises
-    OSError (WinError 126) — semantic memory then silently degrades to a no-op
-    (axiom/memory.py). This surfaces that as an actionable FAIL.
+    On Windows they need the Microsoft Visual C++ Redistributable: without it the import
+    raises OSError (WinError 126), and past turns are searched by keywords only.
     """
     sec = Section(_tr("diag_sec_embedding_runtime"))
     try:
-        import torch  # noqa: F401
+        import onnxruntime  # noqa: F401
         sec.add(_tr("diag_check_torch_native"), OK, _tr("diag_torch_loaded"))
     except ImportError as exc:
         sec.add(_tr("diag_check_torch_native"), WARN,
@@ -254,10 +250,8 @@ def _check_embedding_runtime() -> Section:
 def _check_embedding_cache() -> Section:
     sec = Section(_tr("diag_sec_embedding_model"))
     try:
-        from huggingface_hub import try_to_load_from_cache
-        # modules.json is small and always present in a complete snapshot.
-        hit = try_to_load_from_cache(_EMBEDDING_REPO, "modules.json")
-        if isinstance(hit, str) and Path(hit).exists():
+        from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2 as Model
+        if (Model.DOWNLOAD_PATH / Model.EXTRACTED_FOLDER_NAME / "model.onnx").exists():
             sec.add(_tr("diag_check_embedding_cached"), OK, _tr("diag_embed_offline"))
         else:
             sec.add(_tr("diag_check_embedding_cached"), WARN, _tr("diag_embed_not_cached"))

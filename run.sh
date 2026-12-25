@@ -115,14 +115,8 @@ REQ_HASH=$(hash_file requirements.txt)
 MARKER="$VENV_DIR/.deps_hash"
 
 if [ ! -f "$MARKER" ] || [ "$(cat "$MARKER")" != "$REQ_HASH" ]; then
-    echo "Installing/updating dependencies (the first time: several minutes, 1 to 2 GB)..."
+    echo "Installing/updating dependencies (the first time: several minutes, about 1 GB)..."
     python3 -m pip install --upgrade pip
-    # On Linux, pip fetches by default a PyTorch for NVIDIA cards: 3 GB more, for a small
-    # search model that needs none and would take memory from the AI on the card.
-    if [ "$OS" = "Linux" ] && [ "$(uname -m)" = "x86_64" ] && ! python3 -c "import torch" &>/dev/null; then
-        python3 -m pip install --retries 1 --index-url https://download.pytorch.org/whl/cpu torch \
-            || echo "The light version of PyTorch could not be downloaded: using the full one."
-    fi
     python3 -m pip install -r requirements.txt
     echo "$REQ_HASH" > "$MARKER"
 else
