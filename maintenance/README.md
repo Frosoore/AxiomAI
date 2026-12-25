@@ -49,7 +49,7 @@ dev avant de modifier `axiom/` ou un fichier partagé.**
 | `site/` | Site vitrine / blog / page Dev updates |
 | `collab/` | Coordination du dev parallèle (rulebook + EN_COURS.md par dev) — **reste à la racine** |
 | `Multiplayer/` | Mode multijoueur simultané (hotseat local) — plusieurs entités joueur agissent dans le même tour, résolu en un seul tick |
-| `Mods/` | Système de mods (`.axmod`) — micro-noyau + 18 mods officiels + 1 exemple (`community.survival`) ; voir `Mods/ETAT_REEL.md` pour le bilan exact |
+| `Mods/` | Système de mods (`.axmod`) — micro-noyau + 19 mods officiels + 1 exemple (`community.survival`) ; voir `Mods/ETAT_REEL.md` pour le bilan exact |
 
 Statut global : **tout est ✅ terminé sauf** `features/fix-json-leak-and-image-prompt` (🔄 en cours),
 `Multiplayer/` (⏸️ gelé jusqu'à la fin des mods),

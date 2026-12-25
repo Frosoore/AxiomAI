@@ -34,7 +34,8 @@ def told(change: dict[str, Any], *, who: bool = True) -> str:
             return tr("stat_fmt", stat=item, val=f"{source} → {target}")
         sign, holder = ("−", source or name) if change.get("action") == "remove" else ("+", target or name)
         return tr("stat_fmt", stat=holder, val=f"{sign} {item}") if who and holder else f"{sign} {item}"
-    return str(change.get("text") or change["kind"])
+    text = str(change.get("text") or change["kind"])
+    return f"{name}: {text}" if name else text
 
 
 def worth_telling(change: dict[str, Any], player: str) -> bool:

@@ -346,7 +346,8 @@ arrière avant et après un changement, partager une partie à quelqu'un qui n'a
 3. **Règles** : puissantes mais écrites comme un programme. À viser : phrases « Quand… alors… ».
 4. **Monde hors champ** : le curseur de tension n'a que deux crans réels (sous 0,5 ou au-dessus) et le joueur voit peu ce qui
    se passe ailleurs. À viser : vrai dosage, nouvelles et rumeurs visibles.
-5. **Personnages** : une humeur en un mot et une santé ; la relation avec le joueur n'est pas suivie.
+5. **Personnages** : fait (`DONE.md`, mod `axiom.relations`). Pistes : ce que les personnages pensent les uns des autres ; le
+   monde hors champ se sert des rancunes ; un personnage prend contact de lui-même.
 6. **Comptes du tour** : invisibles et non corrigeables (déjà dans TICKET-169).
 7. **Compagnon** : héros peu présent à l'écran, `Mental_Models` reste vide.
 8. **Ambiance sonore** : curseur de volume et code présents, aucun son fourni. À compléter ou à retirer de l'écran.

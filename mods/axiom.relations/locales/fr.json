@@ -1,0 +1,12 @@
+{
+  "title": "Relations",
+  "description": "Chaque personnage garde ce qu'il pense de vous, et pourquoi : il aide, se méfie ou se venge.",
+  "relation_title": "À votre sujet",
+  "relation_hates": "vous déteste",
+  "relation_resents": "vous en veut",
+  "relation_wary": "se méfie",
+  "relation_neutral": "pas d'avis tranché",
+  "relation_likes": "vous aime bien",
+  "relation_trusts": "vous fait confiance",
+  "relation_devoted": "vous est dévoué"
+}

@@ -166,6 +166,10 @@ def _only_met(db_path: str, save_id: str, snapshots: list[dict]) -> list[dict]:
     for one in snapshots:
         if one["entity_id"] != player and one["entity_type"] != "player" and one["stats"].get("Location") != here:
             one["stats"] = {k: v for k, v in one["stats"].items() if k != "Location"}
+    from axiom.character_notes import character_notes
+    notes = character_notes(db_path, save_id, player)
+    for one in snapshots:
+        one["notes"] = notes.get(one["entity_id"], [])
     return [s for s in snapshots if s["entity_id"] in met]
 
 

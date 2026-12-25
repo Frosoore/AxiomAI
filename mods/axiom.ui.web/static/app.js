@@ -1350,7 +1350,7 @@ function entityCard(ent) {
     </div>`;
   const mods = (STATE.activeSession.modifiers || []).filter(m => m.entity_id === ent.entity_id);
   const keys = visibleStats(ent.stats);
-  if (!keys.length) box.insertAdjacentHTML('beforeend', `<div class="save-meta">${escapeHtml(tr('web_no_stats'))}</div>`);
+  if (!keys.length && !(ent.notes || []).length) box.insertAdjacentHTML('beforeend', `<div class="save-meta">${escapeHtml(tr('web_no_stats'))}</div>`);
   keys.forEach(k => {
     const info = statInfo(k);
     const value = ent.stats[k];
@@ -1371,6 +1371,11 @@ function entityCard(ent) {
       const part = Math.max(0, Math.min(1, (number - low) / (Number(info.max) - low)));
       row.insertAdjacentHTML('beforeend', `<span class="gauge"><span style="width:${Math.round(part * 100)}%"></span></span>`);
     }
+  });
+  (ent.notes || []).forEach(n => {  // added by mods: what they think of the player...
+    box.insertAdjacentHTML('beforeend', `
+      <div class="entity-stat-row"><span>${escapeHtml(n.title)}</span><span class="val note-${n.tone === 'good' || n.tone === 'bad' ? n.tone : 'none'}">${escapeHtml(n.text)}</span></div>
+      ${n.detail ? `<div class="save-meta note-detail">${escapeHtml(n.detail)}</div>` : ''}`);
   });
   return box;
 }

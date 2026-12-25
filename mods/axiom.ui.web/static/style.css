@@ -1975,6 +1975,9 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; flex-sh
 .change.up { background: rgba(166, 227, 161, 0.15); color: var(--green); }
 .change.down { background: rgba(243, 139, 168, 0.15); color: var(--red); }
 .change.place { background: rgba(249, 226, 175, 0.15); color: var(--yellow); }
+.entity-stat-row .val.note-good { color: var(--green); }
+.entity-stat-row .val.note-bad { color: var(--red); }
+.note-detail { white-space: pre-line; }
 .change.undone { background: none; color: var(--overlay); text-decoration: line-through; }
 .turn-changes .btn-link { align-self: center; padding: 0 4px; }
 .changes-list { display: flex; flex-direction: column; gap: 10px; }

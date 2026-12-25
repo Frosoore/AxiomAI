@@ -63,7 +63,7 @@ _REQUEST = (
     "[DATA BLOCK] The story above is final. {draft}\n"
     'First fill in "seen", from the story alone: "place", the exact ID of where the player stands at the last line '
     '(now recorded: {place}); "objects", who took, gave, left or used up what; "money", paid or received, as done in the story and not only offered; "body", who '
-    'was hurt or healed (empty when nothing); "changed", the ones of "objects", "money", "body" that this story really '
+    'was hurt or healed (empty when nothing); {questions}"changed", the ones of "objects", "money", "body" that this story really '
     "changed: not what is offered, asked, refused, remembered or shown. Then the records of EVERYTHING said there: an entry in inventory_changes "
     "for each object, one in state_changes for the money, the place, the body. Give ONLY this JSON object: {shape}"
 )
@@ -109,6 +109,11 @@ def _about_stats(ctx: Any) -> str:
     return "\n".join(p for p in said if any(re.search(rf"\b{re.escape(n)}\b", p) for n in names) and re.search(r"\d", p))[:2000]
 
 
+def _options(ctx: Any) -> dict[str, dict[str, Any]]:
+    """{field: {"ask": (key, question), "only_adds": bool}}, as the mods want their fields read again."""
+    return getattr(ctx, "check_options", None) or {}
+
+
 def _place(ctx: Any) -> str:
     return str(ctx.all_stats.get(ctx.player_entity_id, {}).get("Location") or "")
 
@@ -148,14 +153,18 @@ def build_check_prompt(ctx: Any, draft: dict[str, Any] | None) -> list[LLMMessag
         f"Its narrator proposes: {json.dumps({k: draft[k] for k in ctx.checked_fields if k in draft}, ensure_ascii=False)}"
         if draft is not None else "Its narrator gave no records."
     )
-    seen = '"seen": {"place": "...", "objects": "...", "money": "...", "body": "...", "changed": []}'
+    asked = [(o["ask"][0], o["ask"][1]) for o in _options(ctx).values() if o.get("ask")]
+    more = "".join(f'"{key}": "...", ' for key, _question in asked)
+    seen = f'"seen": {{"place": "...", "objects": "...", "money": "...", "body": "...", {more}"changed": []}}'
     names = ctx.checked_fields if draft is not None else ["every field of the block described above"]
     shape = f"{{{seen}, {', '.join(names)}}}, each field as described in your instructions"
     return [
         {"role": "system", "content": f"{_RULES}\n\n{fields}"},
         {"role": "user", "content": user},
         {"role": "assistant", "content": ctx.narrative_text},
-        {"role": "user", "content": _REQUEST.format(draft=proposed, place=_place(ctx) or "none", shape=shape)},
+        {"role": "user", "content": _REQUEST.format(
+            draft=proposed, place=_place(ctx) or "none", shape=shape,
+            questions="".join(f'"{key}", {question}; ' for key, question in asked))},
     ]
 
 
@@ -213,4 +222,9 @@ def check_data_block(llm: Any, ctx: Any, draft: dict[str, Any] | None) -> dict[s
         k: v for k, v in found.items()
         if k in ctx.checked_fields and v not in (None, "", "...") and (isinstance(v, list) or not isinstance(draft.get(k), list))
     }
+    for field, options in _options(ctx).items():
+        first, then = draft.get(field), kept.get(field)
+        if options.get("only_adds") and isinstance(first, list) and isinstance(then, list):
+            told = {str(e.get("entity_id")).lower() for e in first if isinstance(e, dict)}
+            kept[field] = first + [e for e in then if isinstance(e, dict) and str(e.get("entity_id")).lower() not in told]
     return {**draft, **kept}

@@ -4,7 +4,7 @@
 
 Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et le format des univers.
 
-Ce guide présente l'architecture, les **18 mods officiels + 3 exemples fournis** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
+Ce guide présente l'architecture, les **19 mods officiels + 3 exemples fournis** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
 
 ---
 
@@ -56,7 +56,7 @@ Le système de mods repose sur trois principes directeurs :
 
 ---
 
-## 3. Répertoire des 18 Mods Officiels (+ 3 Exemples Fournis)
+## 3. Répertoire des 19 Mods Officiels (+ 3 Exemples Fournis)
 
 | Mod ID | Rôle & Responsabilité | Points d'ancrage clés | Politique de Persistance |
 | --- | --- | --- | --- |
@@ -71,6 +71,7 @@ Le système de mods repose sur trois principes directeurs :
 | **`axiom.rag`** | Mémoire vectorielle locale via ChromaDB et Sentence-Transformers. | Hook `after_step` ; Slot `prompt_sections` ; Service `rag`. | `custom` (rollback/fork vectoriel chirurgical) |
 | **`axiom.living_memory`** | Distillation symbolique de faits, croyances (observations) et modèles mentaux d'entités. | Hook `after_step` (garde d'époque) ; Service `living_memory`. | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
 | **`axiom.options`** | Tableau des options que les mods laissent réduire, et profils (Léger, Équilibré, Complet). | Service `options` ; Slot ouvert `axiom.options:entries`. | Aucune |
+| **`axiom.relations`** | Ce que chaque personnage pense du joueur, et pourquoi. | Slots `output_fields` (`relations`), `prompt_sections`, `recorded_changes`, `character_notes` ; Service `relations`. | `events` (`Event_Log`) |
 | **`axiom.providers`** | Pilotes d'inférence (Gemini, Claude, OpenAI, Venice, Fireworks, OpenRouter, Ollama, OpenAI-compatible) et tests de connexion. | Slot `axiom.turn:llm_backend` ; Slot ouvert `axiom.providers:drivers`. | Aucune (stateless) |
 | **`axiom.illustrations`** | Génération visuelle par tour (Stable Diffusion / ComfyUI / Gemini Image) avec garde d'époque. | Hook `after_step` (callback post-commit) ; Service `illustrations`. | `custom` (nettoyage/copie PNG au rewind/fork) |
 | **`axiom.ui.web`** | Serveur HTTP local et SPA Web Tabletop / Studio. | Service `web_ui` ; Slots ouverts `side_panel`, `settings_tab`, `action_button`. | Aucune |
@@ -216,6 +217,9 @@ if option_value("mon.mod:weather_report", True):
 `normal` vaut `True`/`False`, un nombre (avec `min`, `max`) ou un des `choices` ; `light`, `balanced`, `full` et `local` (IA locale,
 en Automatique) le remplacent dans un profil. Sans `axiom.options`, `option_value` rend la valeur normale. Pour traduire les
 textes : `option_mon_mod_weather_report` et `option_mon_mod_weather_report_loses` dans les `locales/` du mod.
+
+Une ligne sur la fiche d'un personnage, dans toutes les interfaces : slot `axiom.world:character_notes`
+(`fn(db_path, save_id, player_id) -> {entity_id: {"title", "text", "detail", "tone"}}`), comme `axiom.relations`.
 
 ### Limites actuelles
 - Les parties de test utilisent une fausse IA scriptée : essayez aussi votre mod avec un vrai modèle.

@@ -32,6 +32,8 @@ Commands:
   /evening, /morning   let the time go by until then
   /ending              ask for the end of the story
   /stats               show the characters and their state
+  /changes             show what the last turn counted
+  /undo <number>       do not count one of these changes (type it again to count it)
   /map                 show the places you know, and how far the next ones are
   /go <place>          go to one of them
   /retry               play the last action again (after an error, or for another story)
@@ -226,6 +228,24 @@ def _entity_names(session) -> dict[str, str]:
         return {}
 
 
+def _changes(session) -> list[dict]:
+    """What the last turn counted; [] for a session that cannot say it."""
+    return session.turn_changes() if hasattr(session, "turn_changes") else []
+
+
+def _told(change: dict) -> str:
+    """One change in a few words: "Ysa, Health: 80 -> 72", "Ysa: + 2 Plate"."""
+    who = change.get("entity_name") or ""
+    if change["kind"] == "stat":
+        return f"{who}, {change['stat']}: {change['before'] or '-'} -> {change['after'] or '-'}"
+    if change["kind"] == "item":
+        item = (f"{change['quantity']} " if change["quantity"] != 1 else "") + str(change["item_name"])
+        if change["action"] == "move":
+            return f"{item}: {change['from_name']} -> {change['to_name']}"
+        return f"{change['to_name']}: + {item}" if change["action"] == "add" else f"{change['from_name']}: - {item}"
+    return ": ".join(filter(None, (who, str(change.get("text") or change["kind"]))))
+
+
 def _map_text(told: dict) -> str:
     from axiom.world_map import told_duration
 
@@ -268,11 +288,37 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
         from axiom.translations import translated_names
         words = translated_names(getattr(session, "_db_path", ""))
         player = _resolve_player_id(getattr(session, "_db_path", ""))
+        from axiom.character_notes import character_notes
+        notes = character_notes(session.db_path, session.save_id, player) if hasattr(session, "db_path") else {}
         for entity_id, kv in sorted(stats.items(), key=lambda item: item[0] != player):
             out.write(f"{names.get(entity_id, entity_id)}:\n")
             for key, value in kv.items():
                 if not str(key).startswith("__"):
                     out.write(f"  {words.get(key, key)} = {words.get(str(value), value)}\n")
+            for note in notes.get(entity_id, []):
+                out.write(f"  {note['title']}: {note['text']}\n")
+                out.write("".join(f"    {line}\n" for line in note["detail"].splitlines()))
+        out.flush()
+        return "continue"
+
+    if cmd in ("changes", "undo"):
+        changes = _changes(session)
+        if cmd == "undo":
+            number = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+            if not 1 <= number <= len(changes):
+                err.write("Usage: /undo <number> (the numbers are shown by /changes)\n")
+                err.flush()
+                return "continue"
+            change = changes[number - 1]
+            try:
+                session.set_change_counted(change["id"], not change["counted"])
+            except Exception as exc:
+                err.write(f"This change cannot be corrected: {exc}\n")
+                err.flush()
+                return "continue"
+            changes = _changes(session)
+        out.write("".join(f"  {i}. {_told(c)}{'' if c['counted'] else '  (not counted)'}\n" for i, c in enumerate(changes, 1))
+                  or "The last turn counted nothing.\n")
         out.flush()
         return "continue"
 
@@ -404,6 +450,9 @@ def play_loop(
             )
             told = True
             out.write("\n")
+            counted = [_told(c) for c in _changes(session) if c["counted"]]
+            if counted:
+                out.write(f"[{' | '.join(counted)}]  (wrong? /changes)\n")
             out.flush()
         except KeyboardInterrupt:
             err.write("\n(Stopped: this turn does not count. /retry plays it again, /quit leaves the game.)\n")

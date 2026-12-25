@@ -1,0 +1,12 @@
+{
+  "title": "관계",
+  "description": "각 인물은 당신을 어떻게 생각하는지와 그 이유를 기억합니다. 돕거나, 경계하거나, 복수합니다.",
+  "relation_title": "당신에 대해",
+  "relation_hates": "증오함",
+  "relation_resents": "원한이 있음",
+  "relation_wary": "경계함",
+  "relation_neutral": "뚜렷한 의견 없음",
+  "relation_likes": "호의적",
+  "relation_trusts": "신뢰함",
+  "relation_devoted": "헌신적"
+}

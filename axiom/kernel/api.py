@@ -89,7 +89,8 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
         "{'name', 'schema', 'instruction', 'handler': fn(value, turn_ctx)} (recommended), "
         "(field_name, handler(value, turn_ctx)), or {field_name: handler}: routes a parsed LLM output field. "
         "'schema' is an EXAMPLE of the value the narrator fills in, e.g. [{'npc': '...', 'delta': 0}]. "
-        "'check': True lets the second reading of the story correct this field (online AIs).",
+        "'check': True lets the second reading of the story correct this field (online AIs); {'only_adds': True, 'ask': "
+        "(key, question)}: it may only add entries (one by entity_id), after answering the question.",
     ),
     "axiom.turn:stream_filter": ("chain", "callable(token) -> token, applied while streaming."),
     "axiom.turn:final_text_filter": (
@@ -114,6 +115,11 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     ),
     "axiom.providers:drivers": ("collect", "LLM provider drivers."),
     "axiom.world:custom_rules": ("collect", "Extra arbitration rules."),
+    "axiom.world:character_notes": (
+        "collect",
+        "fn(db_path, save_id, player_id) -> {entity_id: {'title', 'text', 'detail': why, 'tone': 'good' | 'bad' | ''}}: a line "
+        "on the card of a character, in every interface. Plain text.",
+    ),
     "axiom.ui.qt:sidebar_widget": (
         "collect",
         "A PySide6 QWidget CLASS, a (title, class) pair or {'title', 'widget': class | 'factory': fn(config)} (desktop "

@@ -38,7 +38,8 @@ Four universes are shipped with Axiom (`axiom play Myria`, `Eleven_Minutes`, `Ke
 
 The universe is also searched by name in `~/AxiomAI/universes/`; without one, the
 command shows that library. During the game, `/help` lists the commands: `/retry`
-plays the last action again, `/rewind` goes back to an earlier turn, `/map` shows the places you
+plays the last action again, `/rewind` goes back to an earlier turn, `/changes` and `/undo <number>` correct what
+the turn counted, `/map` shows the places you
 know and `/go <place>` takes you there.
 
 ## Authoring (Universe-as-Code)
