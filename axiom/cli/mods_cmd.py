@@ -158,6 +158,18 @@ def add_mod_arguments(parser: argparse.ArgumentParser) -> None:
     install_p.add_argument("--repo", default=None, help="Custom repository index URL or path.")
     install_p.set_defaults(func=run_mods_install)
 
+    # store (the stores the user added, and making one)
+    store_p = sub.add_parser("store", help="Mod stores: list, add, remove, or build one from a folder.")
+    store_sub = store_p.add_subparsers(dest="store_action", required=True)
+    store_sub.add_parser("list", help="The stores you added.")
+    for action, text in (("add", "Add a store: the address of its site."), ("remove", "Forget a store. Its mods stay.")):
+        store_sub.add_parser(action, help=text).add_argument("address", help="Address of the store (or its name, to remove it).")
+    build_p = store_sub.add_parser("build", help="Write the list of the mods of a folder, ready to be put on a site.")
+    build_p.add_argument("folder", help="Folder that holds the mods (.axmod files or mod folders).")
+    build_p.add_argument("--name", default="", help="Name of the store.")
+    build_p.add_argument("--description", default="", help="A sentence about it.")
+    store_p.set_defaults(func=run_mods_store)
+
     # update (Store Mod Updater)
     update_p = sub.add_parser("update", help="Check for mod updates in the store.")
     update_p.add_argument("mod_id", nargs="?", default=None, help="Specific mod to update (checks all if omitted).")
@@ -448,6 +460,11 @@ _NO_CATALOGUE = (
 )
 
 
+def _stores() -> list[dict[str, str]]:
+    from axiom.kernel.stores import added_stores
+    return added_stores()
+
+
 def _has_catalogue(args: argparse.Namespace) -> bool:
     if args.repo:
         return True
@@ -666,6 +683,11 @@ def run_mods_search(args: argparse.Namespace) -> int:
     """Handler for `axiom mods search [query]` command."""
     from axiom.kernel.store import search_store
 
+    if not args.repo and _stores():
+        for store in _stores():
+            print(f"== {store['name']}  {store['address']}")
+            run_mods_search(argparse.Namespace(query=args.query, repo=store["address"]))
+        return 0
     if not _has_catalogue(args):
         return 1
 
@@ -686,6 +708,53 @@ def run_mods_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_mods_store(args: argparse.Namespace) -> int:
+    """Handler for `axiom mods store list|add|remove|build`."""
+    from axiom.kernel import stores
+
+    try:
+        if args.store_action == "add":
+            store = stores.add_store(args.address)
+            print(f"'{store.name}' added: {len(store.mods)} mods.\n  {store.address}")
+            print("Axiom does not check what a store offers: install only what comes from someone you trust.")
+        elif args.store_action == "remove":
+            if not stores.remove_store(args.address):
+                print(f"No such store: {args.address}", file=sys.stderr)
+                return 1
+            print("Store removed. The mods that came from it stay.")
+        elif args.store_action == "build":
+            index, ids = stores.build_store(args.folder, args.name, args.description)
+            print(f"{index}: {len(ids)} mods ({', '.join(ids) or 'none'})")
+            print("Put the whole folder on your site, then give its address.")
+        else:
+            for store in stores.added_stores():
+                print(f"{store['name']}\n  {store['address']}")
+            if not stores.added_stores():
+                print("No store yet: axiom mods store add <address>")
+        return 0
+    except stores.StoreError as err:
+        print(err, file=sys.stderr)
+        return 1
+
+
+def _find_in_stores(mod_id: str) -> str | None:
+    """The store that offers this mod, among those the user added. None, with a message, unless exactly one does."""
+    from axiom.kernel import stores
+
+    found = []
+    for store in stores.added_stores():
+        try:
+            if any(e.id == mod_id for e in stores.open_store(store["address"]).mods):
+                found.append(store["address"])
+        except stores.StoreError as err:
+            print(err, file=sys.stderr)
+    if len(found) == 1:
+        return found[0]
+    print(f"Several stores offer '{mod_id}', choose with --repo:\n  " + "\n  ".join(found) if found
+          else f"No store you added offers '{mod_id}'.", file=sys.stderr)
+    return None
+
+
 def run_mods_install(args: argparse.Namespace) -> int:
     """Handler for `axiom mods install <mod_id>` command."""
     from axiom.kernel.store import ModIntegrityError, StoreError, install_mod_from_file, install_mod_from_store
@@ -699,6 +768,10 @@ def run_mods_install(args: argparse.Namespace) -> int:
             return 1
         print(f"Mod '{manifest.id}' ({manifest.localized_name()}) installed and enabled.")
         return 0
+    if not args.repo and _stores():
+        args.repo = _find_in_stores(args.mod_id)
+        if args.repo is None:
+            return 1
     if not _has_catalogue(args):
         return 1
     print(f"Resolving mod '{args.mod_id}' from store...")

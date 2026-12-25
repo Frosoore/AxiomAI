@@ -215,6 +215,8 @@ class AppConfig:
 
     # Mod configuration settings: open mapping of mod_id -> settings dict
     mod_settings: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Mod stores the user added: [{"address", "name"}] (see axiom/kernel/stores.py)
+    mod_stores: list[dict[str, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         # Keep global sampling parameters and universal_* in sync
@@ -332,6 +334,8 @@ def load_config() -> AppConfig:
             raw["mod_settings"] = raw["mods"]
         if not isinstance(raw.get("mod_settings"), dict):
             raw.pop("mod_settings", None)
+        if not isinstance(raw.get("mod_stores"), list):
+            raw.pop("mod_stores", None)
 
         # Only accept known keys — ignore unknown keys gracefully
         known = {f for f in AppConfig.__dataclass_fields__}

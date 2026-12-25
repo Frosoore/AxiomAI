@@ -27,7 +27,7 @@ bash run.sh          # Windows: run.bat
 ```
 
 The first start installs what is needed: several minutes, about 1 GB. Then connect an AI in the settings;
-[the manual](docs/manual/install.md) explains how, step by step. The **Help** menu holds seven short tutorials.
+[the manual](docs/app/install.md) explains how, step by step. The **Help** menu holds seven short tutorials.
 
 | | |
 | --- | --- |
@@ -40,14 +40,17 @@ mystery), *Kettle Station* (survival in space) and *Small Repairs* (a gentle, fu
 
 ## Documentation
 
+On the web: [the application](https://frosoore.github.io/AxiomAI/app/en/) ([français](https://frosoore.github.io/AxiomAI/app/fr/)) and [the engine](https://frosoore.github.io/AxiomAI/en/) ([français](https://frosoore.github.io/AxiomAI/fr/)).
+
 | I want to… | English | Français |
 | --- | --- | --- |
-| Install, connect an AI | [Install](docs/manual/install.md) | [Installer](docs/manual/install.fr.md) |
-| Play | [Play](docs/manual/play.md) | [Jouer](docs/manual/play.fr.md) |
-| Create a world | [Create a world](docs/manual/create-world.md) | [Créer un monde](docs/manual/create-world.fr.md) |
-| Create a mod, without programming | [Create your mods](docs/manual/create-mods.md) | [Créer ses mods](docs/manual/create-mods.fr.md) |
-| Adjust it | [Settings and mods](docs/manual/settings.md) | [Paramètres et mods](docs/manual/settings.fr.md) |
-| Fix a problem | [When something is wrong](docs/manual/troubleshooting.md) | [Quand ça ne va pas](docs/manual/troubleshooting.fr.md) |
+| Install, connect an AI | [Install](docs/app/install.md) | [Installer](docs/app/install.fr.md) |
+| Play | [Play](docs/app/play.md) | [Jouer](docs/app/play.fr.md) |
+| Create a world | [Create a world](docs/app/create-world.md) | [Créer un monde](docs/app/create-world.fr.md) |
+| Create a mod, without programming | [Create your mods](docs/app/create-mods.md) | [Créer ses mods](docs/app/create-mods.fr.md) |
+| Find mods, open a mod store | [Mod stores](docs/app/stores.md) | [Magasins de mods](docs/app/stores.fr.md) |
+| Adjust it | [Settings and mods](docs/app/settings.md) | [Paramètres et mods](docs/app/settings.fr.md) |
+| Fix a problem | [When something is wrong](docs/app/troubleshooting.md) | [Quand ça ne va pas](docs/app/troubleshooting.fr.md) |
 | Program a mod | [Guide for mod developers](docs/guides/mods.md) | [Guide du développeur](docs/guides/mods.fr.md) |
 | Use the Python library | [Quickstart](docs/quickstart.md) | [Démarrage rapide](https://frosoore.github.io/AxiomAI/fr/quickstart.html) |
 

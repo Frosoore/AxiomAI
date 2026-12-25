@@ -6807,7 +6807,119 @@ async function refreshModsOverview() {
   }
 }
 
+// ---- Mod stores: a site that offers mods, added by its address (axiom/kernel/stores.py) ----
+
+const STORES = { mods: [], reading: 0 };
+
+const postJson = (url, body) => fetch(url, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+});
+
+async function loadStores(address = '') {
+  const select = document.getElementById('stores-which');
+  const wanted = address || select.value;
+  let stores = [];
+  try { stores = (await (await fetch('/api/stores')).json()).stores; } catch (err) { return await failed(err); }
+  select.replaceChildren(...stores.map(s => Object.assign(new Option(s.name, s.address), { title: s.address })));
+  if (stores.some(s => s.address === wanted)) select.value = wanted;
+  document.getElementById('stores-bar').classList.toggle('hidden', !stores.length);
+  await readStore();
+}
+
+async function readStore() {
+  const address = document.getElementById('stores-which').value;
+  const status = document.getElementById('stores-status');
+  const turn = ++STORES.reading;
+  STORES.mods = [];
+  renderStore();
+  status.textContent = address ? tr('web_loading') : tr('stores_none');
+  if (!address) return;
+  let data = {};
+  try { data = await (await fetch('/api/stores/mods?address=' + encodeURIComponent(address))).json(); }
+  catch (err) { data = { problem: tr('web_offline') }; }
+  if (turn !== STORES.reading) return;  // another store was chosen meanwhile
+  STORES.mods = data.mods || [];
+  status.textContent = data.problem || data.error || (STORES.mods.length ? data.description : tr('stores_empty'));
+  renderStore();
+}
+
+function renderStore() {
+  const words = document.getElementById('stores-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = document.getElementById('stores-list');
+  list.replaceChildren();
+  STORES.mods.filter(m => words.every(w => `${m.name} ${m.description} ${m.author} ${m.id}`.toLowerCase().includes(w))).forEach(m => {
+    const needs = m.dependencies.filter(d => !/^(axiom|core)\./.test(d));
+    const card = document.createElement('div');
+    card.className = 'mods-detail-box store-mod';
+    card.innerHTML = `<div><strong>${escapeHtml(m.name)}</strong>
+      <span class="save-meta">${escapeHtml([m.author, m.version].filter(Boolean).join(' · '))}</span>
+      <p>${escapeHtml(m.description)}</p>
+      ${needs.length ? `<p class="save-meta">${escapeHtml(tr('stores_needs', { mods: needs.join(', ') }))}</p>` : ''}</div>`;
+    if (m.state === 'new' || m.state === 'update') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-primary btn-sm';
+      btn.textContent = tr(m.state === 'new' ? 'mods_install_ok' : 'stores_update');
+      btn.setAttribute('aria-label', `${btn.textContent} ${m.name}`);
+      btn.onclick = () => installFromStore(m, btn);
+      card.append(btn);
+    } else {
+      const word = { installed: 'stores_installed', shipped: 'mods_shipped' }[m.state] || 'stores_incompatible';
+      card.insertAdjacentHTML('beforeend', `<span class="save-meta">${escapeHtml(tr(word))}</span>`);
+    }
+    list.append(card);
+  });
+}
+
+async function installFromStore(m, btn) {
+  if (!(await uiConfirm(tr('mods_install_q', { name: m.name }), tr('mods_install_ok')))) return;
+  btn.disabled = true;
+  try {
+    const res = await postJson('/api/stores/install', { address: document.getElementById('stores-which').value, mod_id: m.id });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return await uiAlert(data.error || tr('web_offline'));
+    await installedMod(data);
+    await readStore();
+  } catch (err) {
+    console.error(err);
+    await failed(err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function setupStores() {
+  document.getElementById('stores-add-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const field = document.getElementById('stores-address');
+    const btn = e.target.querySelector('button');
+    if (!field.value.trim()) return;
+    btn.disabled = true;
+    try {
+      const res = await postJson('/api/stores/add', { address: field.value.trim() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return await uiAlert(data.error || tr('web_offline'));
+      field.value = '';
+      await loadStores(data.address);
+    } catch (err) {
+      await failed(err);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  document.getElementById('stores-which').onchange = readStore;
+  document.getElementById('stores-search').oninput = renderStore;
+  document.getElementById('stores-remove-btn').onclick = async () => {
+    const which = document.getElementById('stores-which');
+    if (!(await uiConfirm(tr('stores_remove_q', { name: which.selectedOptions[0].textContent }), tr('mods_remove')))) return;
+    const res = await postJson('/api/stores/remove', { address: which.value });
+    if (!res.ok) return await failed(await res.json().catch(() => ({})));
+    await loadStores();
+  };
+}
+
 function setupModsManagerListeners() {
+  setupStores();
   const tabs = document.querySelectorAll('#mods-modal-tabs [data-mods-tab]');
   tabs.forEach(btn => {
     btn.onclick = () => {
@@ -6817,6 +6929,8 @@ function setupModsManagerListeners() {
       const pGen = document.getElementById('mods-panel-generate');
       if (pInst) pInst.classList.toggle('hidden', target !== 'installed');
       if (pGen) pGen.classList.toggle('hidden', target !== 'generate');
+      document.getElementById('mods-panel-stores').classList.toggle('hidden', target !== 'stores');
+      if (target === 'stores') loadStores();
     };
   });
 
@@ -7103,6 +7217,14 @@ function renderModDetails(m) {
   `;
 }
 
+async function installedMod(data) {
+  STATE.selectedModId = data.mod_id;
+  await modsChanged();
+  if (data.outcome === 'failed') await uiAlert(tr('mods_enable_failed', { mod_id: data.mod_id, reason: data.reason }));
+  else if (data.outcome === 'next_launch') await uiAlert(tr('mods_enable_next_launch_notice'));
+  else showToast(`${data.name} : ${tr('mods_status_enabled')}`);
+}
+
 async function installModFile(file) {
   if (!(await uiConfirm(tr('mods_install_q', { name: file.name }), tr('mods_install_ok')))) return;
   const form = new FormData();
@@ -7111,11 +7233,7 @@ async function installModFile(file) {
     const res = await fetch('/api/mods/install', { method: 'POST', body: form });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return await uiAlert(data.error || tr('web_offline'));  // it says what is wrong in the mod
-    STATE.selectedModId = data.mod_id;
-    await modsChanged();
-    if (data.outcome === 'failed') await uiAlert(tr('mods_enable_failed', { mod_id: data.mod_id, reason: data.reason }));
-    else if (data.outcome === 'next_launch') await uiAlert(tr('mods_enable_next_launch_notice'));
-    else showToast(`${data.name} : ${tr('mods_status_enabled')}`);
+    await installedMod(data);
   } catch (err) {
     console.error(err);
     await failed(err);

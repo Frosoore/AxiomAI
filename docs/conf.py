@@ -1,11 +1,12 @@
-# Sphinx configuration for the documentation site of Axiom AI (application and library).
+# Sphinx configuration for the documentation of Axiom Engine, the library.
+# The documentation of the application is another site: docs/app/conf.py, which starts from this file.
 #
 # Build (from the repo root):
 #   English : .venv/bin/sphinx-build -b html docs docs/_build/html/en
 #   French  : .venv/bin/sphinx-build -b html -D language=fr docs docs/_build/html/fr
 #
 # Two ways to translate a page into French:
-# - page.fr.md beside page.md: the whole page, written in French (the manual, the index, the guide of the mods);
+# - page.fr.md beside page.md: the whole page, written in French (the application, the index, the guide of the mods);
 # - docs/locales/fr/LC_MESSAGES/*.po (gettext, managed with sphinx-intl) for the others.
 # Anything not yet translated falls back to English.
 
@@ -19,7 +20,7 @@ from axiom import __version__  # noqa: E402
 
 # -- Project information -----------------------------------------------------
 
-project = "Axiom AI"
+project = "Axiom Engine"
 author = "Pinpanicaille and Frosoore"
 copyright = "2026, Pinpanicaille and Frosoore"  # noqa: A001
 version = __version__
@@ -39,7 +40,7 @@ myst_enable_extensions = ["colon_fence", "deflist"]
 myst_heading_anchors = 3  # links like page.md#a-title, as on GitHub
 
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "locales", "Thumbs.db", ".DS_Store",
+exclude_patterns = ["_build", "app", "locales", "Thumbs.db", ".DS_Store",
     "**/*.fr.md", "*.fr.md",  # take the place of the English page: see _french_page
 ]
 
@@ -72,7 +73,7 @@ gettext_compact = False  # one .po file per source document
 # -- HTML output -------------------------------------------------------------
 
 html_theme = "furo"
-html_title = "Axiom AI"
+html_title = "Axiom Engine"
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
 
@@ -85,9 +86,13 @@ html_theme_options = {
     "sidebar_hide_name": False,
 }
 
+# The link to the other documentation (docs/_templates/sidebar/spaces.html).
+html_context = {"space": "engine"}
+
 html_sidebars = {
     "**": [
         "sidebar/brand.html",
+        "sidebar/spaces.html",
         "sidebar/language.html",
         "sidebar/search.html",
         "sidebar/scroll-start.html",

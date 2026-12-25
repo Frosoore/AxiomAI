@@ -265,7 +265,7 @@ détails (doigts raides, souffle blanc) plutôt que par des chiffres.
 | `data/lore/*.md` | Des connaissances et des secrets |
 
 Ces fichiers sont les mêmes que ceux d'un monde ; chaque clé est décrite dans
-[le format des mondes](../guides/universe-format.md). Le monde passe toujours en premier : s'il a déjà un personnage `iris`, le
+[le format des mondes](https://frosoore.github.io/AxiomAI/fr/guides/universe-format.html). Le monde passe toujours en premier : s'il a déjà un personnage `iris`, le
 vôtre est ignoré. Un mod ne peut pas apporter le personnage du joueur.
 
 Deux mods de ce genre sont fournis avec Axiom, éteints : **Le chien à trois pattes** et **Narrateur film noir**.
@@ -305,8 +305,8 @@ Avant de le partager :
 - n'y mettez que des textes que vous avez écrits ou que vous avez le droit de partager.
 
 Pour le moment, les mods se partagent sous la même licence libre qu'Axiom
-([AGPL](https://www.gnu.org/licenses/agpl-3.0.html)) : tout le monde peut les utiliser, les modifier et les redonner. Il
-n'y a pas encore de magasin de mods ; on se les échange, par exemple sur [Discord](https://discord.gg/ttyjqvX3tp).
+([AGPL](https://www.gnu.org/licenses/agpl-3.0.html)) : tout le monde peut les utiliser, les modifier et les redonner. Vous pouvez
+aussi [ouvrir votre magasin de mods](stores.md), ou les échanger sur [Discord](https://discord.gg/ttyjqvX3tp).
 
 ### Le traduire (facultatif)
 
@@ -324,4 +324,4 @@ fichier par langue, `locales/en.json`, `locales/es.json`… :
 
 Des dés, des boutons, un panneau, des prix qui bougent tout seuls : cela demande du code Python. Le plus simple est de
 demander à l'IA, puis de lire ce qu'elle a fait. Trois mods fournis avec Axiom servent de modèles : **Survie**, **Marché** et
-**Duels aux dés**. Pour écrire le vôtre, suivez le [guide du développeur de mods](../guides/mods.md).
+**Duels aux dés**. Pour écrire le vôtre, suivez le [guide du développeur de mods](https://frosoore.github.io/AxiomAI/fr/guides/mods.html).

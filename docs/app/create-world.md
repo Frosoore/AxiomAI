@@ -80,6 +80,6 @@ the world text: write it before asking for the rest.
 Your games are not in it.
 
 The AI answers in the language of the player by itself. The texts you wrote can be translated too: see
-[the format of the worlds](../guides/universe-format.md), which also describes every file for those who prefer to write by hand.
+[the format of the worlds](https://frosoore.github.io/AxiomAI/en/guides/universe-format.html), which also describes every file for those who prefer to write by hand.
 
 Next: [create your mods](create-mods.md).

@@ -60,7 +60,7 @@ installed is replaced by the main model: one downloaded model is enough.
 ### How much a local model reads
 
 A request is about 5,000 to 15,000 tokens long, depending on the world and on the
-[profile](../manual/settings.md), more than many local servers read by
+[profile](https://frosoore.github.io/AxiomAI/app/en/settings.html), more than many local servers read by
 default. With **Ollama**, the engine asks for a window of 16,384 tokens (or more,
 if the server is set for more); `local_context_size` chooses another size: larger
 for long games, smaller if the graphics card runs out of memory. **LM Studio**,

@@ -6,6 +6,8 @@ verified mod package installer (Rules §1.2 & §6.12).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -21,6 +23,7 @@ import zipfile
 from axiom.kernel.settings import load_config, save_config
 from axiom.kernel.dependencies import check_mod_python_dependencies
 from axiom.kernel.manifest import (
+    _MOD_ID_REGEX,
     ManifestError,
     ModManifest,
     load_manifest,
@@ -195,20 +198,9 @@ def fetch_store_index(
             raw_json = json.dumps({"version": 1, "repository_name": "Local Store", "mods": []})
             is_empty_fallback = True
     else:
-        url_str = str(repo_url).strip()
-        parsed = urllib.parse.urlparse(url_str)
-        if parsed.scheme in ("http", "https"):
-            req = urllib.request.Request(url_str, headers={"User-Agent": "AxiomAI-Engine/1.0.0"})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                raw_json = resp.read().decode("utf-8")
-        elif parsed.scheme == "file":
-            local_path = Path(urllib.request.url2pathname(parsed.path))
-            raw_json = local_path.read_text(encoding="utf-8")
-        else:
-            local_path = Path(url_str).resolve()
-            if not local_path.is_file():
-                raise StoreError(f"Local store index file not found: {local_path}")
-            raw_json = local_path.read_text(encoding="utf-8")
+        from axiom.kernel.stores import open_store
+        entries = open_store(repo_url).mods
+        raw_json = json.dumps({"mods": [e.raw_data | {"download_url": e.download_url} for e in entries]})
 
     data = json.loads(raw_json)
     entries = _parse_index_json(data)
@@ -225,29 +217,34 @@ def fetch_store_index(
     return entries
 
 
+def _as(kind: type, value: Any) -> Any:
+    """A list written by somebody else: a value of another type counts as absent."""
+    return value if isinstance(value, kind) else kind()
+
+
 def _parse_index_json(data: dict[str, Any]) -> list[StoreModEntry]:
     """Parse raw dictionary into StoreModEntry list."""
-    mods_list = data.get("mods", [])
+    mods_list = data.get("mods") if isinstance(data, dict) else None
     entries: list[StoreModEntry] = []
-    for item in mods_list:
+    for item in mods_list if isinstance(mods_list, list) else []:
         if not isinstance(item, dict):
             continue
         mod_id = item.get("id")
-        if not mod_id:
+        if not isinstance(mod_id, str) or not _MOD_ID_REGEX.match(mod_id):
             continue
         entries.append(
             StoreModEntry(
                 id=mod_id,
                 version=str(item.get("version", "0.1.0")),
-                axiom_api=int(item.get("axiom_api", 1)),
+                axiom_api=item["axiom_api"] if isinstance(item.get("axiom_api", 1), int) and "axiom_api" in item else 1,
                 name=str(item.get("name", mod_id)),
                 description=str(item.get("description", "")),
                 author=str(item.get("author", "")),
                 download_url=str(item.get("download_url", "")),
                 sha256=str(item.get("sha256", "")).lower().strip(),
-                dependencies=dict(item.get("dependencies", {})),
-                python_requires=list(item.get("python_requires", [])),
-                provides=list(item.get("provides", [])),
+                dependencies=_as(dict, item.get("dependencies")),
+                python_requires=_as(list, item.get("python_requires")),
+                provides=[str(p) for p in _as(list, item.get("provides"))],
                 raw_data=item,
             )
         )
@@ -280,13 +277,23 @@ def search_store(
     return results
 
 
+_MAX_MOD = 200_000_000  # bytes
+
+
 def _download_file(url: str, dest_path: Path, *, allow_local: bool = True) -> Path:
     """Download or copy a file from URL/file path to dest_path."""
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme in ("http", "https"):
         req = urllib.request.Request(url, headers={"User-Agent": "AxiomAI-Engine/1.0.0"})
         with urllib.request.urlopen(req, timeout=30) as resp, open(dest_path, "wb") as out:
-            shutil.copyfileobj(resp, out)
+            if parsed.scheme == "https" and not resp.geturl().startswith("https:"):
+                raise StoreError(f"{url} leads to an address that is not protected (http).")
+            size = 0
+            while chunk := resp.read(65536):
+                size += len(chunk)
+                if size > _MAX_MOD:
+                    raise StoreError(f"This mod is too big (more than {_MAX_MOD // 1_000_000} MB): {url}")
+                out.write(chunk)
     elif parsed.scheme == "file":
         if not allow_local:
             raise StoreError(f"Remote store index cannot reference local file URL: {url!r}")
@@ -325,8 +332,17 @@ def install_mod_from_store(
         StoreError: If mod is not found in store index.
         ModIntegrityError: If downloaded file SHA-256 does not match store metadata.
     """
-    entries = fetch_store_index(repo_url=repo_url)
-    candidates = [e for e in entries if e.id == mod_id]
+    from axiom.kernel.stores import ModStore
+
+    store = ModStore(str(repo_url or ""), "", mods=fetch_store_index(repo_url=repo_url))
+    with downloaded(mod_id, store, version) as (manifest, archive):
+        return _put_in_place(archive, manifest, dest_dir, enable)
+
+
+@contextmanager
+def downloaded(mod_id: str, store: Any, version: str | None = None) -> Iterator[tuple[ModManifest, Path]]:
+    """A mod of a store, downloaded into a temporary folder and verified: (manifest, archive)."""
+    candidates = [e for e in store.mods if e.id == mod_id]
     if not candidates:
         raise StoreError(f"Mod '{mod_id}' was not found in the store repository.")
 
@@ -343,14 +359,7 @@ def install_mod_from_store(
         pool = compatible or candidates
         target_entry = max(pool, key=lambda e: _version_sort_key(e.version))
 
-    from axiom.kernel.manifest import _MOD_ID_REGEX
-
-    if not isinstance(target_entry.id, str) or not _MOD_ID_REGEX.match(target_entry.id):
-        raise StoreError(f"Invalid mod_id in store entry: {target_entry.id!r}")
-
-    index_is_remote = bool(
-        repo_url is not None and urllib.parse.urlparse(str(repo_url).strip()).scheme in ("http", "https")
-    )
+    index_is_remote = urllib.parse.urlparse(store.address).scheme in ("http", "https")
 
     with tempfile.TemporaryDirectory() as tmp_d:
         temp_axmod = Path(tmp_d) / f"{target_entry.id}.axmod"
@@ -390,8 +399,7 @@ def install_mod_from_store(
             for w in missing_py:
                 logger.warning("[PythonDeps] %s", w)
 
-        # 4. Unpack and replace, inside the temporary folder's life
-        return _put_in_place(temp_axmod, manifest, dest_dir, enable)
+        yield manifest, temp_axmod
 
 
 def _set_aside_other_copies(mod_id: str, root: Path, keep: Path) -> None:
@@ -493,15 +501,20 @@ def install_mod_from_file(path: Path | str, enable: bool = True, check: Any = No
 def install_and_start(path: Path | str, check: Any = None) -> tuple[Any, str, str]:
     """For an interface: install the file, start the mod in this process if it can be.
     Returns (manifest, outcome, reason) with outcome "now", "next_launch" or "failed"."""
+    manifest = install_mod_from_file(path, check=check)
+    return manifest, *start_installed(manifest.id)
+
+
+def start_installed(mod_id: str) -> tuple[str, str]:
+    """Start a mod that was just installed: (outcome, reason), as in `install_and_start`."""
     from axiom.kernel.loader import enable_mod_hot, get_mod_status, is_mod_active
 
-    manifest = install_mod_from_file(path, check=check)
-    if is_mod_active(manifest.id):  # its previous version is running
-        return manifest, "next_launch", ""
-    outcome = enable_mod_hot(manifest.id, config=load_config())
+    if is_mod_active(mod_id):  # its previous version is running
+        return "next_launch", ""
+    outcome = enable_mod_hot(mod_id, config=load_config())
     if outcome == "failed":
-        return manifest, "failed", getattr(get_mod_status(manifest.id), "reason", "") or outcome
-    return manifest, "now" if outcome == "now" else "next_launch", ""
+        return "failed", getattr(get_mod_status(mod_id), "reason", "") or outcome
+    return "now" if outcome == "now" else "next_launch", ""
 
 
 def is_removable(path: Path | str) -> bool:
@@ -577,7 +590,7 @@ def publish_mod_to_store_spec(
         "name": manifest.name,
         "description": manifest.description,
         "author": manifest.author,
-        "download_url": download_url or f"https://mods.axiomai.org/downloads/{manifest.id}-{manifest.version}.axmod",
+        "download_url": download_url or f"{manifest.id}-{manifest.version}.axmod",
         "sha256": sha256_hash,
         "dependencies": {k: v.version_spec for k, v in manifest.dependencies.items()},
         "python_requires": manifest.python_requires,

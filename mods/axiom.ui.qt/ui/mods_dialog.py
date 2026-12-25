@@ -115,14 +115,11 @@ class ModsDialog(QDialog):
         self._search_input = QLineEdit()
         self._search_input.setPlaceholderText(tr("mods_search_placeholder"))
         self._search_input.setClearButtonEnabled(True)
-        self._search_input.setFixedWidth(230)
+        self._search_input.setFixedWidth(300)
         self._search_input.textChanged.connect(self._apply_filter)
-        header_layout.addWidget(self._search_input)
-
         # Filter buttons bar (All / Enabled / Disabled)
         filter_bar = QHBoxLayout()
         filter_bar.setSpacing(8)
-        header_layout.insertLayout(1, filter_bar)
 
         self._btn_filter_all = look(QPushButton(tr("mods_filter_all", count=0)), "quiet")
         self._btn_filter_all.setCheckable(True)
@@ -143,10 +140,16 @@ class ModsDialog(QDialog):
         self._create_btn = QPushButton(tr("mod_creator_button"))
         self._create_btn.clicked.connect(self._open_mod_creator)
         header_layout.addWidget(self._create_btn)
+        self._stores_btn = QPushButton(tr("stores_button"))
+        self._stores_btn.clicked.connect(self._open_stores)
+        header_layout.addWidget(self._stores_btn)
         self._install_btn = QPushButton(tr("mods_install_file"))
         self._install_btn.clicked.connect(self._install_file)
         header_layout.addWidget(self._install_btn)
         layout.addLayout(header_layout)
+        filter_bar.addStretch()
+        filter_bar.addWidget(self._search_input)
+        layout.addLayout(filter_bar)
         self._filter_mode = "all"
 
         # Safe mode banner (shown only in --safe-mode)
@@ -250,7 +253,7 @@ class ModsDialog(QDialog):
 
         layout.addLayout(bottom_layout)
         from .help_bridge import mark
-        for widget, name in ((self._mod_list, "list"), (self._install_btn, "install"), (open_folder_btn, "folder")):
+        for widget, name in ((self._mod_list, "list"), (self._install_btn, "install"), (self._stores_btn, "stores"), (open_folder_btn, "folder")):
             mark(widget, f"mods.{name}")
 
     def _setup_detail_view(self) -> None:
@@ -523,6 +526,14 @@ class ModsDialog(QDialog):
         self._installed_mods = discover_installed_mods()
         self._current_manifest = next((m for m, _p in self._installed_mods if m.id == selected), None)
         self._apply_filter()
+
+    @Slot()
+    def _open_stores(self) -> None:
+        from .stores_dialog import StoresDialog
+        dialog = StoresDialog(self, self._turn_running)
+        dialog.exec()
+        if dialog.installed:
+            self._reload(dialog.installed[-1])
 
     @Slot()
     def _install_file(self) -> None:

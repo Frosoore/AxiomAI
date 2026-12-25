@@ -2164,3 +2164,11 @@ input[type="checkbox"].switch:checked::after { transform: translateX(16px); back
 .tuto-nav { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .tuto-nav .btn-link { margin-right: auto; }
 .tuto-ring { position: fixed; z-index: 1080; pointer-events: none; border: 3px solid var(--yellow); border-radius: 10px; }
+
+/* Mod stores */
+.stores-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.stores-bar input, .stores-bar select { flex: 1 1 180px; min-width: 0; }
+.store-mod { display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
+.store-mod > div { min-width: 0; overflow-wrap: anywhere; }
+.store-mod > :last-child { flex-shrink: 0; max-width: 40%; }
+.store-mod p { margin: 6px 0 0; }

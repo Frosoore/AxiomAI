@@ -84,7 +84,7 @@
   "tuto_mods_try_t": "Five to try",
   "tuto_mods_try": "Survival (hunger and thirst), Market (prices that move), Dice duels, Three-legged dog and Film noir narrator are installed but turned off. Turn one on and start a game to see what a mod can do.",
   "tuto_mods_install_t": "Add one",
-  "tuto_mods_install": "Somebody gave you a .axmod file? “[[mods_install_file]]”. Axiom checks it, then tells you what it is. A mod can contain a program: only install those of people you trust.",
+  "tuto_mods_install": "Somebody gave you a .axmod file? “[[mods_install_file]]”. Axiom checks it, then tells you what it is. A mod can contain a program: only install those of people you trust. To look for others, open “[[stores_button]]”.",
   "tuto_mods_problem_t": "If something breaks",
   "tuto_mods_problem": "A mod that makes a mistake is turned off by itself, with the reason, and the game goes on. If Axiom no longer starts, launch it in recovery mode by adding --safe-mode: none of the added mods is loaded.",
   "tuto_make_t": "Create a mod",

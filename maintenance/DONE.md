@@ -13,6 +13,12 @@ Récapitulatifs des tickets traités. Les tickets restent numérotés dans
 
 ---
 
+- **Magasins de mods** (2026-12-25) — chacun peut ouvrir le sien : un dossier en ligne avec `axiom-store.json`, écrit par
+  `axiom mods store build`. On l'ajoute par l'adresse du site, d'un dossier ou d'un projet GitHub/GitLab (`axiom/kernel/stores.py`),
+  puis on le parcourt et on installe, dans la fenêtre, le navigateur ou le terminal. Empreinte vérifiée, mods officiels jamais
+  remplacés, aucune mise à jour sans l'utilisateur. Tests : `tests/test_mod_stores.py`.
+- **Documentation en deux espaces** (2026-12-25) — l'application (`docs/app/`, publiée sous `/app/en/` et `/app/fr/`) et le moteur
+  (`docs/`, qui garde `/en/` et `/fr/`), reliés entre eux ; page d'accueil avec deux portes.
 - **TICKET-065** (clos le 2026-12-25) — le curseur « tension du monde » du studio agit enfin sur le monde hors champ :
   une seule clé écrite (`world_tension_level`), l'ancienne reste lue.
 

@@ -114,6 +114,28 @@
   </div>
 </div>
 
+<!-- ===================== TWO DOORS ===================== -->
+<section id="start">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow">Two ways in</p>
+      <h2 class="section-title">Play and create, or develop.</h2>
+    </div>
+    <div class="thesis-cols reveal">
+      <div class="tcol good">
+        <h4>Play &amp; create</h4>
+        <p>Install the application, connect an AI, play, build your own world, make mods without programming. Step by step, for everybody.</p>
+        <p style="margin-top:18px"><a class="btn btn-primary" href="https://frosoore.github.io/AxiomAI/app/en/">Open the guide</a> <a class="btn btn-ghost" href="https://frosoore.github.io/AxiomAI/app/fr/">en français</a></p>
+      </div>
+      <div class="tcol">
+        <h4>Develop</h4>
+        <p>Use the engine from Python or a terminal, program mods, write worlds as text files. Guides and the full reference.</p>
+        <p style="margin-top:18px"><a class="btn btn-primary" href="https://frosoore.github.io/AxiomAI/en/">Open the engine docs</a> <a class="btn btn-ghost" href="https://frosoore.github.io/AxiomAI/fr/">en français</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== HOW IT WORKS ===================== -->
 <section id="how">
   <div class="wrap">
@@ -154,7 +176,7 @@
 
       <p>The further we push the “that would be cool” approach, the more Axiom becomes capable of things that exist nowhere else. <span class="now-tag">live now</span> the world evolves off-screen: during a time skip, a background <mark>Chronicler</mark> advances the world without you, so NPCs move and events unfold while you're away. <span class="soon-tag">roadmap</span> a multiplayer system built on a custom, decentralized connection protocol. Even if no Axiom servers exist anymore, as long as the source code is out there, it will always be possible to play together. (Today multiplayer works locally, in a shared instance; the networked, decentralized layer is what we're building next.)</p>
 
-      <p>And we don't only add <em>our</em> wild ideas. We add other people's too. If you've always dreamed of a feature that has never been implemented anywhere else, <a href="#request">tell us</a> and we'll eventually get to it. A <mark>mod system</mark> (early alpha) lets anyone add their own features, and we intend to launch a free mod store. It would be populated by us at first, and later by the community if things take off.</p>
+      <p>And we don't only add <em>our</em> wild ideas. We add other people's too. If you've always dreamed of a feature that has never been implemented anywhere else, <a href="#request">tell us</a> and we'll eventually get to it. A <mark>mod system</mark> (early alpha) lets anyone add their own features, with or without code. Anyone can also open a <a href="https://frosoore.github.io/AxiomAI/app/en/stores.html" target="_blank" rel="noopener">mod store</a>: a folder on any web site, which Axiom browses once you give it the address.</p>
 
       <p>That said, we're packing in as many built-in features as possible so you have plenty to play with long before you ever need a mod. That includes direct import of <mark>SillyTavern</mark> character cards, so you can bring characters you already have straight into a full simulated world.</p>
     </div>
@@ -184,9 +206,9 @@
 
       <div class="feat reveal"><div class="ic">⌂</div><h3>Local-first &amp; private</h3><p>Run entirely on local models. Nothing leaves your machine. No cloud servers, no telemetry, no data collection. Cloud backends are optional, never required.</p></div>
 
-      <div class="feat reveal"><span class="stab unstable">unstable</span><div class="ic">⟲</div><h3>Event sourcing &amp; rewind</h3><p>Every action is an immutable event. Rewind the timeline to any prior turn with full state reconstruction. It works, but it's not stable yet, and we say so up front.</p></div>
+      <div class="feat reveal"><div class="ic">⟲</div><h3>Event sourcing &amp; rewind</h3><p>Every action is an immutable event. Rewind the timeline to any prior turn with full state reconstruction, or fork the story there to try another path.</p></div>
 
-      <div class="feat reveal"><div class="ic">▤</div><h3>Spreadsheet Studio</h3><p>A built-in universe creator: bulk editing, keyboard navigation, a Files tab over the source tree, and AI-assisted population with a diff preview before anything is written.</p></div>
+      <div class="feat reveal"><div class="ic">▤</div><h3>World Studio</h3><p>Answer five questions and the AI writes a first world; then edit each place, person, object and rule on its own page, or ask the AI to change it. Nothing is written before you accept.</p></div>
 
       <div class="feat reveal"><div class="ic">⌕</div><h3>Vector memory (RAG)</h3><p>Local semantic search via ChromaDB keeps narrative memory consistent across long campaigns. It runs fully offline, and lore retrieval is getting smarter (see roadmap).</p></div>
 
@@ -223,7 +245,7 @@
         </figure>
         <figure class="shot">
           <img src="assets/creator.png" alt="Axiom AI Creator Studio">
-          <figcaption>Creator Studio: spreadsheet-style world building with AI-assisted population.</figcaption>
+          <figcaption>Creator Studio: places, people, objects and rules, with an AI that helps to fill them.</figcaption>
         </figure>
       </div>
     </div>
@@ -373,7 +395,8 @@ result = session.<span class="tok-fn">take_turn</span>(<span class="tok-str">"I 
         <h5>Project</h5>
         <a href="https://github.com/Frosoore/AxiomAI" target="_blank" rel="noopener">GitHub repository</a>
         <a href="https://pypi.org/project/axiomai-engine/" target="_blank" rel="noopener">PyPI · axiomai-engine</a>
-        <a href="https://frosoore.github.io/AxiomAI/en/" target="_blank" rel="noopener">Documentation (EN/FR)</a>
+        <a href="https://frosoore.github.io/AxiomAI/app/en/" target="_blank" rel="noopener">Play &amp; create: the guide (EN/FR)</a>
+        <a href="https://frosoore.github.io/AxiomAI/en/" target="_blank" rel="noopener">Develop: the engine docs (EN/FR)</a>
         <a href="https://discord.gg/ttyjqvX3tp" target="_blank" rel="noopener">Discord community</a>
       </div>
       <div class="foot-col">

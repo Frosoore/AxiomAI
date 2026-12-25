@@ -330,6 +330,18 @@ def pick_ambiance_track(tag: str) -> str | None:
     files = [f.name for f in audio_dir.iterdir() if f.is_file() and f.suffix.lower() in _AUDIO_CONTENT_TYPES]
     return random.choice(files) if files else None
 
+def _read_store(address: str) -> tuple[Any, str]:
+    """(store, "") or (None, what to tell the player)."""
+    from axiom.kernel import stores
+    from core.localization import tr
+    try:
+        return stores.open_store(address), ""
+    except stores.NoStoreError:
+        return None, tr("stores_not_here")
+    except stores.StoreError as err:
+        return None, tr("stores_unreachable", reason=str(err))
+
+
 def _validate_store_repo_url(repo: str | None) -> tuple[bool, str]:
     """Allow None/empty, http(s) URLs, or existing local .json index files (reject file:// or non-JSON)."""
     if not repo:
@@ -925,6 +937,20 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_json({"patches": patches})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
+
+        elif path == "/api/stores":
+            from axiom.kernel.stores import added_stores
+            self.send_json({"stores": added_stores()})
+
+        elif path == "/api/stores/mods":
+            from axiom.kernel import stores
+            address = urllib.parse.parse_qs(query_str).get("address", [""])[0]
+            if address not in [s["address"] for s in stores.added_stores()]:
+                self.send_error_json(404, "Unknown store")
+                return
+            store, problem = _read_store(address)
+            self.send_json({"mods": stores.offered(store) if store else [], "problem": problem,
+                            "description": store.description if store else ""})
 
         elif path == "/api/store/search":
             try:
@@ -3323,6 +3349,37 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_json(overview)
             except Exception as exc:
                 self.send_error_json(500, f"Failed to update mod order: {exc}")
+
+        elif path == "/api/stores/add":
+            from axiom.kernel import stores
+            store, problem = _read_store(str(payload.get("address") or ""))
+            if store is None:
+                self.send_error_json(400, problem)
+                return
+            self.send_json({"status": "success", "address": stores.add_store(store.address).address})
+
+        elif path == "/api/stores/remove":
+            from axiom.kernel.stores import remove_store
+            self.send_json({"status": "success", "removed": remove_store(str(payload.get("address") or ""))})
+
+        elif path == "/api/stores/install":
+            if self._reject_if_turn_busy():  # the mod starts at once
+                return
+            from axiom.kernel import stores
+            from axiom.mod_data import check_mod
+            address = str(payload.get("address") or "")
+            if address not in [s["address"] for s in stores.added_stores()]:
+                self.send_error_json(404, "Unknown store")
+                return
+            try:
+                manifest, outcome, reason = stores.install_and_start_from_store(
+                    address, str(payload.get("mod_id") or ""), check_mod)
+                self.send_json({"status": "success", "mod_id": manifest.id, "name": manifest.localized_name(),
+                                "outcome": outcome, "reason": reason})
+            except (stores.StoreError, OSError) as exc:
+                self.send_error_json(400, str(exc))
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
 
         elif path == "/api/store/install":
             mod_id = payload.get("mod_id", "").strip()

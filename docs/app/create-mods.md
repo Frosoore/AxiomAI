@@ -266,7 +266,7 @@ details (stiff fingers, white breath) rather than numbers.
 | `data/lore/*.md` | Knowledge and secrets |
 
 These are the same files as those of a world; every key is described in
-[the format of the worlds](../guides/universe-format.md). The world always comes first: if it already has a character `iris`,
+[the format of the worlds](https://frosoore.github.io/AxiomAI/en/guides/universe-format.html). The world always comes first: if it already has a character `iris`,
 yours is ignored. A mod cannot bring the character of the player.
 
 Two mods of this kind come with Axiom, turned off: **Three-legged dog** and **Film noir narrator**.
@@ -306,8 +306,8 @@ Before sharing it:
 - only put in it texts that you wrote or have the right to share.
 
 For now, mods are shared under the same free licence as Axiom ([AGPL](https://www.gnu.org/licenses/agpl-3.0.html)):
-everybody may use them, change them and pass them on. There is no mod store yet; people exchange them, for example on
-[Discord](https://discord.gg/ttyjqvX3tp).
+everybody may use them, change them and pass them on. You can also
+[open your own mod store](stores.md), or exchange them on [Discord](https://discord.gg/ttyjqvX3tp).
 
 ### Translate it (optional)
 
@@ -325,4 +325,4 @@ file per language, `locales/fr.json`, `locales/es.json`…:
 
 Dice, buttons, a panel, prices that move by themselves: that takes Python code. The simplest way is to ask the AI, then to
 read what it did. Three mods shipped with Axiom serve as models: **Survival**, **Market** and **Dice duels**. To write
-your own, follow the [guide for mod developers](../guides/mods.md).
+your own, follow the [guide for mod developers](https://frosoore.github.io/AxiomAI/en/guides/mods.html).

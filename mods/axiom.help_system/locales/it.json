@@ -84,7 +84,7 @@
   "tuto_mods_try_t": "Cinque da provare",
   "tuto_mods_try": "Sopravvivenza (fame e sete), Mercato (prezzi che cambiano), Duelli ai dadi, Il cane a tre zampe e Narratore noir sono installate ma spente. Accendine una e inizia una partita per vedere che cosa sa fare una mod.",
   "tuto_mods_install_t": "Aggiungerne una",
-  "tuto_mods_install": "Ti hanno dato un file .axmod? «[[mods_install_file]]». Axiom lo controlla, poi ti dice che cos'è. Una mod può contenere un programma: installa solo quelle di persone di cui ti fidi.",
+  "tuto_mods_install": "Ti hanno dato un file .axmod? «[[mods_install_file]]». Axiom lo controlla, poi ti dice che cos'è. Una mod può contenere un programma: installa solo quelle di persone di cui ti fidi. Per cercarne altre, apri «[[stores_button]]».",
   "tuto_mods_problem_t": "Se qualcosa si rompe",
   "tuto_mods_problem": "Una mod che commette un errore si spegne da sola, con il motivo, e la partita continua. Se Axiom non parte più, avvialo in modalità di recupero aggiungendo --safe-mode: nessuna delle mod aggiunte viene caricata.",
   "tuto_make_t": "Creare una mod",

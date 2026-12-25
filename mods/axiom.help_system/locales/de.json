@@ -84,7 +84,7 @@
   "tuto_mods_try_t": "Fünf zum Ausprobieren",
   "tuto_mods_try": "Überleben (Hunger und Durst), Markt (schwankende Preise), Würfelduelle, Der dreibeinige Hund und Film-noir-Erzähler sind installiert, aber ausgeschaltet. Schalte einen ein und beginne ein Spiel, um zu sehen, was ein Mod kann.",
   "tuto_mods_install_t": "Einen hinzufügen",
-  "tuto_mods_install": "Jemand hat dir eine .axmod-Datei gegeben? „[[mods_install_file]]“. Axiom prüft sie und sagt dir dann, was es ist. Ein Mod kann ein Programm enthalten: Installiere nur welche von Leuten, denen du vertraust.",
+  "tuto_mods_install": "Jemand hat dir eine .axmod-Datei gegeben? „[[mods_install_file]]“. Axiom prüft sie und sagt dir dann, was es ist. Ein Mod kann ein Programm enthalten: Installiere nur welche von Leuten, denen du vertraust. Weitere findest du unter „[[stores_button]]“.",
   "tuto_mods_problem_t": "Wenn etwas kaputtgeht",
   "tuto_mods_problem": "Ein Mod, der einen Fehler macht, wird von selbst abgeschaltet, mit Begründung, und das Spiel geht weiter. Startet Axiom nicht mehr, starte es im Notmodus mit dem Zusatz --safe-mode: Keiner der hinzugefügten Mods wird geladen.",
   "tuto_make_t": "Einen Mod erstellen",

@@ -1,65 +1,77 @@
-# Axiom AI
+# Axiom Engine
 
-You say what your character does. An AI tells what happens. Meanwhile Axiom keeps the accounts, health, money, objects,
-time, places, so that the world stays the same world from the first turn to the hundredth.
+**Axiom Engine** (`axiomai-engine`, imported as `axiom`) is the Python library behind Axiom AI: a narrative game engine without
+any window. The AI tells the story, the engine keeps the accounts. Drive it from a script, a bot, a server or a terminal.
 
-It runs on your computer, it is free software, and it is an **early alpha**: it works, and it still changes a lot.
+:::{tip}
+You want to play, create a world or make a mod without programming? That is the other documentation:
+[Axiom AI, the application](https://frosoore.github.io/AxiomAI/app/en/).
+:::
 
-## I want to…
+```python
+import axiom
+from axiom.config import load_config, build_llm_from_config
+from axiom.db_helpers import create_new_save
 
-| | |
+llm = build_llm_from_config(load_config())
+save_id = create_new_save("MyWorld.db", "Alice", "Normal")
+
+session = axiom.Session("MyWorld.db", save_id, llm=llm)
+result = session.take_turn("I open the tavern door.")
+print(result.narrative_text)
+```
+
+## Where to start
+
+| I want to… | |
 | --- | --- |
-| **Install Axiom** | [Install and connect an AI](manual/install.md) |
-| **Play** | [Play](manual/play.md): act, correct the AI, go back in time |
-| **Create a world** | [Create a world](manual/create-world.md): from five answers to a novel |
-| **Change the game** | [Create your mods](manual/create-mods.md): with the AI, or by copying an example. No programming |
-| **Adjust it** | [Settings and mods](manual/settings.md) |
-| **Fix a problem** | [When something is wrong](manual/troubleshooting.md) |
-| **Program with it** | [Quickstart of the Python library](quickstart.md) |
-
-The application holds seven short tutorials too: **Help** menu, then **Tutorials**.
+| **Play a first turn from Python** | [Quickstart](quickstart.md) |
+| **Do it from the terminal** | [The commands](guides/cli.md) |
+| **Connect an AI** | [The backends](guides/backends.md) |
+| **Write a world in text files** | [The format of the worlds](guides/universe-format.md) |
+| **Fill a world with an AI** | [Populate](guides/populate.md) |
+| **Program a mod** | [The guide of the mods](guides/mods.md) |
+| **Understand the saves and going back in time** | [The saves](guides/saves.md) |
+| **Understand the memory** | [The memory](guides/memory.md) |
+| **Look for a function** | [The reference](api/index.md) |
 
 ```{toctree}
 :hidden:
 :maxdepth: 1
-:caption: Manual
+:caption: Start
 
-manual/install
-manual/play
-manual/create-world
-manual/create-mods
-manual/settings
-manual/troubleshooting
+quickstart
+guides/cli
+guides/backends
 ```
 
 ```{toctree}
 :hidden:
 :maxdepth: 1
-:caption: In depth
+:caption: Create
 
 guides/universe-format
+guides/populate
+guides/mods
+```
+
+```{toctree}
+:hidden:
+:maxdepth: 1
+:caption: How it works
+
 guides/saves
 guides/memory
 guides/images
-guides/populate
 ```
 
 ```{toctree}
 :hidden:
-:maxdepth: 1
-:caption: For developers
+:maxdepth: 2
+:caption: Reference
 
-quickstart
-guides/mods
-guides/cli
-guides/backends
 api/index
 ```
-
-## The library
-
-The engine is also a Python library without any window, `axiomai-engine`: the application, the web page and the terminal all
-use it. See the [quickstart](quickstart.md) and the [reference](api/index.md).
 
 ## Links
 

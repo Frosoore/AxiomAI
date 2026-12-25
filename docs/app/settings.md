@@ -41,6 +41,7 @@ characters. **Mods** menu, then **Manage Mods…**.
   duels**, **Three-legged dog**, **Film noir narrator**.
 - **Install from a file…** adds a mod that somebody gave you (`.axmod`). A mod can contain a program: only install
   those of people you trust.
+- **Mod stores…** adds sites that offer some. [How it works, and how to open yours](stores.md).
 - __When a mod fails__, it is turned off with the reason and the game goes on without it.
 
 To make your own: [create your mods](create-mods.md).

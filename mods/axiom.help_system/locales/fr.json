@@ -84,7 +84,7 @@
   "tuto_mods_try_t": "Cinq à essayer",
   "tuto_mods_try": "Survie (faim et soif), Marché (des prix qui bougent), Duels aux dés, Le chien à trois pattes et Narrateur film noir sont installés mais éteints. Allumez-en un et commencez une partie pour voir ce qu'un mod sait faire.",
   "tuto_mods_install_t": "En ajouter un",
-  "tuto_mods_install": "On vous a donné un fichier .axmod ? « [[mods_install_file]] ». Axiom le vérifie, puis vous dit ce que c'est. Un mod peut contenir un programme : n'installez que ceux de gens en qui vous avez confiance.",
+  "tuto_mods_install": "On vous a donné un fichier .axmod ? « [[mods_install_file]] ». Axiom le vérifie, puis vous dit ce que c'est. Un mod peut contenir un programme : n'installez que ceux de gens en qui vous avez confiance. Pour en chercher d'autres, ouvrez « [[stores_button]] ».",
   "tuto_mods_problem_t": "Si quelque chose casse",
   "tuto_mods_problem": "Un mod qui fait une erreur est coupé tout seul, avec la raison, et la partie continue. Si Axiom ne démarre plus, lancez-le en mode de secours en ajoutant --safe-mode : aucun des mods ajoutés n'est chargé.",
   "tuto_make_t": "Créer un mod",

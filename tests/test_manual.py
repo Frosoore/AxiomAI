@@ -1,4 +1,4 @@
-"""The manual (docs/manual): its examples work, and it names the buttons as the screens do."""
+"""The manual (docs/app): its examples work, and it names the buttons as the screens do."""
 import json
 import re
 import tomllib
@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-MANUAL = ROOT / "docs" / "manual"
-PAGES = sorted(MANUAL.glob("*.md"))
+MANUAL = ROOT / "docs" / "app"
+PAGES = sorted(p for p in MANUAL.glob("*.md") if not p.name.startswith("index"))
 
 
 def write_mods(page: Path, folder: Path) -> list[Path]:

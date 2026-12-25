@@ -2,6 +2,8 @@
 
 *[Lire ce guide en Français](https://github.com/Frosoore/AxiomAI/blob/main/docs/guides/mods.fr.md)*
 
+To make a mod __without programming__, see [Create your mods](https://frosoore.github.io/AxiomAI/app/en/create-mods.html) instead.
+
 Axiom AI uses an **extensible micro-kernel architecture**: most gameplay mechanics, narrative orchestration, cognitive memory, AI inference providers, help tooling, SillyTavern import, and user interfaces live in modular **mods** (folders or `.axmod` ZIP archives), while the core (`axiom/`) provides the kernel, SQLite persistence, event sourcing, transactional turns and the universe format.
 
 This guide documents the architecture, the **19 official mods + 5 bundled examples** (`community.*`), the authoring workflow, CLI commands, and current boundaries.
@@ -366,17 +368,24 @@ axiom mods uninstall myauthor.mymod
 axiom mods preset all
 axiom mods preset minimal
 
-# Search or install from a store JSON index (supply --repo;
-# a default hosted community store URL is not published yet)
-axiom mods search "survival" --repo https://example.org/axiom-mods/index.json
-axiom mods install community.survival --repo https://example.org/axiom-mods/index.json
+# Stores: a site that holds an axiom-store.json file. A site, a folder or a GitHub project is enough as an address
+axiom mods store add https://github.com/someone/their-mods
+axiom mods store list
+axiom mods search "cold"                # in the stores you added, or in one with --repo ADDRESS
+axiom mods install me.bitter_cold       # the same; --repo is needed when several stores offer it
 
-# Update installed mods (picks highest SemVer matching axiom_api)
-axiom mods update --repo https://example.org/axiom-mods/index.json
+# Open your own store: writes axiom-store.json for the mods of a folder, to be put online
+axiom mods store build my-store --name "My store"
+
+# Update installed mods from one store (picks highest SemVer matching axiom_api)
+axiom mods update --repo https://example.org/mods
 
 # Launch in safe mode (disables all non-safe-mode mods; --safe-mode goes BEFORE the subcommand)
 axiom --safe-mode play universes/Myria
 ```
+
+The format of the list and free hosting: [Mod stores](https://frosoore.github.io/AxiomAI/app/en/stores.html). In Python: `axiom.kernel.stores`
+(`open_store`, `offered`, `build_store`).
 
 ---
 

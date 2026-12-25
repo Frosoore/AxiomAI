@@ -42,6 +42,7 @@ des personnages. Menu **Mods**, puis **Gérer les mods…**.
   dés**, **Le chien à trois pattes**, **Narrateur film noir**.
 - **Installer depuis un fichier…** ajoute un mod qu'on vous a donné (`.axmod`). Un mod peut contenir un programme :
   n'installez que ceux de gens en qui vous avez confiance.
+- **Magasins de mods…** ajoute des sites qui en proposent. [Comment ça marche, et comment ouvrir le vôtre](stores.md).
 - __Quand un mod échoue__, il est coupé, avec la raison, et la partie continue sans lui.
 
 Pour faire les vôtres : [créer ses mods](create-mods.md).

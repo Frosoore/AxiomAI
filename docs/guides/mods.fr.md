@@ -2,6 +2,8 @@
 
 *[Read this guide in English](mods.md)*
 
+Pour faire un mod __sans programmer__, voyez plutôt [Créer ses mods](https://frosoore.github.io/AxiomAI/app/fr/create-mods.html).
+
 Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et le format des univers.
 
 Ce guide présente l'architecture, les **19 mods officiels + 5 exemples fournis** (`community.*`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
@@ -369,17 +371,24 @@ axiom mods uninstall monauteur.monmod
 axiom mods preset all
 axiom mods preset minimal
 
-# Rechercher ou installer depuis un index JSON de Store (--repo ;
-# aucun store communautaire hébergé par défaut n'est encore publié)
-axiom mods search "survival" --repo https://example.org/axiom-mods/index.json
-axiom mods install community.survival --repo https://example.org/axiom-mods/index.json
+# Magasins : un site qui contient un fichier axiom-store.json. Un site, un dossier ou un projet GitHub suffit comme adresse
+axiom mods store add https://github.com/quelqu-un/ses-mods
+axiom mods store list
+axiom mods search "froid"               # dans les magasins ajoutés, ou dans un seul avec --repo ADRESSE
+axiom mods install moi.grand_froid      # pareil ; --repo est nécessaire si plusieurs magasins le proposent
 
-# Mettre à jour les mods installés (choisit la plus haute SemVer compatible axiom_api)
-axiom mods update --repo https://example.org/axiom-mods/index.json
+# Ouvrir son magasin : écrit axiom-store.json pour les mods d'un dossier, à mettre en ligne
+axiom mods store build mon-magasin --name "Mon magasin"
+
+# Mettre à jour les mods installés depuis un magasin (plus haute SemVer compatible axiom_api)
+axiom mods update --repo https://example.org/mods
 
 # Lancer en mode sans échec (--safe-mode se place AVANT la sous-commande)
 axiom --safe-mode play universes/Myria
 ```
+
+Le format de la liste et l'hébergement gratuit : [Les magasins de mods](https://frosoore.github.io/AxiomAI/app/fr/stores.html). En Python :
+`axiom.kernel.stores` (`open_store`, `offered`, `build_store`).
 
 ---
 

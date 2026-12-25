@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-25** · `mods, docs` · feat: mod stores anybody can host and add by address (window, browser, terminal); documentation split in two sites, application and engine.
 - **2026-12-25** · `docs`/`ui` · remove: six files nobody used any more (two windows, a duplicate guide, an outdated licence draft, `Task.md`, `Changelog.md`).
 - **2026-12-25** · `docs` · add: a manual for players and creators, in English and French, with three complete mods to copy; short README, new screenshots.
 - **2026-12-25** · `mods`/`ui` · fix: a mistake in a hand-written mod is said when Axiom opens; a long place name no longer cuts the right column; going back to someone goes where they are.

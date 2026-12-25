@@ -160,3 +160,9 @@
   seconde lecture ; `axiom.living_memory` : `passages_about`.
 - Le chargeur lit `data/` au chargement du mod : une faute le met « échec » avec la raison. `loader.unreadable_mods()`.
 - Guide des utilisateurs : `docs/manual/create-mods.md` et `.fr.md`.
+
+## 2026-12-25 — Magasins de mods
+- `axiom/kernel/stores.py` : format `axiom-store.json`, recherche automatique de la liste à partir d'une adresse, magasins ajoutés gardés dans les réglages (`mod_stores`), `build_store`.
+- `axiom mods store {list,add,remove,build}` ; `mods search` et `mods install` cherchent dans les magasins ajoutés.
+- Fenêtre `stores_dialog.py` (bureau) et onglet du gestionnaire de mods (navigateur), dans les dix langues.
+- Doc : `docs/app/stores.md` et `.fr.md`.

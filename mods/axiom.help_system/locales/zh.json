@@ -84,7 +84,7 @@
   "tuto_mods_try_t": "五个可以试试的",
   "tuto_mods_try": "“生存”（饥饿与口渴）、“市场”（会变动的价格）、“骰子决斗”、“三条腿的狗”和“黑色电影旁白”已经安装，但处于关闭状态。打开一个并开始一局，看看模组能做什么。",
   "tuto_mods_install_t": "添加一个",
-  "tuto_mods_install": "有人给了你一个 .axmod 文件？点击“[[mods_install_file]]”。Axiom 会检查它，然后告诉你它是什么。模组可能包含程序：只安装你信任的人给的。",
+  "tuto_mods_install": "有人给了你一个 .axmod 文件？点击“[[mods_install_file]]”。Axiom 会检查它，然后告诉你它是什么。模组可能包含程序：只安装你信任的人给的。要寻找其他模组，请打开“[[stores_button]]”。",
   "tuto_mods_problem_t": "如果出了故障",
   "tuto_mods_problem": "出错的模组会自动关闭，并说明原因，游戏继续进行。如果 Axiom 无法启动，请加上 --safe-mode 以恢复模式启动：所有添加的模组都不会加载。",
   "tuto_make_t": "制作一个模组",

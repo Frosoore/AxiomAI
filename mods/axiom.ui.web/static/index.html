@@ -1572,6 +1572,7 @@
       <div class="modal-body">
         <nav class="settings-tabs" id="mods-modal-tabs">
           <button type="button" class="settings-tab-btn active" data-mods-tab="installed" data-tr="mods_tab_installed">Installed</button>
+          <button type="button" class="settings-tab-btn" data-mods-tab="stores" data-tr="stores_title">Mod stores</button>
           <button type="button" class="settings-tab-btn" data-mods-tab="generate" data-tr="mods_tab_generate">AI Mod Creator</button>
         </nav>
 
@@ -1637,7 +1638,24 @@
           </div>
         </div>
 
-        <!-- Tab 2: AI Mod Creator -->
+        <!-- Tab 2: Mod stores -->
+        <div id="mods-panel-stores" class="mods-tab-panel hidden">
+          <p class="hint" data-tr="stores_intro"></p>
+          <form id="stores-add-form" class="stores-bar">
+            <input type="text" id="stores-address" inputmode="url" autocomplete="off" spellcheck="false" data-tr-placeholder="stores_address" data-tr-label="stores_address">
+            <button type="submit" class="btn-primary" data-tr="stores_add">Add</button>
+          </form>
+          <div id="stores-bar" class="stores-bar hidden">
+            <select id="stores-which" data-tr-label="stores_title"></select>
+            <input type="text" id="stores-search" data-tr-placeholder="studio_search" data-tr-label="studio_search">
+            <button type="button" id="stores-remove-btn" class="btn-secondary btn-sm" data-tr="stores_remove">Remove this store</button>
+          </div>
+          <p id="stores-status" class="save-meta" role="status"></p>
+          <div id="stores-list"></div>
+          <p class="hint" data-tr="stores_warning"></p>
+        </div>
+
+        <!-- Tab 3: AI Mod Creator -->
         <div id="mods-panel-generate" class="mods-tab-panel hidden">
           <div id="mod-gen-change" class="mods-detail-header hidden">
             <h3 id="mod-gen-change-title"></h3>

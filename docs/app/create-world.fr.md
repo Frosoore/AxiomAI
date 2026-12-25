@@ -80,6 +80,6 @@ d'abord**. L'IA s'appuie sur le texte du monde : écrivez-le avant de demander l
 **Importer .axiom**. Vos parties n'y sont pas.
 
 L'IA répond d'elle-même dans la langue du joueur. Les textes que vous avez écrits peuvent aussi être traduits : voyez
-[le format des mondes](../guides/universe-format.md), qui décrit aussi chaque fichier pour ceux qui préfèrent écrire à la main.
+[le format des mondes](https://frosoore.github.io/AxiomAI/fr/guides/universe-format.html), qui décrit aussi chaque fichier pour ceux qui préfèrent écrire à la main.
 
 Ensuite : [créer ses mods](create-mods.md).

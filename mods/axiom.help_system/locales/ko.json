@@ -84,7 +84,7 @@
   "tuto_mods_try_t": "해 볼 만한 다섯 가지",
   "tuto_mods_try": "생존(배고픔과 갈증), 시장(움직이는 가격), 주사위 결투, 세 다리 개, 필름 누아르 내레이터가 꺼진 채로 설치되어 있습니다. 하나를 켜고 게임을 시작해 모드가 무엇을 할 수 있는지 보세요.",
   "tuto_mods_install_t": "추가하기",
-  "tuto_mods_install": ".axmod 파일을 받았나요? “[[mods_install_file]]” 버튼을 누르세요. Axiom이 검사한 뒤 무엇인지 알려 줍니다. 모드에는 프로그램이 들어 있을 수 있으니 믿는 사람의 것만 설치하세요.",
+  "tuto_mods_install": ".axmod 파일을 받았나요? “[[mods_install_file]]” 버튼을 누르세요. Axiom이 검사한 뒤 무엇인지 알려 줍니다. 모드에는 프로그램이 들어 있을 수 있으니 믿는 사람의 것만 설치하세요. 다른 모드를 찾으려면 “[[stores_button]]”을 여세요.",
   "tuto_mods_problem_t": "무언가 망가지면",
   "tuto_mods_problem": "오류를 낸 모드는 이유와 함께 저절로 꺼지고 게임은 계속됩니다. Axiom이 더는 켜지지 않으면 --safe-mode를 붙여 복구 모드로 실행하세요. 추가한 모드는 하나도 불러오지 않습니다.",
   "tuto_make_t": "모드 만들기",
