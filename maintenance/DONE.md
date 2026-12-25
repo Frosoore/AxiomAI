@@ -1710,3 +1710,18 @@ Mesuré sur Myria, huit tours en français, vraies IA (DeepSeek V4 Flash et Gemm
 | déplacement du joueur compté | oui | non, avec les deux IA |
 
 Une seule partie par case : ordre de grandeur, pas une statistique. En Léger, l'IA cite toujours les bonnes puissances du pays.
+
+**Mods saboteurs** (`collab/compte2/rapports/mods.md`, A à I ; 2026-12-25). Avant et après chaque intervention d'un mod, le tour est
+photographié et vérifié : une valeur absurde (récit vide ou nombre, durée en texte, stats effacées) éteint le mod qui l'a mise, et
+rien de ce qu'il préparait n'est gardé. Une écriture qui échoue à l'enregistrement éteint son mod, le tour est enregistré sans elle.
+Disque plein ou fichier occupé : aucun mod accusé. Stockage cassé : les tours continuent, retour et copie disent quel mod les
+empêche. Mise à jour de données qui plante : ce mod seul s'arrête. Le terminal dit qu'un mod s'est arrêté. Reste : une écriture déjà
+faite par le même mod, avant celle qui échoue, est gardée.
+
+**TICKET-171, carte : partie moteur** (2026-12-25 ; demandes de `collab/compte2/rapports/carte.md`). `Session.world_map()` rend la
+carte telle que le joueur la connaît : lieux visités, voisins, lieux nommés dans le récit, durées ; rien de plus n'est enregistré,
+tout vient des déplacements déjà notés. `take_turn(..., travel_to=lieu)` : trajet le plus court entre lieux connus, durée
+garantie, arrivée garantie sauf si le récit l'empêche. Univers : `[travel]`, `minutes` par chemin, `[[encounters]]` dans `map.toml`.
+Terminal : `/map` et `/go <lieu>`. Myria : grands trajets en train ou en bateau (1 à 2 jours, au lieu de 9 à 20 jours à pied).
+Essayé avec DeepSeek V4 Flash et Gemma 12B : arrivées, durées et rencontre justes dans les six voyages. Limites : un déplacement
+raconté, sans la carte, dépend toujours de l'IA ; pas de rencontre hors des voyages demandés sur la carte.

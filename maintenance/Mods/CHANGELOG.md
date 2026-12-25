@@ -151,3 +151,6 @@
 
 ## 2026-12-25 — Options des mods et profils (TICKET-173)
 - Mod officiel `axiom.options`, slot `axiom.options:entries`, `axiom.options.option_value` ; sept options, profils, onglet du bureau.
+- Mods saboteurs : photo, vérification et attribution des écritures autour de chaque crochet ; `axiom mod test` refuse un mod qui fait
+  tomber un autre mod.
+- Carte (TICKET-171), moteur : `axiom.world_map`, `turn_ctx.travel`, section et arrivée dans `axiom.world`.

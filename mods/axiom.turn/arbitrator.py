@@ -19,7 +19,7 @@ hints of turn N) and is undone by a rewind like any other event.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 import copy
 import json
 import random
@@ -174,6 +174,22 @@ _FOCUS_SCENE_CHARACTER_CAP: int = 5
 # Result & Context types
 # ---------------------------------------------------------------------------
 
+def _check_value(name: str, before: Any, now: Any) -> None:
+    """Raise ValueError when a mod gave a field of the turn a value of another kind."""
+    if isinstance(before, (dict, list, TurnWriteBatch)):
+        right = isinstance(now, type(before))
+    elif isinstance(before, str):
+        right = isinstance(now, str) and (name != "narrative_text" or bool(now.strip()) or not before.strip())
+        if right:
+            now.encode("utf-8")  # half an emoji cannot be saved (UnicodeEncodeError is a ValueError)
+    elif isinstance(before, (int, float)) and not isinstance(before, bool):
+        right = isinstance(now, (int, float)) and abs(now) < 10 ** 12
+    else:
+        right = True
+    if not right:
+        raise ValueError(f"turn_ctx.{name} cannot be {str(now)[:80]!r}")
+
+
 @dataclass
 class TurnContext:
     """Carries intermediate execution state across the 6 modular turn steps."""
@@ -237,6 +253,8 @@ class TurnContext:
     elapsed_minutes: int = 1
     new_time: int = 0
     travel_note: str | None = None
+    #: The journey asked from the map (`axiom.world_map.plan_travel`), empty for an ordinary action.
+    travel: dict[str, Any] = field(default_factory=dict)
     applied_changes: list[dict[str, Any]] = field(default_factory=list)
     rejected_changes_detailed: list[dict[str, Any]] = field(default_factory=list)
     inventory_changes: list[dict[str, Any]] = field(default_factory=list)
@@ -272,6 +290,26 @@ class TurnContext:
     time_llm: Any = None
     epoch: int | None = None
     epoch_checker: Callable[[], int] | None = None
+
+    # -- the kernel calls these around each hook of a mod ------------------
+
+    def savepoint(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        return self.write_batch.savepoint(), {f.name: getattr(self, f.name) for f in fields(self)}
+
+    def rollback_to(self, saved: tuple[dict[str, Any], dict[str, Any]]) -> None:
+        writes, values = saved
+        for name, value in values.items():
+            setattr(self, name, value)
+        self.write_batch.rollback_to(writes)
+
+    def settle(self, saved: tuple[dict[str, Any], dict[str, Any]], mod_id: str) -> None:
+        """Refuse what the rest of the turn could not read, before another mod is blamed for it."""
+        writes, values = saved
+        for name, before in values.items():
+            now = getattr(self, name)
+            if now is not before:
+                _check_value(name, before, now)
+        self.write_batch.settle(writes, mod_id)
 
     def queue_correction(self, reason: str) -> None:
         """Queue a narrator hint for the next turn (correction loop, spec §4-B)."""

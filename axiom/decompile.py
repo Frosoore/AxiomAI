@@ -37,6 +37,7 @@ from axiom.compile import (
 )
 from axiom.schema import get_connection
 from axiom.universe_format import calendar_from_meta
+from axiom.world_map import META_MAP
 
 _GLOBAL_LORE_FILE = "lore/_global_lore.md"
 _FIRST_MESSAGE_FILE = "lore/_first_message.md"
@@ -451,8 +452,15 @@ def decompile_universe(
         doc["actions"] = rule["actions"]
         _write_toml(out / "rules" / f"{rule_names.claim(rule['rule_id'])}.toml", doc)
 
-    if data["locations"] or data["connections"]:
+    try:
+        map_rules = json.loads(data["meta"].get(META_MAP) or "{}")
+    except ValueError:
+        map_rules = {}
+    if data["locations"] or data["connections"] or map_rules:
         doc = tomlkit.document()
+        if map_rules.get("travel"):
+            doc["travel"] = map_rules["travel"]
+        own_minutes = {(a, b): m for a, b, m in map_rules.get("minutes") or []}
         locs = tomlkit.aot()
         for loc in data["locations"]:
             t = tomlkit.table()
@@ -473,9 +481,13 @@ def decompile_universe(
             t["source_id"] = c["source_id"]
             t["target_id"] = c["target_id"]
             t["distance_km"] = c["distance_km"]
+            if (c["source_id"], c["target_id"]) in own_minutes:
+                t["minutes"] = own_minutes[c["source_id"], c["target_id"]]
             conns.append(t)
         if data["connections"]:
             doc["connections"] = conns
+        if map_rules.get("encounters"):
+            doc["encounters"] = map_rules["encounters"]
         _write_toml(out / "locations" / "map.toml", doc)
 
     lore_names = _UniqueNames()

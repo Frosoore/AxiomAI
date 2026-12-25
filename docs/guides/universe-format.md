@@ -225,7 +225,21 @@ y = 4.0
 source_id = "tavern"
 target_id = "market"
 distance_km = 1
+minutes = 20                     # optional: how long this road takes
+
+[travel]                         # optional, with these values by default
+speed_kmh = 4                    # on foot
+fastest_kmh = 100                # the narrator may tell a horse or a train up to this speed
+min_minutes = 5                  # between two places at 0 km
+
+[[encounters]]                   # optional: drawn when the player travels from the map
+place = "market"                 # or: between = ["tavern", "market"]
+chance = 0.2
+text = "A pickpocket tries their luck."
 ```
+
+The player's map shows the places they visited, the next ones, and those the story named.
+A journey from the map takes the time it shows; one told faster than `fastest_kmh` too.
 
 ## Lore book — `lore/**/*.md`
 

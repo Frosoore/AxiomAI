@@ -340,6 +340,7 @@ class Session:
         self._turn_id = get_max_turn_id(self._db_path, save_id)
         self._journal_turn = self._turn_id  # last turn of the file this session has seen
         self._intent_pool: dict[str, str] = {}
+        self._journey: dict[str, Any] | None = None  # asked from the map, for the turn about to be played
         self._entity_names: dict[str, str] | None = None
         self._last_lore_hits: list[dict] = []
         self._last_game_state_tag: str = "exploration"
@@ -407,6 +408,11 @@ class Session:
     def kernel_registry(self, reg: Any | None) -> None:
         self._kernel_registry = reg
 
+    def world_map(self, turn_id: int | None = None, player_id: str = "player") -> dict[str, Any]:
+        """The map as the player knows it (see `axiom.world_map.world_map`)."""
+        from axiom.world_map import world_map
+        return world_map(self._db_path, self._save_id, turn_id, player_id)
+
     def submit_intent(self, entity_id: str, intent_text: str) -> None:
         """Submit an action intent to the pool for the current turn."""
         self._intent_pool[entity_id] = intent_text
@@ -439,6 +445,7 @@ class Session:
         old_turn_id = self._turn_id
         intents = dict(self._intent_pool)
         self._intent_pool.clear()
+        journey, self._journey = self._journey, None
         self._turn_id += 1
 
         cfg = getattr(self, "config", None)
@@ -491,6 +498,7 @@ class Session:
                 session=self,
                 history=history,
                 system_prompt=self._system_prompt,
+                extras={"axiom.world:travel": journey} if journey else {},
             )
             # Unguarded: the real error of the turn (LLM unreachable, cancellation...)
             # reaches the caller unchanged; contributions of other mods are isolated
@@ -564,12 +572,21 @@ class Session:
         verbosity_level: str = "balanced",
         hero_action: str | None = None,
         hero_entity_id: str | None = None,
+        travel_to: str | None = None,
     ) -> TurnResult:
         """Run a full turn (synchronously) and return the result.
+
+        ``travel_to``: id of the place of the map the player goes to; ``player_input`` says it in
+        their words. Raises `axiom.world_map.TravelError` before anything is asked to the AI.
 
         Wraps `submit_intent` and `resolve_tick` for backward compatibility.
         """
         from axiom.shortcuts import expand
+        journey = None
+        if travel_to:
+            from axiom.world_map import plan_travel
+            journey = plan_travel(
+                self._db_path, self._save_id, get_max_turn_id(self._db_path, self._save_id) + 1, travel_to, player_id)
         self._intent_pool.clear()
         self.submit_intent(player_id, expand(player_input))
 
@@ -578,6 +595,7 @@ class Session:
         elif hero_action and hero_entity_id:
             self.submit_intent(hero_entity_id, hero_action)
 
+        self._journey = journey
         return self.resolve_tick(
             on_token=on_token,
             on_status=on_status,
@@ -605,8 +623,8 @@ class Session:
                 return
             if self._mod_schema is not None:  # the opening of the save created the tables
                 migrate_mod_tables(self._db_path)
-            apply_registered_mod_migrations(self._db_path)
-            self._mod_schema = wanted
+            if len(apply_registered_mod_migrations(self._db_path)) == len(wanted[1]):
+                self._mod_schema = wanted  # else: tried again, the mod may be back
         except Exception:
             logger.exception(
                 "Mod migrations failed on %s; session continues", self._db_path

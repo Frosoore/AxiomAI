@@ -270,6 +270,7 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
         time_llm=step_context.time_llm or llm,
         epoch=step_context.epoch,
         epoch_checker=_epoch_checker,
+        travel=dict(step_context.extras.get("axiom.world:travel") or {}),
     )
     ctx.llm_is_explicit = bool(getattr(session, "_llm_is_explicit", step_context.llm is not None))
     faulted_before = set(mod_ctx.get_faulted_mods())

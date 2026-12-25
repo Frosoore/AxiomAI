@@ -194,6 +194,7 @@ y = 52.3
 source_id = "cinderhold"
 target_id = "highport"
 distance_km = 1400
+minutes = 2100  # by rail or by ship
 
 [[connections]]
 source_id = "cog_street"
@@ -219,6 +220,7 @@ distance_km = 0
 source_id = "highport"
 target_id = "cinderhold"
 distance_km = 1400
+minutes = 2100  # by rail or by ship
 
 [[connections]]
 source_id = "lowtown"
@@ -434,58 +436,70 @@ distance_km = 20
 source_id = "continental_heart"
 target_id = "western_coasts"
 distance_km = 1200
+minutes = 1800  # by rail or by ship
 
 [[connections]]
 source_id = "western_coasts"
 target_id = "continental_heart"
 distance_km = 1200
+minutes = 1800  # by rail or by ship
 
 [[connections]]
 source_id = "continental_heart"
 target_id = "aicamed_plains"
 distance_km = 900
+minutes = 1320  # by rail or by ship
 
 [[connections]]
 source_id = "aicamed_plains"
 target_id = "continental_heart"
 distance_km = 900
+minutes = 1320  # by rail or by ship
 
 [[connections]]
 source_id = "continental_heart"
 target_id = "northern_peaks"
 distance_km = 1500
+minutes = 2280  # by rail or by ship
 
 [[connections]]
 source_id = "northern_peaks"
 target_id = "continental_heart"
 distance_km = 1500
+minutes = 2280  # by rail or by ship
 
 [[connections]]
 source_id = "continental_heart"
 target_id = "southern_marshes"
 distance_km = 1600
+minutes = 2400  # by rail or by ship
 
 [[connections]]
 source_id = "southern_marshes"
 target_id = "continental_heart"
 distance_km = 1600
+minutes = 2400  # by rail or by ship
 
 [[connections]]
 source_id = "aicamed_plains"
 target_id = "eastern_steppe"
 distance_km = 1300
+minutes = 1920  # by rail or by ship
 
 [[connections]]
 source_id = "eastern_steppe"
 target_id = "aicamed_plains"
 distance_km = 1300
+minutes = 1920  # by rail or by ship
 
 [[connections]]
 source_id = "southern_marshes"
 target_id = "western_coasts"
 distance_km = 1900
+minutes = 2880  # by rail or by ship
 
 [[connections]]
 source_id = "western_coasts"
 target_id = "southern_marshes"
 distance_km = 1900
+minutes = 2880  # by rail or by ship

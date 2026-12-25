@@ -10,7 +10,8 @@ every declared storage.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 import json
 import sqlite3
@@ -18,6 +19,13 @@ from typing import Any
 import uuid
 
 from axiom.logger import logger
+
+_LISTS = ("events", "stat_changes", "lore_entries", "staged_ops", "post_commit_callbacks", "kv_writes")
+_STAT_EVENTS = ("entity_create", "stat_change", "stat_set", "chronicler_update", "manual_edit")
+#: The game itself reads these back as objects.
+_OBJECT_EVENTS = (*_STAT_EVENTS, "narrative_text", "user_input", "hero_intent", "rule_trigger")
+#: SQLite errors of the computer or of the file (busy, full, damaged...): no mod is to blame.
+NOT_A_MOD = {5, 6, 7, 8, 10, 11, 13, 14, 23, 26}
 
 
 @dataclass
@@ -38,6 +46,41 @@ class TurnWriteBatch:
     # Mods' versioned key-values (ctx.store): (mod_id, key, value_json | None, step).
     kv_writes: list[tuple[str, str, str | None, int]] = field(default_factory=list)
     committed: bool = False
+    #: id(staged write) -> the mod that staged it (see `settle`).
+    owners: dict[int, str] = field(default_factory=dict)
+
+    # -- what a mod staged (called by the kernel around each hook) --------
+
+    def savepoint(self) -> dict[str, list[Any]]:
+        """What is staged now, for `rollback_to` and `settle`."""
+        return {name: list(getattr(self, name)) for name in _LISTS}
+
+    def rollback_to(self, saved: dict[str, list[Any]]) -> None:
+        """Forget what was staged since ``saved``."""
+        for name, before in saved.items():
+            getattr(self, name)[:] = before
+
+    def settle(self, saved: dict[str, list[Any]], mod_id: str) -> None:
+        """Note that ``mod_id`` staged what was added since ``saved``."""
+        for name, before in saved.items():
+            known = {id(item) for item in before}
+            for item in getattr(self, name):
+                if id(item) not in known:
+                    self.owners.setdefault(id(item), mod_id)
+
+    def _blame(self, item: Any, what: str, err: BaseException) -> None:
+        """Turn off the mod whose write failed, and drop its other writes: the turn is saved
+        without them. Raises ``err`` again when nobody can be blamed."""
+        from axiom.kernel.registry import get_active_registry
+
+        mod_id, registry = self.owners.get(id(item)), get_active_registry()
+        code = getattr(err, "sqlite_errorcode", None)
+        if mod_id is None or registry is None or (code is not None and code & 0xFF in NOT_A_MOD):
+            raise err
+        registry.report_fault(mod_id, what, err)
+        for name in _LISTS:
+            kept = [i for i in getattr(self, name) if self.owners.get(id(i)) != mod_id]
+            getattr(self, name)[:] = kept
 
     def stage_op(self, op: Callable[[sqlite3.Connection, str, int], None]) -> None:
         """Stage a write ``op(conn, save_id, turn_id)``, run inside the turn's transaction."""
@@ -80,6 +123,8 @@ class TurnWriteBatch:
             return
 
         with conn:
+            if not conn.in_transaction:  # or releasing the first savepoint would commit
+                conn.execute("BEGIN;")
             # 2. Session_Lore entries
             for entry in self.lore_entries:
                 if isinstance(entry, dict):
@@ -107,37 +152,28 @@ class TurnWriteBatch:
                     )
 
             # 5. Mods' own tables (timeline, fired events...), in staging order
-            for op in self.staged_ops:
-                op(conn, save_id, turn_id)
+            for op in list(self.staged_ops):
+                if op not in self.staged_ops:
+                    continue  # its mod was turned off meanwhile
+                try:
+                    with savepoint(conn):
+                        op(conn, save_id, turn_id)
+                except (Exception, SystemExit) as err:
+                    self._blame(op, "a write of the turn", err)
 
             # 6. Events batch into Event_Log & State_Cache update
-            event_tuples: list[tuple[str, int, str, str, Any]] = []
-            for ev in self.events:
-                if isinstance(ev, (tuple, list)):
-                    event_tuples.append(tuple(ev))
-                elif isinstance(ev, dict):
-                    s = ev.get("save_id") or save_id
-                    t = ev.get("turn_id") if ev.get("turn_id") is not None else turn_id
-                    event_tuples.append((
-                        s,
-                        t,
-                        ev["event_type"],
-                        ev.get("target_entity", "system"),
-                        ev.get("payload", {}),
-                    ))
+            checked: list[tuple[Any, tuple[str, int, str, str, Any]]] = []
+            for ev in list(self.events):
+                try:
+                    checked.append((ev, _event_row(ev, save_id, turn_id)))
+                except (Exception, SystemExit) as err:
+                    self._blame(ev, "an event of the turn", err)
+            kept = {id(ev) for ev in self.events}
+            event_tuples = [row for ev, row in checked if id(ev) in kept]
 
             if event_tuples:
-                rows = [
-                    (
-                        s,
-                        t,
-                        e,
-                        tg,
-                        json.dumps(p, default=str) if not isinstance(p, str) else p,
-                    )
-
-                    for s, t, e, tg, p in event_tuples
-                ]
+                rows = [(s, t, e, tg, p if isinstance(p, str) else json.dumps(p, default=str))
+                        for s, t, e, tg, p in event_tuples]
                 conn.executemany(
                     "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
                     "VALUES (?, ?, ?, ?, ?);",
@@ -175,6 +211,51 @@ class TurnWriteBatch:
                 logger.warning("[TurnWriteBatch] Post-commit callback error: %s", exc)
 
 
+@contextmanager
+def savepoint(conn: sqlite3.Connection) -> Iterator[None]:
+    """Undo what the block wrote when it fails, and nothing else of the transaction."""
+    conn.execute("SAVEPOINT mod_write;")
+    try:
+        yield
+    except BaseException:
+        try:
+            conn.execute("ROLLBACK TO mod_write;")
+            conn.execute("RELEASE mod_write;")
+        except sqlite3.OperationalError:
+            pass  # it committed before failing: nothing left to undo
+        raise
+    try:
+        conn.execute("RELEASE mod_write;")
+    except sqlite3.OperationalError:
+        logger.warning("A mod's write committed by itself (executescript does): it cannot be undone with the turn.")
+
+
+def _event_row(event: Any, save_id: str, turn_id: int) -> tuple[str, int, str, str, Any]:
+    """The row of a staged event; raises on one that the game could not read back."""
+    if isinstance(event, dict):
+        turn = event.get("turn_id")
+        event = (event.get("save_id") or save_id, turn_id if turn is None else turn, event["event_type"],
+                 event.get("target_entity", "system"), event.get("payload", {}))
+    save, turn, kind, target, payload = event
+    for value, what in ((save, "save_id"), (kind, "event_type"), (target, "target_entity")):
+        if not isinstance(value, str):
+            raise ValueError(f"{what} of an event must be a text, not {value!r}")
+        value.encode("utf-8")
+    if isinstance(payload, str):
+        try:
+            read = json.loads(payload)
+        except ValueError:
+            read, payload = payload, json.dumps(payload)  # plain text
+    else:
+        read = json.loads(json.dumps(payload, default=str))
+    if kind in _OBJECT_EVENTS and not isinstance(read, dict):
+        raise ValueError(f"the payload of a '{kind}' event must be a dict, not {read!r}")
+    if kind in _STAT_EVENTS:
+        from axiom.events import EventSourcer
+        EventSourcer._apply_event({"event_type": kind, "target_entity": target, "payload": read}, {})
+    return save, int(turn), kind, target, payload
+
+
 def _apply_events_to_state_cache(
     conn: sqlite3.Connection,
     save_id: str,
@@ -190,7 +271,7 @@ def _apply_events_to_state_cache(
             "payload": payload if isinstance(payload, dict) else json.loads(payload),
         }
         for (_sid, _tid, etype, target, payload) in events
-        if etype in ("entity_create", "stat_change", "stat_set", "chronicler_update", "manual_edit")
+        if etype in _STAT_EVENTS
     ]
     if not relevant:
         return

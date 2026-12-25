@@ -260,16 +260,21 @@ class KernelRegistry:
         for mod_id, callback in self._ordered(list(self._hooks.get(hook_name, []))):
             if mod_id in self._faulted or not self._still_registered(hook_name, mod_id, callback):
                 continue  # disabled meanwhile (fault cascade during this very call)
-            batch = getattr(args[0], "write_batch", None) if args else None
-            saved = batch.savepoint() if hasattr(batch, "savepoint") else None
+            # A turn (or its pending writes) can be put back as it was, and checks what a mod left.
+            turn = args[0] if args else None
+            if not hasattr(turn, "savepoint"):
+                turn = getattr(turn, "write_batch", None)
+            saved = turn.savepoint() if hasattr(turn, "savepoint") else None
             try:
                 res = callback(*args, **kwargs)
+                if saved is not None:
+                    turn.settle(saved, mod_id)
                 results.append(res)
             except _PROPAGATE:
                 raise
             except (Exception, SystemExit) as err:  # a mod's sys.exit() must not stop the game
                 if saved is not None:  # nothing of a half-done hook is saved
-                    batch.rollback_to(saved)
+                    turn.rollback_to(saved)
                 self._on_fault(mod_id, f"hook '{hook_name}'", err)
         return results
 
