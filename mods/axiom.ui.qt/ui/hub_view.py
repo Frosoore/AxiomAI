@@ -47,7 +47,7 @@ from core.localization import tr
 from axiom.db_helpers import provision_blank_universe
 from workers.db_worker import DbWorker
 from workers.import_export_worker import ImportExportWorker
-from axiom.paths import UNIVERSES_DIR
+from axiom.paths import get_universes_dir
 
 if TYPE_CHECKING:
     from .main_window import MainWindow
@@ -64,7 +64,7 @@ class HubView(QWidget):
     ai_checked = Signal(bool)
 
     _GRID_COLUMNS: int = 3
-    _LIBRARY_DIR: str = str(UNIVERSES_DIR)
+    _LIBRARY_DIR: str = ""  # empty: the data folder in use
 
     def __init__(self, main_window: "MainWindow" | None = None, parent=None) -> None:
         super().__init__(parent)
@@ -75,6 +75,7 @@ class HubView(QWidget):
         self._active_cards: dict[str, UniverseCard] = {}
 
         # Ensure library dir exists
+        self._LIBRARY_DIR = self._LIBRARY_DIR or str(get_universes_dir())
         Path(self._LIBRARY_DIR).mkdir(parents=True, exist_ok=True)
 
         self._setup_ui()
