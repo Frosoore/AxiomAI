@@ -124,7 +124,7 @@ _DOCS = [
 ]
 
 
-_GUIDES = ["docs/guides/mods.md", "docs/guides/mods.en.md", "docs/guides/mods.fr.md"]
+_GUIDES = ["docs/guides/mods.md", "docs/guides/mods.fr.md"]
 
 
 def _published_example(doc: str) -> str:

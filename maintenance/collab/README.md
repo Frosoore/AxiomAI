@@ -73,7 +73,7 @@ on la définira seulement si le besoin s'en fait sentir.)
 
 ### 5. Fichiers-index partagés = une ligne par item
 `maintenance/README.md` (table d'étapes), `ARCHITECTURE.md` (table « code non migré »),
-`Changelog.md`, `maintenance/PENDING.md`, `maintenance/DONE.md` : structurés **une ligne par entrée**,
+`maintenance/PENDING.md`, `maintenance/DONE.md` : structurés **une ligne par entrée**,
 chacun n'édite que **sa** ligne → conflits triviaux.
 
 ### 6. Qui résout un conflit de merge ?

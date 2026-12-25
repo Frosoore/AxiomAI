@@ -169,7 +169,7 @@ Chaque ligne : **constat → pourquoi c'est un problème → comment bien faire.
 | # | Point | Statut | Ce qui est mal / manque (vérifié le 2026-10-16) | Pourquoi c'est un problème | Comment bien faire | Correction |
 |---|---|---|---|---|---|---|
 | S1 | Ordre de la feuille de route | ✅ | Marqué expérimental dans la doc | — | — | ✔ vérifié |
-| S2 | Licence | ✅ | AGPL obligatoire pour tous les mods, pour le moment (2026-12-24) ; `docs/licensing_mods.md` reste un brouillon périmé | — | — | ✔ décision utilisateur |
+| S2 | Licence | ✅ | AGPL obligatoire pour tous les mods, pour le moment (2026-12-24) | — | — | ✔ décision utilisateur |
 | S3 | Catalogue | 🟡 | Client fonctionnel avec index local (`dist/mods/store_index.json` si présent, sinon catalogue local vide) ou `--repo` ; pas encore de store communautaire distant publié ni de commande `uninstall` | — | — | — (gelé) |
 | S4 | Install | ✅ | Installe dans `paths.get_mods_dir()`, vérifie l'ID du manifeste, protège contre le Zip Slip (`safe_extract_zip` dans `store.py` et `tester.py`), décompresse en staging avant remplacement atomique, et sélectionne la plus haute version SemVer (Lot 3, 2026-11-22) | Une archive `.axmod` malveillante (`../`) pouvait écrire hors destination ou écraser un mod avant échec | Validation stricte de chaque entrée ZIP + staging temporaire | ✔ corrigé |
 | S5 | PyPI 1.0.0 | ✅ | L'export embarque trois mods de base (`axiom/bundled_mods/`) et joue un tour seul (testé, 2026-12-24) | Publication à décider par l'utilisateur | — | ✔ corrigé |

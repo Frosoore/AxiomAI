@@ -8,7 +8,7 @@ metadata:
 **Décidé le 2026-06-16.** Deux supports d'historique à maintenir, demandés par l'utilisateur :
 
 1. **`AXIOM_STATUS.md`** (racine du repo) = historique narratif, plain-language, de ce qu'on
-   **fait / fix / implémente / casse**. Compagnon de `Changelog.md` (lui plus machine).
+   **fait / fix / implémente / casse**. (`Changelog.md` a été supprimé le 2026-12-25, avec l'accord de l'utilisateur.)
    **🔴 RÈGLE : on ajoute une ligne en haut du « Log » à CHAQUE commit** (humain ou LLM), dans le
    même commit. Format : `- **AAAA-MM-JJ** · \`scope\` · type — description une ligne.`
    (scope = engine/ui/cli/docs/site/tests/ci/build ; type = add/fix/change/remove/break/chore).

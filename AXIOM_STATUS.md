@@ -1,8 +1,8 @@
 # Axiom Status
 
 > **What this is.** A running, human-readable history of the project: what we **do**, what we
-> **fix**, what we **implement**, and what we **break**. It is the narrative companion to the
-> machine-formatted [`Changelog.md`](Changelog.md): shorter, plain-language, status-oriented.
+> **fix**, what we **implement**, and what we **break**, in plain language. The
+> detailed record of finished work is [`maintenance/DONE.md`](maintenance/DONE.md).
 >
 > **🔴 The rule: update this file on every commit.** Whoever commits (a human, or an AI assistant
 > like Claude / Gemini) adds **one entry at the top** of the log below, in the same change. A commit
@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-25** · `docs`/`ui` · remove: six files nobody used any more (two windows, a duplicate guide, an outdated licence draft, `Task.md`, `Changelog.md`).
 - **2026-12-25** · `docs` · add: a manual for players and creators, in English and French, with three complete mods to copy; short README, new screenshots.
 - **2026-12-25** · `mods`/`ui` · fix: a mistake in a hand-written mod is said when Axiom opens; a long place name no longer cuts the right column; going back to someone goes where they are.
 - **2026-12-25** · `ui`/`site` · add: seven separate tutorials that follow the real application; everything on screen is translated in the ten languages.

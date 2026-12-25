@@ -40,8 +40,6 @@ myst_heading_anchors = 3  # links like page.md#a-title, as on GitHub
 
 templates_path = ["_templates"]
 exclude_patterns = ["_build", "locales", "Thumbs.db", ".DS_Store",
-    # Read on GitHub, not pages of the site.
-    "licensing_mods.md", "guides/mods.en.md",
     "**/*.fr.md", "*.fr.md",  # take the place of the English page: see _french_page
 ]
 

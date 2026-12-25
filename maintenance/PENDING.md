@@ -377,7 +377,6 @@ l'application est fermée avant ; la copie d'un exemple ne reprend pas ses donn�
 une table `custom` qui n'a pas de colonne `turn_id` ne suit pas le retour en arrière.
 Interfaces : un monde créé par les cinq questions avant cette correction appelle encore le joueur « Le joueur » (à renommer dans le studio).
 
-**Ménage à décider avec l'utilisateur** (2026-12-25) : fenêtres du bureau que rien n'ouvre (`widgets/dice_box.py`, `widgets/rules_inspector.py`) ;
-`docs/guides/mods.en.md`, copie de `mods.md` ; `docs/licensing_mods.md`, brouillon périmé ; `Task.md` et `Changelog.md` à la racine, arrêtés depuis longtemps ; beaucoup de clés de texte
-inutilisées dans `core/locales/`. La référence de l'API reste en anglais (textes tirés du code). La page d'accueil du site
-(`landing/index.html`) décrit encore l'ancien studio et marque « instable » des fonctions qui ne le sont plus.
+**Ménage restant** (2026-12-25) : beaucoup de clés de texte inutilisées dans `core/locales/`. La référence de l'API reste en anglais
+(textes tirés du code). La page d'accueil du site (`landing/index.html`) décrit encore l'ancien studio et marque « instable » des
+fonctions qui ne le sont plus. Organisation de la doc publiée (moteur / application / mods) : en discussion avec l'utilisateur.
