@@ -38,6 +38,8 @@ TEXTS: dict[str, str] = {
                       "this computer. Restart it, or choose a smaller model.",
     "ai_too_long": "The story no longer fits in what this model can read at once. Raise the context length in the "
                    "program that runs the AI (16384 is comfortable), or choose a model that can read more.",
+    "ai_local_memory": "This computer lacks the memory for this model to read a story of this length. Close other "
+                       "programs and restart the one that runs the AI, or choose a smaller model.",
     "ai_empty": "The AI answered nothing. Try again; if it happens often, choose another model in the settings.",
     "ai_refused": "The AI service refused the request.",
     "ai_retry_in": "The AI service is busy: trying again in {seconds} s",

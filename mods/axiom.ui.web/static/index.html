@@ -143,6 +143,14 @@
                   <option value="Multiplayer" data-tr="web_mode_multiplayer">Multiplayer (Hotseat)</option>
                 </select>
               </div>
+              <div class="form-group">
+                <label for="setup-challenge" data-tr="challenge">Risky actions</label>
+                <select id="setup-challenge" data-doc="setup.challenge">
+                  <option value="easy" data-tr="challenge_easy">Easy — they rarely fail</option>
+                  <option value="normal" data-tr="challenge_normal">Normal — one in four fails</option>
+                  <option value="hard" data-tr="challenge_hard">Hard — they often fail</option>
+                </select>
+              </div>
             </div>
             <h2 class="step-title" id="setup-story-title" data-tr="web_step_story">2. Your story</h2>
             <div id="setup-questions-container"></div>
@@ -805,6 +813,14 @@
             <div class="form-group">
               <label for="setting-language" data-tr="language">Language:</label>
               <select id="setting-language"></select>
+            </div>
+            <div class="form-group">
+              <label for="setting-challenge" data-tr="challenge">Risky actions</label>
+              <select id="setting-challenge" data-doc="setup.challenge">
+                <option value="easy" data-tr="challenge_easy">Easy — they rarely fail</option>
+                <option value="normal" data-tr="challenge_normal">Normal — one in four fails</option>
+                <option value="hard" data-tr="challenge_hard">Hard — they often fail</option>
+              </select>
             </div>
             <div class="form-group">
               <label for="setting-default-verbosity" data-tr="web_reply_length">Length of the replies</label>

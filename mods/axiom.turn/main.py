@@ -18,6 +18,7 @@ from typing import Any
 import weakref
 
 from axiom.kernel.context import ModContext
+from axiom.mini_dico import is_secret
 from axiom.turn_contract import TurnResult, TurnStepContext
 from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
 from mods.axiom.turn.prompt_sections import (
@@ -339,7 +340,7 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
         elapsed_minutes=ctx.elapsed_minutes,
         scene_pace=ctx.scene_pace,
         in_game_time=ctx.new_time,
-        lore_hits=ctx.lore_book_subset,
+        lore_hits=[e for e in ctx.lore_book_subset if not is_secret(e)],  # the player reads them
         image_path=getattr(ctx, "image_path", None),
         batch=ctx.write_batch,
         faulted_mods=faulted,

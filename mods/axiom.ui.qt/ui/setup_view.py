@@ -426,6 +426,12 @@ class SetupView(QWidget):
         self._difficulty_combo.addItem(tr("multiplayer"), "Multiplayer")
         self._difficulty_label = QLabel(tr("difficulty"))
         form.addRow(self._difficulty_label, self._difficulty_combo)
+        self._challenge_combo = doc(QComboBox(), "setup.challenge")
+        for level in ("easy", "normal", "hard"):
+            self._challenge_combo.addItem(tr(f"challenge_{level}"), level)
+        self._challenge_combo.setCurrentIndex(max(0, self._challenge_combo.findData(load_config().challenge)))
+        self._challenge_label = QLabel(tr("challenge"))
+        form.addRow(self._challenge_label, self._challenge_combo)
         
         layout.addLayout(form)
         layout.addSpacing(10)
@@ -472,6 +478,9 @@ class SetupView(QWidget):
         self._add_persona_btn.setText(tr("add_persona_btn"))
         self._save_name_label.setText(tr("save_name"))
         self._difficulty_label.setText(tr("difficulty"))
+        self._challenge_label.setText(tr("challenge"))
+        for i in range(self._challenge_combo.count()):
+            self._challenge_combo.setItemText(i, tr(f"challenge_{self._challenge_combo.itemData(i)}"))
         for i in range(self._difficulty_combo.count()):
             data = self._difficulty_combo.itemData(i)  # "Normal"/"Hardcore"/"Companion"
             if data:
@@ -829,6 +838,11 @@ class SetupView(QWidget):
                 answers[sid] = ", ".join(selected)
 
         diff = self._difficulty_combo.currentData()
+        from axiom.config import load_config, save_config
+        cfg = load_config()
+        if cfg.challenge != self._challenge_combo.currentData():
+            cfg.challenge = self._challenge_combo.currentData()
+            save_config(cfg)
 
         # §7.6 : nouvelle partie = save db séparée (définition copiée), l'univers
         # n'est plus touché. La Session joue sur le fichier de la save.

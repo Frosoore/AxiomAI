@@ -461,13 +461,12 @@ def _put_in_place(archive: Path, manifest: Any, dest_dir: Path | str | None, ena
     return target_dir
 
 
-def install_mod_from_file(path: Path | str, enable: bool = True) -> Any:
+def install_mod_from_file(path: Path | str, enable: bool = True, check: Any = None) -> Any:
     """Install a mod received as a file (.axmod, .zip) or a folder. Nothing of it is run.
-    Returns its manifest. Raises StoreError when it cannot work."""
+    ``check(folder)`` gives the errors of its content. Returns its manifest. Raises StoreError when it cannot work."""
     from axiom.kernel.archive import pack_mod
     from axiom.kernel.loader import get_official_mods_dir
     from axiom.kernel.tester import validate_mod_static
-    from axiom.mod_data import check_mod
 
     source = Path(path).expanduser()
     if not source.exists():
@@ -481,7 +480,7 @@ def install_mod_from_file(path: Path | str, enable: bool = True) -> Any:
         except Exception as err:
             raise StoreError(f"This file is not a mod: {err}") from err
         static = validate_mod_static(root)
-        errors = static.errors + (check_mod(root) if static.manifest else [])
+        errors = static.errors + (check(root) if check and static.manifest else [])
         if static.manifest is None or errors:
             raise StoreError("This mod cannot work:\n" + "\n".join(f"  - {e}" for e in errors))
         manifest = static.manifest

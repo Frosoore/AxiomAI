@@ -102,7 +102,7 @@ class OllamaClient(LLMBackend):
             window, own = min(window, _LOW_MEMORY_WINDOW), False
         messages, fits = local.fit(messages, window, budget)
         if not fits:
-            raise failures.failure("ai_too_long", f"{local.count_tokens(messages)} > {window} tokens")
+            raise failures.failure("ai_too_long" if window == self._window else "ai_local_memory", f"{local.count_tokens(messages)} > {window} tokens")
         # Stop words are for the story: they would cut a JSON answer.
         stops = list(dict.fromkeys([*(() if response_format == "json" else _NARRATIVE_STOPS), *(stop_sequences or [])]))
         options: dict[str, Any] = {

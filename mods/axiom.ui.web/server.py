@@ -1831,6 +1831,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             player_name = payload.get("player_name", "Alice")
             player_persona = payload.get("player_persona", "")
             difficulty = payload.get("difficulty", "Normal")
+            if payload.get("challenge") in ("easy", "normal", "hard"):
+                cfg = load_config()
+                if cfg.challenge != payload["challenge"]:
+                    cfg.challenge = payload["challenge"]
+                    save_config(cfg)
             answers = payload.get("setup_answers", {})
 
             if not uni_path:

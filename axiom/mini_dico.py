@@ -40,6 +40,11 @@ def known_in_play(db_path: str, save_id: str) -> list[dict]:
     ]
 
 
+def is_secret(entry: dict) -> bool:
+    """A lore entry that the author keeps from the player until the story tells it."""
+    return str(entry.get("category") or "").strip().lower() == "secret"
+
+
 def answer_lore_question(
     llm: LLMBackend,
     vector_memory,
@@ -67,7 +72,7 @@ def answer_lore_question(
     messages = build_mini_dico_prompt(
         question,
         lore_chunks,
-        lore_book=(lore_book or []) + (known_in_play(db_path, save_id) if db_path else []),
+        lore_book=[e for e in lore_book or [] if not is_secret(e)] + (known_in_play(db_path, save_id) if db_path else []),
         global_lore=global_lore,
     )
 

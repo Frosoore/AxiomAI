@@ -69,10 +69,11 @@ def is_about_one_character(ctx: Any) -> bool:
 
 #: How uncertain actions end, and how often. Left to itself, a narrator lets everything succeed.
 _FATES = (
-    (25, "it FAILS, in a way that costs something or changes the situation (never just \"nothing happens\")"),
-    (35, "it succeeds only in PART, or at a price: a wound, a loss, noise, a witness, a debt, a worse position"),
-    (40, "it SUCCEEDS"),
+    "it FAILS, in a way that costs something or changes the situation (never just \"nothing happens\")",
+    "it succeeds only in PART, or at a price: a wound, a loss, noise, a witness, a debt, a worse position",
+    "it SUCCEEDS",
 )
+_CHANCES = {"easy": (10, 25, 65), "normal": (25, 35, 40), "hard": (40, 35, 25)}  # `challenge` of the settings
 
 
 def fate_of(ctx: Any) -> str:
@@ -81,7 +82,9 @@ def fate_of(ctx: Any) -> str:
     if ctx.mode != "Companion" and is_about_one_character(ctx):
         return ""
     drawn = random.Random(f"{ctx.save_id}:{ctx.turn_id}:{ctx.combined_intents_text}").randrange(100)
-    for chance, fate in _FATES:
+    from axiom.config import load_config
+    chances = _CHANCES.get(getattr(load_config(), "challenge", ""), _CHANCES["normal"])
+    for chance, fate in zip(chances, _FATES):
         if drawn < chance:
             return fate
         drawn -= chance

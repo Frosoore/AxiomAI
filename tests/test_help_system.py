@@ -276,6 +276,6 @@ class TestSetupViewRetranslation:
         monkeypatch.setattr(locz, "_current_language", lambda: "fr")
         view.retranslate_ui()
         assert view._save_name_label.text() == "Nom du personnage :"
-        assert view._difficulty_label.text() == "Difficulté :"
+        assert view._difficulty_label.text() == "Mode :"
         assert view._difficulty_combo.itemText(0) == "Normal"  # fr value
         assert "personnage" in view._select_persona_label.text().lower()

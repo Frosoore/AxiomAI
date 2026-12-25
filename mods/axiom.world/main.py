@@ -167,6 +167,8 @@ def _validate_change(
     # `"value"`, treat it as a `stat_set` so non-numeric stats like Location work (H3).
     use_value = value is not None and (delta is None or (delta == 0 and str(value) != ""))
 
+    if use_value and not str(value).strip() and str(stat_key).lower() == "location":
+        return False, f"{entity_id}.Location names no place."
     if not use_value and delta is not None:
         if current_val is None:
             return False, f"Cannot apply numeric delta to non-numeric stat {entity_id}.{stat_key}."

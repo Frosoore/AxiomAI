@@ -191,6 +191,8 @@ class AppConfig:
     # Global default for narrator length. Factory value matches
     # axiom.prompts.DEFAULT_VERBOSITY_LEVEL; users override in Settings.
     default_verbosity: str = "balanced"
+    # How often risky actions fail: "easy", "normal" or "hard".
+    challenge: str = "normal"
     llm_requests_per_minute: int = 0
     gemini_fallback_model: str = ""
     trim_sentences: bool = True

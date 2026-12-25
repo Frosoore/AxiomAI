@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from axiom.logger import logger
+from axiom.universe_format import STAT_DYNAMICS_KEYS
 
 DATA_FOLDERS_SLOT = "axiom.kernel:data_folders"
 ID_PREFIX = "mod:"
@@ -109,7 +110,8 @@ def _check_files(folder: Path) -> None:
 #: Keys that Axiom reads in each file: a misspelt one would be ignored in silence.
 _KEYS = {
     "stats/definitions.toml": {
-        "definitions": {"stat_id", "name", "description", "value_type", "parameters", "applies_to", "temporary"},
+        "definitions": {"stat_id", "name", "description", "value_type", "parameters", "applies_to", "temporary",
+                        "dynamics", *STAT_DYNAMICS_KEYS},
     },
     "locations/map.toml": {
         "locations": {"location_id", "name", "scale", "parent_id", "description", "x", "y"},

@@ -482,6 +482,7 @@ async function loadConfig() {
     const univModel = document.getElementById('setting-universal-model');
     if (univModel) univModel.value = STATE.config.universal_model || '';
     document.getElementById('setting-default-verbosity').value = STATE.config.default_verbosity || 'balanced';
+    document.getElementById('setting-challenge').value = STATE.config.challenge || 'normal';
     document.getElementById('setting-fallback-model').value = STATE.config.gemini_fallback_model || '';
     document.getElementById('setting-requests-limit').value = STATE.config.llm_requests_per_minute || 0;
     document.getElementById('setting-extraction-model').value = STATE.config.extraction_model || '';
@@ -565,6 +566,7 @@ async function saveConfig() {
   STATE.config.gemini_fallback_model = document.getElementById('setting-fallback-model').value;
   STATE.config.llm_requests_per_minute = parseInt(document.getElementById('setting-requests-limit').value) || 0;
   STATE.config.default_verbosity = document.getElementById('setting-default-verbosity').value || 'talkative';
+  STATE.config.challenge = document.getElementById('setting-challenge').value || 'normal';
 
   STATE.config.extraction_model = document.getElementById('setting-extraction-model').value;
   STATE.config.time_model = document.getElementById('setting-time-model').value;
@@ -911,6 +913,7 @@ function optionsText(value) {
 }
 
 async function loadSetupView(universePath, tab = 'story') {
+  document.getElementById('setup-challenge').value = (STATE.config || {}).challenge || 'normal';
   STATE.selectedUniversePath = universePath;
   STATE.setupSelectedSaveId = null;
   const uni = STATE.universes.find(u => u.path === universePath);
@@ -4381,6 +4384,7 @@ function setupUIEventListeners() {
           player_name: playerName,
           player_persona: playerPersona,
           difficulty: difficulty,
+          challenge: document.getElementById('setup-challenge').value,
           setup_answers: answers
         })
       });

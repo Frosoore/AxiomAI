@@ -148,7 +148,7 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         history=list(step_context.history or []),
         universe_system_prompt=step_context.system_prompt or "",
         mode=step_context.mode,
-        combined_intents_text=step_context.input,
+        combined_intents_text=" ".join(intents.values()) or step_context.input,
         db_path=step_context.db_path,
         temperature=step_context.temperature,
         top_p=step_context.top_p,

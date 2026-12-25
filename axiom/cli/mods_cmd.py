@@ -679,10 +679,11 @@ def run_mods_search(args: argparse.Namespace) -> int:
 def run_mods_install(args: argparse.Namespace) -> int:
     """Handler for `axiom mods install <mod_id>` command."""
     from axiom.kernel.store import ModIntegrityError, StoreError, install_mod_from_file, install_mod_from_store
+    from axiom.mod_data import check_mod
 
     if Path(args.mod_id).expanduser().exists() or args.mod_id.lower().endswith((".axmod", ".zip")):
         try:
-            manifest = install_mod_from_file(args.mod_id)
+            manifest = install_mod_from_file(args.mod_id, check=check_mod)
         except StoreError as err:
             print(err, file=sys.stderr)
             return 1

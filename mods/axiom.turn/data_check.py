@@ -9,6 +9,9 @@ screen, with the state of the game, and corrects the block before anything is re
 from __future__ import annotations
 
 import json
+import queue
+import threading
+import time
 from typing import Any
 
 from axiom.backends.base import GenerationCancelled, LLMMessage
@@ -17,12 +20,16 @@ from axiom.textfmt import fmt_num
 
 _MAX_NAMES = 40
 _MAX_TOKENS = 1600
+_PATIENCE = 25  # seconds: the player has read the story and waits
 
 _RULES = """\
 You keep the records of a role-playing game. You get the state of the game BEFORE this turn, the player's action, \
 the story that was told, and the records its narrator proposes (often incomplete or wrong). Read the story line by \
 line and give the right records: what is TRUE at its last line and was not before.
 
+- The action is only what the player WANTS. Only the story says what happens: "I sell my rope" answered by "I could \
+give you four coins for it", with nobody taking the rope nor paying yet, is an offer: no money, no object, even if the narrator's \
+records count it. The same for a price asked, a deal discussed, a hand held out.
 - Objects: one entry for each object that someone really takes, buys, receives, gives, puts down, hides, throws away, \
 uses up, breaks or loses in this story. What a character only sees, shows, offers, pushes towards the player, mentions \
 or does at a distance is not an entry, nor is scenery, nor what the player already carries and only looks at or uses. \
@@ -34,7 +41,7 @@ Bought and eaten in the same story: no object, only the money.
 dest_holder_id the exact ID of the place, container_name for the hiding place). Given to somebody: "move" to that \
 entity. Thrown where nobody can get it back, eaten, burnt, used up: "remove".
 - Money: an amount that really changed hands, once, as told; if the story gives no amount, a modest price for \
-such a thing next to what the player owns. A price only asked, or an offer, is nothing. A purse of coins received is money, not an object.
+such a thing next to what the player owns. A purse of coins received is money, not an object.
 - Place: compare the place where the player stands at the LAST line with their Location. Different: one state_change \
 of Location with "value" the exact ID (the closest known place, or the wider place it is in; invent an ID only if \
 none fits). The same: no entry.
@@ -50,8 +57,9 @@ of stats, exact IDs. What the narrator proposes and the story confirms stays as 
 _REQUEST = (
     "[DATA BLOCK] The story above is final. {draft}\n"
     'First fill in "seen", from the story alone: "place", the exact ID of where the player stands at the last line '
-    '(now recorded: {place}); "objects", who took, gave, left or used up what; "money", paid or received; "body", who '
-    "was hurt or healed (empty when nothing). Then the records of EVERYTHING said there: an entry in inventory_changes "
+    '(now recorded: {place}); "objects", who took, gave, left or used up what; "money", paid or received, as done in the story and not only offered; "body", who '
+    'was hurt or healed (empty when nothing); "changed", the ones of "objects", "money", "body" that this story really '
+    "changed: not what is offered, asked, refused, remembered or shown. Then the records of EVERYTHING said there: an entry in inventory_changes "
     "for each object, one in state_changes for the money, the place, the body. Give ONLY this JSON object: {shape}"
 )
 
@@ -124,7 +132,7 @@ def build_check_prompt(ctx: Any, draft: dict[str, Any] | None) -> list[LLMMessag
         f"Its narrator proposes: {json.dumps({k: draft[k] for k in ctx.checked_fields if k in draft}, ensure_ascii=False)}"
         if draft is not None else "Its narrator gave no records."
     )
-    seen = '"seen": {"place": "...", "objects": "...", "money": "...", "body": "..."}'
+    seen = '"seen": {"place": "...", "objects": "...", "money": "...", "body": "...", "changed": []}'
     names = ctx.checked_fields if draft is not None else ["every field of the block described above"]
     shape = f"{{{seen}, {', '.join(names)}}}, each field as described in your instructions"
     return [
@@ -135,19 +143,44 @@ def build_check_prompt(ctx: Any, draft: dict[str, Any] | None) -> list[LLMMessag
     ]
 
 
+def _in_time(llm: Any, messages: list[LLMMessage]) -> Any:
+    """The answer, or an error when it is late or the player gives up: the story is already
+    told, neither may lose it."""
+    done: queue.SimpleQueue = queue.SimpleQueue()
+
+    def ask() -> None:
+        try:
+            done.put((llm.complete(messages, temperature=0.1, response_format="json", max_tokens=_MAX_TOKENS), None))
+        except BaseException as err:
+            done.put((None, err))
+
+    threading.Thread(target=ask, daemon=True, name="axiom-records").start()
+    until = time.monotonic() + _PATIENCE
+    while True:
+        try:
+            answer, err = done.get(timeout=0.1)
+        except queue.Empty:
+            cancel = getattr(llm, "cancel_event", None)
+            if cancel is not None and cancel.is_set():
+                raise TimeoutError("the player stopped the turn") from None
+            if time.monotonic() > until:
+                raise TimeoutError(f"no answer after {_PATIENCE} s") from None
+            continue
+        if err is not None:
+            raise err
+        return answer
+
+
 def check_data_block(llm: Any, ctx: Any, draft: dict[str, Any] | None) -> dict[str, Any]:
     """The records of the turn: ``draft`` corrected, or as it is when the request fails."""
     try:
-        answer = llm.complete(
-            build_check_prompt(ctx, draft), temperature=0.1, response_format="json", max_tokens=_MAX_TOKENS
-        )
-    except GenerationCancelled:
-        raise
-    except Exception as err:
+        found = _in_time(llm, build_check_prompt(ctx, draft)).tool_call
+    except (Exception, GenerationCancelled) as err:
         logger.warning("[axiom.turn] The records of the turn could not be read again: %s", err)
-        return draft or {}
-    found = answer.tool_call
+        found = None
     if not isinstance(found, dict):
+        if draft is None:  # nothing at all is known of this turn: asked with the next one
+            ctx.queue_data_error("it was missing: say now what your previous answer changed, objects, money, place, wounds")
         logger.info("[axiom.turn] The records of the turn were read again: no answer")
         return draft or {}
     seen = found.pop("seen", None)
@@ -155,9 +188,10 @@ def check_data_block(llm: Any, ctx: Any, draft: dict[str, Any] | None) -> dict[s
     _settle_place(ctx, found, str(seen.get("place") or ""))
     if draft is None:
         return found
+    changed = seen.get("changed")
     for field, told in (("inventory_changes", ("objects",)), ("state_changes", ("money", "body"))):
         # Small models say it, then forget to write it down.
-        if field in found and not found[field] and draft.get(field) and any(seen.get(t) for t in told):
+        if field in found and not found[field] and draft.get(field) and isinstance(changed, list) and {*told} & {*map(str, changed)}:
             del found[field]
     kept = {
         k: v for k, v in found.items()

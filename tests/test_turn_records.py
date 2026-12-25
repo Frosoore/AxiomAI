@@ -201,3 +201,89 @@ def test_the_narrator_reads_what_the_player_carries_next_to_the_action(game):
 def test_an_empty_answer_is_asked_once_more(game):
     narrator = Narrator(["", f"She smiles.\n~~~json\n{EMPTY}\n~~~"])
     assert _play(game, narrator).take_turn("Hello").narrative_text == "She smiles."
+
+
+def test_the_chosen_difficulty_changes_how_often_actions_fail(monkeypatch):
+    from types import SimpleNamespace
+
+    from mods.axiom.turn.arbitrator import fate_of
+
+    names = {n: "npc" for n in "abc"}
+    failed = {}
+    for level in ("easy", "normal", "hard"):
+        monkeypatch.setattr("axiom.config.load_config", lambda level=level: SimpleNamespace(challenge=level))
+        failed[level] = sum("FAILS" in fate_of(SimpleNamespace(
+            mode="Normal", id_to_type=names, player_entity_id="p", universe_system_prompt="", global_lore="",
+            save_id="s", turn_id=turn, combined_intents_text="I steal it")) for turn in range(400))
+    assert failed["easy"] < 70 < failed["normal"] < 130 < failed["hard"]
+
+
+@pytest.mark.parametrize("owned, said", [
+    ("brass_key", "iron_key"), ("bague_en_argent", "bague_en_or"), ("potion_de_soin", "potion_de_poison"),
+    ("spell_book", "account_book")])
+def test_an_object_of_the_same_kind_is_not_the_same_object(game, owned, said):
+    from mods.axiom.inventory.main import InventoryService
+
+    InventoryService.add(*game, owned, holder_id="player")
+    _turn(game, {"inventory_changes": [{"entity_id": "player", "item_id": said, "action": "remove"}]})
+    assert _things(game) == [(owned, 1, "entity", "player")]
+
+
+@pytest.mark.parametrize("then, left", [
+    ({"action": "move", "dest_holder_kind": "entity", "dest_holder_id": "maela"}, [("iron_key", 1, "entity", "maela")]),
+    ({"action": "remove"}, []),
+])
+def test_an_object_received_then_passed_on_in_one_turn(game, then, left):
+    from mods.axiom.inventory.main import InventoryService
+
+    InventoryService.add(*game, "key", holder_id="player")
+    _turn(game, {"inventory_changes": [{"entity_id": "player", "item_id": "iron_key", "action": "add"},
+                                       {"entity_id": "player", "item_id": "iron_key", **then}]})
+    assert _things(game) == [*left, ("key", 1, "entity", "player")]
+
+
+def test_a_share_between_two_people_gives_to_both(game):
+    from mods.axiom.inventory.main import InventoryService
+
+    with closing(sqlite3.connect(game[0])) as conn, conn:
+        conn.execute("INSERT INTO Entities (entity_id, entity_type, name) VALUES ('bran', 'npc', 'Bran')")
+    InventoryService.add(*game, "potion", 6, holder_id="player")
+    move = {"entity_id": "player", "item_id": "potion", "action": "move", "dest_holder_kind": "entity"}
+    _turn(game, {"inventory_changes": [
+        {**move, "quantity": 2, "dest_holder_id": "maela"}, {**move, "quantity": 3, "dest_holder_id": "bran"},
+        {**move, "quantity": 2, "dest_holder_id": "maela"},  # said twice
+        {"entity_id": "player", "item_id": "potion", "action": "remove", "quantity": 5}]})  # the same five
+    assert _things(game) == [("potion", 1, "entity", "player"), ("potion", 2, "entity", "maela"), ("potion", 3, "entity", "bran")]
+
+
+def test_the_story_is_kept_when_the_reading_is_late_or_stopped(game, online, monkeypatch):
+    import time
+
+    monkeypatch.setattr(data_check, "_PATIENCE", 0.2)
+    slow = Narrator(["She hands it over, without a word of records."], EMPTY)
+    tell = slow.complete
+    monkeypatch.setattr(slow, "complete", lambda messages, **k: (
+        time.sleep(2) if messages[-1]["content"].startswith("[DATA BLOCK]") else tell(messages, **k)))
+    session = _play(game, slow)
+    started = time.monotonic()
+    assert session.take_turn("I buy a rope").narrative_text.startswith("She hands") and time.monotonic() - started < 1.8
+    with closing(sqlite3.connect(game[0])) as conn:
+        hints = [r[0] for r in conn.execute("SELECT payload FROM Event_Log WHERE event_type = 'correction_hint'")]
+    assert len(hints) == 1 and "it was missing" in hints[0]  # given with the next turn
+
+
+def test_an_empty_place_does_not_erase_the_place(game):
+    _turn(game, {"state_changes": [{"entity_id": "player", "stat_key": "Location", "value": ""}]})
+    assert not EventSourcer(game[0]).read_all_stats(game[1]).get("player", {}).get("Location") == ""
+    with closing(sqlite3.connect(game[0])) as conn:
+        assert not conn.execute("SELECT 1 FROM Event_Log WHERE event_type = 'stat_set'").fetchall()
+
+
+def test_a_secret_of_the_author_is_not_shown(monkeypatch):
+    from axiom import mini_dico
+
+    seen = {}
+    monkeypatch.setattr(mini_dico, "build_mini_dico_prompt", lambda *_a, **k: seen.update(k) or [{"role": "user", "content": "?"}])
+    mini_dico.answer_lore_question(Narrator(["It is not known."]), None, "the drawer?", "s", lore_book=[
+        {"category": "Secret", "name": "a", "content": "ring"}, {"category": "Places", "name": "b", "content": "inn"}])
+    assert [e["name"] for e in seen["lore_book"]] == ["b"]

@@ -126,14 +126,30 @@ def _names_an_owned_object(
         return None
 
     def words(name: str) -> tuple[set[str], str]:
-        parts = [w for w in name.split("_") if not w.isdigit()]
+        parts = name.split("_")
+        parts = [w for i, w in enumerate(parts) if not w.isdigit() and not (i and parts[i - 1].isdigit())]  # "20 brasses"
         small = next((i for i, w in enumerate(parts) if i and w in _LINK_WORDS), len(parts))
         return {w for w in parts if w not in _LINK_WORDS}, parts[small - 1] if parts else ""  # its main word
+
+    def agree(one: set[str], other: set[str]) -> bool:
+        """No detail against another: an iron key is not the brass key."""
+        few, many = sorted((one, other), key=len)
+        return all(any(a[:4] == b[:4] for b in many) for a in few)
 
     said, head = words(item_id)
     owned = {r[0] for r in conn.execute("SELECT DISTINCT item_id FROM Item_Instances WHERE save_id = ?;", (save_id,))
              if find_in_holder(conn, save_id, r[0], holder_kind, holder_id)}
-    same = [o for o in owned if said and (head in words(o)[0] or words(o)[1] in said)]
+    same = []
+    for one in owned:
+        its, main = words(one)
+        if head in its:
+            shared = head
+        elif main in said:
+            shared = main
+        else:
+            continue
+        if agree(said - {shared}, its - {shared}):
+            same.append(one)
     return same[0] if len(same) == 1 else None
 
 
@@ -240,9 +256,11 @@ def validate_inventory_change(
     change: dict[str, Any],
     default_entity_id: str = "player",
     placed: set[tuple[str, str]] | None = None,
+    received: set[str] | None = None,
 ) -> tuple[bool, str]:
     """Validates an inventory mutation and normalizes holders/containers. ``placed``: the
-    (item, place) that earlier changes of the same turn leave somewhere."""
+    (item, place) that earlier changes of the same turn leave somewhere. ``received``: the
+    items that the same turn adds, which are no other name of what is already owned."""
     item_id = change.get("item_id")
     action = change.get("action")
     if not item_id or action not in ("add", "remove", "move"):
@@ -281,7 +299,7 @@ def validate_inventory_change(
             on_owner = wanted and find_in_holder(conn, save_id, wanted, "entity", owner)
             if (on_owner or not in_place) and _holder_exists(conn, "entity", owner, save_id=save_id):
                 holder_kind, holder_id = "entity", owner
-    if action in ("move", "remove") and not change.get("instance_id"):
+    if action in ("move", "remove") and not change.get("instance_id") and item_id not in (received or ()):
         with get_connection(db_path) as conn:
             known = _names_an_owned_object(conn, save_id, item_id, holder_kind, holder_id)
         if known:
@@ -469,6 +487,34 @@ def validate_inventory_change(
     return True, ""
 
 
+def _how_many(db_path: str, save_id: str, change: dict[str, Any]) -> int:
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT quantity FROM Item_Instances WHERE save_id = ? AND instance_id = ?;",
+                           (save_id, str(change.get("instance_id")))).fetchone()
+    return int(row[0] or 0) if row else 0
+
+
+def _pass_on(change: dict[str, Any], accepted: list[tuple[dict[str, Any], dict[str, Any]]]) -> bool:
+    """An object that this very turn gave to the holder goes on to somebody else, or is gone:
+    corrects the "add" already accepted. False when there is none."""
+    for pair in accepted:
+        added, public = pair
+        if added["action"] != "add" or added["item_id"] != change["item_id"] or added["holder_id"] != change.get("holder_id"):
+            continue
+        if int(added.get("quantity", 1)) != int(change.get("quantity", 1)) or "_pending_container" in change:
+            return False
+        if change["action"] == "remove":
+            added["quantity"] = 0
+            return True
+        if not change.get("dest_holder_id"):
+            return False
+        to = {"holder_kind": change["dest_holder_kind"], "holder_id": change["dest_holder_id"]}
+        for entry in (added, public):
+            entry.update(to, entity_id=change["dest_holder_id"])
+        return True
+    return False
+
+
 def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     """Slot handler for axiom.turn:output_fields 'inventory_changes'."""
     if not isinstance(raw_changes, list):
@@ -483,7 +529,10 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     valid_changes: list[tuple[dict[str, Any], dict[str, Any]]] = []
     placed: set[tuple[str, str]] = set()
     arrived: set[tuple[str, str]] = set()
-    left: set[tuple[str, str]] = set()
+    left: dict[tuple[str, str], dict[str, int]] = {}  # (item, from) -> how many went to whom
+    received = {
+        _slug_item_id(str(c.get("item_id") or "")) for c in raw_changes if isinstance(c, dict) and c.get("action") == "add"
+    }
     # An object that the same answer also takes away or moves needs no guess; nor one already guessed.
     settled = {
         _slug_item_id(str(c.get("item_id") or "")) for c in raw_changes
@@ -497,13 +546,19 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
         if not isinstance(raw_change, dict):
             continue
         change = {k: v for k, v in raw_change.items() if not str(k).startswith("_")}  # "_": ours only
-        valid, reason = validate_inventory_change(db_path, save_id, change, default_player, placed)
+        valid, reason = validate_inventory_change(db_path, save_id, change, default_player, placed, received)
+        if not valid and change.get("item_id") in received and _pass_on(change, valid_changes):
+            continue  # received and given away in the same turn
         if valid:
             # "Moved from A to B" with "removed from A" or "added to B": said twice, one object.
-            if change["action"] != "add" and (change["item_id"], str(change["holder_id"])) in left:
+            gone = left.setdefault((change["item_id"], str(change["holder_id"])), {})
+            if change["action"] == "remove" and gone and int(change.get("quantity", 1)) in (*gone.values(), sum(gone.values())):
                 continue
             if change["action"] == "move":
-                left.add((change["item_id"], str(change["holder_id"])))
+                to, many = str(change["dest_holder_id"]), int(change.get("quantity", 1))
+                if gone and (gone.get(to) == many or sum(gone.values()) + many > _how_many(db_path, save_id, change)):
+                    continue
+                gone[to] = gone.get(to, 0) + many
                 arrived.add((change["item_id"], str(change["dest_holder_id"])))
             elif change["action"] == "add" and (change["item_id"], str(change["holder_id"])) in arrived:
                 continue
@@ -521,6 +576,10 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
             if not (change.get("action") == "remove" and "has 0," in reason):  # a prop never recorded
                 rejections.append(msg)
             logger.debug("[axiom.inventory] Change rejected: %s (%s)", change, reason)
+
+    for added, public in [pair for pair in valid_changes if pair[0].get("quantity") == 0]:
+        valid_changes.remove((added, public))
+        ctx.inventory_changes.remove(public)
 
     batch = getattr(ctx, "write_batch", None)
     if valid_changes and batch is not None and hasattr(batch, "stage_op"):

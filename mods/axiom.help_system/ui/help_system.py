@@ -70,6 +70,7 @@ PAGES: dict[str, tuple[str, ...]] = {
         "add_persona",
         "player_name",
         "difficulty",
+        "challenge",
         "tab_story",
         "launch",
         "back",
