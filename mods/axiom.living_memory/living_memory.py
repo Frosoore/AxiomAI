@@ -22,7 +22,7 @@ try:
     from .missions import get_belief_missions, get_universe_mission
     from .mental_models import stale_subjects, upsert_mental_model
     from .reflect import affected_subjects, reflect
-    from .story import get_story, put_story, tell_story
+    from .story import forget_story_since, get_story, put_story, tell_story
 except (ImportError, ValueError):
     from mods.axiom.living_memory.consolidate import consolidate
     from mods.axiom.living_memory.factextract import extract_facts
@@ -31,7 +31,7 @@ except (ImportError, ValueError):
     from mods.axiom.living_memory.missions import get_belief_missions, get_universe_mission
     from mods.axiom.living_memory.mental_models import stale_subjects, upsert_mental_model
     from mods.axiom.living_memory.reflect import affected_subjects, reflect
-    from mods.axiom.living_memory.story import get_story, put_story, tell_story
+    from mods.axiom.living_memory.story import forget_story_since, get_story, put_story, tell_story
 
 # Cap on how many subjects get a (costly LLM) mental-model refresh in one pass.
 _MAX_MODEL_REFRESH = 3
@@ -241,7 +241,7 @@ def distil_turns_to_memory(
             story = tell_story(
                 llm, story, part, player=player, language=language, rewritten=frozenset(t for t, _ in part if t <= told)
             )
-            if story and _epoch_guarded(
+            if _epoch_guarded(
                 save_id, epoch, epoch_checker,
                 lambda: put_story(db_path, save_id, max(told, part[-1][0]), story),
             ) is _STALE:
@@ -250,6 +250,7 @@ def distil_turns_to_memory(
         except Exception:
             if raise_on_error:
                 raise
+            totals["unread"] = [t for t, _ in batch if t >= part[0][0]]
             logger.warning("Living memory: turns %s not read, tried again later.", [t for t, _ in part], exc_info=True)
             break  # the story keeps its place: the next pass starts here
 
@@ -437,18 +438,14 @@ def _catch_up(cfg: Any) -> int:
     return max(24, 2 * int(getattr(cfg, "memory_fact_interval", 0) or 0))
 
 
-def recent_narratives_since(
+def turns_told(
     db_path: str,
     save_id: str,
     *,
     after_turn_id: int,
     up_to_turn_id: int | None = None,
-) -> list[tuple[int, str]]:
-    """Load what the player did and what was told for turns ``after_turn_id < t <= up_to``.
-
-    Returns list of ``(turn_id, plain_text)`` oldest-first. Used for catch-up
-    extraction when the buffer is empty (e.g. after playing on web).
-    """
+) -> list[tuple[int, list[str], str]]:
+    """``(turn, what each player wrote, what was told)`` for turns ``after_turn_id < t <= up_to``, oldest first."""
     import json
 
     from axiom.schema import get_connection
@@ -463,7 +460,7 @@ def recent_narratives_since(
         params.append(int(up_to_turn_id))
     sql += " ORDER BY turn_id ASC"
 
-    out: list[tuple[int, str]] = []
+    out: list[tuple[int, list[str], str]] = []
     with get_connection(db_path) as conn:
         rows = conn.execute(sql, params).fetchall()
         actions: dict[int, list[str]] = {}
@@ -473,7 +470,7 @@ def recent_narratives_since(
             except (AttributeError, TypeError, ValueError):
                 continue
             if said:
-                actions.setdefault(int(row["turn_id"]), []).append(f"[The player] {said}")
+                actions.setdefault(int(row["turn_id"]), []).append(said)
     for row in rows:
         payload = row["payload"]
         text = ""
@@ -494,8 +491,22 @@ def recent_narratives_since(
             text = str(payload or "")
         text = text.strip()
         if text:
-            out.append((int(row["turn_id"]), "\n".join([*actions.get(int(row["turn_id"]), []), text])))
+            out.append((int(row["turn_id"]), actions.get(int(row["turn_id"]), []), text))
     return out
+
+
+
+def recent_narratives_since(
+    db_path: str,
+    save_id: str,
+    *,
+    after_turn_id: int,
+    up_to_turn_id: int | None = None,
+) -> list[tuple[int, str]]:
+    """``(turn_id, plain_text)``, oldest first: what the player did, then what was told. Used for catch-up
+    extraction when the buffer is empty (e.g. after playing on web)."""
+    return [(turn, "\n".join([*(f"[The player] {x}" for x in said), told]))
+            for turn, said, told in turns_told(db_path, save_id, after_turn_id=after_turn_id, up_to_turn_id=up_to_turn_id)]
 
 
 def last_fact_turn(db_path: str, save_id: str) -> int:
@@ -579,6 +590,7 @@ class LivingMemoryAccumulator:
         # Turns whose text changed, to read again at the next pass (lost when the game closes:
         # their old facts are already gone).
         self._edited: dict[str, set[int]] = {}
+        self._taken: dict[str, set[int]] = {}  # those being read
         self._mod_ctx: Any | None = None
 
     def set_context(self, ctx: Any) -> None:
@@ -601,6 +613,7 @@ class LivingMemoryAccumulator:
             if self._pending.get(save_id):
                 self._pending[save_id] = []  # may hold the old text; the journal has the new one
         forget_turn(db_path, save_id, turn_id)
+        forget_story_since(db_path, save_id, turn_id)
 
     def _take_edited(self, db_path: str, save_id: str, up_to: int, new: list[tuple[int, str]]) -> list[tuple[int, str]]:
         """``new`` turns plus some edited ones, oldest first."""
@@ -610,9 +623,16 @@ class LivingMemoryAccumulator:
             edited -= known
             taken = sorted(t for t in edited if t <= up_to)[:_MAX_REREAD]
             edited -= set(taken)
+            self._taken[save_id] = set(taken)
         again = [p for t in taken for p in recent_narratives_since(
             db_path, save_id, after_turn_id=t - 1, up_to_turn_id=t)]
         return sorted([*again, *new])
+
+    def _give_back(self, save_id: str, unread: Any = None) -> None:
+        """Edited turns that could not be read (no network...) wait for the next pass; None: all those taken."""
+        with self._lock:
+            taken = self._taken.pop(save_id, set())
+            self._edited.setdefault(save_id, set()).update(taken if unread is None else taken & set(unread))
 
     def _drop_edited_meanwhile(self, db_path: str, save_id: str, read: list[tuple[int, str]]) -> None:
         """A turn edited while its old text was being read: those facts go too."""
@@ -731,7 +751,7 @@ class LivingMemoryAccumulator:
                 turn_pairs: list[tuple[int, str]] = []
                 if force_catchup:
                     try:
-                        after = get_story(db_path, save_id)[0]
+                        after = get_story(db_path, save_id)[0] or -1  # with the opening of the game
                         pairs = recent_narratives_since(
                             db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
                         )
@@ -758,6 +778,7 @@ class LivingMemoryAccumulator:
                     epoch_checker=epoch_checker,
                 )
                 self._drop_edited_meanwhile(db_path, save_id, turn_pairs)
+                self._give_back(save_id, result.pop("unread", []))
                 from axiom.logger import logger
                 logger.info(
                     "Living-memory job done for save %s: facts=%s beliefs=%s models=%s",
@@ -770,6 +791,7 @@ class LivingMemoryAccumulator:
             except Exception:
                 from axiom.logger import logger
                 logger.exception("Background living-memory job failed for save %s", save_id)
+                self._give_back(save_id)
                 return {"status": "error", "facts_stored": 0}
             finally:
                 with self._lock:
@@ -855,7 +877,7 @@ class LivingMemoryAccumulator:
         try:
             turn_pairs: list[tuple[int, str]] = []
             if force_catchup:
-                after = get_story(db_path, save_id)[0]
+                after = get_story(db_path, save_id)[0] or -1  # with the opening of the game
                 turn_pairs = recent_narratives_since(
                     db_path, save_id, after_turn_id=after, up_to_turn_id=turn_id
                 )
@@ -876,6 +898,7 @@ class LivingMemoryAccumulator:
                     epoch=captured_epoch,
                 )
                 self._drop_edited_meanwhile(db_path, save_id, turn_pairs)
+                self._give_back(save_id, result.pop("unread", []))
             elif force_catchup and memory_beliefs_active(cfg):
                 existing_beliefs = get_observations(db_path, save_id, max_turn_id=turn_id)
                 if existing_beliefs:

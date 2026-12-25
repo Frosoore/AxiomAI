@@ -528,6 +528,7 @@ def uninstall_mod(mod_id: str) -> Path:
         n += 1
         aside = path.with_name(f".{path.name}.removed{n}")
     path.rename(aside)
+    _set_aside_other_copies(mod_id, root, path)  # or the folder would come back in place of the archive
     cfg = load_config()
     set_mod_enabled(cfg, mod_id, False)
     save_config(cfg)

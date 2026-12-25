@@ -365,3 +365,38 @@ def test_web_api_store_endpoints(tmp_path: Path) -> None:
     assert len(sent_data) == 1
     code3, _ = sent_data[0]
     assert code3 == 403
+
+
+def test_a_mod_that_exits_does_not_prevent_the_start(tmp_path, monkeypatch) -> None:
+    from axiom.kernel import loader
+
+    folder = tmp_path / "me.exits"
+    folder.mkdir()
+    (folder / "main.py").write_text("raise SystemExit(3)", encoding="utf-8")
+    manifest = type("M", (), {"id": "me.exits"})()
+    with pytest.raises(loader.ModLoadError):
+        loader._resolve_storage_handler(manifest, folder, "main:create")
+
+
+def test_the_tests_of_a_mod_need_pytest_but_the_mod_is_not_refused(tmp_path, monkeypatch) -> None:
+    from axiom.kernel import tester
+
+    real = tester.importlib.util.find_spec
+    monkeypatch.setattr(tester.importlib.util, "find_spec", lambda name, *a: None if name == "pytest" else real(name, *a))
+    from axiom.kernel.loader import get_official_mods_dir
+    result = tester.test_mod(get_official_mods_dir() / "community.market")
+    assert result.passed and "NOT run" in result.pytest_output
+
+
+def test_remove_takes_every_copy_away(tmp_path) -> None:
+    from axiom.kernel.archive import pack_mod
+    from axiom.kernel.loader import discover_mods, get_user_mods_dir
+    from axiom.kernel.scaffold import scaffold_mod
+    from axiom.kernel.store import uninstall_mod
+
+    root = get_user_mods_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    folder = scaffold_mod("me.twice", mod_type="content", target_dir=root / "me.twice")
+    pack_mod(folder, output_path=root / "me.twice.axmod")
+    uninstall_mod("me.twice")
+    assert "me.twice" not in {m.id for m, _ in discover_mods()}

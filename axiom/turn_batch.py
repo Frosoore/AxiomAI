@@ -155,10 +155,12 @@ class TurnWriteBatch:
             for op in list(self.staged_ops):
                 if op not in self.staged_ops:
                     continue  # its mod was turned off meanwhile
+                written = len(self.events)
                 try:
                     with savepoint(conn):
                         op(conn, save_id, turn_id)
                 except (Exception, SystemExit) as err:
+                    del self.events[written:]  # it told what it did not write
                     self._blame(op, "a write of the turn", err)
 
             # 6. Events batch into Event_Log & State_Cache update
@@ -207,7 +209,7 @@ class TurnWriteBatch:
         for cb in self.post_commit_callbacks:
             try:
                 cb()
-            except Exception as exc:
+            except (Exception, SystemExit) as exc:
                 logger.warning("[TurnWriteBatch] Post-commit callback error: %s", exc)
 
 

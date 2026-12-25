@@ -117,11 +117,14 @@ def on_gather_context(ctx: Any) -> None:
     ctx.triggered_events = [dict(r) for r in rows]
 
 
+MOST_MINUTES = 1000 * 525_600  # a thousand years in one turn
+
+
 def on_time_elapsed(val: Any, ctx: Any) -> None:
     """Output field `elapsed_minutes`: the narrator's own estimate."""
     try:
-        mins = max(0, int(val))
-    except (ValueError, TypeError):
+        mins = min(MOST_MINUTES, max(0, int(val)))
+    except (ValueError, TypeError, OverflowError):
         return
     ctx.elapsed_minutes = mins
     ctx.new_time = ctx.total_mins + mins
@@ -293,7 +296,7 @@ def _just_jumped(ctx: Any) -> int:
         last = conn.execute(
             "SELECT in_game_time FROM Timeline WHERE save_id = ? AND turn_id < ? AND description NOT LIKE ? "
             "GROUP BY turn_id ORDER BY turn_id DESC LIMIT 2;", (ctx.save_id, ctx.turn_id, NEWS_MARK + "%")).fetchall()
-    return max(0, int(last[0][0]) - (int(last[1][0]) if len(last) > 1 else 0)) if last else 0
+    return max(0, int(last[0][0]) - int(last[1][0])) if len(last) > 1 else 0  # one alone: an imported game
 
 
 def hour_note(ctx: Any) -> dict[str, Any] | None:

@@ -283,6 +283,34 @@ def test_an_example_is_changed_as_a_copy_that_takes_its_place(tmp_path, ai, crea
     disable_mod_hot("my.survival")
 
 
+def test_the_ai_reads_neither_hidden_files_nor_links(tmp_path, ai, creator):
+    folder = _installed_mod(tmp_path)
+    (folder / ".env").write_text("KEY=very-secret", encoding="utf-8")
+    (tmp_path / "outside.txt").write_text("very-secret", encoding="utf-8")
+    (folder / "link.txt").symlink_to(tmp_path / "outside.txt")
+    (folder / "venv").mkdir()
+    (folder / "venv" / "pyvenv.cfg").write_text("very-secret", encoding="utf-8")
+    (folder / "notes.md").write_bytes(b"one\r\ntwo\r\n")
+    ai.answer = json.dumps({"files": {}})
+    result = creator.change_mod("me.old", "Nothing", staged_mods_base_dir=tmp_path / "staged")
+    assert "very-secret" not in str(ai.asked) and "one\\ntwo" in str(ai.asked).replace("\\\\", "\\")
+    assert not any("/dev/null" in diff for diff in result.file_diffs.values())
+
+
+def test_an_example_changed_twice_keeps_both_changes(tmp_path, ai, creator):
+    for n, name in enumerate(("first", "second")):
+        ai.answer = json.dumps({"files": {f"data/prompts/{name}.md": "Rain."}})
+        result = creator.change_mod("community.survival", "More", staged_mods_base_dir=tmp_path / "staged")
+        folder, _ = creator.apply_generated_mod(result.staged_dir, run_tests=False)
+        assert folder.name == "my.survival"
+    assert {p.name for p in (folder / "data/prompts").iterdir()} >= {"first.md", "second.md"}
+
+
+def test_a_new_mod_does_not_take_the_name_of_an_official_one(tmp_path, creator):
+    with pytest.raises(ValueError, match="shipped with Axiom"):
+        creator._stage({"mod_id": "axiom.time", "files": {"mod.toml": "x"}}, tmp_path, None)
+
+
 def test_an_official_mod_is_not_rewritten(creator):
     with pytest.raises(ValueError, match="official"):
         creator.change_mod("axiom.time", "x")

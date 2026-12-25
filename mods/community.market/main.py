@@ -14,7 +14,7 @@ from axiom.kernel.context import ModContext
 START = {"iron": 10, "silk": 25, "spice": 40}
 _NAMES = {"iron": "Iron", "silk": "Silk", "spice": "Spice"}
 #: The first of these stats that the player has is their money.
-_MONEY = ("gold", "coins", "money", "credits", "silver")
+_MONEY = ("gold", "coins", "coin", "money", "credits", "silver", "shillings")
 
 
 def _text(key: str, default: str, **values: Any) -> str:
@@ -72,10 +72,12 @@ def init(ctx: ModContext) -> None:
             held, gain, told = settle(orders, store.get(turn_ctx, "goods", {}), money, prices)
             store.set(turn_ctx, "goods", held)
             store.set(turn_ctx, "orders", {})
-            store.set(turn_ctx, "told", ", ".join(told) or _text("market_none", "nothing: not enough money or goods"))
+            nothing = _text("market_none", "nothing: not enough money or goods") if stat else _text(
+                "market_no_money", "nothing: your character has no money in this world")
+            store.set(turn_ctx, "told", ", ".join(told) or nothing)
             if stat and gain:
                 turn_ctx.write_batch.stage_event(
-                    "stat_change", {"entity_id": player, "stat_key": stat, "delta": gain}, target_entity=player)
+                    "stat_change", {"entity_id": player, "stat_key": stat, "delta": gain, "source": "community.market"}, target_entity=player)
         store.set(turn_ctx, "prices", next_prices(prices, turn_ctx.save_id, turn_ctx.turn_id))
 
     def panel(session: Any) -> str:

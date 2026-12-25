@@ -373,6 +373,8 @@ def _test_mod_directory(
                 "--no-header",
             ]
             try:
+                if importlib.util.find_spec("pytest") is None:  # the engine alone: not a fault of the mod
+                    raise ModuleNotFoundError("pytest")
                 proc = subprocess.run(
                     cmd,
                     capture_output=True,
@@ -386,6 +388,9 @@ def _test_mod_directory(
                     errors.append(
                         f"Unit tests in '{tests_dir.name}' failed with return code {proc.returncode}."
                     )
+            except ModuleNotFoundError:
+                pytest_output = f"The tests of '{tests_dir.name}' were NOT run: pytest is not installed (pip install pytest)."
+                logger.warning(pytest_output)
             except subprocess.TimeoutExpired:
                 errors.append("Unit tests timed out after 60 seconds.")
             except Exception as err:

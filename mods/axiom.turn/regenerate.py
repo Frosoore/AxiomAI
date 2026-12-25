@@ -105,8 +105,10 @@ def _recorded_facts(ctx: TurnContext) -> str:
     """What the turn changed: the game keeps it, so the new text must tell the same results."""
     import json
 
+    from axiom.kernel.registry import get_active_registry
     from axiom.schema import get_connection
 
+    registry = get_active_registry()
     kinds = ("stat_change", "stat_set", "inventory_add", "inventory_remove", "inventory_move")
     lines: list[str] = []
     with get_connection(ctx.db_path) as conn:
@@ -127,6 +129,20 @@ def _recorded_facts(ctx: TurnContext) -> str:
         else:
             where = data.get("dest_holder_id") or data.get("holder_id") or who
             lines.append(f"- {kind[10:]} {data.get('quantity', 1)} {data.get('item_id')} ({ctx.id_to_name.get(where, where)})")
+        for mod_id, entry in registry.get_slot_entries("axiom.turn:recorded_changes") if registry is not None else []:
+            others = [k for k in entry.get("events") or () if k not in kinds]
+            for kind, raw in conn.execute(
+                f"SELECT event_type, payload FROM Event_Log WHERE save_id = ? AND turn_id = ? AND event_type IN ({','.join('?' * len(others))}) "
+                "ORDER BY event_id;", (ctx.save_id, ctx.turn_id, *others),
+            ).fetchall():
+                data = json.loads(raw)
+                try:
+                    told = None if data.get("undone") else entry["describe"](conn, ctx.save_id, kind, data)
+                except (Exception, SystemExit) as err:
+                    registry.report_fault(mod_id, "slot 'axiom.turn:recorded_changes'", err)
+                    break
+                if told and told.get("text"):
+                    lines.append(f"- {ctx.id_to_name.get(told.get('entity_id'), told.get('entity_id') or '')}: {told['text']}")
     if not lines:
         return "ALREADY RECORDED: this turn changed no stat, no place and no object. Your new text must not change any."
     return (

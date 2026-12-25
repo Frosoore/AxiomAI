@@ -12,6 +12,7 @@ Provides:
 from __future__ import annotations
 
 from typing import Any
+import re
 import sqlite3
 
 from mods.axiom.inventory.inventory import (
@@ -299,12 +300,20 @@ def _only_one(conn: sqlite3.Connection, item_id: str) -> bool:
     return row is not None and str(row[0]).lower() == "unique"
 
 
+#: The story says that it is one more.
+_ANOTHER = re.compile(
+    r"(?i)\b(?:another|second|one more|autre|deuxième|seconde|encore une?|otra|otro|segund[ao]|outr[ao]|andere[nrs]?|weitere[nrs]?|"
+    r"noch eine?n?|zweite[nrs]?|altr[ao]|un['’]altr[ao]|second[ao]|друг(?:ой|ая|ое|ую)|втор(?:ой|ая|ое|ую)|ещё од[а-я]+)\b|"
+    r"もう一|別の|二つ目|另一|又一|第二|또 하나|다른|두 번째")
+
+
 def _the_same_object(
-    conn: sqlite3.Connection, save_id: str, change: dict[str, Any], actor: str, paid: bool = False, turn_id: int = 0
+    conn: sqlite3.Connection, save_id: str, change: dict[str, Any], actor: str, paid: bool = False, put_away: int = 0
 ) -> tuple[str, str, str] | None:
     """(instance, holder kind, holder) of the object that an "add" brings back, None if it is
     a new one. Narrators often write "add" for something found again or handed over, which
-    would leave one where it was. ``paid``: someone who pays gets a new one."""
+    would leave one where it was. ``paid``: someone who pays gets a new one. ``put_away``: the turn
+    before, when an object received then may only be put in a pocket now."""
     item_id, quantity = change["item_id"], int(change.get("quantity", 1))
     rows = {r["instance_id"]: r for r in conn.execute(
         "SELECT instance_id, item_id, quantity, holder_kind, holder_id FROM Item_Instances WHERE save_id = ?;", (save_id,)
@@ -321,10 +330,10 @@ def _the_same_object(
     if copies and _only_one(conn, item_id):
         return (copies[0]["instance_id"], copies[0]["holder_kind"], copies[0]["holder_id"])
     to = owner(str(change["holder_kind"]), str(change["holder_id"]))
-    if quantity == 1 and not paid and len(copies) == 1 and int(copies[0]["quantity"] or 0) == 1 \
+    if put_away and quantity == 1 and not paid and len(copies) == 1 and int(copies[0]["quantity"] or 0) == 1 \
             and owner(copies[0]["holder_kind"], copies[0]["holder_id"]) == to and conn.execute(
                 "SELECT 1 FROM Event_Log WHERE save_id = ? AND turn_id = ? AND target_entity = ? AND event_type = 'inventory_add' "
-                "AND json_extract(payload, '$.undone') IS NULL LIMIT 1;", (save_id, turn_id - 1, item_id)).fetchone():
+                "AND json_extract(payload, '$.undone') IS NULL LIMIT 1;", (save_id, put_away, item_id)).fetchone():
         # "The key is yours", then "you put it in your pocket": told in two turns, one key.
         return (copies[0]["instance_id"], str(change["holder_kind"]), str(change["holder_id"]))
     found = [
@@ -354,14 +363,14 @@ def _the_same_object(
     return found[0] if had_it and not paid else None
 
 
-def _take_instead_of_add(db_path: str, save_id: str, change: dict[str, Any], actor: str, paid: bool, turn_id: int = 0) -> None:
+def _take_instead_of_add(db_path: str, save_id: str, change: dict[str, Any], actor: str, paid: bool, put_away: int = 0) -> None:
     """Turn an "add" into a "move" when the object is already in the game."""
     from mods.axiom.inventory.inventory import MAX_NEST_DEPTH, _depth_of, _subtree_height, _would_cycle
 
     with get_connection(db_path) as conn:
         if _only_one(conn, change["item_id"]):
-            change["quantity"] = 1
-        source = _the_same_object(conn, save_id, change, actor, paid, turn_id)
+            change["quantity"], change["_unique"] = 1, True
+        source = _the_same_object(conn, save_id, change, actor, paid, put_away)
         if source is None:
             return
         to = (str(change["holder_kind"]), str(change["holder_id"]))
@@ -732,8 +741,10 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
             if change["action"] == "add" and change["holder_kind"] == "location":
                 placed.add((change["item_id"], str(change["holder_id"])))
             if change["action"] == "add" and change["item_id"] not in settled:
-                _take_instead_of_add(
-                    db_path, save_id, change, default_player, str(change["entity_id"]) in buyers, int(getattr(ctx, "turn_id", 0) or 0))
+                again = [c["item_id"] for c, _public in valid_changes].count(change["item_id"]) or _ANOTHER.search(
+                    str(getattr(ctx, "narrative_text", "") or ""))
+                _take_instead_of_add(db_path, save_id, change, default_player, str(change["entity_id"]) in buyers,
+                                     0 if again else int(getattr(ctx, "turn_id", 0) or 0) - 1)
                 if change["action"] == "move":
                     settled.add(change["item_id"])
             clean_change = {k: v for k, v in change.items() if not str(k).startswith("_")}
@@ -748,6 +759,9 @@ def handle_inventory_changes(raw_changes: Any, ctx: Any) -> None:
     for added, public in [pair for pair in valid_changes if pair[0].get("quantity") == 0]:
         valid_changes.remove((added, public))
         ctx.inventory_changes.remove(public)
+        if added.get("action") == "add" and not added.get("_unique") and hasattr(getattr(ctx, "write_batch", None), "stage_event"):
+            # Shown to the player as not counted: one click counts it, if it was a second one.
+            ctx.write_batch.stage_event("inventory_add", {**public, "quantity": 1, "undone": True}, target_entity=added["item_id"])
 
     batch = getattr(ctx, "write_batch", None)
     if valid_changes and batch is not None and hasattr(batch, "stage_op"):

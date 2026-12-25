@@ -15,6 +15,7 @@ from axiom.epoch import get_session_epoch_manager
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
 from axiom.options import option_value
+from axiom.schema import get_connection
 from axiom.textfmt import guess_language
 
 OPTION = "axiom.relations:behind"
@@ -37,7 +38,8 @@ flee, repair or profit from it.
 - It reaches the player where they are or may soon go, through people or things: "sign" is what they will first see or hear of it \
 (a person who comes, a closed door, a letter, a price, a look), without the explanation. It must still work if the player has moved a few streets away.
 - Something new next to what this character did before. Nothing that contradicts the story.
-- One plain sentence for each, in the language of the story. If this character would really do nothing: "act": "".
+- One plain sentence for each, in the language of the story. If this character would really do nothing, or is dead, held or \
+unconscious: "act": "".
 Give ONLY this JSON object: {"act": "...", "sign": "..."}"""
 
 
@@ -67,6 +69,18 @@ def waiting(acts: dict[str, Any], opinions: dict[str, Any], turn_id: int) -> dic
             and any((w["points"] > 0) == act["good"] for w in opinions.get(who, {}).get("why", []))}
 
 
+#: The names of the health in the worlds written in our languages.
+_LIFE = frozenset("health hp life vitality vie santé vitalité pv leben gesundheit lebenspunkte salud vida vitalidad salute vita vitalità saúde "
+                  "vitalidade здоровье жизнь 体力 生命 生命力 健康 체력 생명력 건강 生命值".split())
+
+
+def _none_left(value: Any) -> bool:
+    try:
+        return float(str(value).replace(",", ".")) <= 0
+    except ValueError:
+        return False
+
+
 def who_acts(opinions: dict[str, Any], acts: dict[str, Any], turn_ctx: Any) -> str | None:
     """The strongest feeling among those who are apart from the player and had the time."""
     now, turn_id = turn_ctx.new_time, turn_ctx.turn_id
@@ -76,12 +90,14 @@ def who_acts(opinions: dict[str, Any], acts: dict[str, Any], turn_ctx: Any) -> s
         return None
     place = (turn_ctx.all_stats.get(turn_ctx.player_entity_id) or {}).get("Location")
     alone = (turn_ctx.elapsed_minutes or 0) >= 2 * TIME_TO_ACT  # a night, a long journey: even under the same roof
+    with get_connection(turn_ctx.db_path) as conn:
+        gone = {row[0] for row in conn.execute("SELECT entity_id FROM Entities WHERE is_active = 0;")}
     found = []
     for who, opinion in opinions.items():
         stats = turn_ctx.all_stats.get(who) or {}
         if abs(opinion["score"]) < STRONG or who in open_ones or (place and stats.get("Location") == place and not alone):
             continue
-        if any(str(v).strip() in ("0", "0.0") for k, v in stats.items() if k.lower() in ("health", "hp")):
+        if who in gone or any(k.lower() in _LIFE and _none_left(v) for k, v in stats.items()):
             continue
         last = acts.get("of", {}).get(who)
         if (last and now - last["minute"] < TIME_BETWEEN) or now - (opinion["why"][-1].get("minute") or 0) < TIME_TO_ACT:
@@ -93,6 +109,7 @@ def who_acts(opinions: dict[str, Any], acts: dict[str, Any], turn_ctx: Any) -> s
 def build_prompt(turn_ctx: Any, who: str, opinion: dict[str, Any], act: dict[str, Any] | None, feeling: str) -> list[dict[str, str]]:
     from axiom.db_helpers import load_entity_meta
 
+    about = turn_ctx.id_to_description.get(who) or ""
     meta = load_entity_meta(turn_ctx.db_path).get(who, {})
     name = turn_ctx.id_to_name.get(who) or who.replace("_", " ").title()
     player = turn_ctx.id_to_name.get(turn_ctx.player_entity_id) or "the player"
@@ -100,7 +117,7 @@ def build_prompt(turn_ctx: Any, who: str, opinion: dict[str, Any], act: dict[str
     place = (turn_ctx.all_stats.get(turn_ctx.player_entity_id) or {}).get("Location") or "unknown"
     hours = max(1, (turn_ctx.new_time - (opinion["why"][-1].get("minute") or 0)) // 60)
     lines = [
-        f"CHARACTER: {name} ({meta.get('entity_type') or 'npc'}). {meta.get('description') or ''} {stats}".strip()[:1500],
+        f"CHARACTER: {name} ({meta.get('entity_type') or 'npc'}). {about[:900]} {stats}".strip()[:1500],
         f"{name} {feeling}. Reasons, the oldest first:",
         *(f"- {w['text']} ({'wrong' if w['points'] < 0 else 'kindness'}{', never to be forgotten' if abs(w['points']) >= 30 else ''})"
           for w in opinion["why"]),
@@ -160,7 +177,8 @@ def install(ctx: ModContext, feeling: Any) -> None:
     ctx.register_hook("axiom.step:after_step", after_step)
     ctx.contribute_slot("axiom.options:entries", {
         "name": "behind", "title": "Friends and enemies act behind the player's back", "saves": ["requests"], "normal": True,
-        "light": False, "loses": "Those who hate or love the player do nothing while they are away.",
+        "light": False, "local": False,  # a local AI does one thing at a time: the player would wait
+        "loses": "Those who hate or love the player do nothing while they are away.",
     })
 
 
@@ -172,6 +190,8 @@ def told_section(open_ones: dict[str, dict[str, Any]], turn_ctx: Any) -> str:
         late = turn_ctx.turn_id - act["turn"] > LATE
         lines.append(f"- {name} ({who}): {act['act']} First sign: {act['sign']}" + (
             " [It has waited long enough: the sign appears in THIS answer, unless the place makes it impossible.]" if late else ""))
+    if getattr(turn_ctx, "is_regeneration", False):
+        return "(In this answer the player meets this, by its first sign, without an explanation:\n" + "\n".join(lines) + ")"
     return (
         "(BEHIND THE PLAYER'S BACK. It is done, and the player does not know it: never say it aside, never explain it before they "
         "find out. When the place and the moment allow, its first sign happens to them, whatever they are doing; not while they are "

@@ -709,6 +709,14 @@ def is_gauge(db_path: str, stat_key: str) -> bool:
         return False
 
 
+def gains_first(changes: Any) -> list[Any]:
+    """The changes of a turn, what goes down last: the money of a sale pays for what is bought next,
+    whatever the order in which the narrator writes them."""
+    def goes_down(change: Any) -> bool:
+        return isinstance(change, dict) and str(change.get("delta") or "").strip().startswith("-")
+    return sorted(changes, key=goes_down)
+
+
 def unpaid_amounts(
     db_path: str, changes: list[Any], all_stats: dict[str, dict[str, str]]
 ) -> tuple[dict[str, list[tuple[str, float]]], set[str]]:
@@ -724,7 +732,7 @@ def unpaid_amounts(
     left: dict[tuple[str, str], float] = {}
     unpaid: dict[str, list[tuple[str, float]]] = {}
     paid: set[str] = set()
-    for change in changes:
+    for change in gains_first(changes):
         if not isinstance(change, dict):
             continue
         who = resolve_entity_id(str(change.get("entity_id") or ""), all_stats, meta)

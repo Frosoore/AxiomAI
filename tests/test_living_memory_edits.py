@@ -67,6 +67,7 @@ def test_an_edited_turn_is_read_again_even_an_old_one(game, monkeypatch):
         return [Fact(statement=text)]
 
     monkeypatch.setattr(lm, "extract_facts", extract)
+    monkeypatch.setattr("mods.axiom.living_memory.story._RECENT", 0)  # an old turn
     told = []
     monkeypatch.setattr(lm, "tell_story", lambda _llm, _story, turns, **kw: told.append(
         ([t for t, _ in turns], kw["rewritten"])) or "The story.")

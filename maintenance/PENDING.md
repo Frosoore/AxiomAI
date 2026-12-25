@@ -371,3 +371,8 @@ dans une autre ville : l'histoire continue sur place sans le dire.
 
 **Restes des rapports du compte 2** (mineurs) : `mods.md` 9 (fin du filtre de flux), `modpacks.md` 6 et 8, même mod en dossier et en
 `.axmod` dit « modifié » ; réglages de `map.toml` (vitesse, rencontres) absents du studio.
+
+**Restes de la relecture hostile** (2026-12-25) : opinions à plusieurs joueurs (multijoueur gelé) ; annuler un voyage remet le lieu mais pas
+l'heure ; un sac créé en y rangeant un objet n'apparaît pas dans les comptes du tour ; la liste des vieux tours corrigés à relire se perd si
+l'application est fermée avant ; la copie d'un exemple ne reprend pas ses données dans une partie en cours (dit dans le guide) ; sans son mod,
+une table `custom` qui n'a pas de colonne `turn_id` ne suit pas le retour en arrière.

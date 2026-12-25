@@ -114,6 +114,10 @@ def turn_changes(
                 here.add(shown["after"])
             if stat.startswith("__"):
                 continue
+            if payload.get("source") not in (None, "dynamics"):  # settled by a mod with other things: alone, it lies
+                shown["settled"] = True
+            if payload.get("source") == "dynamics" and not counted:
+                continue
             if payload.get("source") == "dynamics":  # time that passes, or a value put back within its limits
                 if _close(shown["before"], shown["after"]):
                     continue
@@ -135,14 +139,15 @@ def turn_changes(
                 continue
             if not shown:
                 continue
-        found.append({"id": row["event_id"], **shown, "counted": counted, "can_change": turn_id == last})
+        found.append({"id": row["event_id"], **shown, "counted": counted,
+                      "can_change": turn_id == last and not shown.pop("settled", False)})
     found = [c for c in found if c["kind"] != "stat" or c["before"] != c["after"]]
     known = people_met(db_path, save_id, state, player_id)
     out = []
     for change in found:
         eid = change.get("entity_id")
         away = change["kind"] == "stat" and change["stat"] == "Location" and not {change["before"], change["after"]} & here
-        if eid and (eid not in known or (away and eid != player_id)):
+        if eid and ((eid not in known and (eid in names or change["kind"] == "stat")) or (away and eid != player_id)):
             continue
         out.append({**change, "entity_name": names.get(eid, eid or "")})
     return out
@@ -163,7 +168,7 @@ def set_change_counted(db_path: str, save_id: str, change_id: int, counted: bool
         if row is None or row["event_type"] not in (*_STATS, *mods):
             raise ChangeError("unknown")
         turn_id, kind, payload = row["turn_id"], row["event_type"], json.loads(row["payload"])
-        if turn_id != _last_turn(conn, save_id):
+        if turn_id != _last_turn(conn, save_id) or (kind in _STATS and payload.get("source") not in (None, "dynamics")):
             raise ChangeError("too_old")
         if counted == (not payload.get("undone")):
             return
@@ -175,6 +180,8 @@ def set_change_counted(db_path: str, save_id: str, change_id: int, counted: bool
             if not counted:
                 payload["undone"] = True
             conn.execute("UPDATE Event_Log SET payload = ? WHERE event_id = ?;", (json.dumps(payload, ensure_ascii=False), change_id))
+            if kind in _STATS:
+                _follow(conn, save_id, turn_id, payload)
             # The narrator reads its own last answer again: it must not count it a second time.
             note = _note(kind, payload)
             conn.execute(
@@ -190,6 +197,25 @@ def set_change_counted(db_path: str, save_id: str, change_id: int, counted: bool
     if kind in _STATS:
         EventSourcer(db_path).rebuild_state_cache(save_id, force_full=True)
     notify_state_edited(db_path, save_id, turn_id, ["entities" if entry is None else entry.get("part") or kind])
+
+
+def _follow(conn: sqlite3.Connection, save_id: str, turn_id: int, changed: dict[str, Any]) -> None:
+    """The time that heals and the limits write the value they found, after the changes of the turn: it stands
+    only while these all count."""
+    def same(told: dict[str, Any]) -> bool:
+        return all(str(told.get(k)).lower() == str(changed.get(k)).lower() for k in ("entity_id", "stat_key"))
+
+    rows = [(row["event_id"], json.loads(row["payload"])) for row in conn.execute(
+        "SELECT event_id, payload FROM Event_Log WHERE save_id = ? AND turn_id = ? AND event_type IN ('stat_change', 'stat_set');",
+        (save_id, turn_id))]
+    rows = [(event_id, told) for event_id, told in rows if same(told)]
+    whole = not any(told.get("undone") for _id, told in rows if told.get("source") != "dynamics")
+    for event_id, told in rows:
+        if told.get("source") == "dynamics" and whole == bool(told.get("undone")):
+            told.pop("undone", None)
+            if not whole:
+                told["undone"] = True
+            conn.execute("UPDATE Event_Log SET payload = ? WHERE event_id = ?;", (json.dumps(told, ensure_ascii=False), event_id))
 
 
 def _note(kind: str, payload: dict[str, Any]) -> str:

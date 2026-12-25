@@ -198,8 +198,11 @@ def test_a_value_put_back_within_its_limits_is_shown_as_it_ends(play):
 
 def test_an_object_received_then_put_away_is_one_object(play):
     play("The old man slides the key to you.", objects=[{"entity_id": "player", "item_id": "rusty_key", "action": "add"}])
-    assert not play("You put the key in your pocket.", objects=[{"entity_id": "player", "item_id": "rusty_key", "action": "add"}])
-    assert play.owned() == {"rusty_key": 1}
+    [again] = play("You put the key in your pocket.", objects=[{"entity_id": "player", "item_id": "rusty_key", "action": "add"}])
+    assert (play.owned(), again["counted"]) == ({"rusty_key": 1}, False)
+    play.session.set_change_counted(again["id"], True)  # it was a second one after all
+    assert play.owned() == {"rusty_key": 2}
+    play.session.set_change_counted(again["id"], False)
     play("You wait.")
     play("You find another one.", objects=[{"entity_id": "player", "item_id": "rusty_key", "action": "add"}])
     assert play.owned() == {"rusty_key": 2}
@@ -246,3 +249,62 @@ def test_the_action_is_said_again_after_the_notes_of_the_mods(play):
     note = {"position": "user", "depth": 0, "text": "(It is late.)", "order": 0}
     assert last([note]).split("(It is late.)")[1].count("I sleep until morning") == 1
     assert last([]).count("I sleep until morning") == 1  # nothing after it: once is enough
+
+
+def test_two_that_the_story_tells_apart_are_two(play):
+    potion = {"entity_id": "player", "item_id": "potion", "action": "add"}
+    play("You find a potion.", objects=[potion])
+    play("You find another potion.", objects=[potion])
+    assert play.owned() == {"potion": 2}
+    play("You search both bodies.", objects=[potion, potion])
+    assert play.owned()["potion"] >= 3
+
+
+def test_a_wound_taken_back_heals_nothing_twice(play):
+    changes = play("A blade cuts you.", [("player", "Health", -30)])
+    wound = next(c for c in changes if c.get("stat") == "Health")
+    play.session.set_change_counted(wound["id"], False)
+    assert float(play.stat("Health")) == 100
+    assert [c["counted"] for c in play.session.turn_changes() if c.get("stat") == "Health"] == [False]
+    play.session.set_change_counted(wound["id"], True)
+    assert 69 < float(play.stat("Health")) < 71
+
+
+def test_a_sale_pays_for_what_is_bought_whatever_the_order(play):
+    play("You sell the ring, then buy the sword.", [("player", "Coin", -80), ("player", "Coin", 40)],
+         [{"entity_id": "player", "item_id": "long_sword", "action": "add"}])
+    assert (play.stat("Coin"), play.owned()) == ("10", {"long_sword": 1})
+
+
+def test_an_object_in_a_bag_is_corrected_in_a_copy_too(play):
+    from axiom.saves import fork_save
+
+    play("You take a bag.", objects=[{"entity_id": "player", "item_id": "bag", "action": "add", "is_container": True}])
+    play("The key goes in.", objects=[{"entity_id": "player", "item_id": "tin_key", "action": "add", "container_name": "bag"}])
+    session = play.session
+    from axiom.turn_changes import set_change_counted, turn_changes
+    copy = fork_save(session.db_path, session.save_id, at_turn=2)
+    [key] = turn_changes(session.db_path, copy)
+    assert key["to_name"]
+    set_change_counted(session.db_path, copy, key["id"], False)
+
+
+def test_an_absurd_wait_does_not_turn_the_clock_off(play):
+    session, llm = play.session, play.session._llm
+    turn = ScriptedTurnResponse(["Ages go by."], {"state_changes": [], "elapsed_minutes": 2000000 * 525600})
+    llm.__init__([turn, turn])
+    session.take_turn("I wait")
+    assert not session.kernel_registry.get_faulted_mods()
+
+
+def test_what_a_mod_settles_is_shown_and_not_corrected_alone(play):
+    from axiom.turn_changes import ChangeError
+
+    play("The rain falls.")
+    with __import__("axiom.schema", fromlist=["x"]).get_connection(play.session.db_path) as conn, conn:
+        conn.execute("INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) VALUES (?, 1, 'stat_change', 'player', ?);",
+                     (play.session.save_id, '{"entity_id": "player", "stat_key": "Coin", "delta": -5, "source": "community.market"}'))
+    [change] = [c for c in play.session.turn_changes() if c.get("stat") == "Coin"]
+    assert not change["can_change"]
+    with pytest.raises(ChangeError):
+        play.session.set_change_counted(change["id"], False)

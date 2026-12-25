@@ -143,6 +143,20 @@ def fork_item_instances(
     # (or if target_turn > 0 and rows exist), preventing rewind vs fork divergence at turn 0.
     if target_turn > 0 or copied_snaps or rows:
         _snap_inv(conn, dst_save_id, target_turn)
+    _remap_events(conn, dst_save_id, id_map)
+
+
+def _remap_events(conn: sqlite3.Connection, save_id: str, id_map: dict[str, str]) -> None:
+    """The recorded changes name the bags by their id: without this, none could be corrected in the copy."""
+    if not id_map:
+        return
+    for event_id, payload in conn.execute(
+        "SELECT event_id, payload FROM Event_Log WHERE save_id = ? AND event_type LIKE 'inventory_%';", (save_id,)
+    ).fetchall():
+        told = json.loads(payload)
+        new = {k: id_map.get(str(v), v) if k in ("holder_id", "dest_holder_id", "instance_id") else v for k, v in told.items()}
+        if new != told:
+            conn.execute("UPDATE Event_Log SET payload = ? WHERE event_id = ?;", (json.dumps(new, ensure_ascii=False), event_id))
 
 
 def fork_legacy_inventory(

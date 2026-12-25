@@ -7,3 +7,5 @@ requests>=2.31.0
 Pillow>=10.0.0
 tomlkit>=0.13.0
 packaging>=23.0
+# The tests of a mod run before it is installed.
+pytest>=7.0

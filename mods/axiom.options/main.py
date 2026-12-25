@@ -43,7 +43,13 @@ class OptionsService:
     @staticmethod
     def _chosen(config: AppConfig) -> dict[str, Any]:
         chosen = config.mod_settings.get(MOD_ID)
-        return chosen if isinstance(chosen, dict) else {}
+        if not isinstance(chosen, dict):
+            return {}
+        # The file can be written by hand: what is no table there is ignored.
+        chosen = {k: v for k, v in chosen.items() if k not in ("values", "profiles") or isinstance(v, dict)}
+        if "profiles" in chosen:
+            chosen["profiles"] = {k: v for k, v in chosen["profiles"].items() if isinstance(v, dict)}
+        return chosen
 
     def profile(self, config: AppConfig | None = None) -> str:
         """Name of the profile in use."""

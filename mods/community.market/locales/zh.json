@@ -8,6 +8,7 @@
   "market_buy": "买入：{good}",
   "market_sell": "卖出：{good}",
   "market_none": "无：钱或货物不够",
+  "market_no_money": "无：在这个世界里，你的角色没有钱",
   "market_last": "上次订单：{told}",
   "market_noted": "下回合的订单：{order}"
 }

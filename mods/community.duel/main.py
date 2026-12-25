@@ -29,7 +29,12 @@ def init(ctx: ModContext) -> None:
         "last", lambda last, event: {**event["payload"], "turn": event["step"]} if event["type"] == "duel" else last, {})
 
     def section(turn_ctx: Any) -> dict[str, Any]:
-        return {"position": "post_history", "text": told(*roll(turn_ctx.save_id, turn_ctx.turn_id))}
+        dice = roll(turn_ctx.save_id, turn_ctx.turn_id)
+        if getattr(turn_ctx, "is_regeneration", False):  # another telling of a fight that is recorded
+            last = ctx.journal.state_at(turn_ctx.db_path, turn_ctx.save_id, "last", at_step=turn_ctx.turn_id)
+            if last.get("turn") == turn_ctx.turn_id:
+                dice = last["mine"], last["theirs"]
+        return {"position": "post_history", "text": told(*dice)}
 
     def fought(value: Any, turn_ctx: Any) -> None:
         if value is True:  # an AI answers anything: only a clear yes counts

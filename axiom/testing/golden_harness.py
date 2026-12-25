@@ -186,6 +186,16 @@ class SessionStateCanonicalizer:
             return [SessionStateCanonicalizer._normalize_payload(item) for item in payload]
         return payload
 
+    @staticmethod
+    def _name_bags(payload: Any, bags: dict[str, str]) -> Any:
+        if not isinstance(payload, dict):
+            return payload
+        found = {"instance_id": payload.get("instance_id")}
+        for key, kind in (("holder_id", "holder_kind"), ("dest_holder_id", "dest_holder_kind")):
+            if payload.get(kind) == "instance":
+                found[key] = payload.get(key)
+        return {**payload, **{k: bags.setdefault(str(v), f"instance {len(bags) + 1}") for k, v in found.items() if v}}
+
     @classmethod
     def _build_normalized_inventory_tree(cls, raw_inventory: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Construct a deterministic hierarchical tree of inventory items without instance UUIDs."""
@@ -331,6 +341,7 @@ class SessionStateCanonicalizer:
         # 6. Event_Log (unfiltered when at_turn is None or matches present so orphaned future rows show up)
         filter_turn = None if (at_turn is None or at_turn == present) else at_turn
         normalized_events = []
+        bags: dict[str, str] = {}  # their ids are new in a copy: named by their order instead
         with get_connection(db_path_str) as conn:
             conn.row_factory = sqlite3.Row
             if filter_turn is not None:
@@ -352,7 +363,7 @@ class SessionStateCanonicalizer:
                     "turn_id": int(r["turn_id"]),
                     "event_type": str(r["event_type"]),
                     "target_entity": str(r["target_entity"]),
-                    "payload": cls._normalize_payload(r["payload"]),
+                    "payload": cls._name_bags(cls._normalize_payload(r["payload"]), bags),
                 })
 
         state: dict[str, Any] = {

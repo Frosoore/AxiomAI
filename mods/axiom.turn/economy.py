@@ -102,7 +102,11 @@ def last_turns(history: list[Any], not_summed_up: int = HISTORY_TURN_CAP) -> lis
     ``not_summed_up``: the last turns that the story so far does not tell yet."""
     turns = int(option_value("axiom.turn:history", HISTORY_TURN_CAP))
     turns = min(turns, max(KEPT_TURNS, not_summed_up))
-    return history[-2 * turns:] if turns < HISTORY_TURN_CAP else history
+    if turns >= HISTORY_TURN_CAP:
+        return history
+    # A turn ends with its story; with several players it begins with several messages.
+    ends = [i for i, m in enumerate(history) if m.get("role") == "assistant"]
+    return history[ends[-turns - 1] + 1:] if len(ends) > turns else history
 
 
 def turns_not_summed_up(mod_ctx: Any, db_path: str, save_id: str, turn_id: int) -> int:

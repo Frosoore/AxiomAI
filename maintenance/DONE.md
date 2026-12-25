@@ -1775,3 +1775,15 @@ Bien : les relations et les actions hors champ reviennent au bon moment, un nom 
 - Mesures, IA réelle, avant / après : 48 questions sur des détails des tours 1 à 30, 42 / 43 justes ; 20 suites d'histoire jugées en
   aveugle dans les deux ordres, 13 / 15 préférées ; blocs de données rendus, 15 / 14 sur 20 ; comptes du tour sur récits piégés, 75 à 79 % / 75 %.
 - Partie réelle de 40 tours : 69 000 caractères au plus (92 000 avant), 61 000 à 69 000 à partir du tour 18, aucun mod en erreur.
+
+**Relecture hostile de tout ce qui a changé depuis `490ffbe`** (2026-12-25), défauts vérifiés puis corrigés :
+- Un résumé vide, coupé ou refusé par l'IA remplaçait l'histoire jusqu'ici : il est refusé, l'ancien reste et la lecture recommence.
+- Annuler une blessure ne rendait pas la vie quand une jauge bouge avec le temps ; une seconde potion ramassée au tour suivant
+  disparaissait sans trace (elle est maintenant montrée « non comptée », un clic la compte) ; l'argent d'une vente paie l'achat du même tour.
+- Retrouver un souvenir marche en chinois, en japonais et avec les mots courts (« clé »). Rendre ce qu'on a volé compte.
+- Un personnage mort ou prisonnier n'agit plus hors champ ; avec une IA locale, cette fonction est éteinte, et rallumable (`"local": False`).
+- Copie d'une partie : les objets dans un sac restent corrigeables. Durée absurde donnée par l'IA : bornée, le temps ne s'éteint plus.
+- Mods : `pytest` est installé avec l'application (sans lui, tout mod avec des tests était refusé) ; un mod éteint qui quitte ne bloque plus le
+  démarrage ; les fichiers cachés (`.env`), les liens et les environnements Python d'un mod ne partent plus à l'IA ; changer deux fois un exemple
+  garde les deux changements ; « Retirer » écarte toutes les copies ; les données d'un mod absent suivent le retour en arrière si leur table a `turn_id`.
+- L'argent réglé par un mod (`"source"` dans le changement de stat) est montré, mais ne se corrige pas seul.

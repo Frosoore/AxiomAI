@@ -57,11 +57,33 @@ def put_story(db_path: str, save_id: str, turn_id: int, text: str) -> None:
         conn.commit()
 
 
+_RECENT = 14
+
+
+def forget_story_since(db_path: str, save_id: str, turn_id: int) -> None:
+    """A turn of the last ones was changed: the story goes back before it, and the conversation gives these turns
+    word for word until they are told again. Further back, the story is only corrected at the next pass."""
+    with get_connection(db_path) as conn:
+        ensure_story_table(conn)
+        conn.execute(
+            "DELETE FROM Story_So_Far WHERE save_id = ? AND turn_id >= ? AND ? > "
+            "(SELECT COALESCE(MAX(turn_id), 0) FROM Event_Log WHERE save_id = ?) - ?;", (save_id, turn_id, turn_id, save_id, _RECENT))
+        conn.commit()
+
+
+class StoryNotTold(ValueError):
+    """The AI answered nothing, was cut short, or refused."""
+
+
+_REFUSAL = re.compile(r"(?i)\W*(?:i['’]?m (?:sorry|unable)|i am (?:sorry|unable)|sorry,|i can(?:['’]t|not) )[^\n]{0,300}\Z")
+
+
 def tell_story(
     llm: LLMBackend, story: str, turns: list[tuple[int, str]], *, player: str = "", language: str | None = None,
     rewritten: frozenset[int] = frozenset(),
 ) -> str:
-    """The story with ``turns`` in it; the old one when the AI gives nothing."""
+    """The story with ``turns`` in it. Raises ``StoryNotTold`` when the AI gives nothing usable: these turns
+    must be read again, not counted as told."""
     told = "\n\n".join(
         f"[Turn {t}{': the player changed this turn, it replaces what the story says of it' if t in rewritten else ''}]\n{x}"
         for t, x in turns
@@ -69,7 +91,10 @@ def tell_story(
     user = f"The player is called {player}.\n\n" if player else ""
     user += f"Story so far:\n{story or '(the game begins)'}\n\nThe turns that follow:\n{told}"
     text = _write(llm, user, language)
-    return (shorten(llm, text, language) if len(text) > MAX_CHARS else text) or story
+    if not text or (len(story) > 800 and len(text) < len(story) // 3) or (_TITLE.search(story) and not _TITLE.search(text)) \
+            or _REFUSAL.match(text):
+        raise StoryNotTold(f"no usable story ({len(text)} characters)")
+    return shorten(llm, text, language) if len(text) > MAX_CHARS else text
 
 
 #: The title of a part: a short line of its own, not a numbered item of a list.

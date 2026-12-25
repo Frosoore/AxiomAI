@@ -14,17 +14,22 @@ from __future__ import annotations
 
 import math
 import re
-import unicodedata
 from functools import lru_cache
 from typing import Any, Callable, Iterable
 
 from axiom.prompts import HISTORY_TURN_CAP
+from axiom.retrieval.lexical import tokenize
 from mods.axiom.living_memory.facts import get_facts
 from mods.axiom.living_memory.mental_models import get_mental_models
 from mods.axiom.living_memory.observations import get_observations
 from mods.axiom.living_memory.story import get_story
 
 
+#: Three letters, and found in every text (names like Léo and words like "clé" count).
+_SMALL_WORDS = frozenset(
+    "les des une est que qui pas sur mes tes ses mon ton son nos vos par ces ils aux ont the and you for are was not but his her its our who how "
+    "all can had has him she out did los las del con por una sus der die das und ist ein mit den dem von sie ich non che per gli lui uma dos "
+    "das com nao ele ela".split())
 _PASSAGE = 350  # characters, about
 _MOST_PASSAGES = 4
 
@@ -75,9 +80,8 @@ def relevant_facts(db_path: str, save_id: str, max_turn_id: int, on_scene: list[
 @lru_cache(maxsize=40000)
 def _words(text: str) -> frozenset[str]:
     """Words worth searching: long enough, without accents, cut so that a plural matches."""
-    text = text.lower().replace("œ", "oe").replace("æ", "ae")
-    plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
-    return frozenset(w[:6] for w in re.findall(r"[^\W_]+", plain) if len(w) > 3 or not w.isascii())
+    words = tokenize(text.replace("œ", "oe").replace("æ", "ae"))
+    return frozenset(w[:6] for w in words if len(w) > 3 or not w.isascii() or (len(w) == 3 and w not in _SMALL_WORDS))
 
 
 def _closest(statements: list[str], limit: int, question: str, scene: str = "") -> list[str]:
@@ -117,12 +121,10 @@ def facts_about(
 def _passages(text: str) -> tuple[str, ...]:
     """A turn cut in passages of a few sentences, whole ones."""
     out: list[str] = []
-    for part in re.split(r"\n\s*\n|\n(?=\*)", text):
-        own = part.startswith("[The player]")
+    for part in re.split(r"\n\s*\n", text):
         for sentence in re.findall(r".+?(?:[.!?…。！？]+[\"»”’)」]*(?=\s|$)|[。！？]|$)", " ".join(part.replace("*", "").split())):
             sentence = sentence.strip()
-            alone = not out or out[-1].startswith("[The player]") and not own  # their words, then the story
-            if not alone and sentence and len(out[-1]) + len(sentence) < _PASSAGE:
+            if out and sentence and len(out[-1]) + len(sentence) < _PASSAGE:
                 out[-1] += " " + sentence
             elif sentence:
                 out.append(sentence[:2 * _PASSAGE])
@@ -131,11 +133,13 @@ def _passages(text: str) -> tuple[str, ...]:
 
 def passages_about(db_path: str, save_id: str, max_turn_id: int, question: str, limit: int) -> list[str]:
     """What was told and said long ago, word for word, where it is closest to what the player just said."""
-    from mods.axiom.living_memory.living_memory import recent_narratives_since
+    from mods.axiom.living_memory.living_memory import turns_told
     if limit <= 0 or max_turn_id < 1 or not _words(question):
         return []
-    turns = {p: turn for turn, text in recent_narratives_since(db_path, save_id, after_turn_id=0, up_to_turn_id=max_turn_id)
-             for p in _passages(text)}
+    turns: dict[str, int] = {}
+    for turn, said, told in turns_told(db_path, save_id, after_turn_id=-1, up_to_turn_id=max_turn_id):
+        turns.update({f"[The player] {p}": turn for text in said for p in _passages(text)})
+        turns.update(dict.fromkeys(_passages(told), turn))
     return [f"Told at turn {turns[p]}: {p}" for p in _closest(list(turns), limit, question)]
 
 
@@ -196,7 +200,7 @@ def recall_lines(ctx: Any, cfg: Any) -> list[str]:
     said = getattr(ctx, "combined_intents_text", "") or ""
     history = [m for m in getattr(ctx, "history", None) or [] if m.get("role") == "assistant"]
     # The last turns are in the conversation word for word: remember what came before.
-    before = max(0, turn_id - 1 - min(len(history), HISTORY_TURN_CAP))
+    before = max(0, ctx.turn_id - 1 - min(len(history), HISTORY_TURN_CAP))
     lines: list[str] = []
     _told, story = get_story(db_path, save_id, turn_id)
     if story:

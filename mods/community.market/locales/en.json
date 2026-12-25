@@ -8,6 +8,7 @@
   "market_buy": "Buy: {good}",
   "market_sell": "Sell: {good}",
   "market_none": "nothing: not enough money or goods",
+  "market_no_money": "nothing: your character has no money in this world",
   "market_last": "Last orders: {told}",
   "market_noted": "Order for the next turn: {order}"
 }

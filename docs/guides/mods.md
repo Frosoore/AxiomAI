@@ -324,14 +324,15 @@ result; `after(result, *args, **kwargs)` returns the new result. Declare the mod
 ### L. What Axiom forbids
 
 A mod that raises, or that leaves something absurd behind, is turned off with its reason; its turn is undone and the game goes on.
-No `sys.exit()`, no `signal`, no own connection to the file of the game. `axiom mod test` plays a few turns, rewinds and turns the mod off:
+No `sys.exit()`, no `signal`, no own connection to the file of the game. `axiom mod test` plays a few turns, goes back and copies the game:
 it proves that the mod harms nothing, not that it does what you want. Write that in `tests/`.
 
 ### M. Change an existing mod
 
 In the mods window, "Change with AI..." writes another version of a mod you installed, from a request in plain words. You read
-what changes, then install it or not; the replaced version stays in the mods folder, under the name `.<mod id>.replaced`. An example shipped with
-Axiom is changed as a copy (`my.survival`) that takes its place. The official mods cannot be changed that way: ask for a new mod.
+what changes, then install it or not; the replaced version stays in the mods folder, under the name `.<mod id>.replaced`. Hidden files
+(`.env`, `.git`...) are never sent to the AI. An example shipped with Axiom is changed as a copy (`my.survival`) that takes its place and starts
+afresh: in a game in progress, it does not take over what the example had recorded. The official mods cannot be changed that way: ask for a new mod.
 
 ### Current limits
 - Test games use a scripted fake AI: also try your mod with a real model.

@@ -8,6 +8,7 @@
   "market_buy": "買う：{good}",
   "market_sell": "売る：{good}",
   "market_none": "なし：お金か品物が足りません",
+  "market_no_money": "なし：この世界ではキャラクターにお金がありません",
   "market_last": "前回の注文：{told}",
   "market_noted": "次のターンの注文：{order}"
 }

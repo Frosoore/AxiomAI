@@ -281,7 +281,8 @@ def _absent_specs(conn: sqlite3.Connection) -> list[TableStorageSpec]:
         columns = [name for name, _type, _pk in _columns_of(conn, real[0])]
         if "save_id" not in columns or not all(c.replace("_", "").isalnum() for c in columns):
             continue
-        step, own_id = told.get("step"), told.get("id")
+        # A table that its mod rewinds itself says no step: its `turn_id`, when it has one, is the turn.
+        step, own_id = told.get("step") or "turn_id", told.get("id")
         specs.append(TableStorageSpec(
             table_name=real[0], policy=StoragePolicy.STEP_KEYED if step in columns else StoragePolicy.CUSTOM,
             is_runtime=True, step_column=step if step in columns else None, columns=tuple(columns),
@@ -354,7 +355,7 @@ def create_mod_tables(conn: sqlite3.Connection) -> None:
         conn.execute("SAVEPOINT create_mod_table;")
         try:
             spec.create_table(conn)
-        except Exception:
+        except (Exception, SystemExit):
             logger.exception("Table '%s' (mod %s) could not be created", spec.table_name, spec.owner)
             try:
                 conn.execute("ROLLBACK TO SAVEPOINT create_mod_table;")
@@ -587,7 +588,7 @@ def execute_external_rewind(save_id: str, target_turn_id: int) -> list[str]:
         if spec.external and spec.custom_rewind is not None:
             try:
                 spec.custom_rewind(None, save_id, target_turn_id)
-            except Exception:
+            except (Exception, SystemExit):
                 logger.exception(
                     "External storage '%s' (mod %s) failed to rewind save %s to turn %d",
                     spec.table_name, spec.owner, save_id, target_turn_id,
@@ -688,7 +689,7 @@ def execute_external_fork(src_save_id: str, dst_save_id: str, at_turn: int) -> l
         if spec.external and spec.custom_fork is not None:
             try:
                 spec.custom_fork(None, src_save_id, dst_save_id, at_turn)
-            except Exception:
+            except (Exception, SystemExit):
                 logger.exception(
                     "External storage '%s' (mod %s) failed to fork save %s at turn %d",
                     spec.table_name, spec.owner, src_save_id, at_turn,

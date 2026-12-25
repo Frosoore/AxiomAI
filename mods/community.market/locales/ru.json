@@ -8,6 +8,7 @@
   "market_buy": "Купить: {good}",
   "market_sell": "Продать: {good}",
   "market_none": "ничего: не хватает денег или товара",
+  "market_no_money": "ничего: у вашего персонажа нет денег в этом мире",
   "market_last": "Последние заказы: {told}",
   "market_noted": "Заказ на следующий ход: {order}"
 }

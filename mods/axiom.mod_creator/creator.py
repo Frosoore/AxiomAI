@@ -26,6 +26,7 @@ from typing import Any
 from axiom.backends.base import LLMBackend, LLMMessage
 from axiom.config import AppConfig, load_config, resolve_extraction_model
 from axiom.kernel.api import KERNEL_API, PUBLIC_HOOKS, PUBLIC_SLOTS
+from axiom.kernel.loader import get_official_mods_dir
 from axiom.kernel.manifest import _MOD_ID_REGEX, ModManifest, load_manifest
 from axiom.kernel.tester import ModTestResult, test_mod, validate_mod_static
 from axiom.logger import logger
@@ -463,16 +464,28 @@ def _safe_relative_path(rel_path: Any) -> PurePosixPath:
     return pure
 
 
+def _files_of(folder: Path) -> list[Path]:
+    """The files that make the mod. Not the hidden ones (.env, .git) nor what tools and links bring in:
+    the AI service would read them, and they may hold keys."""
+    found: list[Path] = []
+    for path in sorted(folder.iterdir()):
+        if path.name.startswith(".") or path.is_symlink() or path.name in ("__pycache__", "node_modules"):
+            continue
+        if path.is_file():
+            found.append(path)
+        elif path.is_dir() and not (path / "pyvenv.cfg").exists():
+            found += _files_of(path)
+    return found
+
+
 def _read_mod(folder: Path) -> tuple[dict[str, str], dict[str, bytes]]:
     """The files of a mod: the texts, shown to the AI, and the others (pictures), kept as they are."""
     texts: dict[str, str] = {}
     others: dict[str, bytes] = {}
-    for path in sorted(folder.rglob("*")):
-        if not path.is_file() or {"__pycache__", ".pytest_cache"} & set(path.parts):
-            continue
+    for path in _files_of(folder):
         raw, name = path.read_bytes(), path.relative_to(folder).as_posix()
         try:
-            texts[name] = raw.decode("utf-8")
+            texts[name] = raw.decode("utf-8").replace("\r\n", "\n")
         except UnicodeDecodeError:
             others[name] = raw
     return texts, others
@@ -567,7 +580,10 @@ def change_mod(
     from axiom.kernel.loader import discover_mods
     from axiom.kernel.store import is_removable, safe_extract_zip
 
-    path = next((p for m, p in discover_mods() if m.id == mod_id), None)
+    paths = {m.id: p for m, p in discover_mods()}
+    if mod_id.startswith(_EXAMPLES) and (copy := "my." + mod_id.split(".", 1)[1]) in paths:
+        mod_id = copy  # changed once already: the second change adds to the first
+    path = paths.get(mod_id)
     if path is None:
         raise ValueError(f"No installed mod is called '{mod_id}'.")
     if not can_change(mod_id, path):
@@ -668,6 +684,8 @@ def _stage(
     mod_id = data.get("mod_id")
     if not isinstance(mod_id, str) or not _MOD_ID_REGEX.match(mod_id) or ".." in mod_id:
         raise ValueError(f"LLM produced invalid mod_id '{mod_id}'. Must be namespaced like 'author.name'.")
+    if (get_official_mods_dir() / mod_id).exists():
+        raise ValueError(f"'{mod_id}' is the id of a mod shipped with Axiom, which would be loaded instead: choose another mod_id.")
 
     files = data.get("files")
     if not isinstance(files, dict) or "mod.toml" not in files:
@@ -719,9 +737,9 @@ def _stage(
     for rel_path, content in safe_files.items():
         file_diffs[rel_path] = _compute_file_diff(rel_path, content, existing_dir)
     if existing_dir is not None:
-        for old_file in sorted(existing_dir.rglob("*")):
+        for old_file in _files_of(existing_dir):
             rel = old_file.relative_to(existing_dir).as_posix()
-            if old_file.is_file() and rel not in safe_files and rel not in (kept or {}) and "__pycache__" not in rel:
+            if rel not in safe_files and rel not in (kept or {}):
                 file_diffs[rel] = f"--- a/{rel}\n+++ /dev/null\n@@ file removed @@\n"
 
     return ModGenerationResult(
@@ -796,6 +814,8 @@ def apply_generated_mod(
         game = check_mod_in_game(src_dir)
         if game.problems:
             raise ModTestsFailedError("\n".join(f"  - {p}" for p in game.problems))
+        if game.skipped:
+            raise ModTestsFailedError(f"  - No game could be played with it: {game.skipped}")
         manifest = result.manifest
 
     target_root = _resolve_target_mods_dir(target_mods_dir)
@@ -820,8 +840,10 @@ def apply_generated_mod(
             moved_to_backup = True
         (tmp_dir / "mod").rename(dest_dir)
         if moved_to_backup and backup_dir.exists():  # the AI may have spoiled it: the last version is kept, hidden
-            previous = target_root / f".{manifest.id}.replaced"
-            shutil.rmtree(previous, ignore_errors=True)
+            previous, n = target_root / f".{manifest.id}.replaced", 1
+            while previous.exists():
+                n += 1
+                previous = target_root / f".{manifest.id}.replaced{n}"
             backup_dir.rename(previous)
     except BaseException:
         if moved_to_backup and backup_dir.exists() and not dest_dir.exists():

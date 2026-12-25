@@ -34,7 +34,7 @@ give you four coins for it", with nobody taking the rope nor paying yet, is an o
 records count it. The same for a price asked, a deal discussed, a hand held out.
 - Objects: one entry for each object that someone really takes, buys, receives, gives, puts down, hides, throws away, \
 uses up, breaks or loses in this story. What a character only sees, shows, offers, pushes towards the player, mentions \
-or does at a distance is not an entry, nor is scenery, nor what the player already carries and only looks at or uses. \
+or does at a distance is not an entry, nor is scenery, nor what the player already carries and only looks at, uses or puts in a pocket. \
 Bought and eaten in the same story: no object, only the money.
 - An object of the list of objects keeps its exact item_id, even if the story names it otherwise ("the rope" is \
 "hemp_rope"): going from one holder to another, or to a hiding place, it is a "move" of that item_id, never a new \

@@ -8,6 +8,7 @@
   "market_buy": "사기: {good}",
   "market_sell": "팔기: {good}",
   "market_none": "없음: 돈이나 물건이 부족합니다",
+  "market_no_money": "없음: 이 세계에서 캐릭터에게는 돈이 없습니다",
   "market_last": "지난 주문: {told}",
   "market_noted": "다음 차례 주문: {order}"
 }

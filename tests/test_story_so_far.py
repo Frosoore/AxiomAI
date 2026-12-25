@@ -152,3 +152,23 @@ def test_an_old_passage_comes_back_word_for_word(tmp_path):
     assert passages_about(db, "s", 2, "What was the password?", 4) == ['Told at turn 1: Maela nods. "The password is crystal."']
     assert "my mother feared gulls" in passages_about(db, "s", 2, "What did my mother fear?", 1)[0]
     assert passages_about(db, "s", 0, "the password", 4) == []
+
+
+def test_a_story_that_the_ai_does_not_tell_keeps_its_place():
+    import pytest
+
+    from mods.axiom.living_memory.story import StoryNotTold, tell_story
+
+    old = "1. The story\n\n" + "Ann crossed the river. " * 60
+    for bad, why in (("", "stop"), ("1. The story\n\nAnn", "length"), ("I'm sorry, but I can't help with that.", "stop"), ("Ann left.", "stop")):
+        llm = SimpleNamespace(complete=lambda *_a, b=bad, w=why, **_k: LLMResponse(narrative_text=b, finish_reason=w))
+        with pytest.raises(StoryNotTold):
+            tell_story(llm, old, [(6, "Bo came.")])
+
+
+def test_words_are_found_in_every_language_and_short_ones_too():
+    from mods.axiom.living_memory.recall import _closest
+
+    for said, asked in (("銀の鍵は井戸の底にある。", "銀の鍵はどこですか？"), ("银钥匙在井底。", "银钥匙在哪里？"),
+                        ("La clé est sous la pierre.", "Où est la clé ?"), ("Ключ лежит под камнем.", "Где ключ?")):
+        assert _closest(["Rien.", said, "雨。"], 1, asked) == [said]

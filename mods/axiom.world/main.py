@@ -13,6 +13,7 @@ from axiom.kernel.context import ModContext
 from axiom.rules import RulesEngine
 from axiom.schema import get_connection
 from axiom.db_helpers import (
+    gains_first,
     is_gauge,
     load_defined_stat_names,
     load_entity_meta,
@@ -269,7 +270,7 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
     """
     db_path = getattr(ctx, "db_path", "")
     all_stats = getattr(ctx, "all_stats", {})
-    raw_changes = getattr(ctx, "raw_state_changes", None) or []
+    raw_changes = gains_first(getattr(ctx, "raw_state_changes", None) or [])
     _finish_journey(ctx, raw_changes, db_path)
     defined_stats = _load_defined_stats(db_path) if raw_changes else set()
     entity_meta = _load_entity_meta(db_path) if raw_changes else {}

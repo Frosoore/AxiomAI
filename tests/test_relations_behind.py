@@ -14,8 +14,9 @@ ACT = {"act": "Calder told the watch.", "sign": "A guard stares at the hero."}
 
 
 @pytest.fixture
-def tell(play):  # noqa: F811
+def tell(play, monkeypatch):  # noqa: F811
     """tell(entries, minutes): a turn; what is decided behind the player's back is in ``tell.answer``."""
+    monkeypatch.setattr("mods.axiom.relations.behind.option_value", lambda *_a: True)  # off with a local AI
     session = play.session
     llm, seen = session._llm, []
     llm_class, journal = type(llm), session.kernel_registry.get_service("relations")._ctx.journal
@@ -70,7 +71,7 @@ def test_a_grudge_acts_then_comes_back_once(tell):
     tell()
     assert "BEHIND THE PLAYER'S BACK" not in tell.asked()
     assert f"which the player has met: {ACT['act']}" in tell.asked()
-    assert f"→ {ACT['act']}" in character_notes(session.db_path, session.save_id)["calder_veyran"][0]["detail"]
+    assert f"→ {ACT['sign']}" in character_notes(session.db_path, session.save_id)["calder_veyran"][0]["detail"]
     assert len(tell.requests) == 1
 
     copy = fork_save(session.db_path, session.save_id, at_turn=3)

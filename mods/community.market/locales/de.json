@@ -8,6 +8,7 @@
   "market_buy": "Kaufen: {good}",
   "market_sell": "Verkaufen: {good}",
   "market_none": "nichts: zu wenig Geld oder Waren",
+  "market_no_money": "nichts: deine Figur hat in dieser Welt kein Geld",
   "market_last": "Letzte Aufträge: {told}",
   "market_noted": "Auftrag für den nächsten Zug: {order}"
 }

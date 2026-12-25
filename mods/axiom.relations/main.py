@@ -50,7 +50,7 @@ def _points(change: Any) -> int:
     try:
         number = float(change)
         return max(-30, min(30, round(number * 10 if abs(number) <= 3 else number))) if number == number else 0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return POINTS.get(re.sub(r"[\s-]+", "_", str(change).strip().lower()), 0)
 
 
@@ -60,7 +60,9 @@ def _words(text: str) -> set[str]:
 
 def _same(one: str, other: str) -> bool:
     a, b = _words(one), _words(other)
-    return bool(a and b) and len(a & b) >= 0.6 * min(len(a), len(b))
+    if not a or not b:
+        return one.strip().lower() == other.strip().lower()
+    return len(a & b) >= 0.6 * min(len(a), len(b))
 
 
 def keep_opinions(state: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
@@ -131,7 +133,8 @@ def init(ctx: ModContext) -> None:
             if (not points or not why or not who or who in heard or who in (player, "player")
                     or meta.get(who, {}).get("entity_type") in ("player", "world")):
                 continue
-            if any(_same(why, old["text"]) and turn_ctx.turn_id - old["turn"] <= 5 for old in known.get(who, {}).get("why", [])):
+            if any(old["points"] * points > 0 and abs(points) <= abs(old["points"]) and _same(why, old["text"])
+                   and turn_ctx.turn_id - old["turn"] <= 5 for old in known.get(who, {}).get("why", [])):
                 continue  # the narrator says it again
             heard.add(who)
             ctx.journal.emit(turn_ctx, "opinion", {"player": player, "entity_id": who, "points": points, "why": why,
@@ -161,6 +164,10 @@ def init(ctx: ModContext) -> None:
                 far.append((abs(opinion["score"]), line))
         lines = near + [line for _force, line in sorted(far, key=lambda f: -f[0])[:_ELSEWHERE]]
         coming = behind.waiting(acts, opinions, turn_ctx.turn_id)
+        if getattr(turn_ctx, "is_regeneration", False):  # nothing is recorded: only what this turn had shown
+            now = ctx.journal.state_at(turn_ctx.db_path, turn_ctx.save_id, "acts", at_step=turn_ctx.turn_id)
+            now = now.get(turn_ctx.player_entity_id, {}).get("of", {})
+            coming = {who: act for who, act in coming.items() if now.get(who, {}).get("back") == turn_ctx.turn_id}
         parts = [behind.told_section(coming, turn_ctx)] if coming else []
         if lines:
             parts.insert(0, (
@@ -174,7 +181,7 @@ def init(ctx: ModContext) -> None:
 
     def notes(db_path: str, save_id: str, player_id: str) -> dict[str, dict[str, str]]:
         acts = ctx.journal.state_at(db_path, save_id, "acts").get(player_id, {}).get("of", {})
-        met = {eid: f"\n→ {a['act']}" for eid, a in acts.items() if a["back"] is not None}  # the others are a surprise
+        met = {eid: f"\n→ {a['sign']}" for eid, a in acts.items() if a["back"] is not None}  # what they saw of it; the rest is a surprise
         return {eid: {
             "title": _text("relation_title", "Thinks of you"),
             "text": _text(f"relation_{o['level']}", o["level"]),

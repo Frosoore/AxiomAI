@@ -569,7 +569,7 @@ def _resolve_storage_handler(manifest: ModManifest, root: Path, ref: str, sectio
     register_mod_root(manifest.id, root)
     try:
         module = importlib.import_module(f"mods.{manifest.id}.{module_name}")
-    except Exception as err:
+    except (Exception, SystemExit) as err:
         raise ModLoadError(f"[{section}] cannot import '{module_name}' of mod '{manifest.id}': {err}") from err
     func = getattr(module, func_name, None)
     if not callable(func):
@@ -1050,7 +1050,8 @@ class ModLoadState:
     def refresh_settings(self, config: ModSettings) -> None:
         """Give the running mods the settings just saved by an interface (`ctx.config`)."""
         for mid, ctx in self.contexts.items():
-            ctx.config.update(config.mod_settings.get(mid, {}))
+            mine = config.mod_settings.get(mid)
+            ctx.config.update(mine if isinstance(mine, dict) else {})
 
     def _apply_order(self) -> None:
         """Rank hooks, slots and patches after a change of `load_order`."""
@@ -1369,7 +1370,7 @@ def bootstrap_all_mods(
         try:
             root = path if path.is_dir() else _extract_archive(path, manifest)
             declare_mod_storage(manifest, root, run_code)
-        except Exception as err:
+        except (Exception, SystemExit) as err:
             logger.error("Storage of mod '%s' could not be declared: %s", manifest.id, err)
             if st is not None and st.state == STATE_ENABLED:
                 st.state, st.reason = STATE_FAILED, f"Storage declaration failed: {err}"

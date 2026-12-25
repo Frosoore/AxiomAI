@@ -326,13 +326,15 @@ résultat ; `after(resultat, *args, **kwargs)` rend le nouveau résultat. Décla
 
 Un mod qui plante, ou qui laisse quelque chose d'absurde, est coupé avec sa raison ; ce qu'il a fait du tour est annulé et la partie continue.
 Pas de `sys.exit()`, pas de `signal`, pas de connexion à soi au fichier de la partie. `axiom mod test` joue quelques tours, revient en arrière
-et coupe le mod : cela prouve qu'il n'abîme rien, pas qu'il fait ce que vous voulez. C'est à écrire dans `tests/`.
+et copie la partie : cela prouve qu'il n'abîme rien, pas qu'il fait ce que vous voulez. C'est à écrire dans `tests/`.
 
 ### M. Modifier un mod existant
 
 Dans la fenêtre des mods, « Modifier avec l'IA… » écrit une autre version d'un mod que vous avez installé, d'après une demande en mots simples.
 Vous lisez ce qui change, puis vous l'installez ou non ; la version remplacée reste dans le dossier des mods, sous le nom
-`.<id du mod>.replaced`. Un exemple fourni avec Axiom est modifié en copie (`my.survival`), qui prend sa place. Les mods officiels ne se modifient
+`.<id du mod>.replaced`. Un exemple fourni avec Axiom est modifié en copie (`my.survival`), qui prend sa place
+et repart de zéro : dans une partie en cours, elle ne reprend pas ce que l'exemple avait enregistré. Les fichiers cachés (`.env`, `.git`...) ne sont
+jamais envoyés à l'IA. Les mods officiels ne se modifient
 pas ainsi : demander un nouveau mod.
 
 ### Limites actuelles

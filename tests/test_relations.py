@@ -174,3 +174,19 @@ def test_the_terminal_shows_and_corrects_it(tell):
     said = out.getvalue()
     assert "1. Maela: ✖ robbed the till\n" in said and "robbed the till  (not counted)" in said and "Usage: /undo" in err.getvalue()
     assert said.count("    − robbed the till") == 1
+
+
+def test_giving_back_what_was_stolen_counts(tell):
+    tell([_said("maela", "worse", "stole the purse of Maela")])
+    assert tell([_said("maela", "better", "gave back the purse of Maela")]) == {"maela": 0}
+    tell([_said("maela", "worse", "stole the purse")])
+    assert tell([_said("maela", "much_worse", "stole the purse again and beat her")]) == {"maela": -30}
+    tell([{"entity_id": "maela", "change": float("inf"), "why": "x"}])
+    assert not tell.session.kernel_registry.get_faulted_mods()
+
+
+def test_the_opinion_of_an_invented_character_can_be_taken_back(tell):
+    tell([_said("Old Tom", "worse", "broke the jar")])
+    [change] = [c for c in tell.session.turn_changes() if c["kind"] == "relation"]
+    tell.session.set_change_counted(change["id"], False)
+    assert tell.opinions() == {}
