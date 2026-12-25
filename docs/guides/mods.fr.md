@@ -4,7 +4,7 @@
 
 Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et le format des univers.
 
-Ce guide présente l'architecture, les **17 mods officiels + 3 exemples fournis** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
+Ce guide présente l'architecture, les **18 mods officiels + 3 exemples fournis** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles.
 
 ---
 
@@ -56,7 +56,7 @@ Le système de mods repose sur trois principes directeurs :
 
 ---
 
-## 3. Répertoire des 17 Mods Officiels (+ 3 Exemples Fournis)
+## 3. Répertoire des 18 Mods Officiels (+ 3 Exemples Fournis)
 
 | Mod ID | Rôle & Responsabilité | Points d'ancrage clés | Politique de Persistance |
 | --- | --- | --- | --- |
@@ -70,6 +70,7 @@ Le système de mods repose sur trois principes directeurs :
 | **`axiom.inventory`** | Arborescence d'objets et conteneurs imbriqués (profondeur max 5). | Service `inventory` ; Slot `output_fields` (`inventory_changes`). | `step_keyed_table` (`Inventory_Snapshots`) |
 | **`axiom.rag`** | Mémoire vectorielle locale via ChromaDB et Sentence-Transformers. | Hook `after_step` ; Slot `prompt_sections` ; Service `rag`. | `custom` (rollback/fork vectoriel chirurgical) |
 | **`axiom.living_memory`** | Distillation symbolique de faits, croyances (observations) et modèles mentaux d'entités. | Hook `after_step` (garde d'époque) ; Service `living_memory`. | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
+| **`axiom.options`** | Tableau des options que les mods laissent réduire, et profils (Léger, Équilibré, Complet). | Service `options` ; Slot ouvert `axiom.options:entries`. | Aucune |
 | **`axiom.providers`** | Pilotes d'inférence (Gemini, Claude, OpenAI, Venice, Fireworks, OpenRouter, Ollama, OpenAI-compatible) et tests de connexion. | Slot `axiom.turn:llm_backend` ; Slot ouvert `axiom.providers:drivers`. | Aucune (stateless) |
 | **`axiom.illustrations`** | Génération visuelle par tour (Stable Diffusion / ComfyUI / Gemini Image) avec garde d'époque. | Hook `after_step` (callback post-commit) ; Service `illustrations`. | `custom` (nettoyage/copie PNG au rewind/fork) |
 | **`axiom.ui.web`** | Serveur HTTP local et SPA Web Tabletop / Studio. | Service `web_ui` ; Slots ouverts `side_panel`, `settings_tab`, `action_button`. | Aucune |
@@ -193,6 +194,28 @@ Le hook `axiom.session:on_narrative_edited` prévient quand un texte déjà jou�
 "community.survival" = ">=1.0"
 ```
 Le joueur est prévenu au début de la partie s'il en manque un ; rien n'est imposé.
+
+### H. Laisser le joueur réduire une option
+
+Une option coûte quelque chose (des consignes plus longues, une demande de plus, de la mémoire) et apporte quelque chose.
+Déclarez-la dans le slot `axiom.options:entries` ; le mod `axiom.options` l'affiche dans les réglages et la range dans les profils
+(Automatique, Léger, Équilibré, Complet, et ceux du joueur) :
+
+```python
+from axiom.options import SLOT, option_value
+
+ctx.contribute_slot(SLOT, {
+    "name": "weather_report", "title": "Météo rappelée à chaque tour", "normal": True, "light": False,
+    "saves": ["prompt"], "loses": "L'IA oublie plus souvent la météo.",
+})
+# puis, chaque fois qu'il le faut :
+if option_value("mon.mod:weather_report", True):
+    ...
+```
+
+`normal` vaut `True`/`False`, un nombre (avec `min`, `max`) ou un des `choices` ; `light`, `balanced`, `full` et `local` (IA locale,
+en Automatique) le remplacent dans un profil. Sans `axiom.options`, `option_value` rend la valeur normale. Pour traduire les
+textes : `option_mon_mod_weather_report` et `option_mon_mod_weather_report_loses` dans les `locales/` du mod.
 
 ### Limites actuelles
 - Les parties de test utilisent une fausse IA scriptée : essayez aussi votre mod avec un vrai modèle.

@@ -1,4 +1,6 @@
 {
   "title": "Vektorgedächtnis (RAG)",
-  "description": "Semantische Indizierung und Abfrage über Vektor-Embeddings in ChromaDB."
+  "description": "Semantische Indizierung und Abfrage über Vektor-Embeddings in ChromaDB.",
+  "option_axiom_rag_semantic": "Erinnerungen nach Bedeutung suchen",
+  "option_axiom_rag_semantic_loses": "Vergangene Züge werden nur über ihre Wörter gefunden; etwa 150 MB weniger Speicher. Gilt ab dem nächsten Start."
 }

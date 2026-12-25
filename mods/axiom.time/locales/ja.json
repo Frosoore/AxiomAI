@@ -1,4 +1,6 @@
 {
   "title": "時間システム＆年代記（Chronicler）",
-  "description": "カレンダー管理、行動所要時間の推定、タイムラインログ、画面外の世界シミュレーション。"
+  "description": "カレンダー管理、行動所要時間の推定、タイムラインログ、画面外の世界シミュレーション。",
+  "option_axiom_time_chronicler": "プレイヤーのいない場所でも世界が動く",
+  "option_axiom_time_chronicler_loses": "予定された出来事を除き、プレイヤーのいない場所では何も起こらなくなります。"
 }

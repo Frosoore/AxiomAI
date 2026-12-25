@@ -1,4 +1,10 @@
 {
   "title": "Zug-Engine & Schlichtung",
-  "description": "Sequenzielle LLM-Erzählpipeline, Schlichter-Validierung und Korrekturschleife."
+  "description": "Sequenzielle LLM-Erzählpipeline, Schlichter-Validierung und Korrekturschleife.",
+  "option_axiom_turn_world": "Was die KI über die Welt erfährt",
+  "option_axiom_turn_world_loses": "Die KI weiß weniger über alles, was fern der Szene ist: Geschichte, ferne Mächte, Nebenfiguren.",
+  "option_axiom_turn_history": "Vergangene Züge, die die KI erneut liest",
+  "option_axiom_turn_history_loses": "Einzelheiten älterer Züge kommen nur über das Gedächtnis zurück.",
+  "option_axiom_turn_second_reading": "Zweites Lesen der Geschichte",
+  "option_axiom_turn_second_reading_loses": "Gegenstände, Zahlungen und Orte werden öfter falsch gezählt (nur Online-KI)."
 }

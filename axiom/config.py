@@ -176,9 +176,6 @@ class AppConfig:
     # hierarchy. Off by default — it is yet another background LLM pass, and it
     # builds on beliefs, so it only does anything when beliefs are also enabled.
     memory_mental_models_enabled: bool = False
-    # Search past turns by meaning as well as by keywords. A small local model: 80 MB on the
-    # disk, about 150 MB of memory. Off: keywords only.
-    memory_semantic_enabled: bool = True
     # Optional neural reranking of memory search (cross-encoder). OFF by default:
     # it downloads a ~90 MB torch model and needs a healthy native runtime
     # (fragile on Windows, TICKET-070). When off, search uses fused
@@ -464,7 +461,10 @@ def memory_mode_is_living(config: AppConfig) -> bool:
     resolves to the offline "lite" mode.
     """
     mode = str(getattr(config, "memory_mode", "lite")).strip().lower()
-    return mode == "living" or (mode == "auto" and uses_online_ai(config))
+    if mode != "auto":
+        return mode == "living"
+    from axiom.options import option_value
+    return uses_online_ai(config) and bool(option_value("axiom.living_memory:facts", True))
 
 
 def memory_beliefs_active(config: AppConfig) -> bool:

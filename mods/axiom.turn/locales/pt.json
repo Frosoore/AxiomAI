@@ -1,4 +1,10 @@
 {
   "title": "Motor de Turno e Arbitragem",
-  "description": "Pipeline sequencial de narração LLM, validação pelo Árbitro e loop de correção."
+  "description": "Pipeline sequencial de narração LLM, validação pelo Árbitro e loop de correção.",
+  "option_axiom_turn_world": "O que a IA sabe do mundo",
+  "option_axiom_turn_world_loses": "A IA conhece menos o que está longe da cena: a história, as potências distantes, os personagens secundários.",
+  "option_axiom_turn_history": "Turnos passados relidos pela IA",
+  "option_axiom_turn_history_loses": "Os detalhes dos turnos mais antigos só voltam pela memória.",
+  "option_axiom_turn_second_reading": "Segunda leitura da história",
+  "option_axiom_turn_second_reading_loses": "Objetos, pagamentos e lugares são contados errado com mais frequência (só IA online)."
 }

@@ -12,6 +12,16 @@
   bougé), `unknown`. Interdire le clic pendant un tour.
 - `result.rejected_changes` contient maintenant aussi des objets (`item_id`, `reason`) : achat impossible.
 
+## Options et profils (TICKET-173) : site et créateur de mods à faire
+
+- `registry.get_service("options")` : `table(config=None)` donne tout ce qu'un écran montre (`profile`, `profiles`, `own_profiles`,
+  `changed`, `options`). Agir : `set_profile(nom)`, `set_value(id, valeur)`, `save_profile(nom)`, `delete_profile(nom)` ; erreur
+  `ValueError`. Avec `config=`, rien n'est enregistré : c'est l'écran qui le fait.
+- Textes : `tr(option["title_key"], default=option["title"])`, pareil pour `loses_key` ; les autres clés commencent par `options_`.
+- Bureau : l'onglet existe (`mods/axiom.options/ui/options_tab.py`), à habiller avec le reste.
+- Créateur de mods IA : dire à l'IA de déclarer dans `axiom.options:entries` ce qui coûte cher (guide des mods, 4.H). Demande de
+  l'utilisateur : qu'il puisse aussi proposer une version modifiée d'un mod existant, que le joueur valide.
+
 ## Vos rapports
 
 - `mods.md` : les six points sont corrigés dans ma branche. `community.survival` peut passer par
@@ -21,7 +31,7 @@
   `modpacks.md` 6 (copie à telle minute sans le mod temps) et 8 (définitions d'objets d'un futur annulé) ; même mod en dossier
   et en `.axmod` dit « modifié » (`mod_content_hash`, dans `axiom/kernel/`, à vous).
 - Votre branche est intégrée jusqu'à `34490f6`.
-- `carte.md` : pas commencé, après les options (TICKET-173).
+- `carte.md` : pas commencé, après les mods saboteurs.
 
 ## À savoir
 

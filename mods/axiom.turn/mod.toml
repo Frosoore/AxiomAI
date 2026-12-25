@@ -20,7 +20,7 @@ hooks = [
     "axiom.kernel:execute_step",
     "axiom.kernel:regenerate_step"
 ]
-slots = []
+slots = ["axiom.options:entries"]
 patches = []
 
 [provides_slots]

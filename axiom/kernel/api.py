@@ -105,6 +105,13 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
         "recorded, and lets the player undo it (`axiom.turn_changes`).",
     ),
     "axiom.turn:llm_backend": ("exclusive", "LLM backend instance or factory."),
+    "axiom.options:entries": (
+        "collect",
+        "{'name', 'title', 'normal': True | False | number | one of 'choices', 'choices': [...], 'min', 'max', 'loses': what "
+        "the player loses without it, 'saves': ['prompt' | 'requests' | 'memory'], 'light', 'balanced', 'full', 'local': value in "
+        "that profile (local = a local AI in automatic mode)}: an option of this mod in the table of options. Read it with "
+        "`axiom.options.option_value('mod.id:name', normal)`.",
+    ),
     "axiom.providers:drivers": ("collect", "LLM provider drivers."),
     "axiom.world:custom_rules": ("collect", "Extra arbitration rules."),
     "axiom.ui.qt:sidebar_widget": (

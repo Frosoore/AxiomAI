@@ -1,4 +1,6 @@
 {
   "title": "Inventaire Imbriqué Émergent",
-  "description": "Gestion de l'arbre d'objets et conteneurs (profondeur max 5) et snapshots d'inventaire."
+  "description": "Gestion de l'arbre d'objets et conteneurs (profondeur max 5) et snapshots d'inventaire.",
+  "option_axiom_inventory_world_objects": "Liste des objets du monde",
+  "option_axiom_inventory_world_objects_loses": "L'IA invente plus souvent des objets, au lieu de prendre ceux de l'univers."
 }

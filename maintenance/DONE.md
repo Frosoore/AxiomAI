@@ -1687,8 +1687,26 @@ Mesuré avec le vrai modèle, 250 tours de vrais récits français, faits caché
 - Tours découpés en passages de 500 caractères ; deux passages au plus par tour, un par fiche de lore.
 - Le premier résultat de chaque méthode a toujours sa place ; mots-clés sans accents, chinois et japonais compris, efficaces dès le premier tour.
 - Modèle ONNX, sans PyTorch : environ 140 Mo de mémoire au lieu de 800. Téléchargé en arrière-plan ; d'ici là, mots-clés.
-- Réglage `memory_semantic_enabled` (pas encore à l'écran : TICKET-173). PyTorch ne sert plus qu'au tri fin, facultatif.
+- Option `axiom.rag:semantic` (TICKET-173). PyTorch ne sert plus qu'au tri fin, facultatif.
 - Anciennes parties : souvenirs gardés, retrouvés, sans charger PyTorch (vérifié avec une mémoire créée par l'ancienne version).
 - Modèles multilingues essayés : pas mieux dans des récits (2 à 5/16), meilleurs sur des faits courts (12/16 contre 7/16 en premier),
   mais 400 Mo de mémoire. Piste pour les faits de la mémoire longue et les fiches de lore, non retenue pour l'instant.
 - Limite : sans mot commun avec le récit, la plupart des souvenirs restent introuvables (10/16).
+
+## TICKET-173 — Options des mods et profils, partie moteur et bureau (2026-12-25)
+
+Mod `axiom.options` : un onglet « Performances » dans les réglages, un slot où chaque mod inscrit ses options avec ce qu'on perd,
+des profils (Automatique, Léger, Équilibré, Complet, ceux du joueur). Automatique : tout avec une IA en ligne, consignes courtes
+avec une IA locale. Sept options : monde raconté à l'IA, tours relus, seconde lecture, objets du monde, monde hors champ, mémoire
+longue, recherche par le sens.
+
+Mesuré sur Myria, huit tours en français, vraies IA (DeepSeek V4 Flash et Gemma 12B) :
+
+| | Complet | Léger |
+|---|---|---|
+| consignes, tour 1 / tour 8 (caractères) | 43 400 / 47 600 à 51 700 | 24 900 / 32 300 à 33 900 |
+| demandes à l'IA pour huit tours | 19 à 21 | 10 à 13 |
+| durée d'un tour, DeepSeek / Gemma | 8 à 10 s / 13 à 29 s | 4 à 9 s / 9 à 15 s |
+| déplacement du joueur compté | oui | non, avec les deux IA |
+
+Une seule partie par case : ordre de grandeur, pas une statistique. En Léger, l'IA cite toujours les bonnes puissances du pays.

@@ -148,3 +148,6 @@
   colonnes réelles. État exporté en TOML : événements passés non rejoués, en-tête disant ce que le fichier ne contient pas.
   Avertissement « autre modpack » fondé sur les mods vraiment utilisés, sans les mods officiels mis à jour. Consignes sans les
   champs des mods éteints. `axiom mod test` et `axiom mods enable` ne disent plus « réussi » à tort.
+
+## 2026-12-25 — Options des mods et profils (TICKET-173)
+- Mod officiel `axiom.options`, slot `axiom.options:entries`, `axiom.options.option_value` ; sept options, profils, onglet du bureau.

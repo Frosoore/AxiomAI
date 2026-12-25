@@ -72,7 +72,8 @@ _REQUEST = (
 def wanted(config: Any) -> bool:
     """With an online AI only: a local one would make the player wait."""
     from axiom.config import uses_online_ai
-    return uses_online_ai(config)
+    from axiom.options import option_value
+    return uses_online_ai(config) and bool(option_value("axiom.turn:second_reading", True))
 
 
 def _state(ctx: Any) -> str:

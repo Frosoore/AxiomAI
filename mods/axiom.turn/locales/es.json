@@ -1,4 +1,10 @@
 {
   "title": "Motor de Turno y Arbitraje",
-  "description": "Canalización secuencial de narración LLM, validación por Arbitrator y bucle de corrección."
+  "description": "Canalización secuencial de narración LLM, validación por Arbitrator y bucle de corrección.",
+  "option_axiom_turn_world": "Lo que la IA sabe del mundo",
+  "option_axiom_turn_world_loses": "La IA conoce peor lo que está lejos de la escena: la historia, las potencias lejanas, los personajes secundarios.",
+  "option_axiom_turn_history": "Turnos pasados que relee la IA",
+  "option_axiom_turn_history_loses": "Los detalles de los turnos más antiguos solo vuelven gracias a la memoria.",
+  "option_axiom_turn_second_reading": "Segunda lectura del relato",
+  "option_axiom_turn_second_reading_loses": "Los objetos, los pagos y los lugares se cuentan mal más a menudo (solo IA en línea)."
 }

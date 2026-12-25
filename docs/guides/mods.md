@@ -4,7 +4,7 @@
 
 Axiom AI uses an **extensible micro-kernel architecture**: most gameplay mechanics, narrative orchestration, cognitive memory, AI inference providers, help tooling, SillyTavern import, and user interfaces live in modular **mods** (folders or `.axmod` ZIP archives), while the core (`axiom/`) provides the kernel, SQLite persistence, event sourcing, transactional turns and the universe format.
 
-This guide documents the architecture, the **17 official mods + 3 bundled examples** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), the authoring workflow, CLI commands, and current boundaries.
+This guide documents the architecture, the **18 official mods + 3 bundled examples** (`community.survival`, `community.stray_dog`, `community.noir_narrator`), the authoring workflow, CLI commands, and current boundaries.
 
 ---
 
@@ -56,7 +56,7 @@ The modding system is built around three core principles:
 
 ---
 
-## 3. Directory of the 17 Official Mods (+ 3 Bundled Examples)
+## 3. Directory of the 18 Official Mods (+ 3 Bundled Examples)
 
 | Mod ID | Role & Responsibility | Key Anchor Points | Persistence Policy |
 | --- | --- | --- | --- |
@@ -70,6 +70,7 @@ The modding system is built around three core principles:
 | **`axiom.inventory`** | Nested item and container tree (maximum depth 5). | Service `inventory`; Slot `output_fields` (`inventory_changes`). | `step_keyed_table` (`Inventory_Snapshots`) |
 | **`axiom.rag`** | Local vector memory backed by ChromaDB and Sentence-Transformers. | Hook `after_step`; Slot `prompt_sections`; Service `rag`. | `custom` (surgical vector rollback/fork) |
 | **`axiom.living_memory`** | Symbolic distillation of facts, beliefs (observations), and entity mental models. | Hook `after_step` (epoch guard); Service `living_memory`. | `step_keyed_table` (`Facts`, `Observations`, `Mental_Models`) |
+| **`axiom.options`** | Table of the options mods let the player turn down, and profiles (Light, Balanced, Full). | Service `options`; Open slot `axiom.options:entries`. | None |
 | **`axiom.providers`** | Inference drivers (Gemini, Claude, OpenAI, Venice, Fireworks, OpenRouter, Ollama, OpenAI-compatible) & connectivity tests. | Slot `axiom.turn:llm_backend`; Open slot `axiom.providers:drivers`. | None (stateless) |
 | **`axiom.illustrations`** | Per-turn visual generation (Stable Diffusion / ComfyUI / Gemini Image) with epoch guard. | Hook `after_step` (post-commit callback); Service `illustrations`. | `custom` (PNG cleanup/copy on rewind/fork) |
 | **`axiom.ui.web`** | Local HTTP server and Tabletop / Studio SPA Web interface. | Service `web_ui`; Open slots `side_panel`, `settings_tab`, `action_button`. | None |
@@ -193,6 +194,28 @@ The hook `axiom.session:on_narrative_edited` tells when a text already played is
 "community.survival" = ">=1.0"
 ```
 The player is told at the start of a game when one is missing; nothing is imposed.
+
+### H. Let the player turn an option down
+
+An option costs something (longer instructions, one more request, memory) and brings something. Declare it in the slot
+`axiom.options:entries`; the mod `axiom.options` shows it in the settings and puts it in the profiles (Automatic, Light, Balanced,
+Full, and those the player saves):
+
+```python
+from axiom.options import SLOT, option_value
+
+ctx.contribute_slot(SLOT, {
+    "name": "weather_report", "title": "Weather told at every turn", "normal": True, "light": False,
+    "saves": ["prompt"], "loses": "The AI forgets the weather more often.",
+})
+# later, each time it is needed:
+if option_value("my.mod:weather_report", True):
+    ...
+```
+
+`normal` is `True`/`False`, a number (with `min`, `max`) or one of `choices`; `light`, `balanced`, `full` and `local` (a local AI,
+in Automatic) replace it in a profile. Without `axiom.options`, `option_value` returns the normal value. To translate the texts,
+add `option_my_mod_weather_report` and `option_my_mod_weather_report_loses` to the `locales/` of the mod.
 
 ### Current limits
 - Test games use a scripted fake AI: also try your mod with a real model.

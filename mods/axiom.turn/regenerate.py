@@ -16,6 +16,7 @@ from axiom.turn_contract import TurnStepContext
 from axiom.logger import logger
 from axiom.prompts import DEFAULT_VERBOSITY_LEVEL, format_entity_stats_block
 from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext, fate_of, is_about_one_character, _filter_kwargs
+from mods.axiom.turn.economy import last_turns, world_of
 from mods.axiom.turn.narrative_prompt import NARRATIVE_TOOL_CALL_SCHEMA, build_narrative_prompt
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
@@ -146,7 +147,7 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         hero_entity_id=step_context.hero_entity_id,
         verbosity=step_context.verbosity_level,
         intents=intents,
-        history=list(step_context.history or []),
+        history=last_turns(list(step_context.history or [])),
         universe_system_prompt=step_context.system_prompt or "",
         mode=step_context.mode,
         combined_intents_text=" ".join(intents.values()) or step_context.input,
@@ -179,15 +180,16 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         logger.warning("Regeneration without the moment of the turn.", exc_info=True)
     sections = _collect_prompt_sections(ctx, mod_ctx)
     _add_memory_sections(ctx, sections)
+    world = world_of(ctx)
     ctx.prompt_messages = build_narrative_prompt(
-        universe_system_prompt=ctx.universe_system_prompt,
+        universe_system_prompt=world["system"],
         entity_stats_block=format_entity_stats_block(
             [
                 {
                     "entity_id": eid,
                     "name": names.get(eid, eid),
                     "entity_type": ctx.id_to_type.get(eid, "unknown"),
-                    "description": ctx.id_to_description.get(eid, ""),
+                    "description": world["describe"](eid),
                     "stats": stats,
                 }
                 for eid, stats in ctx.relevant_stats.items()
@@ -199,8 +201,8 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         intents={names.get(eid, eid): text for eid, text in intents.items()},
         player_persona=ctx.player_persona,
         setup_answers=ctx.setup_answers,
-        lore_book=ctx.lore_book_subset,
-        global_lore=ctx.global_lore,
+        lore_book=world["entries"],
+        global_lore=world["lore"],
         hero_entity_id=names.get(ctx.hero_entity_id, ctx.hero_entity_id) if ctx.hero_entity_id else None,
         verbosity_level=ctx.verbosity,
         current_time_str=ctx.time_ctx or None,

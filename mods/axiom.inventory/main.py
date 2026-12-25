@@ -32,6 +32,7 @@ from axiom.db_helpers import load_entity_meta, resolve_entity_id, resolve_locati
 from axiom.kernel.context import ModContext
 from axiom.kernel.registry import SlotRule
 from axiom.logger import logger
+from axiom.options import SLOT as OPTIONS, option_value
 from axiom.schema import get_connection
 
 
@@ -879,7 +880,7 @@ def build_inventory_prompt_section(ctx: Any) -> dict[str, str] | None:
         parts = []
         if text and text.strip() != "(empty)":
             parts.append(f"INVENTORY (nested: on person / in containers / at locations):\n{text}")
-        objects = _objects_of_the_world(db_path)
+        objects = _objects_of_the_world(db_path) if option_value("axiom.inventory:world_objects", True) else ""
         if objects:
             parts.append("OBJECTS OF THIS WORLD (they exist somewhere, each under its item_id. An everyday one appears when the "
                          "story calls for it; a key, a clue, a letter, a secret thing is found LATE, by a player who looks "
@@ -966,6 +967,11 @@ def init(ctx: ModContext) -> None:
     ctx.contribute_slot("axiom.turn:recorded_changes", {
         "events": ["inventory_add", "inventory_remove", "inventory_move"], "part": "inventory",
         "describe": _describe_change, "set_counted": _set_counted,
+    })
+
+    ctx.contribute_slot(OPTIONS, {
+        "name": "world_objects", "title": "List of the objects of the world", "saves": ["prompt"], "normal": True, "light": False,
+        "loses": "The AI invents objects more often, instead of using those of the universe.",
     })
 
     # Contribute sidebar widget to axiom.ui.qt

@@ -1,4 +1,6 @@
 {
   "title": "Inventario Nidificato Emergente",
-  "description": "Gestione dell'albero di oggetti e contenitori nidificati (profondità max 5) e snapshot dell'inventario."
+  "description": "Gestione dell'albero di oggetti e contenitori nidificati (profondità max 5) e snapshot dell'inventario.",
+  "option_axiom_inventory_world_objects": "Elenco degli oggetti del mondo",
+  "option_axiom_inventory_world_objects_loses": "L'IA inventa oggetti più spesso, invece di usare quelli dell'universo."
 }

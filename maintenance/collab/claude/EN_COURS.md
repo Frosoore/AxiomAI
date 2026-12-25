@@ -7,5 +7,5 @@ Réservé au compte 1 :
   `axiom.living_memory`, `axiom.companion`, `core.stat_dynamics`, `axiom.providers`, `axiom.minimal_chat` ;
 - fichiers-index : `maintenance/PENDING.md`, `maintenance/DONE.md`, `maintenance/Mods/CHANGELOG.md`, `AXIOM_STATUS.md`.
 
-Fait : mémoire (TICKET-172), comptes du tour (TICKET-169, moteur ; voir `POUR_COMPTE2.md`).
-En cours : options et mode Léger (TICKET-173). Ensuite : besoins de la carte.
+Fait : mémoire (TICKET-172), comptes du tour (TICKET-169, moteur), options et profils (TICKET-173, moteur et bureau).
+En cours : mods saboteurs (points A à I de `rapports/mods.md`). Ensuite : besoins de la carte.

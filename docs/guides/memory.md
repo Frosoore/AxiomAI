@@ -62,7 +62,7 @@ Long-term narrative is embedded into a local
 passages of about 500 characters: the model does not read further. The model is
 `all-MiniLM-L6-v2` in its ONNX form (no PyTorch): about 80 MB, downloaded in the
 background the first time you play, then offline. Until it is there, when it cannot
-load, or when {py:attr}`axiom.config.AppConfig.memory_semantic_enabled` is off, the
+load, or when the option "search memories by meaning" is off, the
 same store is searched by keywords alone (about 150 MB of memory less). Each chunk is tagged with the `turn_id` that
 produced it, which makes rollback surgical: rewinding to turn *N* deletes every
 chunk from a later turn.

@@ -19,6 +19,7 @@ hooks = [
     "axiom.step:after_step"
 ]
 slots = [
+    "axiom.options:entries",
     "axiom.turn:prompt_sections",
     "axiom.ui.qt:settings_tab"
 ]
