@@ -7,6 +7,8 @@ buttons); `server.py` answers the browser and `static/` holds the pages.
 
 from __future__ import annotations
 
+import json
+import math
 import threading
 import webbrowser
 from typing import Any
@@ -57,7 +59,7 @@ class WebUIService:
     def _call(self, mod_id: str, slot: str, func: Any, *args: Any) -> tuple[bool, Any]:
         try:
             return True, func(*args)
-        except Exception as err:
+        except (Exception, SystemExit) as err:
             self._ctx.report_fault(mod_id, f"slot '{slot}'", err)
             return False, None
 
@@ -72,7 +74,7 @@ class WebUIService:
         for mod_id, c in self._entries(slot):
             text = c.get("text", "")
             if callable(c.get("render")):
-                ok, text = self._call(mod_id, slot, c["render"], session)
+                ok, text = self._call(mod_id, slot, lambda c=c: str(c["render"](session) or ""))
                 if not ok:
                     continue
             panels.append({"id": str(c["id"]), "title": str(c.get("title", c["id"])), "text": str(text or "")})
@@ -98,26 +100,35 @@ class WebUIService:
 
     def get_settings_tabs(self, config: Any = None) -> list[dict[str, Any]]:
         """[{id, title, mod_id, fields: [{key, label, type, value}]}] with the stored values."""
+        slot = "axiom.ui.web:settings_tab"
         tabs = []
-        for mod_id, c in self._entries("axiom.ui.web:settings_tab"):
-            stored = {}
-            if config is not None and isinstance(getattr(config, "mod_settings", None), dict):
-                stored = config.mod_settings.get(mod_id, {}) or {}
-            fields = []
-            for f in c.get("fields", []) or []:
-                if not isinstance(f, dict) or not f.get("key"):
-                    continue
-                ftype = f.get("type", "text")
-                if ftype not in ("text", "number", "bool"):
-                    ftype = "text"
-                fields.append({
-                    "key": str(f["key"]),
-                    "label": str(f.get("label", f["key"])),
-                    "type": ftype,
-                    "value": stored.get(f["key"], f.get("default")),
-                })
-            tabs.append({"id": str(c["id"]), "title": str(c.get("title", c["id"])), "mod_id": mod_id, "fields": fields})
+        for mod_id, c in self._entries(slot):
+            ok, tab = self._call(mod_id, slot, self._settings_tab, mod_id, c, config)
+            if ok:
+                tabs.append(tab)
         return tabs
+
+    @staticmethod
+    def _settings_tab(mod_id: str, c: dict[str, Any], config: Any) -> dict[str, Any]:
+        stored = {}
+        if config is not None and isinstance(getattr(config, "mod_settings", None), dict):
+            stored = config.mod_settings.get(mod_id, {}) or {}
+        fields = []
+        for f in c.get("fields", []) or []:
+            if not isinstance(f, dict) or not f.get("key"):
+                continue
+            ftype = f.get("type", "text")
+            if ftype not in ("text", "number", "bool"):
+                ftype = "text"
+            fields.append({
+                "key": str(f["key"]),
+                "label": str(f.get("label", f["key"])),
+                "type": ftype,
+                "value": stored.get(f["key"], f.get("default")),
+            })
+        tab = {"id": str(c["id"]), "title": str(c.get("title", c["id"])), "mod_id": mod_id, "fields": fields}
+        json.dumps(tab, allow_nan=False)  # a page cannot read NaN or an object
+        return tab
 
     def save_settings(self, tab_id: str, values: dict[str, Any], config: Any) -> None:
         """Store the values of a contributed settings tab in its mod's settings."""
@@ -137,6 +148,8 @@ class WebUIService:
                         try:
                             f_val = float(s_val)
                             v = int(f_val) if f_val.is_integer() and "." not in s_val and "e" not in s_val.lower() else f_val
+                            if not math.isfinite(f_val):
+                                raise ValueError
                         except (ValueError, TypeError):
                             raise ValueError(f"Invalid numeric value for '{f['key']}': {v!r}")
                 elif f["type"] == "bool":

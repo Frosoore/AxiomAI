@@ -112,3 +112,10 @@ def test_run_emits_error_signal_on_unexpected_error():
     assert len(caps["error"]) == 1
     assert "Unexpected error during turn: boom" in caps["error"][0]
     assert "Error." in caps["status"]
+
+
+def test_run_survives_a_sys_exit_of_a_mod():
+    worker = NarrativeWorker(lambda: _FakeSession(raises=SystemExit()), _Action(text="x", player_id="p1"))
+    caps = _wire(worker)
+    worker.run()
+    assert len(caps["error"]) == 1 and caps["complete"] == []

@@ -28,6 +28,7 @@ import sys
 import threading
 from typing import Any
 import zipfile
+import zlib
 
 from axiom.kernel.settings import ModSettings
 from axiom.kernel.api import KERNEL_API
@@ -453,7 +454,10 @@ def plan_modpack(
 # ---------------------------------------------------------------------------
 
 def _module_name(manifest: ModManifest) -> str:
-    return f"axiom_mod_{manifest.id.replace('.', '_').replace('-', '_')}"
+    name = f"axiom_mod_{manifest.id.replace('.', '_').replace('-', '_')}"
+    if "-" in manifest.id or "_" in manifest.id:  # "a.b-c" and "a.b_c" are two mods
+        name += f"_{zlib.crc32(manifest.id.encode()):08x}"
+    return name
 
 
 def _purge_modules(prefix: str) -> None:
@@ -513,9 +517,12 @@ def _load_mod_root(
                 raise ModLoadError(f"Failed to execute mod '{manifest.id}' code: {err}") from err
 
             if hasattr(module, "init") and callable(module.init):
+                logger.info("Starting mod '%s'...", manifest.id)  # names the one that never returns
                 try:
                     module.init(mod_ctx)
-                except (Exception, SystemExit) as err:
+                except KeyboardInterrupt:
+                    raise
+                except BaseException as err:  # SystemExit, asyncio.CancelledError...
                     raise ModLoadError(f"Error during init() of mod '{manifest.id}': {err}") from err
 
         _check_custom_storage_registered(manifest)
@@ -535,6 +542,18 @@ def _load_mod_root(
 
     logger.info("Loaded mod '%s' (v%s) from %s", manifest.id, manifest.version, origin)
     return manifest, mod_ctx, module
+
+
+def take_stopped_mods() -> list[str]:
+    """Names of the mods that stopped on an error since the last call, to tell the player."""
+    from axiom.kernel.registry import get_active_registry
+
+    registry = get_active_registry()
+    names = []
+    for mod_id in registry.take_new_faults() if registry else {}:
+        ctx = registry._contexts.get(mod_id)
+        names.append(ctx.manifest.localized_name() if ctx is not None else mod_id)
+    return names
 
 
 # Storage declared by each installed mod's manifest: {mod_id: [registered specs]}.

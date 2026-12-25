@@ -85,6 +85,7 @@ class KernelRegistry:
         self._contexts: dict[str, Any] = {}
         # mod_id -> reason (mods disabled at runtime after a fault)
         self._faulted: dict[str, str] = {}
+        self._untold: dict[str, str] = {}  # faults the player has not been told yet
         self._fault_listeners: list[Callable[[str, str], None]] = []
         self._critical_hooks: set[str] = set(DEFAULT_CRITICAL_HOOKS)
         # mod_id -> rank in the load order (user order under constraints, §8)
@@ -128,6 +129,7 @@ class KernelRegistry:
         """Called by ModContext: lets the registry disable the mod properly on a fault."""
         self._contexts[ctx.mod_id] = ctx
         self._faulted.pop(ctx.mod_id, None)
+        self._untold.pop(ctx.mod_id, None)
 
     def add_fault_listener(self, listener: Callable[[str, str], None]) -> None:
         """Register a callback(mod_id, reason) called after a mod is disabled for a fault."""
@@ -137,6 +139,11 @@ class KernelRegistry:
     def get_faulted_mods(self) -> dict[str, str]:
         """Mods disabled at runtime after raising, with the reason."""
         return dict(self._faulted)
+
+    def take_new_faults(self) -> dict[str, str]:
+        """The faults since the last call: an interface tells each of them once to the player."""
+        found, self._untold = self._untold, {}
+        return found
 
     def is_mod_active(self, mod_id: str) -> bool:
         """True if the mod is active in the load state, or has a live attached context."""
@@ -173,12 +180,12 @@ class KernelRegistry:
         patches, jobs), then notify the fault listeners (cascade, UI, CLI)."""
         if mod_id in self._faulted:
             return
-        self._faulted[mod_id] = reason
+        self._faulted[mod_id] = self._untold[mod_id] = reason
         ctx = self._contexts.get(mod_id)
         if ctx is not None:
             try:
                 ctx.cleanup()
-            except Exception as err:
+            except (Exception, SystemExit) as err:
                 logger.error("Cleanup of faulty mod '%s' failed: %s", mod_id, err, exc_info=True)
         self.purge_mod(mod_id)
         logger.error("Mod '%s' has been disabled: %s", mod_id, reason)
@@ -188,13 +195,13 @@ class KernelRegistry:
             except Exception as err:
                 logger.error("Fault listener failed for mod '%s': %s", mod_id, err, exc_info=True)
 
-    def report_fault(self, mod_id: str, where: str, err: Exception) -> None:
+    def report_fault(self, mod_id: str, where: str, err: BaseException) -> None:
         """Public entry for callers that run a mod contribution themselves (e.g. a turn
         pipeline calling prompt sections one by one): the mod is disabled and reported
         exactly as for a faulty hook (§6.1)."""
         self._on_fault(mod_id, where, err)
 
-    def _on_fault(self, mod_id: str, where: str, err: Exception) -> None:
+    def _on_fault(self, mod_id: str, where: str, err: BaseException) -> None:
         logger.error(
             "Faulty mod '%s' raised an exception in %s: %s",
             mod_id,
@@ -233,7 +240,7 @@ class KernelRegistry:
                 results.append(callback(*args))
             except (*_PROPAGATE, *expected):
                 raise
-            except Exception as err:
+            except (Exception, SystemExit) as err:  # a mod's sys.exit() must not stop the game
                 self._on_fault(mod_id, f"hook '{hook_name}'", err)
         return results
 
@@ -253,12 +260,16 @@ class KernelRegistry:
         for mod_id, callback in self._ordered(list(self._hooks.get(hook_name, []))):
             if mod_id in self._faulted or not self._still_registered(hook_name, mod_id, callback):
                 continue  # disabled meanwhile (fault cascade during this very call)
+            batch = getattr(args[0], "write_batch", None) if args else None
+            saved = batch.savepoint() if hasattr(batch, "savepoint") else None
             try:
                 res = callback(*args, **kwargs)
                 results.append(res)
             except _PROPAGATE:
                 raise
-            except Exception as err:
+            except (Exception, SystemExit) as err:  # a mod's sys.exit() must not stop the game
+                if saved is not None:  # nothing of a half-done hook is saved
+                    batch.rollback_to(saved)
                 self._on_fault(mod_id, f"hook '{hook_name}'", err)
         return results
 
@@ -288,12 +299,12 @@ class KernelRegistry:
             if mod_id not in self._faulted:
                 try:
                     return callback(*args, **kwargs)
-                except Exception as err:
+                except (Exception, SystemExit) as err:
                     self._drop_broken_pipeline(mod_id, hook_name, err)
                     raise
         return None
 
-    def _drop_broken_pipeline(self, mod_id: str, hook_name: str, err: Exception) -> None:
+    def _drop_broken_pipeline(self, mod_id: str, hook_name: str, err: BaseException) -> None:
         """A third-party mod that replaced the turn and crashes would fail every turn: it is
         turned off, and the player is told which one (the AI's own errors are not its fault)."""
         # By name: the kernel knows no AI provider (cancellation and the provider's errors).
@@ -436,7 +447,7 @@ class KernelRegistry:
                 val = func(val, *args, **kwargs)
             except _PROPAGATE:
                 raise
-            except Exception as err:
+            except (Exception, SystemExit) as err:  # a mod's sys.exit() must not stop the game
                 self._on_fault(mid, f"slot chain '{slot_name}'", err)
         return val
 

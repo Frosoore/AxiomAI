@@ -4,6 +4,37 @@ Chaque défaut ci-dessous a été reproduit deux fois (agent, puis relecture). I
 
 ## À faire par le compte 1
 
+**Mods saboteurs, à faire en premier** (270 cas joués ; reproduits ici) :
+
+A. **Un texte dans `stage_event` rend la partie impossible à ouvrir** (bloquant).
+   `turn_ctx.write_batch.stage_event("note", "bonjour")` : le tour réussit, puis tour, copie et aperçu échouent
+   (`JSONDecodeError`, `axiom/events.py:209`), même mod éteint. `axiom/turn_batch.py`, `stage_event`, écrit le texte tel quel.
+   Correction essayée, elle marche : si ce n'est pas du JSON, `json.dumps(payload)`. Ajouter une lecture tolérante dans
+   `events.py` pour les parties déjà touchées.
+B. **`turn_ctx.narrative_text = 42` bloque les tours suivants** (bloquant), même mod éteint
+   (`mods/axiom.turn/arbitrator.py:543` et `:908`). Attendu : après les crochets, garder l'ancien texte si le nouveau n'est pas
+   un texte non vide, et vérifier `text.encode("utf-8")` (un emoji coupé rend l'aperçu du site illisible).
+C. **Une écriture en attente qui échoue à l'enregistrement bloque chaque tour, sans nom de coupable** (bloquant). `stage_op`
+   vers une table absente, `delta` en texte, `elapsed_minutes` énorme, nom de champ de réponse en liste. La partie reste
+   intacte. `axiom/turn_batch.py` ne sait pas quel mod a mis quoi en attente. Correction proposée : noter le mod avec chaque
+   écriture ; en cas d'échec, l'éteindre par `report_fault` et enregistrer le tour sans ses écritures.
+D. **Un stockage `custom` cassé bloque la partie même mod éteint** (bloquant, rare). `axiom/storage_registry.py:362`, `:480`,
+   `:572` : `snapshot` sous `SAVEPOINT`, ignoré et signalé ; pour `rewind` et `fork`, garder l'échec mais nommer `spec.owner`.
+E. **La moitié des écritures d'un mod qui plante est gardée** (gênant) : 50 PV retirés et jamais rendus. Le noyau appelle
+   désormais `write_batch.savepoint()` puis `rollback_to(saved)` autour de chaque crochet, **s'ils existent** : il reste à les
+   ajouter à `TurnWriteBatch` (copier puis remettre les six listes). Même chose dans `mods/axiom.turn/prompt_sections.py:23`,
+   où `except Exception` laisse aussi passer `sys.exit()`.
+F. **Un mod casse une donnée partagée et un mod officiel est accusé** (gênant). `turn_ctx.all_stats = None` éteint
+   `axiom.world`, `elapsed_minutes = "trente"` éteint `core.stat_dynamics` ; le fautif reste actif. Au plus simple :
+   `axiom/testing/mod_game.py` refuse si **n'importe quel** mod tombe en panne pendant l'essai.
+G. **Une migration de mod qui plante empêche de créer toute partie** (gênant), sans nommer le mod
+   (`axiom/savestore.py:266` ; `session.py` tolère déjà cette erreur).
+H. **Le terminal ne dit pas qu'un mod s'est arrêté** (gênant). `axiom.kernel.loader.take_stopped_mods()` donne les noms, une
+   seule fois ; le texte est `tr("mod_stopped", name=...)`.
+I. **`final_text_filter` qui rend une liste** (mineur) : `"['…']"` devient le récit (`mods/axiom.turn/main.py:308`).
+
+**Les autres mods** :
+
 1. **L'horloge ne peut pas reculer** (gênant). `mods/axiom.time/storage.py:24` et `:34` lisent `MAX(in_game_time)`,
    alors que `get_in_game_minutes_at` lit le dernier tour : l'écran et le tour suivant contredisent l'export et la variante.
    Reproduire : un mod met `turn_ctx.new_time = turn_ctx.total_mins - 100` à chaque `after_step`.
@@ -49,12 +80,30 @@ Chaque défaut ci-dessous a été reproduit deux fois (agent, puis relecture). I
 - **« Annuler le tour » rendait la phrase d'un personnage ajoutée par un mod** au lieu de celle du joueur (`a848ab5`). Reste :
   la page montre cette phrase comme une bulle du joueur, sans nom.
 
+- **`sys.exit()` dans un mod** (bloquant) fermait le bureau sans un mot ou bloquait les tours : le mod est maintenant éteint et
+  nommé, dans les crochets, filtres, patchs, panneaux, boutons, onglets et nettoyages. Une annulation dans `init` n'empêche
+  plus Axiom de démarrer. Tests : `tests/test_mod_sabotage.py`.
+- **Le joueur n'était pas prévenu qu'un mod s'était arrêté** (gênant) : le site et le bureau le disent, une fois.
+- **Mod qui tourne en boucle** (gênant) : le site accepte de l'éteindre pour le prochain lancement, et le journal nomme le mod
+  avant de le démarrer. Reste : rien ne nomme, pendant un tour, le mod qui ne rend pas la main.
+- **Un onglet de réglages mal formé effaçait les panneaux de tous les mods** (gênant) : seul son mod s'éteint.
+- **`ctx.store` et `ctx.journal` refusent tout de suite** une clé vide, un emoji coupé, une cible qui n'est pas un texte
+  (chaque tour échouait, sans coupable), et toute écriture d'un mod éteint.
+- **`t.a-b` et `t.a_b` se mélangeaient**, et un `mod.toml` enregistré par le Bloc-notes n'était pas lu (mineurs).
+
+## À faire par le compte 2
+
+- Un `mod.toml` illisible n'apparaît pas dans la fenêtre des mods (mineur) ; archive énorme extraite sans limite (mineur).
+
 ## Essayé et marche
+
+Saboteurs : exceptions, mémoire, récursion, valeurs absurdes, archives piégées et faux mod officiel sont bien isolés ; le
+fichier de la partie n'est jamais corrompu ; le mode sans échec démarre toujours.
 
 Quatorze mods écrits à la main, joués seuls puis ensemble dans deux ordres : retour en arrière, copie, export et import,
 extinction et rallumage, autre processus, variantes, message modifié. Aucune partie abîmée.
 
 ## Pas essayé
 
-Créateur de mods par IA, vraie IA, `axiom.rag`, modes Hardcore et Multijoueur, archives `.axmod`. Les mods qui plantent
-exprès sont en cours.
+Créateur de mods par IA, vraie IA, `axiom.rag`, modes Hardcore et Multijoueur, archives `.axmod`. La boucle infinie
+n'a pas été essayée dans la fenêtre complète du bureau.
