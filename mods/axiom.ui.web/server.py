@@ -1219,6 +1219,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
+        elif path == "/api/help":
+            self.send_json(help_contents())
+
         elif path == "/api/options":
             service = _options_service()
             self.send_json(_options_table(service, load_config()) if service is not None else None)
@@ -2060,6 +2063,13 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_json({"error": exc.code, "code": exc.code}, status=409)
             except Exception as exc:
                 self.send_error_json(500, str(exc))
+
+        elif path == "/api/help/done":
+            from axiom.kernel.registry import get_active_registry
+            service = get_active_registry().get_service("help_system")
+            if service is not None:
+                service.mark_done(str(payload.get("name", "")))
+            self.send_json({"status": "success"})
 
         elif path == "/api/options":
             # `chosen` is what the page has not saved yet; "save" writes it.
@@ -3854,6 +3864,13 @@ def player_name_from_save(db_path: str, save_id: str) -> str:
             return row["player_name"] if row else "Alice"
     except Exception:
         return "Alice"
+
+def help_contents() -> dict:
+    """The pages of the help and the tutorials; empty when the help mod is off."""
+    from axiom.kernel.registry import get_active_registry
+    service = get_active_registry().get_service("help_system")
+    return service.contents() if service is not None else {"pages": {}, "tutorials": {}, "done": []}
+
 
 # URL parameter parsing helpers
 _OPTIONS_MOD = "axiom.options"

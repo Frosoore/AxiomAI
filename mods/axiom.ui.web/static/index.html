@@ -61,6 +61,7 @@
       <div class="header-row">
         <h1 data-tr="web_hub_title">Your worlds</h1>
         <div class="header-actions">
+          <button id="hub-learn-btn" class="btn-secondary" data-doc="hub.learn" data-tr="tuto_title">Learn Axiom</button>
           <button id="hub-import-st-btn" class="btn-secondary" data-tr="import_st" data-doc="hub.import_st">Import SillyTavern</button>
           <input type="file" id="hub-import-st-file" accept=".png,.json" hidden>
           <button id="hub-import-btn" class="btn-secondary" data-tr="import_universe" data-doc="hub.import">Import .axiom</button>
@@ -1431,25 +1432,34 @@
     </div>
   </div>
 
-  <!-- Overlay: Quick Tour -->
-  <div id="modal-tour" class="modal-overlay">
+  <!-- Overlay: the tutorials, then the card that guides -->
+  <div id="modal-tutorials" class="modal-overlay">
     <div class="modal-box">
       <div class="modal-header">
-        <h2 id="tour-step-title" data-tr="tour_title">Quick Tour</h2>
+        <h2 data-tr="tuto_title">Learn Axiom</h2>
         <button type="button" class="modal-close" data-tr-label="close">&times;</button>
       </div>
-      <div class="modal-body" id="tour-step-body" style="font-size: 14px; line-height: 1.6; min-height: 120px; color: var(--text);">
-        <!-- Injected step content -->
-      </div>
-      <div class="modal-footer" style="justify-content: space-between;">
-        <span id="tour-step-indicator" style="font-size: 13px; color: var(--subtext); align-self: center;"></span>
-        <div style="display: flex; gap: 8px;">
-          <button id="tour-prev-btn" class="btn-secondary" data-tr="tour_back">Prev</button>
-          <button id="tour-next-btn" class="btn-primary" data-tr="tour_next">Next</button>
-        </div>
+      <div class="modal-body">
+        <p class="hint" data-tr="tuto_intro">Pick what you want to do.</p>
+        <div id="tutorials-list" class="tuto-choices"></div>
       </div>
     </div>
   </div>
+  <div id="tuto-ring" class="tuto-ring" hidden></div>
+  <section id="tuto-card" class="tuto-card" aria-live="polite" hidden>
+    <div class="tuto-head">
+      <span id="tuto-where" class="save-meta"></span>
+      <button type="button" id="tuto-close" class="btn-link" data-tr-label="close">&times;</button>
+    </div>
+    <h3 id="tuto-title"></h3>
+    <p id="tuto-text"></p>
+    <button type="button" id="tuto-show" class="btn-primary" data-tr="tuto_show">Show me</button>
+    <div class="tuto-nav">
+      <button type="button" id="tuto-list" class="btn-link" data-tr="tuto_list">All tutorials</button>
+      <button type="button" id="tuto-back" class="btn-secondary btn-sm" data-tr="tour_back">Previous</button>
+      <button type="button" id="tuto-next" class="btn-secondary btn-sm"></button>
+    </div>
+  </section>
 
   <!-- Overlay: Checkpoint rewind list -->
   <div id="modal-checkpoints" class="modal-overlay">

@@ -331,6 +331,17 @@ class SettingsDialog(QDialog):
         self._buttons.rejected.connect(self.reject)
         layout.addWidget(self._buttons)
 
+    def page_now(self) -> str:
+        return self._page_id(self._tabs.currentWidget())
+
+    def show_page(self, wanted: tuple[str, ...]) -> bool:
+        """Show the first of these pages that exists."""
+        for index in range(self._tabs.count()):
+            if self._page_id(self._tabs.widget(index)) in wanted and self._tabs.isTabVisible(index):
+                self._tabs.setCurrentIndex(index)
+                return True
+        return False
+
     def _page_id(self, page: QWidget) -> str:
         own = {self._univ_params_widget: "story", self._persona_editor: "personas", self._ui_widget: "general"}
         return own.get(page) or getattr(page, "tab_id", "") or f"mod-{id(page)}"

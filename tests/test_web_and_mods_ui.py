@@ -81,7 +81,8 @@ def test_all_10_locales_parse_and_cover_web_html_keys():
         for k in required_new:
             assert k in data, f"{loc_file.name} missing key {k!r}"
         if loc_file.name == "en.toml":
-            missing_html = [k for k in tr_keys if k not in data]
+            help_mod = json.loads((REPO_ROOT / "mods/axiom.help_system/locales/en.json").read_text(encoding="utf-8"))
+            missing_html = [k for k in tr_keys if k not in data and k not in help_mod]
             assert not missing_html, f"web/index.html data-tr keys missing from en.toml: {missing_html}"
 
 

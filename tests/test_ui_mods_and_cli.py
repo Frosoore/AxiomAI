@@ -413,7 +413,7 @@ def test_qt_resilience_without_help_system(monkeypatch, qtbot, no_first_launch):
 
     assert hb.ExplainPageDialog("hub").exec() == 0
     assert hb.DocDirectoryDialog().exec() == 0
-    assert hb.QuickTourDialog().exec() == 0
+    assert hb.open_tutorials(None) is None
     assert hb.settings_tab_help_html(0) == ("", "")
 
     # MainWindow instantiates smoothly without help_system

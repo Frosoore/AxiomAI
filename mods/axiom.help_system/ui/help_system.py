@@ -51,6 +51,7 @@ PAGES: dict[str, tuple[str, ...]] = {
         "import_st",
         "import",
         "create",
+        "learn",
         "card_play",
         "card_saves",
         "card_menu",
@@ -227,17 +228,6 @@ PAGES: dict[str, tuple[str, ...]] = {
     ),
 }
 
-# Steps of the first-launch quick tour, in order.
-TOUR_STEPS: tuple[str, ...] = (
-    "welcome",
-    "hub",
-    "create",
-    "setup",
-    "tabletop",
-    "settings",
-    "help",
-)
-
 # Creator Studio tabs, in their on-screen order: tab index -> its own doc page.
 # The view's "Information" button and the Help menu use this so the explanation
 # always matches the tab you are looking at.
@@ -289,28 +279,6 @@ SETTINGS_GENERAL_PAGE: tuple[str, tuple[str, ...]] = (
     ),
 )
 
-# Elements that ALSO carry a long-form details block (`doc_<page>_<el>_d`),
-# rendered only in the "explain this page" dialog and the directory — NEVER in
-# the hover tooltip, which stays short. Add a ref here the moment you write its
-# `_d` keys in the locales (and run tools/doc_check.py).
-DETAILS: frozenset[str] = frozenset({
-    "creator_meta.world_lore",
-    "creator_meta.description",
-    "creator_meta.system_prompt",
-    "creator_meta.first_message",
-    "creator_meta.companion",
-    "creator_meta.tension",
-    "creator_meta.llm_temp",
-    "creator_meta.llm_top_p",
-    "creator_meta.verbosity",
-    "creator_meta.belief_missions",
-    "settings.memory_mode",
-    "settings.memory_interval",
-    "settings.memory_reranker",
-    "settings.memory_beliefs",
-    "settings.memory_mental_models",
-})
-
 
 # ---------------------------------------------------------------------------
 # Key derivation
@@ -327,34 +295,13 @@ def page_keys(page: str) -> tuple[str, str]:
     return f"doc_page_{page}_t", f"doc_page_{page}"
 
 
-def tour_keys(step: str) -> tuple[str, str]:
-    """i18n keys (title, body) of a quick-tour step."""
-    return f"doc_tour_{step}_t", f"doc_tour_{step}"
-
-
-def details_key(ref: str) -> str:
-    """i18n key of an element's long-form details block ('page.element')."""
-    page, element = ref.split(".", 1)
-    return f"doc_{page}_{element}_d"
-
-
-def has_details(ref: str) -> bool:
-    """True if `ref` declares a long-form details block (see DETAILS)."""
-    return ref in DETAILS
-
-
 def all_doc_keys() -> list[str]:
     """Every i18n key the registry requires (used by tools/doc_check.py)."""
     keys: list[str] = []
     for page, elements in PAGES.items():
         keys.extend(page_keys(page))
         for element in elements:
-            ref = f"{page}.{element}"
-            keys.extend(entry_keys(ref))
-            if has_details(ref):
-                keys.append(details_key(ref))
-    for step in TOUR_STEPS:
-        keys.extend(tour_keys(step))
+            keys.extend(entry_keys(f"{page}.{element}"))
     return keys
 
 
@@ -396,6 +343,40 @@ def _is_known(ref: str) -> bool:
 _live_widgets: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 # Tab tooltips: (weakref to QTabWidget, tab index, ref).
 _live_tabs: list[tuple[weakref.ref, int, str]] = []
+
+
+# Widgets that only the tutorials show (no tooltip of the help).
+_marks: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+def mark(widget, ref: str):
+    """Name a widget for the tutorials. Returns it (chainable)."""
+    _marks[widget] = ref
+    return widget
+
+
+def find_on_screen(ref: str, window):
+    """Where the element ``ref`` is in ``window`` (QRect), the first one from the top; None if it is not shown."""
+    from PySide6.QtCore import QPoint, QRect
+
+    found = []
+    for widget, name in [*_live_widgets.items(), *_marks.items()]:
+        try:
+            if name == ref and widget.isVisible() and widget.window() is window.window():
+                found.append(QRect(widget.mapTo(window, QPoint(0, 0)), widget.size()))
+        except RuntimeError:  # destroyed on the Qt side
+            continue
+    for tabs, index, name in _live_tabs:
+        widget = tabs()
+        try:
+            if name == ref and widget is not None and widget.isVisible() and widget.window() is window.window():
+                bar = widget.tabBar()
+                rect = bar.tabRect(index)
+                found.append(QRect(bar.mapTo(window, rect.topLeft()), rect.size()))
+        except RuntimeError:
+            continue
+    inside = [r for r in found if window.rect().intersects(r)]
+    return min(inside, key=lambda r: (r.y(), r.x())) if inside else None
 
 
 def tooltip_html(ref: str) -> str:

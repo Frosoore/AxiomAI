@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -100,13 +101,14 @@ def test_browse_models_works(qtbot, registry, monkeypatch):
 def test_every_text_of_the_qt_code_exists(monkeypatch):
     """TICKET-107: a key missing from en.toml is shown raw, or its text never translated."""
     known = get_translations_dict()
+    tutorials = json.loads(Path("mods/axiom.help_system/locales/en.json").read_text(encoding="utf-8"))
     missing = []
     for path in [*Path("mods").rglob("*.py"), *Path("workers").rglob("*.py")]:
         source = path.read_text(encoding="utf-8")
         assert 'in tr("ready")' not in source, path  # always false: hid the translations
         missing += [
             f"{path}: {key}" for key in re.findall(r"""(?<![\w.])tr\(\s*["'](\w+)["']""", source)
-            if key not in known["en"]
+            if key not in known["en"] and key not in tutorials
         ]
     assert not missing
     for lang, texts in known.items():

@@ -283,8 +283,8 @@ def test_settings_tab_help_is_tab_aware(qtbot) -> None:
     mem_idx = len(SETTINGS_TAB_PAGES) - 1
     title, html = settings_tab_help_html(mem_idx)
     assert title == "Settings — Memory"
-    assert "Living" in html              # rich tab intro
-    assert "cross-encoder" in html       # memory element details block (_d)
+    assert "cannot reread everything" in html  # the page
+    assert "Living" in html                    # one of its elements
     assert "Settings — General" in html  # General section appended
 
     # Out-of-range index falls back to the General page and does not double it.

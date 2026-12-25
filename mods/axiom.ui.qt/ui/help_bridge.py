@@ -117,19 +117,18 @@ def DocDirectoryDialog(*args: Any, **kwargs: Any) -> Any:
     return _DummyDialog(parent)
 
 
-def QuickTourDialog(*args: Any, **kwargs: Any) -> Any:
-    if _HELP_MOD_PRESENT and _hd is not None and is_help_system_available():
-        try:
-            return _hd.QuickTourDialog(*args, **kwargs)
-        except Exception:
-            pass
+def mark(widget: Any, ref: str) -> Any:
+    """Name a widget for the tutorials."""
+    if _HELP_MOD_PRESENT and _hs is not None:
+        _hs.mark(widget, ref)
+    return widget
 
-    class _DummyDialog(QDialog):
-        def exec(self) -> int:
-            return 0
 
-    parent = kwargs.get("parent") or (args[0] if len(args) > 0 else None)
-    return _DummyDialog(parent)
+def open_tutorials(window: Any) -> None:
+    """The list of the tutorials; nothing without the help mod."""
+    if _HELP_MOD_PRESENT and is_help_system_available():
+        from mods.axiom.help_system.ui.guide import open_tutorials as show
+        show(window)
 
 
 def settings_tab_help_html(tab_index: int) -> tuple[str, str]:

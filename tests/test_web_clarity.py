@@ -36,7 +36,8 @@ def test_every_text_of_the_page_exists_in_every_language():
     keys |= set(re.findall(r'data-tr(?:-placeholder|-label|-title)?="(\w+)"', HTML))
     for path in sorted((ROOT / "core" / "locales").glob("*.toml")):
         texts = tomllib.loads(path.read_text(encoding="utf-8"))
-        assert not sorted(keys - set(texts)), path.name
+        tutorials = json.loads((ROOT / f"mods/axiom.help_system/locales/{path.stem}.json").read_text(encoding="utf-8"))
+        assert not sorted(keys - set(texts) - set(tutorials)), path.name
 
 
 def test_no_browser_dialog_left():

@@ -1,7 +1,7 @@
 """
 tests/test_help_system.py
 
-TICKET-057 — doc intégrée à l'app : registre, tooltips, dialogues, tour,
+TICKET-057 — doc intégrée à l'app : registre, tooltips, dialogues, tutoriels,
 et surtout l'audit de couverture (aucun widget interactif sans doc) qui
 signalera automatiquement tout futur élément d'UI non documenté.
 """
@@ -24,7 +24,7 @@ from mods.axiom.help_system.ui import help_system
 
 class TestRegistry:
     def test_every_registry_entry_has_english_keys(self) -> None:
-        """Chaque entrée de PAGES (+ pages + tour) a ses clés _t et corps en EN."""
+        """Chaque entrée de PAGES (+ pages) a ses clés _t et corps en EN."""
         en = get_translations_dict()["en"]
         missing = [k for k in help_system.all_doc_keys() if k not in en]
         assert not missing, f"Clés doc manquantes dans en.toml : {missing}"
@@ -45,7 +45,6 @@ class TestRegistry:
     def test_entry_keys_derivation(self) -> None:
         assert help_system.entry_keys("hub.import") == ("doc_hub_import_t", "doc_hub_import")
         assert help_system.page_keys("hub") == ("doc_page_hub_t", "doc_page_hub")
-        assert help_system.tour_keys("welcome") == ("doc_tour_welcome_t", "doc_tour_welcome")
 
 
 # ---------------------------------------------------------------------------
@@ -181,20 +180,54 @@ class TestDialogs:
         ]
         assert all(shown)
 
-    def test_quick_tour_walks_all_steps(self, qtbot) -> None:
-        from mods.axiom.help_system.ui.help_dialogs import QuickTourDialog
-        dialog = QuickTourDialog()
+    def test_the_list_names_every_tutorial(self, qtbot) -> None:
+        from mods.axiom.help_system.tutorials import TUTORIALS
+        from mods.axiom.help_system.ui.guide import TutorialsDialog
+        dialog = TutorialsDialog()
         qtbot.addWidget(dialog)
-        total = len(help_system.TOUR_STEPS)
-        assert dialog._back_btn.isEnabled() is False
-        for _ in range(total - 1):
-            dialog._go_next()
-        # Dernière étape : le bouton devient « Terminer » et Skip disparaît.
-        assert dialog._index == total - 1
-        assert dialog._skip_btn.isVisible() is False or True  # offscreen: visibility latched
-        dialog._go_next()  # Finish
-        from PySide6.QtWidgets import QDialog
-        assert dialog.result() == QDialog.Accepted
+        assert list(dialog.buttons) == list(TUTORIALS)
+        dialog.buttons["play"].click()
+        assert dialog.chosen == "play" and dialog.result() == 1
+
+    def test_the_card_leads_surrounds_and_remembers(self, qtbot, monkeypatch) -> None:
+        from PySide6.QtWidgets import QLineEdit, QMainWindow
+        from mods.axiom.help_system import tutorials
+        from mods.axiom.help_system.ui import guide
+
+        class Window(QMainWindow):
+            screen = "hub"
+            asked: list[str] = []
+
+            def screen_now(self): return self.screen
+
+            def show_screen(self, name):
+                self.asked.append(name)
+                self.screen = name
+                return True
+
+        marked: list[str] = []
+        monkeypatch.setattr(guide, "mark_done", marked.append)
+        monkeypatch.setattr(guide, "open_tutorials", lambda window: None)
+        window = Window()
+        qtbot.addWidget(window)
+        window.resize(1000, 800)
+        field = help_system.mark(QLineEdit(window), "setup.player_name")
+        field.setGeometry(100, 700, 200, 30)  # where the card goes first
+        window.show()
+        card = guide.start(window, "play")
+        card._go(1)
+        assert card.step[1] == "setup" and not card._show_btn.isHidden() and card._ring.isHidden()
+        card._show_me()
+        qtbot.waitUntil(lambda: window.asked == ["setup"])
+        card.follow()
+        assert card._show_btn.isHidden() and not card._ring.isHidden()
+        assert card._ring.geometry().contains(field.geometry())
+        assert not card.geometry().intersects(field.geometry())
+        while not marked:
+            card._go(1)
+        assert marked == ["play"] and tutorials.TUTORIALS["play"][-1][0] == "resume"
+        qtbot.wait(20)
+        assert not guide._card
 
     def test_make_help_button(self, qtbot) -> None:
         from core.localization import tr
@@ -279,3 +312,62 @@ class TestSetupViewRetranslation:
         assert view._difficulty_label.text() == "Mode :"
         assert view._difficulty_combo.itemText(0).startswith("Normal")  # fr value
         assert "personnage" in view._select_persona_label.text().lower()
+
+
+# ---------------------------------------------------------------------------
+# Tutorials
+# ---------------------------------------------------------------------------
+
+class TestTutorials:
+    def test_every_text_exists_in_every_language_and_names_real_buttons(self) -> None:
+        import json
+        import re
+        import tomllib
+        from pathlib import Path
+
+        from mods.axiom.help_system import tutorials
+
+        root = Path(__file__).resolve().parent.parent
+        wanted = set(tutorials.all_keys())
+        english = None
+        for path in sorted((root / "mods" / "axiom.help_system" / "locales").glob("*.json")):
+            words = json.loads(path.read_text(encoding="utf-8"))
+            assert {k for k in words if k.startswith("tuto_")} == wanted, path.name
+            assert "{count}" in words["tuto_steps"]
+            app = tomllib.loads((root / "core" / "locales" / f"{path.stem}.toml").read_text(encoding="utf-8"))
+            app = {**app, **{k: v for part in app.values() if isinstance(part, dict) for k, v in part.items()}}
+            named = {k: re.findall(r"\[\[(\w+)\]\]", v) for k, v in words.items()}
+            for key, buttons in named.items():
+                for button in buttons:
+                    assert button in app or button.startswith("options_profile_"), (path.name, key, button)
+            english = english or named
+            assert {k: sorted(v) for k, v in named.items()} == {k: sorted(v) for k, v in english.items()}, path.name
+
+    def test_the_words_of_the_buttons_replace_their_names(self) -> None:
+        from mods.axiom.help_system.tutorials import fill
+        assert fill("Press “[[a]]”.", {"a": "&Test…"}.get) == "Press “Test”."
+
+    def test_every_button_shown_is_known_to_the_site(self) -> None:
+        import re
+        from pathlib import Path
+
+        from mods.axiom.help_system.tutorials import TUTORIALS
+
+        static = Path(__file__).resolve().parent.parent / "mods" / "axiom.ui.web" / "static"
+        page, script = ((static / name).read_text(encoding="utf-8") for name in ("index.html", "app.js"))
+        table = script[script.index("const TUTO_SHOWN"):script.index("const TUTO_SETTINGS")]
+        known = dict(re.findall(r"'([\w.]+)': '([^']+)'", table))
+        for ref in {ref for steps in TUTORIALS.values() for _name, _screen, ref in steps if ref}:
+            if ref == "mods.folder":  # the browser has no such button
+                continue
+            assert ref in known or f'data-doc="{ref}"' in page + script, ref
+        for wanted in re.findall(r"#([\w-]+)", " ".join(known.values())):
+            assert f'id="{wanted}"' in page, wanted
+
+    def test_done_is_kept(self) -> None:
+        from axiom.config import load_config
+        from mods.axiom.help_system.tutorials import done, mark_done
+        mark_done("mods")
+        mark_done("mods")
+        mark_done("unknown")
+        assert done(load_config()) == ["mods"]

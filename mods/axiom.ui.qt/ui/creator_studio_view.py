@@ -349,6 +349,11 @@ class CreatorStudioView(QWidget):
     # Public API
     # ------------------------------------------------------------------
 
+    def show_page(self, page_id: str) -> None:
+        for widget, _title, _ref, name in self._tab_specs:
+            if name == page_id:
+                self._tabs.setCurrentWidget(widget)
+
     def current_doc_page(self) -> str:
         """Doc page id for the active tab (drives the tab-aware Information/F1)."""
         current_widget = self._tabs.currentWidget()

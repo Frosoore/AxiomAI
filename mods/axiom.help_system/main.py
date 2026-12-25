@@ -24,6 +24,17 @@ class HelpSystemService:
         from mods.axiom.help_system.ui import help_system
         return help_system.PAGES
 
+    def contents(self) -> dict[str, Any]:
+        """What another interface needs: pages, tutorials, and those already seen."""
+        from axiom.config import load_config
+        from mods.axiom.help_system.tutorials import TUTORIALS, done
+        from mods.axiom.help_system.ui import help_system
+        return {"pages": help_system.PAGES, "tutorials": TUTORIALS, "done": done(load_config())}
+
+    def mark_done(self, tutorial: str) -> None:
+        from mods.axiom.help_system.tutorials import mark_done
+        mark_done(tutorial)
+
     def install_gate(self, app: Any = None) -> None:
         """Install tooltip gate on the given or current QApplication."""
         try:

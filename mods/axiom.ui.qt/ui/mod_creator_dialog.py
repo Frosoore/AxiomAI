@@ -115,6 +115,9 @@ class ModCreatorDialog(QDialog):
         self._close_btn.clicked.connect(self.reject)
         buttons.addWidget(self._close_btn)
         layout.addLayout(buttons)
+        from .help_bridge import mark
+        mark(self._prompt, "make.prompt")
+        mark(self._generate_btn, "make.go")
         self._refresh()
 
     def _refresh(self) -> None:

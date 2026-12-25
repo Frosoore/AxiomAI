@@ -6,7 +6,6 @@ TICKET-057 — integrated in-app documentation: the user-facing dialogs.
 Everything here renders content from the ui/help_system registry:
   - ExplainPageDialog : "explain this page" (one page, all its elements)
   - DocDirectoryDialog: searchable directory of the whole app
-  - QuickTourDialog   : paged first-launch tour (replayable from Help)
   - make_help_button(): the small "?" button placed in each page header
 """
 
@@ -33,12 +32,7 @@ from . import help_system
 
 def _entry_html(ref: str) -> str:
     title_key, body_key = help_system.entry_keys(ref)
-    html = f"<p><b>{tr(title_key)}</b><br/>{tr(body_key)}</p>"
-    # Long-form details (examples, how-to, effect, why) are shown only here and
-    # in the directory — never in the hover tooltip, which keeps the short body.
-    if help_system.has_details(ref):
-        html += f"<div style='margin:-6px 0 14px 0;'>{tr(help_system.details_key(ref))}</div>"
-    return html
+    return f"<p><b>{tr(title_key)}</b><br/>{tr(body_key)}</p>"
 
 
 def _intro_with_elements_html(intro_page: str, element_refs) -> str:
@@ -218,72 +212,6 @@ class DocDirectoryDialog(QDialog):
         if not help_system.is_help_system_enabled():
             return 0
         return super().exec()
-
-
-class QuickTourDialog(QDialog):
-    """Brique 3 : paged welcome tour (first launch + Help menu replay)."""
-
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle(tr("tour_title"))
-        self.setMinimumSize(520, 360)
-        self._index = 0
-
-        layout = QVBoxLayout(self)
-
-        self._step_label = QLabel()
-        self._step_label.setStyleSheet("color: gray;")
-        layout.addWidget(self._step_label)
-
-        self._body = QTextBrowser()
-        self._body.setOpenExternalLinks(True)
-        layout.addWidget(self._body, 1)
-
-        nav = QHBoxLayout()
-        self._skip_btn = QPushButton(tr("tour_skip"))
-        self._skip_btn.clicked.connect(self.reject)
-        nav.addWidget(self._skip_btn)
-        nav.addStretch()
-        self._back_btn = QPushButton(tr("tour_back"))
-        self._back_btn.clicked.connect(self._go_back)
-        nav.addWidget(self._back_btn)
-        self._next_btn = QPushButton(tr("tour_next"))
-        self._next_btn.setDefault(True)
-        self._next_btn.clicked.connect(self._go_next)
-        nav.addWidget(self._next_btn)
-        layout.addLayout(nav)
-
-        self._show_step()
-
-    def exec(self) -> int:
-        if not help_system.is_help_system_enabled():
-            return 0
-        return super().exec()
-
-    def _show_step(self) -> None:
-        steps = help_system.TOUR_STEPS
-        step = steps[self._index]
-        title_key, body_key = help_system.tour_keys(step)
-        self._step_label.setText(
-            tr("tour_step_fmt", current=self._index + 1, total=len(steps))
-        )
-        self._body.setHtml(f"<h2>{tr(title_key)}</h2><p>{tr(body_key)}</p>")
-        self._back_btn.setEnabled(self._index > 0)
-        last = self._index == len(steps) - 1
-        self._next_btn.setText(tr("tour_finish") if last else tr("tour_next"))
-        self._skip_btn.setVisible(not last)
-
-    def _go_back(self) -> None:
-        if self._index > 0:
-            self._index -= 1
-            self._show_step()
-
-    def _go_next(self) -> None:
-        if self._index == len(help_system.TOUR_STEPS) - 1:
-            self.accept()
-            return
-        self._index += 1
-        self._show_step()
 
 
 def make_help_button(page, parent=None) -> QPushButton:

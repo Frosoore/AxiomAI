@@ -120,6 +120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadConfig();
   await refreshModsOverview();
   await loadPersonas();
+  await loadHelp();
   setupUIEventListeners();
   setupModalHandlers();
   setupTabHandlers();
@@ -189,14 +190,10 @@ async function chooseFirstMods(choice) {
   await refreshModsOverview();
   applyWebModVisibility();
   await refreshAiStatus();
+  await loadHelp();
   if (choice === 'choose') await openModsManager();
-  else if (STATE.ai && !STATE.ai.ready) {
-    await openSettings('settings-panel-llm');
-    if (STATE.ai.error === 'unreachable') {  // nothing on this computer: propose the free online one
-      document.getElementById('setting-llm-backend').value = 'gemini';
-      document.getElementById('setting-llm-backend').onchange();
-    }
-  }
+  else if (isModUsable('axiom.help_system')) openTutorials();
+  else if (STATE.ai && !STATE.ai.ready) await openSettings('settings-panel-llm');
 }
 
 // ── i18n & Translation ──
@@ -4608,17 +4605,7 @@ function setupUIEventListeners() {
   document.querySelectorAll('[data-first-mods]').forEach(btn => {
     btn.onclick = () => chooseFirstMods(btn.getAttribute('data-first-mods'));
   });
-  document.getElementById('btn-menu-tour').onclick = () => openQuickTour(0);
-  document.getElementById('tour-prev-btn').onclick = () => {
-    if (STATE.tourStepIndex > 0) openQuickTour(STATE.tourStepIndex - 1);
-  };
-  document.getElementById('tour-next-btn').onclick = () => {
-    if (STATE.tourStepIndex < TOUR_STEPS.length - 1) {
-      openQuickTour(STATE.tourStepIndex + 1);
-    } else {
-      closeAllModals();
-    }
-  };
+  setupTutorials();
   document.getElementById('btn-menu-hub').onclick = goHome;
   document.getElementById('btn-menu-quit').onclick = async () => {
     if (!(await leaveCreator())) return;
@@ -5477,7 +5464,7 @@ function applyWebModVisibility() {
 
 function updateHelpSystemVisibility() {
   const helpEnabled = isModUsable('axiom.help_system');
-  ['btn-menu-explain', 'btn-menu-help-directory', 'btn-menu-tour'].forEach(id => {
+  ['btn-menu-explain', 'btn-menu-help-directory', 'btn-menu-tour', 'hub-learn-btn'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = helpEnabled ? '' : 'none';
   });
@@ -6392,192 +6379,167 @@ async function postSaveForm(last) {
 }
 
 // ── Help System & Multiplayer Registries ──
-const HELP_PAGES = {
-  "hub": [
-    "import_st",
-    "import",
-    "create",
-    "card_play",
-    "card_edit",
-    "card_export",
-    "card_delete"
-  ],
-  "setup": [
-    "tab_saves",
-    "saves_list",
-    "sort_saves",
-    "import_save",
-    "export_save",
-    "duplicate_save",
-    "rename_save",
-    "edit_save",
-    "delete_save",
-    "tab_persona",
-    "persona_list",
-    "add_persona",
-    "player_name",
-    "difficulty",
-    "tab_story",
-    "launch",
-    "back"
-  ],
-  "tabletop": [
-    "turn_time",
-    "player_selector",
-    "verbosity",
-    "canon_auto",
-    "canonize",
-    "rewind",
-    "back",
-    "sidebar_stats",
-    "sidebar_inventory",
-    "sidebar_timeline",
-    "chat_log",
-    "chat_input",
-    "send",
-    "mini_dico"
-  ],
-  "creator": [
-    "save",
-    "back",
-    "tab_meta",
-    "tab_stats",
-    "tab_entities",
-    "tab_map",
-    "tab_rules",
-    "tab_events",
-    "tab_setup",
-    "tab_lore",
-    "tab_populate",
-    "tab_files"
-  ],
-  "creator_meta": [
-    "world_lore",
-    "description",
-    "system_prompt",
-    "first_message",
-    "companion",
-    "belief_missions",
-    "tension",
-    "llm_temp",
-    "llm_top_p",
-    "verbosity"
-  ],
-  "settings": [
-    "tab_llm",
-    "base_url",
-    "api_key",
-    "main_model",
-    "extraction_model",
-    "time_model",
-    "context_size",
-    "test_connection",
-    "cloud_provider",
-    "cloud_key",
-    "cloud_model",
-    "browse_models",
-    "gemini_fallback",
-    "llm_rpm",
-    "tab_params",
-    "llm_temp",
-    "llm_top_p",
-    "tab_personas",
-    "tab_image",
-    "image_enable",
-    "image_backend",
-    "image_url",
-    "image_gemini_model",
-    "image_size",
-    "image_steps",
-    "image_cfg",
-    "image_timeout",
-    "image_workflow",
-    "language",
-    "chronicler",
-    "font_size",
-    "rag_chunks",
-    "audio",
-    "timekeeper",
-    "doc_tooltips",
-    "trim_sentences",
-    "wallpaper",
-    "basic_prompt",
-    "negative_prompt",
-    "tab_memory",
-    "memory_mode",
-    "memory_interval",
-    "memory_model",
-    "memory_reranker",
-    "memory_beliefs",
-    "memory_mental_models",
-    "memory_prompt_cache",
-    "extract_now",
-    "memory_browser"
-  ],
-  "app": [
-    "volume",
-    "cancel_generation"
-  ]
+// What the help explains and what the tutorials show come from the help mod (/api/help).
+let HELP_PAGES = {}, TUTORIALS = {}, TUTORIALS_DONE = [];
+
+async function loadHelp() {
+  try {
+    const help = await (await fetch('/api/help')).json();
+    [HELP_PAGES, TUTORIALS, TUTORIALS_DONE] = [help.pages, help.tutorials, help.done];
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// ── Tutorials: the list, then a card in a corner that leads to the right screen and
+// surrounds the button in question. Nothing is locked meanwhile. ──
+const TUTO_SHOWN = {
+  'app.menu': '.menu-bar .menu-left',
+  'hub.resume': '.save-item .play-save-btn',
+  'hub.card_menu': '.universe-card .card-head .menu-btn',
+  'hub.card_saves': '.universe-card .all-saves-btn',
+  'settings.pages': '#modal-settings .settings-tabs',
+  'settings.test_connection': '#settings-test-btn',
+  'settings.language': '#setting-language',
+  'settings.basic_prompt': '#setting-basic-prompt',
+  'tabletop.chat_input': '#chat-input',
+  'tabletop.sidebar_stats': '.sidebar-left',
+  'tabletop.travel': '#tabletop-travel-options',
+  'tabletop.changes': '.turn-changes',
+  'tabletop.undo': '#btn-undo-turn',
+  'creator.pages': '#view-creator .studio-tabs',
+  'creator_meta.world_lore': '#meta-global-lore',
+  'creator.check': '#creator-check-btn',
+  'mods.list': '#mods-list',
+  'mods.install': '#mods-install-btn',
+  'mods.change': '#mods-change-btn',
+  'make.prompt': '#mod-gen-prompt',
+  'make.go': '#mod-gen-btn',
+};
+const TUTO_SETTINGS = { ai: 'llm', story: 'general' };  // the other pages have the same name
+
+function openTutorials() {
+  closeTutorial();
+  const list = document.getElementById('tutorials-list');
+  list.innerHTML = Object.entries(TUTORIALS).map(([name, steps]) => `
+    <button type="button" class="tuto-choice" data-tutorial="${name}">
+      <strong>${TUTORIALS_DONE.includes(name) ? '✓ ' : ''}${escapeHtml(tr(`tuto_${name}_t`))}</strong>
+      <span class="save-meta">${escapeHtml(tr('tuto_steps', { count: steps.length }))}</span>
+      <span class="about">${escapeHtml(tr(`tuto_${name}_d`))}</span>
+    </button>`).join('');
+  list.querySelectorAll('button').forEach(b => {
+    b.onclick = () => { closeAllModals(); showTutorial(b.dataset.tutorial, 0); };
+  });
+  openModal('modal-tutorials');
+}
+
+const tutorialStep = () => STATE.tutorial && TUTORIALS[STATE.tutorial.name][STATE.tutorial.index];
+// "[[key]]": the words written on that button.
+const tutorialText = (key) => tr(key).replace(/\[\[(\w+)\]\]/g, (_, k) => tr(k === 'test_connection' ? 'web_ai_test' : k).replace(/&/g, '').replace(/[….:： ]+$/, ''));
+
+function showTutorial(name, index) {
+  STATE.tutorial = { name, index };
+  const steps = TUTORIALS[name], step = steps[index][0];
+  document.getElementById('tuto-where').textContent =
+    `${tr(`tuto_${name}_t`)} · ${tr('tour_step_fmt', { current: index + 1, total: steps.length })}`;
+  document.getElementById('tuto-title').textContent = tr(`tuto_${name}_${step}_t`);
+  document.getElementById('tuto-text').textContent = tutorialText(`tuto_${name}_${step}`);
+  document.getElementById('tuto-back').disabled = !index;
+  document.getElementById('tuto-next').textContent = tr(index === steps.length - 1 ? 'tour_finish' : 'tour_next');
+  document.getElementById('tuto-card').hidden = false;
+  clearInterval(STATE.tutorialTimer);
+  STATE.tutorialTimer = setInterval(followTutorial, 150);
+  followTutorial(true);
+}
+
+function closeTutorial() {
+  clearInterval(STATE.tutorialTimer);
+  STATE.tutorial = null;
+  document.getElementById('tuto-card').hidden = document.getElementById('tuto-ring').hidden = true;
+}
+
+function screenNow() {
+  const modal = document.querySelector('.modal-overlay.show');
+  if (modal && modal.id === 'modal-settings') {
+    const tab = document.querySelector('#modal-settings .settings-tab-btn.active');
+    return `settings:${tab ? tab.dataset.target.replace('settings-panel-', '') : ''}`;
+  }
+  if (modal && modal.id === 'modal-mods') return document.querySelector('[data-mods-tab="generate"]').classList.contains('active') ? 'make' : 'mods';
+  if (modal) return '';
+  const view = document.querySelector('.screen-view.active').id.replace('view-', '');
+  if (view !== 'creator') return view;
+  const tab = document.querySelector('#view-creator .studio-tabs .tab-btn.active');
+  return `creator:${tab ? tab.dataset.target.replace('studio-tab-', '') : ''}`;
+}
+
+const screenOnSite = (screen) => {
+  const [kind, page] = screen.split(':');
+  return kind === 'settings' ? `settings:${TUTO_SETTINGS[page] || page}` : screen;
 };
 
-const HELP_DETAILS = new Set([
-  "creator_meta.world_lore",
-  "creator_meta.description",
-  "creator_meta.system_prompt",
-  "creator_meta.first_message",
-  "creator_meta.companion",
-  "creator_meta.tension",
-  "creator_meta.llm_temp",
-  "creator_meta.llm_top_p",
-  "creator_meta.verbosity",
-  "creator_meta.belief_missions",
-  "settings.memory_mode",
-  "settings.memory_interval",
-  "settings.memory_reranker",
-  "settings.memory_beliefs",
-  "settings.memory_mental_models"
-]);
-
-const TOUR_STEPS = [
-  "welcome",
-  "hub",
-  "create",
-  "setup",
-  "tabletop",
-  "settings",
-  "help"
-];
-
-function openQuickTour(stepIndex = 0) {
-  STATE.tourStepIndex = stepIndex;
-  const step = TOUR_STEPS[stepIndex];
-  
-  const titleKey = `doc_tour_${step}_t`;
-  const bodyKey = `doc_tour_${step}`;
-  
-  document.getElementById('tour-step-title').textContent = tr(titleKey);
-  document.getElementById('tour-step-body').innerHTML = tr(bodyKey);
-  
-  document.getElementById('tour-step-indicator').textContent = tr('tour_step_fmt', {
-    current: stepIndex + 1,
-    total: TOUR_STEPS.length
-  });
-  
-  const prevBtn = document.getElementById('tour-prev-btn');
-  const nextBtn = document.getElementById('tour-next-btn');
-  
-  prevBtn.disabled = stepIndex === 0;
-  prevBtn.classList.toggle('disabled', stepIndex === 0);
-  
-  if (stepIndex === TOUR_STEPS.length - 1) {
-    nextBtn.textContent = tr('close') || 'Close';
-    nextBtn.setAttribute('data-tr', 'close');
-  } else {
-    nextBtn.textContent = tr('tour_next') || 'Next';
-    nextBtn.setAttribute('data-tr', 'tour_next');
+async function showScreenOfTutorial() {
+  const [kind, page] = screenOnSite(tutorialStep()[1]).split(':');
+  if (kind === 'settings') return openSettings(`settings-panel-${page}`);
+  if (kind === 'mods' || kind === 'make') {
+    await openModsManager();
+    document.querySelector(`[data-mods-tab="${kind === 'make' ? 'generate' : 'installed'}"]`).click();
+    return;
   }
-  
-  openModal('modal-tour');
+  await leaveModal();
+  if (document.querySelector('.modal-overlay.show')) return;
+  const worlds = STATE.universes.slice().sort((a, b) => lastPlayed(b).localeCompare(lastPlayed(a)) || a.name.localeCompare(b.name));
+  if (kind === 'hub') return goHome();
+  if (kind === 'tabletop') {
+    const world = worlds.find(u => (u.saves || []).length);
+    const save = world && world.saves.slice().sort((a, b) => String(b.last_updated).localeCompare(String(a.last_updated)))[0];
+    if (save) await startSession(world.path, save.save_id, save.difficulty);
+    else document.getElementById('tuto-text').textContent = tr('tuto_none');
+    return;
+  }
+  if (!worlds.length || !(await leaveCreator())) return;
+  if (kind === 'setup') return loadSetupView(worlds[0].path, 'story');
+  if (!document.getElementById('view-creator').classList.contains('active')) await openCreatorStudio(worlds[0].path);
+  document.querySelector(`#view-creator .studio-tabs [data-target="studio-tab-${page}"]`)?.click();
+}
+
+function followTutorial(first) {
+  if (!STATE.tutorial) return;
+  const [, screen, ref] = tutorialStep();
+  const there = screenNow() === screenOnSite(screen);
+  document.getElementById('tuto-show').hidden = there;
+  const ring = document.getElementById('tuto-ring'), card = document.getElementById('tuto-card');
+  const shown = there && ref ? [...document.querySelectorAll(TUTO_SHOWN[ref] || `[data-doc="${ref}"]`)].find(el => el.offsetParent) : null;
+  ring.hidden = !shown;
+  let box = null;
+  if (shown) {
+    if (first === true || STATE.tutorial.seen !== shown) shown.scrollIntoView({ block: 'nearest' });
+    STATE.tutorial.seen = shown;
+    box = shown.getBoundingClientRect();
+    Object.assign(ring.style, { left: `${box.left - 6}px`, top: `${box.top - 6}px`, width: `${box.width + 12}px`, height: `${box.height + 12}px` });
+  }
+  // Bottom left (the buttons that confirm are on the right), or the first corner where the
+  // card does not hide what it speaks of.
+  const w = card.offsetWidth, h = card.offsetHeight, right = innerWidth - w - 16, down = innerHeight - h - 40;
+  const hides = ([x, y]) => box && x < box.right + 12 && x + w > box.left - 12 && y < box.bottom + 12 && y + h > box.top - 12;
+  const [x, y] = [[16, down], [right, 56], [16, 56], [right, down]].find(c => !hides(c)) || [16, down];
+  Object.assign(card.style, { left: `${Math.max(8, x)}px`, top: `${Math.max(8, y)}px` });
+}
+
+function setupTutorials() {
+  const byId = (id) => document.getElementById(id);
+  byId('tuto-close').onclick = closeTutorial;
+  byId('tuto-list').onclick = openTutorials;
+  byId('tuto-show').onclick = showScreenOfTutorial;
+  byId('tuto-back').onclick = () => showTutorial(STATE.tutorial.name, STATE.tutorial.index - 1);
+  byId('tuto-next').onclick = () => {
+    const { name, index } = STATE.tutorial;
+    if (index < TUTORIALS[name].length - 1) return showTutorial(name, index + 1);
+    if (!TUTORIALS_DONE.includes(name)) TUTORIALS_DONE.push(name);
+    fetch('/api/help/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).catch(() => {});
+    openTutorials();
+  };
+  byId('btn-menu-tour').onclick = openTutorials;
+  byId('hub-learn-btn').onclick = openTutorials;
 }
 
 function getCurrentHelpPage() {
@@ -6615,16 +6577,10 @@ function explainCurrentPage() {
     elements.forEach(el => {
       const elTitleKey = `doc_${page}_${el}_t`;
       const elBodyKey = `doc_${page}_${el}`;
-      const elDetailsKey = `doc_${page}_${el}_d`;
       
       html += `<div style="background-color: var(--crust); border: 1px solid var(--surface0); border-radius: var(--border-radius); padding: 12px;">`;
       html += `<strong style="color: var(--lavender); display: block; margin-bottom: 4px;">${tr(elTitleKey) || el}</strong>`;
       html += `<span style="display: block; color: var(--text);">${tr(elBodyKey) || ''}</span>`;
-      
-      const ref = `${page}.${el}`;
-      if (HELP_DETAILS.has(ref)) {
-        html += `<span style="display: block; margin-top: 8px; font-size: 13px; color: var(--subtext); border-top: 1px dashed var(--surface1); padding-top: 6px;">${tr(elDetailsKey) || ''}</span>`;
-      }
       
       html += `</div>`;
     });
@@ -6685,11 +6641,6 @@ function renderHelpDirectory(searchQuery = '') {
       
       let elHtml = `<strong style="color: var(--lavender); display: block; font-size: 13px;">${elTitle}</strong>`;
       elHtml += `<span style="font-size: 13px; color: var(--text);">${elBody}</span>`;
-      
-      const ref = `${page}.${el}`;
-      if (HELP_DETAILS.has(ref)) {
-        elHtml += `<span style="display: block; margin-top: 6px; font-size: 12px; color: var(--subtext); border-top: 1px dashed var(--surface1); padding-top: 4px;">${tr(`doc_${page}_${el}_d`) || ''}</span>`;
-      }
       
       elDiv.innerHTML = elHtml;
       elList.appendChild(elDiv);

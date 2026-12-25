@@ -289,6 +289,8 @@ class MainWindow(QMainWindow):
 
         # Help menu
         help_menu = menu_bar.addMenu(tr("menu_help"))
+        from .help_bridge import mark
+        mark(menu_bar, "app.menu")
         self._explain_action = QAction(tr("menu_explain_page"), self)
         self._explain_action.setShortcut("F1")
         self._explain_action.triggered.connect(self._explain_current_page)
@@ -297,7 +299,7 @@ class MainWindow(QMainWindow):
         self._directory_action.triggered.connect(self._show_doc_directory)
         help_menu.addAction(self._directory_action)
         self._tour_action = QAction(tr("menu_quick_tour"), self)
-        self._tour_action.triggered.connect(self._show_quick_tour)
+        self._tour_action.triggered.connect(self._show_tutorials)
         help_menu.addAction(self._tour_action)
         diagnostic_action = QAction(tr("menu_diagnostic"), self)
         diagnostic_action.setToolTip(tr("menu_diagnostic_tip"))
@@ -482,7 +484,7 @@ class MainWindow(QMainWindow):
     # Private helpers
     # ------------------------------------------------------------------
 
-    def _show_settings(self) -> None:
+    def _show_settings(self, page: tuple[str, ...] | bool = ()) -> None:
         """Open the Settings dialog and reload the LLM if settings were saved."""
         from .settings_dialog import SettingsDialog
         from axiom.config import load_config
@@ -506,6 +508,8 @@ class MainWindow(QMainWindow):
         # "Browse memory" opens the read-only browser on the live session (it has
         # the save id / current turn the settings dialog does not).
         dialog.view_memory_requested.connect(self._tabletop_view.open_memory_browser)
+        if page:
+            dialog.show_page(page)
         if dialog.exec() == QDialog.Accepted:
             # The language may have changed: drop the cached current language so
             # tr() picks up the new one (App-M4).
@@ -571,18 +575,93 @@ class MainWindow(QMainWindow):
         from .help_bridge import DocDirectoryDialog
         DocDirectoryDialog(self, current_page=self._current_doc_page()).exec()
 
-    def _show_quick_tour(self) -> None:
-        from .help_bridge import QuickTourDialog
-        QuickTourDialog(self).exec()
+    def _show_tutorials(self) -> None:
+        from .help_bridge import open_tutorials
+        open_tutorials(self)
+
+    # Where the tutorials lead: see mods/axiom.help_system/tutorials.py.
+    _SETTINGS_PAGES = {"ai": ("cloud_llm", "universal_llm"), "general": ("general",), "options": ("options",),
+                       "memory": ("living_memory",), "image": ("illustrations",), "story": ("story",)}
+
+    def screen_now(self) -> str:
+        """The screen in front, by the names of the tutorials."""
+        from PySide6.QtWidgets import QApplication
+
+        from .mod_creator_dialog import ModCreatorDialog
+        from .mods_dialog import ModsDialog
+        from .settings_dialog import SettingsDialog
+
+        front = QApplication.activeModalWidget()
+        if isinstance(front, SettingsDialog):
+            page = front.page_now()
+            return next((f"settings:{name}" for name, pages in self._SETTINGS_PAGES.items() if page in pages), "settings")
+        if isinstance(front, ModsDialog):
+            return "mods"
+        if isinstance(front, ModCreatorDialog):
+            return "make"
+        if front is not None:
+            return ""
+        page = self._PAGE_BY_INDEX.get(self._stack.currentIndex(), "")
+        return self._creator_view.current_doc_page().replace("creator_", "creator:") if page == "creator" else page
+
+    def show_screen(self, name: str) -> bool:
+        """Lead to a screen of the tutorials. False when it cannot be (no game yet, a question unanswered)."""
+        from PySide6.QtWidgets import QApplication, QDialog
+
+        from .mods_dialog import ModsDialog
+        from .settings_dialog import SettingsDialog
+
+        kind, _, page = name.partition(":")
+        front = QApplication.activeModalWidget()
+        if kind == "settings" and isinstance(front, SettingsDialog):
+            return front.show_page(self._SETTINGS_PAGES.get(page, ()))
+        if kind == "make" and isinstance(front, ModsDialog):
+            front._open_mod_creator()
+            return True
+        while isinstance(front, QDialog):
+            front.reject()
+            if front.isVisible():  # something typed there would be lost
+                return False
+            front = QApplication.activeModalWidget()
+        if kind == "settings":
+            self._show_settings(self._SETTINGS_PAGES.get(page, ()))
+        elif kind in ("mods", "make"):
+            self._show_mods_manager(create=kind == "make")
+        elif kind == "hub":
+            if self._stack.currentIndex() == self._CREATOR_INDEX:
+                self._creator_view._on_back_clicked()
+            elif self._stack.currentIndex() == self._TABLETOP_INDEX:
+                self._tabletop_view._on_hub_clicked()
+            else:
+                self.show_hub()
+        elif kind == "tabletop":
+            if self._stack.currentIndex() != self._TABLETOP_INDEX:
+                if not self._hub_view._last_game:
+                    return False
+                self._hub_view._on_resume_last()
+        else:
+            worlds = self._hub_view.world_paths()
+            if not worlds:
+                return False
+            if kind == "setup":
+                self.show_setup(worlds[0])
+            else:
+                if self._stack.currentIndex() != self._CREATOR_INDEX:
+                    self.show_creator_studio(worlds[0])
+                self._creator_view.show_page(f"creator_{page}")
+        return True
 
     def _show_diagnostic(self) -> None:
         from .diagnostic_dialog import DiagnosticDialog
         DiagnosticDialog(self).exec()
 
-    def _show_mods_manager(self) -> None:
+    def _show_mods_manager(self, _checked: bool = False, *, create: bool = False) -> None:
         """Open the graphical Mods Manager dialog."""
         from .mods_dialog import ModsDialog
         dialog = ModsDialog(self)
+        if create:
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, dialog, dialog._open_mod_creator)
         dialog.exec()
 
     def update_mod_visibility(self, config=None) -> None:
@@ -621,7 +700,7 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(mods_dir)))
 
     def _check_first_launch(self) -> None:
-        """First launch: choice of the mods (DOC §4.4), then the quick tour (TICKET-057)."""
+        """First launch: choice of the mods (DOC §4.4), then the tutorials."""
         from axiom.config import load_config
         from axiom.kernel.loader import is_mod_usable, is_safe_mode
         from axiom.paths import SETTINGS_FILE
@@ -640,7 +719,7 @@ class MainWindow(QMainWindow):
                 self._show_mods_manager()
         self.retranslate_ui()
         if is_mod_usable("axiom.help_system", load_config()):
-            self._show_quick_tour()
+            self._show_tutorials()
 
     def apply_wallpaper_styling(self) -> None:
         """Apply custom wallpaper image background if configured, or revert to standard Catppuccin."""

@@ -119,6 +119,9 @@ class HubView(QWidget):
         toolbar.addWidget(self._header_label)
         self._help_btn = make_help_button("hub", self)
         toolbar.addWidget(self._help_btn)
+        self._learn_btn = doc(QPushButton(tr("tuto_title")), "hub.learn")
+        self._learn_btn.clicked.connect(lambda: self._main_window._show_tutorials())
+        toolbar.addWidget(self._learn_btn)
         toolbar.addStretch()
         self._import_btn = doc(QPushButton(tr("doc_hub_import_t")), "hub.import")
         import_menu = QMenu(self._import_btn)
@@ -210,6 +213,7 @@ class HubView(QWidget):
         self._import_world_btn.setText(tr("import"))
         self._import_st_btn.setText(tr("import_st"))
         self._create_btn.setText(tr("web_create_world"))
+        self._learn_btn.setText(tr("tuto_title"))
         self._resume_hint.setText(tr("hub_resume"))
         self._resume_btn.setText(tr("web_continue_game"))
         self._ai_banner_label.setText(tr("no_ai_banner"))
@@ -301,6 +305,10 @@ class HubView(QWidget):
         if columns != self._columns and self._order:
             self._place_cards()
 
+    def world_paths(self) -> list[str]:
+        """The worlds of the library, the last played first."""
+        return list(self._order)
+
     def _show_last_game(self, universe: dict | None) -> None:
         saves = (universe or {}).get("saves") or []
         self._last_game = (universe["db_path"], saves[0]) if saves else None
@@ -327,6 +335,7 @@ class HubView(QWidget):
         help_enabled = is_mod_usable("axiom.help_system", cfg)
         if hasattr(self, "_help_btn") and self._help_btn is not None:
             self._help_btn.setVisible(help_enabled)
+        self._learn_btn.setVisible(help_enabled)
 
     # ------------------------------------------------------------------
     # Slots

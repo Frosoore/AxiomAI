@@ -249,6 +249,9 @@ class ModsDialog(QDialog):
         bottom_layout.addWidget(btn_box)
 
         layout.addLayout(bottom_layout)
+        from .help_bridge import mark
+        for widget, name in ((self._mod_list, "list"), (self._install_btn, "install"), (open_folder_btn, "folder")):
+            mark(widget, f"mods.{name}")
 
     def _setup_detail_view(self) -> None:
         """Create widgets inside the right-hand detail pane."""
@@ -281,7 +284,8 @@ class ModsDialog(QDialog):
         self._toggle_btn = look(QPushButton(), "primary")
         self._toggle_btn.clicked.connect(self._toggle_current_mod)
         content_layout.addWidget(self._toggle_btn)
-        self._change_btn = QPushButton(tr("mod_change_button"))
+        from .help_bridge import mark
+        self._change_btn = mark(QPushButton(tr("mod_change_button")), "mods.change")
         self._change_btn.clicked.connect(self._change_current_mod)
         content_layout.addWidget(self._change_btn)
         self._remove_btn = look(QPushButton(tr("mods_remove")), "danger")
