@@ -188,6 +188,7 @@ def _categorize_mod_web(manifest) -> tuple[str, str]:
 
 def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
     """Build complete runtime & planning overview of installed mods for Web Mod Manager."""
+    from axiom.kernel.store import is_removable
     from axiom.cli.mods_cmd import discover_installed_mods
     from axiom.kernel.loader import (
         STATE_ACTIVE,
@@ -279,6 +280,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
             "reason": reason,
             "priority": idx,
             "path": str(m_path),
+            "removable": is_removable(m_path),
             "is_archive": bool(m_path.is_file() and m_path.suffix == ".axmod"),
             "axiom_api": manifest.axiom_api,
             "category": cat_label,
@@ -1296,6 +1298,20 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 )
 
                 self.send_json({"answer": answer})
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+
+        elif path == "/api/creator/check":
+            uni_path = query_params.get("universe", [""])[0]
+            if not _is_confined_universe_path(uni_path, allow_bundled=True):
+                self.send_error_json(403, "Universe path must stay within the universes directory")
+                return
+            from axiom.world_check import check_world
+            db_path = Path(uni_path)
+            if db_path.is_dir():
+                db_path = db_path / ".axiom-cache" / "universe.db"
+            try:
+                self.send_json([{"key": key, "values": values} for key, values in check_world(str(db_path))])
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
@@ -3096,6 +3112,20 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self.send_error_json(500, f"Failed to apply generated mod: {exc}")
 
+        elif path == "/api/mods/uninstall":
+            if self._reject_if_turn_busy():
+                return
+            from axiom.kernel.loader import disable_mod_hot
+            from axiom.kernel.store import StoreError, uninstall_mod
+            mod_id = str(payload.get("mod_id") or "").strip()
+            try:
+                uninstall_mod(mod_id)
+                self.send_json({"status": "success", "outcome": disable_mod_hot(mod_id)})
+            except StoreError as exc:
+                self.send_error_json(400, str(exc))
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+
         elif path == "/api/mods/toggle":
             mod_id = payload.get("mod_id", "").strip()
             if not mod_id:
@@ -3303,6 +3333,28 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 universes_dir.mkdir(parents=True, exist_ok=True)
                 dest_folder = unpack_universe(str(tmp), str(universes_dir))
                 self.send_json({"status": "success", "path": str(dest_folder)})
+            except Exception as exc:
+                self.send_error_json(500, str(exc))
+            finally:
+                import shutil
+                shutil.rmtree(tmp.parent, ignore_errors=True)
+
+        elif path == "/api/mods/install":
+            if self._reject_if_turn_busy():  # the mod starts at once
+                return
+            try:
+                tmp = _write_upload("file", (".axmod", ".zip"))
+            except ValueError as exc:
+                self.send_error_json(400, str(exc))
+                return
+            from axiom.kernel.store import StoreError, install_and_start
+            from axiom.mod_data import check_mod
+            try:
+                manifest, outcome, reason = install_and_start(tmp, check_mod)
+                self.send_json({"status": "success", "mod_id": manifest.id, "name": manifest.name,
+                                "outcome": outcome, "reason": reason})
+            except StoreError as exc:
+                self.send_error_json(400, str(exc))
             except Exception as exc:
                 self.send_error_json(500, str(exc))
             finally:

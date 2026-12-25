@@ -96,6 +96,10 @@ class CreatorStudioView(QWidget):
 
         self._save_btn = doc(QPushButton(f"{tr('save_changes')} (Ctrl+S)"), "creator.save")
         self._back_btn = doc(QPushButton(tr("hub")), "creator.back")
+        self._check_btn = QPushButton(tr("world_check_btn"))
+        self._check_btn.clicked.connect(self._on_check_clicked)
+        self._checking = False
+        header.addWidget(self._check_btn)
         header.addWidget(self._save_btn)
         header.addWidget(self._back_btn)
         # Tab-aware: the Information button explains the tab you're on, not the
@@ -328,6 +332,7 @@ class CreatorStudioView(QWidget):
     def retranslate_ui(self) -> None:
         self._universe_label.setText(tr("creator_studio"))
         self._save_btn.setText(f"{tr('save_changes')} (Ctrl+S)")
+        self._check_btn.setText(tr("world_check_btn"))
         self._back_btn.setText(tr("hub"))
         for widget, title_key, _doc_ref, _page_id in getattr(self, "_tab_specs", []):
             idx = self._tabs.indexOf(widget)
@@ -442,6 +447,12 @@ class CreatorStudioView(QWidget):
             data["story_setup"], data["locations"], data["connections"]
         )
 
+    @Slot()
+    def _on_check_clicked(self) -> None:
+        """Save, then list what is unfinished in the world."""
+        self._checking = True
+        self._on_save_clicked()
+
     def _collect(self) -> dict:
         """What the editors hold, as "Save" would write it."""
         # Without the editor (axiom.time off), events and calendar are left untouched.
@@ -497,6 +508,13 @@ class CreatorStudioView(QWidget):
     @Slot()
     def _on_save_complete(self) -> None:
         self._main_window.on_status_update(tr("universe_saved"))
+        if self._checking:
+            self._checking = False
+            from axiom.world_check import check_world
+            points = "\n".join(f"• {tr(key, **values)}" for key, values in check_world(self._db_path))
+            QMessageBox.information(
+                self, tr("world_check_btn"), f"{tr('world_check_title')}\n\n{points}" if points else tr("world_check_fine"))
+            return
         pending_map_text = getattr(self, "_pending_map_populate_text", None)
         if pending_map_text is not None:
             self._pending_map_populate_text = None

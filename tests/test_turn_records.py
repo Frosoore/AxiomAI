@@ -287,3 +287,16 @@ def test_a_secret_of_the_author_is_not_shown(monkeypatch):
     mini_dico.answer_lore_question(Narrator(["It is not known."]), None, "the drawer?", "s", lore_book=[
         {"category": "Secret", "name": "a", "content": "ring"}, {"category": "Places", "name": "b", "content": "inn"}])
     assert [e["name"] for e in seen["lore_book"]] == ["b"]
+
+
+def test_there_is_never_a_second_unique_object(game):
+    from mods.axiom.inventory.main import InventoryService
+
+    with closing(sqlite3.connect(game[0])) as conn, conn:
+        conn.execute("INSERT INTO Item_Definitions (item_id, name, description, rarity) VALUES ('log', 'Wind Log', 'Old.', 'unique')")
+        conn.execute("INSERT INTO Entity_Stats VALUES ('player', 'Mood', 'calm')")
+    InventoryService.add(*game, "log", holder_id="maela")
+    found = {"inventory_changes": [{"entity_id": "player", "item_id": "log", "action": "add", "quantity": 2}]}
+    for _ in range(2):  # taken where it is, then told again
+        _turn(game, found)
+        assert _things(game) == [("log", 1, "entity", "player")]

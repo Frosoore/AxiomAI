@@ -2030,7 +2030,8 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; flex-sh
   .chat-history { padding: 12px; }
   .chat-input-area { padding: 8px; }
   .input-row { gap: 8px; }
-  #btn-tabletop-hub, #chat-mode-tag { display: none; }
+  #chat-mode-tag, #chat-save-title { display: none; }
+  #btn-tabletop-hub { white-space: nowrap; }
   .modal-overlay { padding: 0; }
   .modal-box { width: 100% !important; border-radius: 0; height: 100%; }
   .modal-overlay > .modal-sm { height: auto; margin: 12px; border-radius: var(--border-radius-lg); }

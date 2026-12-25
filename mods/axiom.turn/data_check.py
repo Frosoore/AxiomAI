@@ -56,7 +56,7 @@ a real wound 10-25, a grave one 30-60, of 100); care or a real rest give some ba
 gets it wrong, that is a mistake of the story: no entry.
 - An attempt that fails, a promise, a plan, a memory, a lie change nothing.
 - Never the same thing twice. "delta" for what goes up or down, "value" for what is set, never both. Exact names \
-of stats, exact IDs. What the narrator proposes and the story confirms stays as it is.\
+of stats, exact IDs. A free text value (a mood) is written in the language of the story, one of a fixed list as in the list. What the narrator proposes and the story confirms stays as it is.\
 """
 
 _REQUEST = (

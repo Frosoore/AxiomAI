@@ -17,6 +17,7 @@ from typing import Any
 from PySide6.QtCore import Qt, QUrl, Slot
 from PySide6.QtGui import QDesktopServices, QFont, QIcon
 from PySide6.QtWidgets import (
+    QFileDialog,
     QDialog,
     QDialogButtonBox,
     QFrame,
@@ -149,6 +150,9 @@ class ModsDialog(QDialog):
         self._create_btn = QPushButton(f"✨ {tr('mod_creator_button')}")
         self._create_btn.clicked.connect(self._open_mod_creator)
         filter_bar.addWidget(self._create_btn)
+        self._install_btn = QPushButton(tr("mods_install_file"))
+        self._install_btn.clicked.connect(self._install_file)
+        filter_bar.addWidget(self._install_btn)
         layout.addLayout(filter_bar)
         self._filter_mode = "all"
 
@@ -276,6 +280,9 @@ class ModsDialog(QDialog):
         self._toggle_btn = QPushButton()
         self._toggle_btn.setMinimumWidth(170)
         self._toggle_btn.clicked.connect(self._toggle_current_mod)
+        self._remove_btn = QPushButton(tr("mods_remove"))
+        self._remove_btn.clicked.connect(self._remove_current_mod)
+        header_row.addWidget(self._remove_btn)
         header_row.addWidget(self._toggle_btn)
         content_layout.addLayout(header_row)
 
@@ -534,6 +541,56 @@ class ModsDialog(QDialog):
         worker = getattr(getattr(self.parent(), "_tabletop_view", None), "_narrative_worker", None)
         return worker is not None and hasattr(worker, "isRunning") and worker.isRunning()
 
+    def _reload(self, selected: str | None) -> None:
+        self._cfg = load_config()
+        self._refresh_parent()
+        self._installed_mods = discover_installed_mods()
+        self._current_manifest = next((m for m, _p in self._installed_mods if m.id == selected), None)
+        self._apply_filter()
+
+    @Slot()
+    def _install_file(self) -> None:
+        """A mod received as a file: checked, installed, started."""
+        if self._turn_running():
+            QMessageBox.warning(self, tr("mods_manager_title"), tr("mods_turn_running"))
+            return
+        path, _kind = QFileDialog.getOpenFileName(self, tr("mods_install_file"), "", "Mod (*.axmod *.zip)")
+        if not path or QMessageBox.question(
+            self, tr("mods_manager_title"), tr("mods_install_q", name=Path(path).name)
+        ) != QMessageBox.Yes:
+            return
+        from axiom.kernel.store import StoreError, install_and_start
+        from axiom.mod_data import check_mod
+        try:
+            manifest, outcome, reason = install_and_start(path, check_mod)
+        except StoreError as err:
+            QMessageBox.warning(self, tr("mods_manager_title"), str(err))
+            return
+        self._reload(manifest.id)
+        if outcome == "failed":
+            QMessageBox.warning(self, tr("mods_manager_title"), tr("mods_enable_failed", mod_id=manifest.id, reason=reason))
+        elif outcome == "next_launch":
+            QMessageBox.information(self, tr("mods_manager_title"), tr("mods_enable_next_launch_notice"))
+
+    @Slot()
+    def _remove_current_mod(self) -> None:
+        manifest = self._current_manifest
+        if manifest is None:
+            return
+        if self._turn_running():
+            QMessageBox.warning(self, tr("mods_manager_title"), tr("mods_turn_running"))
+            return
+        if QMessageBox.question(self, tr("mods_manager_title"), tr("mods_remove_q", name=manifest.name)) != QMessageBox.Yes:
+            return
+        from axiom.kernel.store import StoreError, uninstall_mod
+        try:
+            uninstall_mod(manifest.id)
+        except StoreError as err:
+            QMessageBox.warning(self, tr("mods_manager_title"), str(err))
+            return
+        disable_mod_hot(manifest.id)
+        self._reload(None)
+
     @Slot()
     def _open_mod_creator(self) -> None:
         from .mod_creator_dialog import ModCreatorDialog
@@ -639,6 +696,9 @@ class ModsDialog(QDialog):
         currently_on = enabled if is_safe_mode() else (
             state != "next_launch_off" and (enabled or state == "active")
         )
+
+        from axiom.kernel.store import is_removable
+        self._remove_btn.setVisible(is_removable(path))
 
         # Toggle button
         if currently_on:

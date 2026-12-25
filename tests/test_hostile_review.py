@@ -3,6 +3,8 @@
 import json
 import sqlite3
 from contextlib import closing
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -83,3 +85,41 @@ def test_a_card_becomes_a_universe_with_the_name_of_the_player(tmp_path):
     with pytest.raises(ValueError):
         import_card(card, tmp_path / "lib2")
     assert not (tmp_path / "lib2").exists()
+
+
+def test_the_buttons_that_install_and_remove_a_mod(home, tmp_path):
+    from axiom.kernel.archive import pack_mod
+    from axiom.kernel.loader import get_kernel_registry, is_mod_active
+    from axiom.kernel.store import StoreError, install_and_start
+    from mods.axiom.ui.web.server import AxiomWebHandler, _build_mods_overview
+
+    get_kernel_registry()
+    answers = []
+    handler = SimpleNamespace(
+        _reject_if_turn_busy=lambda: False, send_json=answers.append, send_error_json=lambda code, text: answers.append((code, text)))
+    mod = _mod(tmp_path / "test.moor", {"data/items/i.toml": 'item_id = "torch"\nname = "Torch"\ndescription = "Burns."\n'})
+    archive = Path(pack_mod(mod, tmp_path / "moor.axmod"))
+    AxiomWebHandler.handle_api_upload(handler, "/api/mods/install", {}, {"file": {"filename": "moor.axmod", "data": archive.read_bytes()}})
+    assert isinstance(answers[0], dict) and answers[0]["outcome"] == "now", answers
+    answers.clear()
+    assert is_mod_active("test.moor")
+    shown = {m["id"]: m["removable"] for m in _build_mods_overview()["mods"]}
+    assert shown["test.moor"] and not shown["axiom.turn"]
+    AxiomWebHandler.handle_api_post(handler, "/api/mods/uninstall", {"mod_id": "test.moor"})
+    assert answers.pop()["status"] == "success" and not is_mod_active("test.moor")
+    AxiomWebHandler.handle_api_post(handler, "/api/mods/uninstall", {"mod_id": "axiom.turn"})
+    assert answers.pop()[0] == 400
+    with pytest.raises(StoreError):
+        install_and_start(tmp_path / "nothing.axmod")
+
+
+def test_a_world_with_a_foreign_name_is_downloaded(tmp_path):
+    from mods.axiom.ui.web.server import AxiomWebHandler
+
+    sent = {}
+    handler = SimpleNamespace(send_response=lambda *_: None, send_cors_headers=lambda: None, end_headers=lambda: None,
+                              send_header=sent.__setitem__, wfile=SimpleNamespace(write=lambda data: None))
+    (tmp_path / "x").write_bytes(b"x")
+    AxiomWebHandler.send_download(handler, tmp_path / "x", "森の世界.axiom")
+    sent["Content-Disposition"].encode("latin-1")
+    assert "filename*=UTF-8''%E6%A3%AE" in sent["Content-Disposition"]

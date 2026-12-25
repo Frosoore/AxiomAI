@@ -183,6 +183,12 @@ def _is_kept_in(
     ).fetchone() is not None
 
 
+def _only_one(conn: sqlite3.Connection, item_id: str) -> bool:
+    """True for an object that its author made unique: the game never holds two of it."""
+    row = conn.execute("SELECT rarity FROM Item_Definitions WHERE item_id = ?;", (item_id,)).fetchone()
+    return row is not None and str(row[0]).lower() == "unique"
+
+
 def _the_same_object(
     conn: sqlite3.Connection, save_id: str, change: dict[str, Any], actor: str, paid: bool = False
 ) -> tuple[str, str, str] | None:
@@ -202,6 +208,8 @@ def _the_same_object(
         return kind, holder
 
     copies = [r for r in rows.values() if r["item_id"] == item_id]
+    if copies and _only_one(conn, item_id):
+        return (copies[0]["instance_id"], copies[0]["holder_kind"], copies[0]["holder_id"])
     to = owner(str(change["holder_kind"]), str(change["holder_id"]))
     found = [
         (r["instance_id"], *at) for r in copies
@@ -235,10 +243,15 @@ def _take_instead_of_add(db_path: str, save_id: str, change: dict[str, Any], act
     from mods.axiom.inventory.inventory import MAX_NEST_DEPTH, _depth_of, _subtree_height, _would_cycle
 
     with get_connection(db_path) as conn:
+        if _only_one(conn, change["item_id"]):
+            change["quantity"] = 1
         source = _the_same_object(conn, save_id, change, actor, paid)
         if source is None:
             return
         to = (str(change["holder_kind"]), str(change["holder_id"]))
+        if source[1:] == to:  # a unique object that is already there
+            change["quantity"] = 0
+            return
         depth = _depth_of(conn, *to, save_id=save_id) + (2 if "_pending_container" in change else 1)
         if _would_cycle(conn, source[0], *to, save_id=save_id) or (
             depth + _subtree_height(conn, source[0], save_id=save_id) > MAX_NEST_DEPTH

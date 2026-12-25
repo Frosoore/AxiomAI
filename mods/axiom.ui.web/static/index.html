@@ -318,6 +318,7 @@
       <div class="header-row">
         <h1 id="creator-title" data-tr="creator_studio">Creator Studio</h1>
         <div class="header-actions">
+          <button id="creator-check-btn" class="btn-secondary" data-tr="world_check_btn">Check my world</button>
           <button id="creator-save-btn" class="btn-primary" data-tr="save_changes" title="Ctrl+S">Save Changes</button>
           <button id="creator-back-btn" class="btn-secondary" data-tr="hub">Hub</button>
         </div>
@@ -1482,6 +1483,8 @@
               <button type="button" id="mods-filter-enabled" class="btn-secondary btn-sm">Enabled (0)</button>
               <button type="button" id="mods-filter-disabled" class="btn-secondary btn-sm">Disabled (0)</button>
             </div>
+            <button type="button" id="mods-install-btn" class="btn-secondary btn-sm" data-tr="mods_install_file">Install from a file…</button>
+            <input type="file" id="mods-install-file" accept=".axmod,.zip" hidden>
             <input type="text" id="mods-search-input" data-tr-placeholder="mods_search_placeholder" placeholder="Search mods by name, ID or category…">
           </div>
 
@@ -1504,6 +1507,7 @@
               <div id="mods-detail-content" class="hidden">
                 <div class="mods-detail-header">
                   <h3 id="mods-detail-title"></h3>
+                  <button type="button" id="mods-remove-btn" class="btn-secondary" data-tr="mods_remove">Remove</button>
                   <button type="button" id="mods-toggle-btn" class="btn-primary"></button>
                 </div>
                 <div id="mods-detail-badges" class="mods-badges"></div>

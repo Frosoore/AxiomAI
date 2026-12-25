@@ -2535,6 +2535,7 @@ function formatMarkdown(text) {
   html = html.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
   // Italics
   html = html.replace(/\*(.*?)\*/g, '<i>$1</i>');
+  html = html.replace(/(\S)\*|\*(?=\S)/g, '$1');  // one left alone: a slip of the narrator
   // Newlines
   html = html.replace(/\n/g, '<br>');
   return html.replace(/\u0000(\d+)\u0000/g, (_m, i) => tags[Number(i)]);
@@ -3795,6 +3796,22 @@ async function saveCreatorChanges() {
   return false;
 }
 
+// Saves, then lists what is unfinished in the world.
+async function checkMyWorld() {
+  if (!(await saveCreatorChanges())) return;
+  try {
+    const res = await fetch(`/api/creator/check?universe=${encodeURIComponent(STATE.selectedUniversePath)}`);
+    const points = await res.json().catch(() => ({}));
+    if (!res.ok) return await failed(points);
+    await uiAlert(points.length
+      ? `${tr('world_check_title')}\n\n${points.map(p => `• ${tr(p.key, p.values)}`).join('\n')}`
+      : tr('world_check_fine'));
+  } catch (err) {
+    console.error(err);
+    await failed(err);
+  }
+}
+
 // ── 2D Canvas Interactive Map Editor ──
 // The connection under the pointer (its line or its distance label), or null.
 function mapEdgeAt(x, y) {
@@ -4526,6 +4543,7 @@ function setupUIEventListeners() {
   // Creator back & Save changes
   document.getElementById('creator-back-btn').onclick = goHome;
   document.getElementById('creator-save-btn').onclick = saveCreatorChanges;
+  document.getElementById('creator-check-btn').onclick = checkMyWorld;
 
   // Add category lore btn
   document.getElementById('lore-add-category-btn').onclick = async () => {
@@ -6491,6 +6509,15 @@ function setupModsManagerListeners() {
   if (resetBtn) resetBtn.onclick = () => resetModPriority();
   if (toggleBtn) toggleBtn.onclick = () => toggleSelectedMod();
 
+  const file = document.getElementById('mods-install-file');
+  document.getElementById('mods-install-btn').onclick = () => file.click();
+  file.onchange = async () => {
+    const chosen = file.files[0];
+    if (chosen) await installModFile(chosen);
+    file.value = '';
+  };
+  document.getElementById('mods-remove-btn').onclick = () => removeSelectedMod();
+
   const genBtn = document.getElementById('mod-gen-btn');
   const applyBtn = document.getElementById('mod-gen-apply-btn');
   const fixBtn = document.getElementById('mod-gen-fix-btn');
@@ -6637,6 +6664,7 @@ function renderModDetails(m) {
   const toggleBtn = document.getElementById('mods-toggle-btn');
   toggleBtn.textContent = currentlyOn ? tr('mods_btn_disable') : tr('mods_btn_enable');
   toggleBtn.className = currentlyOn ? 'btn-danger' : 'btn-primary';
+  document.getElementById('mods-remove-btn').hidden = !m.removable;
 
   let statusText = `○ ${tr('mods_status_disabled')}`;
   let statusCls = 'off';
@@ -6711,6 +6739,51 @@ function renderModDetails(m) {
     <strong>${escapeHtml(tr('mods_meta_api_compat'))}:</strong> ${escapeHtml(apiStr)}<br>
     <strong>${escapeHtml(tr('mods_meta_location'))}:</strong> <code>${escapeHtml(m.path)}</code>
   `;
+}
+
+async function installModFile(file) {
+  if (!(await uiConfirm(tr('mods_install_q', { name: file.name }), tr('mods_install_ok')))) return;
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const res = await fetch('/api/mods/install', { method: 'POST', body: form });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return await uiAlert(data.error || tr('web_offline'));  // it says what is wrong in the mod
+    STATE.selectedModId = data.mod_id;
+    await modsChanged();
+    if (data.outcome === 'failed') await uiAlert(tr('mods_enable_failed', { mod_id: data.mod_id, reason: data.reason }));
+    else if (data.outcome === 'next_launch') await uiAlert(tr('mods_enable_next_launch_notice'));
+    else showToast(`${data.name} : ${tr('mods_status_enabled')}`);
+  } catch (err) {
+    console.error(err);
+    await failed(err);
+  }
+}
+
+async function removeSelectedMod() {
+  const m = STATE.modsById[STATE.selectedModId];
+  if (!m || !(await uiConfirm(tr('mods_remove_q', { name: m.name }), tr('mods_remove')))) return;
+  try {
+    const res = await fetch('/api/mods/uninstall', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mod_id: m.id })
+    });
+    if (!res.ok) return await failed(await res.json().catch(() => ({})));
+    STATE.selectedModId = null;
+    await modsChanged();
+    showToast(tr('web_done'));
+  } catch (err) {
+    console.error(err);
+    await failed(err);
+  }
+}
+
+async function modsChanged() {
+  await loadConfig();
+  await refreshModsOverview();
+  applyWebModVisibility();
+  renderModsManager();
 }
 
 async function toggleSelectedMod() {

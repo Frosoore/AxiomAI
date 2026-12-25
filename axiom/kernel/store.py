@@ -490,6 +490,26 @@ def install_mod_from_file(path: Path | str, enable: bool = True, check: Any = No
     return manifest
 
 
+def install_and_start(path: Path | str, check: Any = None) -> tuple[Any, str, str]:
+    """For an interface: install the file, start the mod in this process if it can be.
+    Returns (manifest, outcome, reason) with outcome "now", "next_launch" or "failed"."""
+    from axiom.kernel.loader import enable_mod_hot, get_mod_status, is_mod_active
+
+    manifest = install_mod_from_file(path, check=check)
+    if is_mod_active(manifest.id):  # its previous version is running
+        return manifest, "next_launch", ""
+    outcome = enable_mod_hot(manifest.id, config=load_config())
+    if outcome == "failed":
+        return manifest, "failed", getattr(get_mod_status(manifest.id), "reason", "") or outcome
+    return manifest, "now" if outcome == "now" else "next_launch", ""
+
+
+def is_removable(path: Path | str) -> bool:
+    """True for a mod that the player installed, False for one shipped with Axiom."""
+    from axiom.kernel.loader import get_user_mods_dir
+    return Path(path).resolve().parent == get_user_mods_dir().resolve()
+
+
 def uninstall_mod(mod_id: str) -> Path:
     """Take a mod of the player out of the mods folder. It is set aside under a hidden name,
     not deleted. Returns where it is. The games that used it keep what it had saved."""
