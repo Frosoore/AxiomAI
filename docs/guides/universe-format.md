@@ -215,7 +215,7 @@ parent_id = "old_town"
 [[locations]]
 location_id = "tavern"
 name = "The Rusty Cog"
-scale = "poi"                    # e.g. "poi", "district", "city", "region"
+scale = "poi"                    # e.g. "poi", "district", "city", "zone"  
 parent_id = "old_town"           # optional; must be the id of another location
 description = "Smoke, gears and cheap gin."
 x = 12.5

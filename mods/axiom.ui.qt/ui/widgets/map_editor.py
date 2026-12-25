@@ -157,8 +157,8 @@ class ScientificDistanceEntryDialog(QDialog):
             self.base_spin.setValue(0)
             self.exp_spin.setValue(0)
             
-        form.addRow("Base Value:", self.base_spin)
-        form.addRow("Power of 10 (10^x):", self.exp_spin)
+        form.addRow(tr("map_distance_base"), self.base_spin)
+        form.addRow(tr("map_distance_zeros"), self.exp_spin)
         layout.addLayout(form)
         
         self.preview = QLabel()
@@ -178,7 +178,7 @@ class ScientificDistanceEntryDialog(QDialog):
             val = self.base_spin.value() * (10 ** self.exp_spin.value())
             self.preview.setText(f"= {val:,} km")
         except OverflowError:
-            self.preview.setText("Result: Too Large!")
+            self.preview.setText(tr("map_distance_too_large"))
 
     def get_value(self) -> int:
         return self.base_spin.value() * (10 ** self.exp_spin.value())
@@ -498,7 +498,7 @@ class MapEditorWidget(QWidget):
         # Simple selection-based connection
         selected = [i for i in self._scene.selectedItems() if isinstance(i, LocationNodeItem)]
         if len(selected) != 2:
-            QMessageBox.information(self, tr("add_connection"), "Select exactly 2 nodes to connect.")
+            QMessageBox.information(self, tr("add_connection"), tr("map_pick_two"))
             return
         
         dlg = ScientificDistanceEntryDialog(self)

@@ -272,6 +272,29 @@ def _action_again(ctx: TurnContext) -> str:
         f"(THE ACTION TO ANSWER, now, at the place and among the people of your last answer: {action}\n"
         "It happens, even if it leaves a talk unfinished. If the action is to sleep, to wait or to go elsewhere, nobody goes on "
         "with the talk: your FIRST sentence is already in that bed, that wait or on that way, and the rest is what the player finds after it.)"
+        + _named_elsewhere(ctx, action)
+    )
+
+
+def _named_elsewhere(ctx: TurnContext, action: str) -> str:
+    """Whom the action names and who is in another place. "I go back to Maela" was answered by the people at hand."""
+    import re
+
+    from mods.axiom.turn.arbitrator import is_hidden
+
+    here = str((ctx.all_stats.get(ctx.player_entity_id) or {}).get("Location") or "")
+    said = set(re.findall(r"\w+", action.lower()))
+    away = []
+    for eid, stats in ctx.all_stats.items():
+        place, first = str(stats.get("Location") or ""), (re.findall(r"\w+", ctx.id_to_name.get(eid, "").lower()) or [""])
+        if (place and place != here and eid != ctx.player_entity_id and ctx.id_to_type.get(eid) == "npc"
+                and not is_hidden(stats) and any(len(w) > 3 and w in said for w in first)):
+            away.append(f"{ctx.id_to_name[eid]} is at {place}")
+    if not here or not away:
+        return ""
+    return (
+        f"\n({'; '.join(away)}: not here. If the action is to go and see them or to speak to them, the player goes there: tell the way in "
+        "a line or two, then the meeting, and set the player's Location to that place. If it only speaks OF them, nobody moves.)"
     )
 
 

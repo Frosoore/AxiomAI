@@ -1,3 +1,4 @@
+name = "Pequenos reparos"
 description = "Um conto gentil e divertido. Sua tia-avó deixou para você uma loja de consertos numa cidadezinha chuvosa, um guarda-chuva falante com opiniões fortes, e treze dias antes do aluguel vencer. Coisas quebradas têm opiniões aqui, e os vizinhos também. Sem violência, sem pressa."
 first_message = '''
 "Você chegou tarde," diz o guarda-chuva.

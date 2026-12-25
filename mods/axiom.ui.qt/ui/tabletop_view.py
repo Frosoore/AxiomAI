@@ -454,7 +454,7 @@ class TabletopView(HardcoreMixin, QWidget):
 
     def _show_turn(self) -> None:
         turn = tr("turn_fmt", count=self._turn_id)
-        self._turn_label.setText(f"{turn} · Hardcore" if self._mode == "Hardcore" else turn)
+        self._turn_label.setText(f"{turn} · {tr('hardcore')}" if self._mode == "Hardcore" else turn)
         self._undo_btn.setEnabled(self._turn_id > 0)
 
     def _show_place(self) -> None:

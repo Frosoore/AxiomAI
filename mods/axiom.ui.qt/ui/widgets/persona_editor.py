@@ -123,7 +123,7 @@ class PersonaEditorWidget(QWidget):
         self._list.blockSignals(True)
         self._list.clear()
         for p in self._personas:
-            self._list.addItem(p.get("name") or "(unnamed)")
+            self._list.addItem(p.get("name") or tr("unnamed"))
         self._list.blockSignals(False)
 
     def _set_form_enabled(self, enabled: bool) -> None:
@@ -141,7 +141,7 @@ class PersonaEditorWidget(QWidget):
             self._personas[self._current_index]["description"] = self._desc_edit.toPlainText()
             item = self._list.item(self._current_index)
             if item:
-                item.setText(name or "(unnamed)")
+                item.setText(name or tr("unnamed"))
 
     @Slot(int)
     def _on_selection_changed(self, row: int) -> None:

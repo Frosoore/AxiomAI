@@ -34,11 +34,11 @@ def pack_translation(data: dict[str, Any], originals: dict[str, str],
                      questions: dict[str, tuple[str, list]]) -> str:
     """Content of one `translations/<language>.toml` -> the value kept in Universe_Meta.
 
-    `originals`: first_message / description; `questions`: id -> (question, options).
+    `originals`: name / description / first_message; `questions`: id -> (question, options).
     """
     made_for = dict(data.get("made_for") or {})
     out: dict[str, Any] = {"made_for": made_for, "questions": {}}
-    for key in ("first_message", "description"):
+    for key in ("name", "description", "first_message"):
         if data.get(key):
             out[key] = str(data[key])
             made_for.setdefault(key, _mark(originals.get(key, "")))
@@ -66,7 +66,7 @@ def _load(conn: sqlite3.Connection, language: str | None) -> dict[str, Any]:
 
 def translated_text(conn: sqlite3.Connection, key: str, original: str,
                     language: str | None = None) -> str:
-    """`first_message` or `description` in the player's language, else the original."""
+    """`name`, `description` or `first_message` in the player's language, else the original."""
     data = _load(conn, language)
     if data.get(key) and data.get("made_for", {}).get(key) == _mark(original):
         return str(data[key])

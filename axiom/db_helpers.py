@@ -25,50 +25,6 @@ from axiom.logger import logger
 from axiom.schema import get_connection
 from axiom.kernel.patcher import patchable
 
-def apply_stat_preset(db_path: str, preset_name: str) -> int:
-    """Apply a stat preset to a universe database.
-
-    Args:
-        db_path: Path to the universe .db file.
-        preset_name: Key in STAT_PRESETS.
-
-    Returns:
-        Number of stats successfully added.
-    """
-    from axiom.presets import STAT_PRESETS, generate_stat_id
-    from axiom.schema import migrate_stat_definitions_table
-
-    if preset_name not in STAT_PRESETS:
-        return 0
-
-    migrate_stat_definitions_table(db_path)
-    stats_to_add = STAT_PRESETS[preset_name]
-    added_count = 0
-
-    with get_connection(db_path) as conn:
-        for s in stats_to_add:
-            try:
-                # Check if a stat with the same name already exists
-                existing = conn.execute(
-                    "SELECT 1 FROM Stat_Definitions WHERE name = ?;",
-                    (s["name"],)
-                ).fetchone()
-                if existing:
-                    continue
-
-                stat_id = generate_stat_id(s["name"])
-                conn.execute(
-                    "INSERT INTO Stat_Definitions (stat_id, name, description, value_type, parameters) "
-                    "VALUES (?, ?, ?, ?, ?);",
-                    (stat_id, s["name"], s["description"], s["value_type"], json.dumps(s["parameters"]))
-                )
-                added_count += 1
-            except sqlite3.Error:
-                continue
-        conn.commit()
-
-    return added_count
-
 def read_universe_card_metadata(db_path: str) -> tuple[str, str, str, str]:
     """Read display metadata for a universe card widget.
 
@@ -89,7 +45,8 @@ def read_universe_card_metadata(db_path: str) -> tuple[str, str, str, str]:
                 "SELECT value FROM Universe_Meta WHERE key = 'universe_name';"
             ).fetchone()
             if row:
-                name = str(row["value"]).strip()
+                from axiom.translations import translated_text
+                name = translated_text(conn, "name", str(row["value"]).strip())
             row = conn.execute(
                 "SELECT value FROM Universe_Meta WHERE key = 'universe_description';"
             ).fetchone()

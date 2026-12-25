@@ -445,6 +445,7 @@ class HubView(QWidget):
         """Confirm and delete a universe (flat .db file or source directory)."""
         from pathlib import Path
 
+        from axiom.db_helpers import read_universe_card_metadata
         from axiom.library import universe_root_for
 
         # Univers-dossier (Universe-as-Code) : supprimer le .db cache seul ne
@@ -452,7 +453,7 @@ class HubView(QWidget):
         src_root = universe_root_for(db_path)
         target = src_root if src_root is not None else Path(db_path)
 
-        universe_name = target.stem.replace("_", " ").title()
+        universe_name = read_universe_card_metadata(db_path)[0]
         reply = QMessageBox.warning(
             self,
             tr("web_delete_world"),

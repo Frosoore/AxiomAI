@@ -4990,10 +4990,9 @@ function setupUIEventListeners() {
     const preset = STATE.creatorData.stat_presets[key] || [];
     const before = STATE.creatorData.stats.length;
     preset.forEach(stat => {
-      const sId = stat.name.toLowerCase().replace(/[^a-z0-9_]/g, '_');
-      if (!STATE.creatorData.stats.some(s => s.stat_id === sId)) {
+      if (!STATE.creatorData.stats.some(s => s.stat_id === stat.id)) {
         STATE.creatorData.stats.push({
-          stat_id: sId,
+          stat_id: stat.id,
           name: stat.name,
           value_type: stat.value_type,
           description: stat.description || '',

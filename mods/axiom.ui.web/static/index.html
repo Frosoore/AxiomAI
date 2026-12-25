@@ -24,7 +24,7 @@
         </div>
       </div>
       <div class="menu-item dropdown">
-        <button type="button" class="menu-btn" aria-haspopup="true" aria-expanded="false">Mods</button>
+        <button type="button" class="menu-btn" aria-haspopup="true" aria-expanded="false" data-tr="menu_mods">Mods</button>
         <div class="dropdown-content">
           <button id="btn-menu-mods" data-tr="menu_manage_mods">Manage Mods…</button>
         </div>
@@ -425,10 +425,10 @@
               <div class="table-toolbar">
                 <input type="text" id="entities-new-name" data-tr-placeholder="web_col_name">
                 <select id="entities-new-type">
-                  <option value="player">Player</option>
-                  <option value="npc">NPC</option>
-                  <option value="faction">Faction</option>
-                  <option value="world">World</option>
+                  <option value="player" data-tr="entity_player">Player</option>
+                  <option value="npc" data-tr="entity_npc">NPC</option>
+                  <option value="faction" data-tr="entity_faction">Faction</option>
+                  <option value="world" data-tr="entity_world">World</option>
                 </select>
                 <input type="text" id="entities-new-id" class="id-input" data-tr-placeholder="web_cr_id_ph">
                 <button id="entities-add-btn" class="btn-primary" data-tr="add">Add</button>

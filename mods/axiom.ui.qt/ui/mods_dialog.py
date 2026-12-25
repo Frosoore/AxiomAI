@@ -710,7 +710,7 @@ class ModsDialog(QDialog):
         origin = manifest.author if is_removable(path) and manifest.author else ""
         if not is_removable(path):
             origin = tr("mods_shipped")
-        self._badge_status.setText(" · ".join(x for x in (text, f"Version {manifest.version}", origin) if x))
+        self._badge_status.setText(" · ".join(x for x in (text, tr("version_fmt", version=manifest.version), origin) if x))
         self._notice_lbl.setText(notice)
         self._notice_lbl.setVisible(bool(notice))
 

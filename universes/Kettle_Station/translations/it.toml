@@ -1,3 +1,4 @@
+name = "Stazione Kettle"
 description = "Sopravvivenza fantascientifica. Sei persone fanno bollire ghiaccio al bordo degli anelli di un pianeta, e qualcosa è appena passato attraverso lo scafo. Conta l'aria, ripara ciò che può essere riparato, scopri cosa ti ha colpito e perché ora sta bussando. Tensione, meraviglia, scelte difficili."
 first_message = '''
 Ti svegli perché il suono si è fermato.

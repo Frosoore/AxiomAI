@@ -241,7 +241,8 @@ def test_the_action_is_said_again_after_the_notes_of_the_mods(play):
     from mods.axiom.turn.prompt_sections import _apply_prompt_sections
 
     def last(sections, **turn):
-        ctx = SimpleNamespace(intents={"Ann": "I sleep until morning"}, hero_entity_id=None, **turn)
+        ctx = SimpleNamespace(intents={"Ann": "I sleep until morning"}, hero_entity_id=None, all_stats={},
+                              player_entity_id="player", **turn)
         ctx.prompt_messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "[Ann] INTENT: I sleep until morning"}]
         _apply_prompt_sections(ctx, sections)
         return ctx.prompt_messages[-1]["content"]
@@ -249,6 +250,21 @@ def test_the_action_is_said_again_after_the_notes_of_the_mods(play):
     note = {"position": "user", "depth": 0, "text": "(It is late.)", "order": 0}
     assert last([note]).split("(It is late.)")[1].count("I sleep until morning") == 1
     assert last([]).count("I sleep until morning") == 1  # nothing after it: once is enough
+
+
+def test_going_back_to_someone_is_going_where_they_are():
+    from types import SimpleNamespace
+
+    from mods.axiom.turn.prompt_sections import _named_elsewhere
+
+    stats = {"player": {"Location": "clinic"}, "maela": {"Location": "tavern"}, "voss": {"Location": "clinic"},
+             "spy": {"Location": "cellar", "__hidden": "1"}}
+    ctx = SimpleNamespace(player_entity_id="player", all_stats=stats,
+                          id_to_name={"player": "Ann", "maela": "Maela Dorn", "voss": "Doctor Voss", "spy": "Orlan"},
+                          id_to_type={"player": "player", "maela": "npc", "voss": "npc", "spy": "npc"})
+    assert "Maela Dorn is at tavern" in _named_elsewhere(ctx, "Je retourne voir Maela.")
+    for here_or_unknown in ("I talk to Voss.", "I look for Orlan.", "I sit down."):
+        assert _named_elsewhere(ctx, here_or_unknown) == ""
 
 
 def test_two_that_the_story_tells_apart_are_two(play):

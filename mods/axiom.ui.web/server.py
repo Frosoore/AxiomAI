@@ -1512,8 +1512,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
 
                 # Presets
                 try:
-                    from axiom.presets import STAT_PRESETS
-                    data["stat_presets"] = STAT_PRESETS
+                    from axiom.presets import translated_presets
+                    data["stat_presets"] = translated_presets(tr)
                 except ImportError:
                     pass
 

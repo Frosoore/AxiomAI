@@ -3,6 +3,11 @@ Stat Presets for Axiom AI Universe Creation.
 This file contains predefined stat sets for various genres.
 """
 
+from __future__ import annotations
+
+import re
+from typing import Any, Callable
+
 STAT_PRESETS = {
     "War": [
         {"name": "Morale", "value_type": "numeric", "description": "Unit's willingness to fight", "parameters": {"min": 0, "max": 100}},
@@ -103,7 +108,7 @@ STAT_PRESETS = {
     "Goofy Ahh": [
         {"name": "Brainrot", "value_type": "numeric", "description": "Exposure to surreal internet culture", "parameters": {"min": 0, "max": 100}},
         {"name": "Aura", "value_type": "numeric", "description": "Immeasurable vibe check score", "parameters": {"min": -1000, "max": 1000}},
-        {"name": "Meme Status", "value_type": "categorical", "description": "Societal archetype in the cringe-verse", "parameters": {"options": ["Based", "Cringe", "Sigma", "NPC", "Schizo"]}},
+        {"name": "Meme Status", "value_type": "categorical", "description": "Societal archetype in the cringe-verse", "parameters": {"options": ["Based", "Cringe", "Sigma", "NPC", "Unhinged"]}},
         {"name": "Plot Armor", "value_type": "numeric", "description": "Luck protection against logic", "parameters": {"min": 0, "max": 100}}
     ],
     "Sci-Fi": [
@@ -136,3 +141,17 @@ STAT_PRESETS = {
 def genre_key(name: str) -> str:
     """The key of a genre in the translations: "Slice of Life" is "genre_slice_of_life"."""
     return "genre_" + "".join(c if c.isalnum() else "_" for c in name.lower())
+
+
+def translated_presets(tr: Callable[[str], str]) -> dict[str, list[dict[str, Any]]]:
+    """The presets in the language of `tr`. A text is "name | description | option, option";
+    each stat also has an `id`, the same in every language."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for genre, stats in STAT_PRESETS.items():
+        out[genre] = []
+        for number, stat in enumerate(stats, 1):
+            name, description, *options = tr(f"{genre_key(genre).replace('genre_', 'preset_', 1)}_{number}").split(" | ")
+            parameters = {"options": options[0].split(", ")} if options else stat["parameters"]
+            out[genre].append({**stat, "id": re.sub(r"\W", "_", stat["name"].lower()), "name": name,
+                               "description": description, "parameters": parameters})
+    return out

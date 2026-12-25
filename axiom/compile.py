@@ -442,7 +442,8 @@ def _parse_translations(src_dir: Path, meta: dict[str, str], setup: list[tuple])
     from axiom.translations import META_PREFIX, pack_translation
 
     originals = {"first_message": meta.get(_META_FIRST_MESSAGE, ""),
-                 "description": meta.get(_META_DESCRIPTION, "")}
+                 "description": meta.get(_META_DESCRIPTION, ""),
+                 "name": meta.get("universe_name", "")}
     questions = {row[0]: (row[1], json.loads(row[3]) if row[3] else []) for row in setup}
     return {
         f"{META_PREFIX}{path.stem.lower()}": pack_translation(_load_toml(path), originals, questions)

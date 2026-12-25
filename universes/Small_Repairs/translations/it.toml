@@ -1,3 +1,4 @@
+name = "Piccole riparazioni"
 description = "Una storia gentile e divertente. La tua prozia ti ha lasciato un negozio di riparazioni in una cittadina piovosa, un ombrello parlante con opinioni forti, e tredici giorni prima della scadenza dell'affitto. Le cose rotte hanno opinioni qui, e anche i vicini. Niente violenza, niente fretta."
 first_message = '''
 "Sei in ritardo," dice l'ombrello.

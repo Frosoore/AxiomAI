@@ -33,10 +33,7 @@ from ..theme import look
 from .record_view import Field, RecordView, cell_text
 from .table_context import selected_rows, set_cell_widget
 
-try:
-    from axiom.presets import STAT_PRESETS, genre_key
-except ImportError:
-    STAT_PRESETS = {}
+from axiom.presets import STAT_PRESETS, genre_key, translated_presets
 
 
 def _number(text: str) -> int | float | str:
@@ -440,7 +437,7 @@ class StatDefinitionEditorWidget(QWidget):
         if preset_name not in STAT_PRESETS:
             return
 
-        for stat_template in STAT_PRESETS[preset_name]:
+        for stat_template in translated_presets(tr)[preset_name]:
             new_stat = {
                 "stat_id": uuid.uuid4().hex[:6],
                 "name": stat_template["name"],

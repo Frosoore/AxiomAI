@@ -588,12 +588,12 @@ class SetupView(QWidget):
     @Slot(dict)
     def _on_universe_loaded(self, data: dict) -> None:
         from axiom.schema import get_connection
-        from axiom.translations import translate_questions
+        from axiom.translations import translate_questions, translated_text
         with get_connection(self._db_path) as conn:
+            self._title_label.setText(translated_text(conn, "name", data.get("meta", {}).get("universe_name", "")))
             self._setup_configs = translate_questions(conn, data.get("story_setup", []))
         self._build_dynamic_setup()
         self._story_panel.setVisible(bool(self._setup_configs))
-        self._title_label.setText(data.get("meta", {}).get("universe_name", ""))
         
         # Check Companion support
         meta = data.get("meta", {})
