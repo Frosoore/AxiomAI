@@ -25,6 +25,7 @@ patches = []
 [provides_slots]
 "axiom.world:entity_types" = { rule = "collect" }
 "axiom.world:custom_rules" = { rule = "collect" }
+"axiom.world:character_notes" = { rule = "collect" }
 
 [storage]
 # Validated stat changes are events of the kernel journal (Event_Log).

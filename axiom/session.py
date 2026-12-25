@@ -1239,6 +1239,8 @@ class Session:
         met = people_met(self._db_path, self._save_id, stats, player_entity_id)
         entities_meta = {e["entity_id"]: e for e in load_active_entities(self._db_path)}
         entity_list = []
+        from axiom.character_notes import character_notes
+        notes = character_notes(self._db_path, self._save_id, player_entity_id)
         for eid, estats in stats.items():
             meta = entities_meta.get(eid, {})
             entity_list.append({
@@ -1247,6 +1249,7 @@ class Session:
                 "entity_type": meta.get("entity_type") or "",
                 "stats": estats if eid == player_entity_id or estats.get("Location") == player_loc else {k: v for k, v in estats.items() if k != "Location"},
                 "met": eid in met,
+                "notes": notes.get(eid, []),
             })
         entity_list.sort(key=lambda e: (0 if e["entity_id"] == player_entity_id else 1, e["name"]))
 

@@ -1725,3 +1725,13 @@ garantie, arrivée garantie sauf si le récit l'empêche. Univers : `[travel]`, 
 Terminal : `/map` et `/go <lieu>`. Myria : grands trajets en train ou en bateau (1 à 2 jours, au lieu de 9 à 20 jours à pied).
 Essayé avec DeepSeek V4 Flash et Gemma 12B : arrivées, durées et rencontre justes dans les six voyages. Limites : un déplacement
 raconté, sans la carte, dépend toujours de l'IA ; pas de rencontre hors des voyages demandés sur la carte.
+
+**TICKET-171, personnages : ce qu'ils pensent du joueur** (2026-12-25). Mod officiel `axiom.relations`. À chaque tour, l'IA dit qui a
+changé d'avis sur le joueur, et pourquoi ; le moteur garde la somme et les raisons, puis les redonne au narrateur : sept degrés, de
+« vous déteste » à « vous est dévoué ». Un personnage absent n'est rappelé que si le sentiment est fort. Visible sur les fiches
+(bureau, site) et dans `/stats` ; corrigeable d'un clic comme le reste des comptes du tour. Suit retours et copies (journal du mod).
+Nouvel emplacement `axiom.world:character_notes` pour les fiches ; `"check"` d'un champ de réponse accepte `only_adds` et `ask`.
+Essayé avec DeepSeek V4 Flash et Gemma 12B (sept tours) : bagarre, promesse et vol retenus par les deux. La seconde lecture effaçait
+d'abord le vol : elle peut maintenant ajouter, plus retirer. Une promesse trahie a été oubliée une fois sur trois.
+Seconde lecture, récits piégés avec DeepSeek : 36/48, 39/48 avant ; mêmes récits en échec, écart dans le bruit.
+Terminal : comptes du tour sous le récit, `/changes` et `/undo <numéro>`.

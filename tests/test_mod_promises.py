@@ -24,7 +24,7 @@ def test_each_interface_is_a_complete_mod(tmp_path):
 def test_no_official_mod_patches_the_code_of_another():
     """D9: official mods use the public points, never a patch or raw code."""
     official = [m for m, _ in loader.discover_mods() if m.id.startswith(("axiom.", "core."))]
-    assert len(official) == 18
+    assert len(official) == 19
     for manifest in official:
         assert not manifest.contributes.patches, manifest.id
         assert not getattr(manifest.contributes, "raw_code", False), manifest.id

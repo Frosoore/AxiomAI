@@ -105,6 +105,12 @@ def checked_fields(mod_ctx: ModContext) -> list[str]:
     return (["state_changes"] if mod_ctx.is_mod_active("axiom.world") else []) + fields
 
 
+def check_options(mod_ctx: ModContext) -> dict[str, dict[str, Any]]:
+    """How the second reading treats the fields of mods whose ``"check"`` is a dict."""
+    return {c["name"]: c["check"] for _mod, c in mod_ctx.get_slot_entries("axiom.turn:output_fields")
+            if isinstance(c, dict) and isinstance(c.get("check"), dict) and "name" in c}
+
+
 def build_dynamic_tool_call_schema(mod_ctx: ModContext, only: list[str] | None = None) -> str:
     """Build the JSON tool call schema instructions dynamically based on registered output fields (M5).
 
@@ -281,6 +287,7 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
     # Step 2: Prompt Building & Slot Injection
     ctx.tool_call_schema = build_dynamic_tool_call_schema(mod_ctx)
     ctx.checked_fields = checked_fields(mod_ctx)
+    ctx.check_options = check_options(mod_ctx)
     ctx.check_schema = build_dynamic_tool_call_schema(mod_ctx, ctx.checked_fields) if "state_changes" in ctx.checked_fields else ""
     sections = _collect_prompt_sections(ctx, mod_ctx)
     ctx.check_sections = [s["text"] for s in sections if s.get("check")]

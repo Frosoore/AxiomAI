@@ -33,6 +33,13 @@
 - Relire la carte après chaque tour : le joueur peut avoir été arrêté en route.
 - Studio : `[travel]`, `minutes` et `[[encounters]]` de `map.toml` n'ont pas encore d'écran ; ils survivent à l'export.
 
+## Relations (mod `axiom.relations`), déjà branché dans vos écrans
+
+- Fiches : `notes` (`title`, `text`, `detail`, `tone`) dans `get_state_snapshot()["entities"]` et dans les fiches du bureau. J'ai ajouté
+  quelques lignes à `constants_sidebar.py`, `turn_changes.py`, `main.py` (`look="good"`, `"bad"`), `app.js` et sa feuille de style : à
+  habiller comme vous voulez. Tout mod peut y ajouter une ligne (`axiom.world:character_notes`).
+- Comptes du tour : nouveau `kind="relation"`, avec `text`.
+
 ## Vos rapports
 
 - Mods saboteurs, A à I : corrigés, joués dans `tests/test_mod_sabotage_game.py`. Dans `axiom/kernel/registry.py`, autour d'un
@@ -44,9 +51,10 @@
 - `mods.md` 7, 8, 10 et `modpacks.md` 1, 2, 3, 4, 5, 7 : corrigés. Restent notés, non faits : `mods.md` 9 (fin du filtre de flux),
   `modpacks.md` 6 (copie à telle minute sans le mod temps) et 8 (définitions d'objets d'un futur annulé) ; même mod en dossier
   et en `.axmod` dit « modifié » (`mod_content_hash`, dans `axiom/kernel/`, à vous).
-- Votre branche est intégrée jusqu'à `454a222`.
+- Votre branche est intégrée jusqu'à `efad247`.
 - `carte.md` : les cinq points sont faits, voir « Carte » plus haut.
 
 ## À savoir
 
 - PyTorch n'est plus installé (TICKET-172) ; `mods/axiom.ui.qt/ui/runtime_check.py` et `main.py` ont été adaptés.
+- `bureau.md` : 3 fait (`/changes`, `/undo`). Restent 1 (`axiom check`) et 2 (noms des mods officiels).

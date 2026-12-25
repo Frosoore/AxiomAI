@@ -1,0 +1,12 @@
+{
+  "title": "Relações",
+  "description": "Cada personagem guarda o que pensa de você, e por quê: ajuda, desconfia ou se vinga.",
+  "relation_title": "Sobre você",
+  "relation_hates": "odeia você",
+  "relation_resents": "guarda rancor",
+  "relation_wary": "desconfia",
+  "relation_neutral": "sem opinião firme",
+  "relation_likes": "gosta de você",
+  "relation_trusts": "confia em você",
+  "relation_devoted": "é leal a você"
+}

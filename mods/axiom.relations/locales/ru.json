@@ -1,0 +1,12 @@
+{
+  "title": "Отношения",
+  "description": "Каждый персонаж помнит, что он о вас думает и почему: помогает, остерегается или мстит.",
+  "relation_title": "О вас",
+  "relation_hates": "ненавидит вас",
+  "relation_resents": "держит обиду",
+  "relation_wary": "остерегается",
+  "relation_neutral": "нет твёрдого мнения",
+  "relation_likes": "относится хорошо",
+  "relation_trusts": "доверяет вам",
+  "relation_devoted": "предан вам"
+}

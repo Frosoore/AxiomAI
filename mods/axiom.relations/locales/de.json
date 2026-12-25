@@ -1,0 +1,12 @@
+{
+  "title": "Beziehungen",
+  "description": "Jede Figur behält, was sie von Ihnen denkt und warum: Sie hilft, misstraut oder rächt sich.",
+  "relation_title": "Über Sie",
+  "relation_hates": "hasst Sie",
+  "relation_resents": "ist nachtragend",
+  "relation_wary": "ist misstrauisch",
+  "relation_neutral": "keine feste Meinung",
+  "relation_likes": "mag Sie",
+  "relation_trusts": "vertraut Ihnen",
+  "relation_devoted": "ist Ihnen ergeben"
+}

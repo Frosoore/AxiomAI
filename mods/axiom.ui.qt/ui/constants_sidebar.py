@@ -206,6 +206,13 @@ class ConstantsSidebar(QWidget):
                 box.addWidget(bar)
         for key, value in rest:
             line(key, value, "", "value")
+        for note in snap.get("notes") or []:  # added by mods: what they think of the player...
+            line(note["title"], note["text"], "", {"good": "good", "bad": "bad"}.get(note["tone"], "value"))
+            if note["detail"]:
+                why = look(QLabel(note["detail"]), "muted")
+                why.setTextFormat(Qt.TextFormat.PlainText)
+                why.setWordWrap(True)
+                box.addWidget(why)
         return card
 
     @Slot(dict)

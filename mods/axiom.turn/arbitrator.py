@@ -211,6 +211,7 @@ class TurnContext:
     # Second reading of the data block (see data_check.py): what it may correct, how to
     # write it, and the prompt sections that say the state of the game.
     checked_fields: list[str] = field(default_factory=list)
+    check_options: dict[str, dict[str, Any]] = field(default_factory=dict)
     check_schema: str = ""
     check_sections: list[str] = field(default_factory=list)
 
