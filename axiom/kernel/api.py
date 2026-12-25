@@ -94,7 +94,15 @@ PUBLIC_SLOTS: dict[str, tuple[str, str]] = {
     "axiom.turn:stream_filter": ("chain", "callable(token) -> token, applied while streaming."),
     "axiom.turn:final_text_filter": (
         "chain",
-        "callable(text) -> text, applied to the final narration, after the handlers of `output_fields`.",
+        "callable(text) or callable(text, turn_ctx) -> text, applied to the final narration, after the handlers of "
+        "`output_fields`. Also applied to another version of an old turn (`turn_ctx.is_regeneration`): then write "
+        "nothing, and read what the turn had recorded.",
+    ),
+    "axiom.turn:recorded_changes": (
+        "collect",
+        "{'events': [event types], 'part': section of the save, 'describe': fn(conn, save_id, event_type, payload) -> dict, "
+        "'set_counted': fn(conn, save_id, event_type, payload, counted)}: shows under the story what this mod "
+        "recorded, and lets the player undo it (`axiom.turn_changes`).",
     ),
     "axiom.turn:llm_backend": ("exclusive", "LLM backend instance or factory."),
     "axiom.providers:drivers": ("collect", "LLM provider drivers."),

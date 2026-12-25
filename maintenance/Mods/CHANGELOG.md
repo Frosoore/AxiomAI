@@ -136,3 +136,10 @@
 
 - **TICKET-172 clos — mémoire des tours passés** : passages, mots-clés toujours actifs, modèle sans PyTorch, téléchargement en
   arrière-plan, anciennes parties compatibles. Mesures avant/après dans `DONE.md`.
+- **TICKET-169, comptes du tour (moteur)** : `Session.turn_changes()` dit ce que le tour a compté et
+  `Session.set_change_counted(id, compté)` l'annule ou le remet (dernier tour ; copie, retour en arrière et tour suivant
+  suivent). Emplacement `axiom.turn:recorded_changes` pour les mods. Un objet que le joueur ne peut pas payer reste où il
+  était, et le vendeur ne reçoit pas l'argent.
+- **Défauts signalés par le compte 2** (`collab/compte2/rapports/mods.md`), les six corrigés : horloge qui recule ;
+  `inventory.add_in_turn`, `remove_in_turn`, `move_in_turn` ; `final_text_filter(text, turn_ctx)`, aussi à la régénération ;
+  `turn_ctx.base_stats(id)` ; faux jeu de test fidèle au vrai ; reprise d'une modification interrompue.

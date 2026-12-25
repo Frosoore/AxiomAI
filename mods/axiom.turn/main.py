@@ -25,6 +25,7 @@ from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
     _apply_prompt_sections,
     _call_contribution,
+    filter_final_text,
     _collect_prompt_sections,
 )
 from mods.axiom.turn.regenerate import on_regenerate_step
@@ -305,11 +306,7 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
         raise failure("ai_empty")
     # The fields first: a mod may show in the text what it made of its field (a dice roll).
     _route_output_fields(ctx, mod_ctx)
-    filtered_text = mod_ctx.apply_slot_chain("axiom.turn:final_text_filter", ctx.narrative_text)
-    if isinstance(filtered_text, str):
-        ctx.narrative_text = filtered_text
-    elif filtered_text is not None:
-        ctx.narrative_text = str(filtered_text)
+    ctx.narrative_text = filter_final_text(mod_ctx, ctx.narrative_text, ctx)
     # The answer is read and routed: mods derive from it what arbitration needs
     # (e.g. axiom.time: elapsed minutes, Timekeeper fallback).
     mod_ctx.invoke_hook("axiom.step:response_parsed", ctx)

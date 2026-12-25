@@ -561,12 +561,10 @@ def prepare_save_for_play(universe_db: str | Path, save_id: str) -> str | None:
     try:
         migrate_schema(db_path)
     except Exception:
-        from axiom.logger import logger
         logger.exception("Schema migrate failed for %s; opening save as-is", db_path)
     try:
         refresh_save_definition(db_path)
     except Exception:
-        from axiom.logger import logger
         logger.exception("Definition refresh failed for %s; opening save as-is", db_path)
     return db_path
 

@@ -43,6 +43,7 @@ from axiom.events import EventSourcer, resolve_stat_key
 from axiom.prompts import format_entity_stats_block
 from axiom.schema import get_connection
 from axiom.shortcuts import shortcut_of
+from axiom.textfmt import fmt_num
 from axiom.turn_contract import TurnResult
 from mods.axiom.turn import data_check
 from mods.axiom.turn.narrative_prompt import SHOWN_DATA_BLOCKS, build_narrative_prompt
@@ -290,6 +291,14 @@ class TurnContext:
                 "nothing failed in it. If it is still true, give the corrected entry in the data block of this answer. "
                 "Do not mention this note.]"
             )
+
+    def base_stats(self, entity_id: str) -> dict[str, str]:
+        """The stats of a character without the effects that pass (blessing, poison): to be read by
+        a mod that writes a stat back, or the effect would stay for good. `all_stats` has them in."""
+        stats = dict(self.all_stats.get(entity_id) or {})
+        for key, delta in ((getattr(self, "_modifier_deltas", None) or {}).get(entity_id) or {}).items():
+            stats[key] = fmt_num(float(stats[key]) - delta)
+        return stats
 
     @property
     def turn_id(self) -> int:

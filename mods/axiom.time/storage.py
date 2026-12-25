@@ -21,7 +21,7 @@ class TimelineStorage:
         if isinstance(db_path_or_conn, sqlite3.Connection):
             try:
                 row = db_path_or_conn.execute(
-                    "SELECT MAX(in_game_time) FROM Timeline WHERE save_id = ?;",
+                    "SELECT in_game_time FROM Timeline WHERE save_id = ? ORDER BY turn_id DESC, in_game_time DESC LIMIT 1;",
                     (save_id,),
                 ).fetchone()
                 return int(row[0]) if row and row[0] is not None else 0
@@ -31,7 +31,7 @@ class TimelineStorage:
         try:
             with get_connection(str(db_path_or_conn)) as conn:
                 row = conn.execute(
-                    "SELECT MAX(in_game_time) FROM Timeline WHERE save_id = ?;",
+                    "SELECT in_game_time FROM Timeline WHERE save_id = ? ORDER BY turn_id DESC, in_game_time DESC LIMIT 1;",
                     (save_id,),
                 ).fetchone()
                 return int(row[0]) if row and row[0] is not None else 0

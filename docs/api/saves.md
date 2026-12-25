@@ -27,3 +27,10 @@
 .. automodule:: axiom.events
    :members:
 ```
+
+## `axiom.turn_changes`
+
+```{eval-rst}
+.. automodule:: axiom.turn_changes
+   :members: turn_changes, set_change_counted, ChangeError
+```

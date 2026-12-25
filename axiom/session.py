@@ -1141,6 +1141,22 @@ class Session:
                 (self._save_id, self._turn_id)).fetchall()
         return any("player_death" in str(r[0]).lower() for r in rows)
 
+    def turn_changes(self, turn_id: int | None = None) -> list[dict[str, Any]]:
+        """What a turn counted (the last one by default), to be shown under its story: see
+        :func:`axiom.turn_changes.turn_changes`."""
+        from axiom.turn_changes import turn_changes
+        return turn_changes(self._db_path, self._save_id, turn_id, self.resolve_player_entity_id())
+
+    def set_change_counted(self, change_id: int, counted: bool) -> None:
+        """Count a change of the last turn (its ``id`` in :meth:`turn_changes`), or not.
+
+        Raises :class:`axiom.turn_changes.ChangeError` when it is too late.
+        """
+        from axiom.turn_changes import ChangeError, set_change_counted
+        if self._mode == "Hardcore" and self._died():
+            raise ChangeError("too_old", "The character is dead.")
+        set_change_counted(self._db_path, self._save_id, change_id, counted)
+
     def get_state_snapshot(
         self,
         include_history: bool = True,
@@ -1240,6 +1256,7 @@ class Session:
             "modifiers": modifiers,
         }
 
+        snapshot["turn_changes"] = self.turn_changes()
         if last_result is None and self._mode == "Hardcore":
             snapshot["hardcore_death"] = self._died()  # the page was closed before the end of the game
         if last_result is not None:

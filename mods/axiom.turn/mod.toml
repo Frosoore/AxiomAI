@@ -28,6 +28,7 @@ patches = []
 "axiom.turn:output_fields" = { rule = "collect" }
 "axiom.turn:stream_filter" = { rule = "chain" }
 "axiom.turn:final_text_filter" = { rule = "chain" }
+"axiom.turn:recorded_changes" = { rule = "collect" }
 "axiom.turn:llm_backend" = { rule = "exclusive" }
 
 [storage]

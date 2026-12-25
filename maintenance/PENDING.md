@@ -310,8 +310,8 @@ Mods : un `mod.toml` mal écrit est ignoré sans message dans l'interface ; les 
 Quatre relecteurs (moteur, interfaces, joueur, mods), avec parties réelles. Le gros est corrigé (voir `Mods/CHANGELOG.md`). Il reste :
 
 Moteur :
-- achat impossible (pas assez d'argent) mais objet gardé quand le narrateur se trompe : lier le paiement et l'objet ;
-- montrer sous le récit ce qui a été compté, avec correction en un clic ;
+- montrer sous le récit ce qui a été compté, avec correction en un clic : moteur fait (`axiom/turn_changes.py`), écrans à faire
+  par le compte 2 ;
 - consignes plus courtes pour les petites IA locales (Myria ne tient pas dans 8 192 ; le message l'explique) ;
 - même partie dans deux fenêtres, avec modification d'un ancien message ; attente de 600 s possible hors du tour ;
 - réglage pour se passer de la seconde lecture des comptes ; mesure permanente de la tenue des comptes (récits piégés).
