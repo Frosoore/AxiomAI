@@ -317,7 +317,7 @@ def _check_data_dirs() -> Section:
                 _tr("diag_not_importable", exc=exc))
         return sec
     targets = {
-        "diag_dir_config": paths.get_app_config_dir,
+        "diag_dir_config": paths.get_config_dir,
         "diag_dir_saves": paths.get_saves_dir,
         "diag_dir_vector": paths.get_vector_dir,
         "diag_dir_assets": paths.get_assets_dir,

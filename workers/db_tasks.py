@@ -480,7 +480,8 @@ class EditSaveStateTask(BaseDbTask):
 
     def execute(self) -> int:
         import tomllib
-        from axiom.saves import SaveError, apply_correction, diff_save_states
+        from axiom.saves import NotANumberError, SaveError, apply_correction, diff_save_states
+        from core.localization import tr
         from axiom.savestore import resolve_save_db
 
         self.signals.status.emit("Applying save edit...")
@@ -494,7 +495,10 @@ class EditSaveStateTask(BaseDbTask):
         if not any(patch.values()):
             return -1
         db = resolve_save_db(self.db_path, self.save_id) or self.db_path
-        return apply_correction(db, self.save_id, patch)
+        try:
+            return apply_correction(db, self.save_id, patch)
+        except NotANumberError as err:
+            raise SaveError(tr("save_edit_not_number", stat=err.stat, value=err.value)) from err
 
 
 # ---------------------------------------------------------------------------

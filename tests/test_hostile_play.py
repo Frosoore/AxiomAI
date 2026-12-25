@@ -130,3 +130,11 @@ def test_a_hardcore_death_is_seen_again_when_the_game_is_reopened(game):  # noqa
     session = _play(game, Narrator([]))
     session._mode = "Hardcore"
     assert session.get_state_snapshot()["hardcore_death"]
+
+
+def test_a_number_is_not_corrected_into_a_word(game):  # noqa: F811
+    from axiom.saves import SaveError, apply_correction
+
+    with pytest.raises(SaveError, match="abc"):
+        apply_correction(*game, {"entities": {"player": {"Coin": "abc"}}})
+    apply_correction(*game, {"entities": {"player": {"Coin": "12.5"}}})

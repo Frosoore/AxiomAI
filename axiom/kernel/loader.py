@@ -280,7 +280,7 @@ def discover_mods(extra_dirs: list[Path] | None = None) -> list[tuple[ModManifes
 
         for mod_id, entry in local.items():
             if mod_id in found:
-                logger.info("Mod '%s' in %s is shadowed by %s", mod_id, entry[1], found[mod_id][1])
+                logger.warning("Mod '%s' in %s is shadowed by %s", mod_id, entry[1], found[mod_id][1])
                 continue
             found[mod_id] = entry
 

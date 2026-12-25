@@ -26,6 +26,7 @@ Editable text format, `save_state.toml`::
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import uuid
 from pathlib import Path
@@ -40,6 +41,14 @@ from axiom.schema import get_connection
 
 class SaveError(Exception):
     """Save editing/reading error."""
+
+
+class NotANumberError(SaveError):
+    """A correction gives a word to a stat that holds a number."""
+
+    def __init__(self, stat: str, value: str) -> None:
+        super().__init__(f"{value!r} is not a number: {stat} needs one. Nothing was changed.")
+        self.stat, self.value = stat, value
 
 
 # ---------------------------------------------------------------------------
@@ -375,6 +384,13 @@ def import_save_state(
 # Correction d'une save existante (édition en place, append-only)
 # ---------------------------------------------------------------------------
 
+def _is_number(value: str) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except ValueError:
+        return False
+
+
 def apply_correction(
     db_path: str,
     save_id: str,
@@ -415,6 +431,7 @@ def apply_correction(
     aliases: dict[str, str] = {}
     with get_connection(db_path) as conn:
         aliases = stat_key_aliases_from_definitions(conn)
+        numeric = {row[0] for row in conn.execute("SELECT stat_id FROM Stat_Definitions WHERE value_type = 'numeric';")}
 
     events: list[tuple[str, int, str, str, dict]] = []
     for eid, stats in patch.get("entities", {}).items():
@@ -426,6 +443,8 @@ def apply_correction(
         for stat_key, value in written.items():
             if str(existing.get(stat_key, "")) == value:
                 continue
+            if stat_key in numeric and not _is_number(value):
+                raise NotANumberError(stat_key, value)
             events.append((
                 save_id, turn_id, "manual_edit", eid,
                 {"entity_id": eid, "stat_key": stat_key, "value": value},

@@ -96,7 +96,7 @@ class CreatorStudioView(QWidget):
 
         self._save_btn = doc(QPushButton(f"{tr('save_changes')} (Ctrl+S)"), "creator.save")
         self._back_btn = doc(QPushButton(tr("hub")), "creator.back")
-        self._check_btn = QPushButton(tr("world_check_btn"))
+        self._check_btn = doc(QPushButton(tr("world_check_btn")), "creator.check")
         self._check_btn.clicked.connect(self._on_check_clicked)
         self._checking = False
         header.addWidget(self._check_btn)

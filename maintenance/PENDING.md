@@ -21,6 +21,7 @@
 | TICKET-154| **`workers/` reste hors du mod de l'interface de bureau** : ces fichiers ne servent qu'à Qt mais sont à la racine ; `core/` (traductions, univers fournis) est partagé par les deux interfaces. Le web, lui, est rangé dans `axiom.ui.web` (2026-12-24) | ouvert — mineur, à grouper avec TICKET-157 |
 | TICKET-156| **Outils annoncés par la vision et absents** : détection d'état caché en mode dev (DOC §5.3), inspecteur de prompt par mod et mesure du coût des hooks (§12, facultatifs) | ouvert — mineur |
 | TICKET-157| **Refaire toutes les interfaces** (web, bureau) : jugées trop ardues, pas assez claires (utilisateur, 2026-12-24) | ouvert — à terme ; à grouper avec TICKET-154 |
+| TICKET-169| **Reste après la relecture hostile du 2026-12-25** (moteur, partie, interfaces, mods) | ouvert |
 | TICKET-159| **Version française de la doc incomplète** : 37 paragraphes (mémoire, sauvegardes, format des univers) s'affichent en anglais | ouvert — mineur |
 
 Tickets 100→106 : issus du cadrage du système de mods (`Mods/`). Tickets résolus/clos : voir `DONE.md` (**086, 087, 091, 092→098 clos le 2026-09-22** ; 001→056 sauf 017, 058→060, **071**, **072→082** (lot Hindsight, commités), **+ lot validations GUI du 2026-06-13 : 050, 062 items 1/2/4, 066, 068**).
@@ -290,7 +291,7 @@ mots-clés : avec des mots anglais et un joueur français, ses entrées ne sont 
 
 ## TICKET-166 — Reste après le passage des sept agents (2026-12-24)
 
-Relecture hostile de l'ensemble : pas encore faite (en attente du feu vert de l'utilisateur).
+Relecture hostile faite le 2026-12-25 : voir TICKET-169.
 
 À essayer sur une vraie machine : Ollama / LM Studio / KoboldCpp réels ; `run.bat` (Windows) ; services Claude, OpenAI, Gemini
 avec une vraie clé ; Firefox, Safari et un vrai téléphone ; une partie menée jusqu'à une fin ; l'écran de mort Hardcore.
@@ -306,7 +307,6 @@ Interfaces :
   questions de départ saisies en liste JSON ; quelques infobulles du studio en anglais ; « tu » et « vous » mélangés dans l'aide ;
 - web : lieux superposés sur la carte de Myria (pas de zoom) ; `turn_N.png` demandé à chaque tour (404) ; aide qui décrit
   l'ancien écran ; renommer, dupliquer, exporter, importer et rejouer un ancien tour jamais cliqués ;
-- noms des lieux et des stats des univers fournis en anglais.
 
 Sauvegardes : 10 copies de secours peuvent peser 160 Mo sur une très longue partie ; messages « disque plein » et « jouée dans
 une autre fenêtre » en anglais ; mémoire sémantique non reconstruite après une réécriture interrompue.
@@ -321,8 +321,27 @@ Mods : un `mod.toml` mal écrit est ignoré sans message dans l'interface ; les 
 - si des idées bizarres, de niche ou touche-à-tout (qui modifient le tour, le temps, l'inventaire, la mémoire, l'interface,
   les sauvegardes, plusieurs mods à la fois) posent problème, seules et ensemble, avec retour en arrière et désactivation.
 
-## TICKET-168 — Décisions de l'utilisateur (2026-12-25), à faire après la relecture hostile
+## TICKET-169 — Reste après la relecture hostile du 2026-12-25
 
-- Choix de difficulté Facile / Normal / Difficile pour l'issue des actions risquées (Normal = comme maintenant).
-- Noms de lieux et de stats des univers fournis affichés dans la langue du joueur, sans toucher au texte d'origine.
-- `community.survival` : la faim et la soif restent narratives, sans perte de santé.
+Quatre relecteurs (moteur, interfaces, joueur, mods), avec parties réelles. Le gros est corrigé (voir `Mods/CHANGELOG.md`). Il reste :
+
+Moteur :
+- achat impossible (pas assez d'argent) mais objet gardé quand le narrateur se trompe : lier le paiement et l'objet ;
+- montrer sous le récit ce qui a été compté, avec correction en un clic ;
+- consignes plus courtes pour les petites IA locales (Myria ne tient pas dans 8 192 ; le message l'explique) ;
+- même partie dans deux fenêtres, avec modification d'un ancien message ; attente de 600 s possible hors du tour ;
+- réglage pour se passer de la seconde lecture des comptes ; mesure permanente de la tenue des comptes (récits piégés).
+
+Partie :
+- secrets par étapes, indices et gains définis par l'univers ; le narrateur parle parfois à la place du joueur ;
+- mode Compagnon : langue en retard d'un tour ; `Mental_Models` reste vide ; `Warmth` n'atteint pas 0 ;
+- mort Hardcore jamais jouée avec une vraie IA (seulement en test).
+
+Interfaces :
+- anglais restant : préréglages, catégories, descriptions de stats, erreurs d'import, refus d'un mod, « À propos » du site ;
+- mots différents entre bureau et site ; bouton Retour du navigateur ; « Chat minimal » sans avertissement ; bulle du héros sans nom ;
+- image d'essai d'un pixel dans les réglages d'illustration.
+
+Mods :
+- mod cassé visible pendant la partie ; essai montrant « après N tours, X vaut Y » ; service officiel de dé ;
+- `run.bat` : fins de ligne et faux Python du Store Windows ; catalogue (plus tard, sur le serveur de l'utilisateur).

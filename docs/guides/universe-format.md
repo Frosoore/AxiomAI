@@ -111,6 +111,9 @@ Mood = "wary"
 (who is the player, whom the Chronicler tracks). Extra types declare a role
 so a `robot` still counts as an `npc`.
 
+Someone whose place is part of the mystery gets `__hidden = "1"` in their `[stats]`: neither
+the narrator nor the screens say where they are.
+
 The player is an entity like the others (`entity_type = "player"`): give it its
 starting stats and `Location`. Leave `name` out and it takes the name chosen when
 the game starts. A universe without a player gets one with no stats.
@@ -284,6 +287,10 @@ is_container = false             # optional; bags, purses, drawers
 # capacity = 8                   # optional; omit = unlimited
 ```
 
+- `rarity = "unique"`: the game never holds two of it. Found again, it moves from where it was.
+- `category = "secret"`: the narrator is not told about it from the start, so it is not handed
+  over on the first turn. Put what leads to it in a lore entry.
+
 ## Story setup — `setup/questions.toml`
 
 Questions asked when a new game starts:
@@ -313,11 +320,22 @@ Tu te réveilles au son des cloches.
 [questions.origin]
 question = "D'où viens-tu ?"
 options = ["La Fonderie", "Les Bas-Fonds", "Hors des murs"]   # same order as the original
+
+[names]                          # places, stats, characters, items: as shown on screen
+"The Foundry" = "La Fonderie"
 ```
+
+`[names]` only changes what is displayed: files, saves and rules keep the original names.
 
 A game takes the language of the application when it is created. If you change an
 original text in the Creator Studio, its translations are no longer shown until they
 are updated here and the `[made_for]` table of the file is removed.
+
+## Check it
+
+**Check my world**, in the Creator Studio, lists what the game would silently ignore or show
+blank: an empty text, a rule on a stat that does not exist, a character in an unknown place,
+a question without answers. None of it prevents the world from being played.
 
 ## Compilation and the cache
 

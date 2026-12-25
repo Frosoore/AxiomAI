@@ -101,6 +101,7 @@ PAGES: dict[str, tuple[str, ...]] = {
     # pressing Information on the Stats tab no longer dumps the whole Studio.
     "creator": (
         "save",
+        "check",
         "back",
         "tab_meta",
         "tab_stats",

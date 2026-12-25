@@ -120,3 +120,15 @@
   - sauvegardes : réécriture interrompue restaurée, partie ouverte deux fois, archives abîmées refusées ;
   - mods : survie jouable, mods de l'IA essayés avant installation, images Venice (TICKET-064), deux exemples sans code.
   Tickets fermés : 063, 064, 163, 164, 165 ; restes regroupés dans 166.
+
+## 2026-12-25 — Relecture hostile, puis améliorations
+- Quatre relecteurs hostiles ; corrigé après tri (restes : TICKET-169) :
+  - tour : une action est une intention, ce que le joueur affirme ne devient pas vrai ; présents et absents connus du narrateur ;
+    règles du créateur évaluées à chaque tour ; récits piégés : comptes justes 34 → 43 sur 48 ;
+  - inventaire : clé de fer ≠ clé de laiton, reçu puis donné, partages, objets uniques, objets secrets ;
+  - site : brouillon gardé, rechargement pendant un tour, noms de fichiers, images distantes bloquées, studio qui ne perd plus rien ;
+  - mods : installation et retrait d'un fichier, contrôle avant installation, mod cassé signalé.
+- Décisions de l'utilisateur appliquées (TICKET-168, fermé) : difficulté Facile / Normal / Difficile ; noms des univers fournis
+  dans la langue du joueur ; survie narrative.
+- Raccourcis « La suite / Jusqu'au soir / Au lendemain matin / Conclure l'histoire » (site, bureau, terminal).
+- Gestionnaire de mods : « Installer depuis un fichier » et « Retirer ». Studio : « Vérifier mon monde ».

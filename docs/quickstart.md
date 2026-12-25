@@ -96,6 +96,10 @@ The `play` command looks for the universe where you point it, and also in
 your last game: use `--save SAVE_ID` for another one (`axiom save-list` gives the
 identifiers), `--new` for a new game, and `--difficulty Normal|Hardcore|Companion` to pick a mode.
 
+While playing, `/continue`, `/evening`, `/morning` and `/ending` move the story on without
+having to write anything (the graphical interfaces have buttons for them). How often risky
+actions fail (easy, normal, hard) is chosen when a game is created.
+
 ## Play from Python
 
 ```python

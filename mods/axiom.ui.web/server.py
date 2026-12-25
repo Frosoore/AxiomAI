@@ -39,6 +39,7 @@ from axiom.schema import create_universe_db, get_connection
 from axiom.paths import get_universes_dir, get_settings_file, get_config_dir
 import core
 from core.localization import get_translations_dict, tr
+from axiom.saves import NotANumberError
 from core.st_parser import import_st_card
 
 # Active session reference
@@ -1979,6 +1980,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 sourcer.rebuild_state_cache(save_id)
 
                 self.send_json({"status": "success", "turn": turn})
+            except NotANumberError as exc:
+                said = tr("save_edit_not_number", stat=exc.stat, value=exc.value)
+                self.send_error_json(400, f"{said}\n\n({exc})")
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
@@ -2013,6 +2017,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                     return
                 turn = apply_structured_state(db, save_id, payload)
                 self.send_json({"status": "success", "turn": turn})
+            except NotANumberError as exc:
+                said = tr("save_edit_not_number", stat=exc.stat, value=exc.value)
+                self.send_error_json(400, f"{said}\n\n({exc})")
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 

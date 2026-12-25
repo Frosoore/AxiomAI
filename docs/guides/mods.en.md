@@ -220,6 +220,7 @@ axiom mods disable community.survival
 # Install a mod you received (.axmod file or folder), then remove it
 axiom mods install mymod.axmod
 axiom mods uninstall myauthor.mymod
+# (or, in the application: Mods > "Install from a file…" and "Remove")
 
 # Start again from everything, or from the minimum (a chat and an AI)
 axiom mods preset all

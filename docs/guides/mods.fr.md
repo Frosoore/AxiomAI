@@ -220,6 +220,7 @@ axiom mods disable community.survival
 # Installer un mod reçu (fichier .axmod ou dossier), puis le retirer
 axiom mods install monmod.axmod
 axiom mods uninstall monauteur.monmod
+# (ou, dans l'application : Mods > « Installer depuis un fichier… » et « Retirer »)
 
 # Repartir de tout, ou du minimum (un chat et une IA)
 axiom mods preset all
