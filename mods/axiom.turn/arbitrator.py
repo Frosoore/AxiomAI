@@ -36,11 +36,13 @@ from axiom.db_helpers import (
     get_spatial_context,
     load_defined_stat_names,
     load_entity_meta,
+    name_words,
     resolve_entity_id,
 )
 from axiom.events import EventSourcer, resolve_stat_key
 from axiom.prompts import format_entity_stats_block
 from axiom.schema import get_connection
+from axiom.shortcuts import shortcut_of
 from axiom.turn_contract import TurnResult
 from mods.axiom.turn import data_check
 from mods.axiom.turn.narrative_prompt import SHOWN_DATA_BLOCKS, build_narrative_prompt
@@ -50,6 +52,8 @@ CORRECTION_EVENT = "correction_hint"
 DATA_EVENT = "narrator_data"  # the data block of a turn, shown again to the narrator
 
 _DATA_BLOCK_TOKENS = 800
+_MAX_PRESENT = 8  # characters of the place whose sheet is given
+_MAX_OTHERS = 25  # the others: one line each
 DATA_BLOCK_REQUEST = (
     "[DATA BLOCK] The story above is final. Give now ONLY the JSON object described in your instructions, with "
     "what really changed in this last answer (stats, places, objects, minutes...), not what an earlier answer already "
@@ -69,17 +73,54 @@ def is_about_one_character(ctx: Any) -> bool:
 
 #: How uncertain actions end, and how often. Left to itself, a narrator lets everything succeed.
 _FATES = (
-    "it FAILS, in a way that costs something or changes the situation (never just \"nothing happens\")",
+    "it FAILS, in a way that costs something or changes the situation (never just \"nothing happens\"; facing a weapon, a beast "
+    "or a deadly place, a failure is a real wound, not one more threat)",
     "it succeeds only in PART, or at a price: a wound, a loss, noise, a witness, a debt, a worse position",
     "it SUCCEEDS",
 )
 _CHANCES = {"easy": (10, 25, 65), "normal": (25, 35, 40), "hard": (40, 35, 25)}  # `challenge` of the settings
 
 
+def is_hidden(stats: dict[str, Any]) -> bool:
+    """`__hidden = "1"` in the stats of a character: the author keeps from everybody, the
+    narrator included, where they are, until the player stands there."""
+    return str(stats.get("__hidden") or "0").strip().lower() not in ("0", "false", "no", "")
+
+
+def _place_of_player(ctx: Any) -> str:
+    return str((ctx.all_stats.get(ctx.player_entity_id) or {}).get("Location") or "")
+
+
+def _without_place(stats: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in stats.items() if k != "Location"}
+
+
+def roster(ctx: Any) -> str:
+    """Who else lives in this world, one line each: a narrator who does not know them invents a
+    captain, or gives one of them another age and another name."""
+    lines = []
+    for eid, stats in ctx.all_stats.items():
+        if eid in ctx.relevant_stats or ctx.id_to_type.get(eid) != "npc" or eid not in ctx.id_to_name:
+            continue
+        who = re.split(r"(?<=[.!?])\s", ctx.id_to_description.get(eid, ""))[0].strip()[:140]
+        place = "" if is_hidden(stats) else str(stats.get("Location") or "")
+        lines.append(f"- {ctx.id_to_name[eid]} (id: {eid})" + (f", at {place}" if place else ", not on stage") + (f": {who}" if who else ""))
+        if len(lines) == _MAX_OTHERS:
+            break
+    if not lines:
+        return ""
+    return (
+        "THE OTHER CHARACTERS OF THIS WORLD (not here now; when the story needs a captain, a doctor, a friend, it is one of "
+        "them, with this name, never an invented one; when one comes or leaves, change their Location):\n" + "\n".join(lines)
+    )
+
+
 def fate_of(ctx: Any) -> str:
     """How this turn's action ends if its outcome is open: the same for the same action of the
     same turn. Not for a card about one character, where nothing is at stake."""
     if ctx.mode != "Companion" and is_about_one_character(ctx):
+        return ""
+    if shortcut_of(ctx.combined_intents_text):
         return ""
     drawn = random.Random(f"{ctx.save_id}:{ctx.turn_id}:{ctx.combined_intents_text}").randrange(100)
     from axiom.config import load_config
@@ -538,6 +579,11 @@ class ArbitratorEngine:
             if eid in relevant_entity_ids
         }
 
+        ctx.relevant_stats = {
+            eid: own if not is_hidden(own) or own.get("Location") == _place_of_player(ctx) else _without_place(own)
+            for eid, own in ctx.relevant_stats.items()
+        }
+
         # In-game clock read from the Timeline (constant without axiom.time); the
         # time of day and the scheduled events are set by axiom.time at gather_context.
         ctx.total_mins = get_current_time(self._db_path, ctx.save_id)
@@ -669,7 +715,7 @@ class ArbitratorEngine:
             ],
             stat_definitions=ctx.stat_definitions,
         )
-        for note in ctx.stats_prompt_notes:
+        for note in (*ctx.stats_prompt_notes, "" if is_about_one_character(ctx) else roster(ctx)):
             if note:
                 entity_block = f"{entity_block}\n\n{note}"
 
@@ -1010,8 +1056,9 @@ class ArbitratorEngine:
         matched_ids = {original_case_map[ml] for ml in words_in_text.intersection(all_ids_lower)}
 
         # A player writes the name ("the old hermit"), rarely the id ("old_hermit").
+        # Nor the full name: "Navarro" is Ilse Navarro.
         for entity_id, _type, name in rows:
-            if name and re.search(rf"\b{re.escape(name.strip().lower())}\b", text_to_scan):
+            if name and (name_words(name) & words_in_text or (not name.isascii() and name.strip().lower() in text_to_scan)):
                 matched_ids.add(entity_id)
 
         # 2. Location-based and Type-based inclusion
@@ -1037,10 +1084,10 @@ class ArbitratorEngine:
                 relevant.add(eid)
                 continue
 
-            # Include NPCs at the same location as any active player (Limit 3/loc)
+            # Include NPCs at the same location as any active player
             if etype == "npc" and player_locs:
                 entity_loc = all_stats.get(eid, {}).get("Location", "").lower()
-                if entity_loc in player_locs and npc_count_per_loc.get(entity_loc, 0) < 3:
+                if entity_loc in player_locs and npc_count_per_loc.get(entity_loc, 0) < _MAX_PRESENT:
                     relevant.add(eid)
                     npc_count_per_loc[entity_loc] = npc_count_per_loc.get(entity_loc, 0) + 1
 

@@ -927,6 +927,14 @@ async function loadSetupView(universePath, tab = 'story') {
 
     await populateSetupPersonaPicker();
     if (!res.ok) throw new Error(data.error);
+    const modes = document.getElementById('setup-difficulty');
+    const offer = (value, yes) => {
+      const option = modes.querySelector(`option[value="${value}"]`);
+      if (option) option.hidden = option.disabled = !yes;
+    };
+    offer('Companion', data.companion && isModUsable('axiom.companion'));
+    offer('Multiplayer', data.players > 1);
+    if (modes.selectedOptions[0] && modes.selectedOptions[0].disabled) modes.value = 'Normal';
     document.getElementById('setup-story-title').hidden = !(data.questions || []).length;
 
     if (data.questions && data.questions.length > 0) {
@@ -1060,7 +1068,7 @@ function setupSetupLobby() {
   document.getElementById('setup-export-save-btn').onclick = () => {
     const save = selectedSetupSave();
     if (!save) return;
-    window.location.href = `/api/saves/pack?universe=${encodeURIComponent(STATE.selectedUniversePath)}&save_id=${encodeURIComponent(save.save_id)}`;
+    downloadFrom(`/api/saves/pack?universe=${encodeURIComponent(STATE.selectedUniversePath)}&save_id=${encodeURIComponent(save.save_id)}`, `${save.player_name || save.save_id.slice(0, 8)}.axiomsave`);
   };
   document.getElementById('setup-duplicate-save-btn').onclick = async () => {
     const save = selectedSetupSave();
@@ -1181,7 +1189,23 @@ async function unpackSaveUpload(file, force) {
 }
 
 function exportUniverse(path, name) {
-  window.location.href = `/api/universes/export?universe=${encodeURIComponent(path)}`;
+  return downloadFrom(`/api/universes/export?universe=${encodeURIComponent(path)}`, `${name || 'universe'}.axiom`);
+}
+
+// A file made by the server; an error stays in the page instead of replacing it.
+async function downloadFrom(url, name) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return await failed(await res.json().catch(() => ({})));
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await res.blob());
+    link.download = String(name).replace(/[\\/:*?"<>|]/g, ' ').trim();
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  } catch (err) {
+    console.error(err);
+    await failed(err);
+  }
 }
 
 async function uploadUniverseFile(url, file) {
@@ -1199,11 +1223,18 @@ async function startSession(universePath, saveId, difficulty) {
   STATE.startingSession = true;
   showStatus(tr('web_loading'));
   try {
-    const res = await fetch('/api/session/start', {
+    const ask = () => fetch('/api/session/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ universe_path: universePath, save_id: saveId, difficulty })
     });
+    let res = await ask();
+    // The page was loaded again while the story was being written: it is saved, then shown.
+    for (let tries = 0; res.status === 409 && tries < 60; tries++) {
+      showStatus(tr('web_writing'));
+      await new Promise(done => setTimeout(done, 2000));
+      res = await ask();
+    }
     if (res.ok) {
       STATE.selectedUniversePath = universePath;
       STATE.turnIllustrationUrls = {};
@@ -1230,6 +1261,8 @@ async function startSession(universePath, saveId, difficulty) {
       }
       showScreen('view-tabletop');
       rebuildChatFromHistory();
+      document.getElementById('chat-input').value = readSession(`axiom_draft_${saveId}`) || '';
+      fitInput();
       const box = document.getElementById('chat-history');
       box.scrollTop = STATE.activeSession.turn_id ? box.scrollHeight : 0;  // a new story is read from its start
       if (window.innerWidth > 900) document.getElementById('chat-input').focus();
@@ -1241,6 +1274,7 @@ async function startSession(universePath, saveId, difficulty) {
         await uiAlert(tr('modpack_mismatch_warning', { details: STATE.activeSession.modpack_warning }));
       }
       checkSessionIntegrity();
+      if (STATE.activeSession.hardcore_death) await handleHardcoreDeath();
     } else {
       await failed(await res.json().catch(() => ({})));
     }
@@ -1354,7 +1388,7 @@ async function refreshTabletopState() {
   everyone.filter(e => e.entity_id === playerEid).forEach(e => statsList.appendChild(entityCard(e)));
   const others = everyone.filter(e => e.entity_id !== playerEid);
   const near = others.filter(e => here && locationOf(e) === here);
-  const far = others.filter(e => !near.includes(e));
+  const far = others.filter(e => !near.includes(e) && e.met !== false);  // nobody the story has not named yet
   if (near.length) {
     statsList.insertAdjacentHTML('beforeend', `<h3 class="group-title">${escapeHtml(tr('web_people_here'))}</h3>`);
     near.forEach(e => statsList.appendChild(entityCard(e)));
@@ -1782,6 +1816,7 @@ function fitInput() {
   const input = document.getElementById('chat-input');
   input.style.height = 'auto';
   input.style.height = `${Math.min(input.scrollHeight + 2, 160)}px`;
+  if (STATE.activeSession && STATE.activeSession.save_id) writeSession(`axiom_draft_${STATE.activeSession.save_id}`, input.value || null);
 }
 
 function setGenerating(on, statusMsg) {
@@ -1972,12 +2007,12 @@ async function streamSessionTurn(body) {
   return doneSnapshot;
 }
 
-const CONTINUE_PROMPT =
-  'Continue. The player does not take a new action. Advance the scene from here and narrate what happens next.';
+// Buttons that ask something else than an action (axiom/shortcuts.py), and their names.
+const SHORTCUTS = { continue: 'web_continue_story', evening: 'web_to_evening', morning: 'web_to_morning', ending: 'web_end_story' };
 
-async function continueNarration() {
+async function runShortcut(key) {
   if (STATE.isGenerating) return;
-  await submitTurn(CONTINUE_PROMPT, tr('web_continue_story'));
+  await submitTurn(`/${key}`, tr(SHORTCUTS[key]));
 }
 
 async function submitTurn(overrideText, displayText) {
@@ -2124,7 +2159,7 @@ function renderHistoryEvent(ev, animate, isLast) {
   if (ev.event_type === 'user_input' || ev.event_type === 'hero_intent') {
     const text = (p && typeof p === 'object') ? (p.text || '') : String(p || '');
     const role = ev.event_type === 'hero_intent' ? 'hero' : 'player';
-    appendBubble(role, text, { turnId: ev.turn_id, eventType: ev.event_type });
+    appendBubble(role, ev.shortcut ? tr(SHORTCUTS[ev.shortcut]) : text, { turnId: ev.turn_id, eventType: ev.shortcut ? 'shortcut' : ev.event_type });
   } else if (ev.event_type === 'narrative_text') {
     let text = '', activeIdx = 0, totalVariants = 1;
     if (p && typeof p === 'object') {
@@ -2299,7 +2334,10 @@ function appendBubbleControls(bubble, currentText, opts) {
   };
 
   if (opts.eventType === 'narrative_text') {
-    if (opts.isLast) action(tr('web_continue_story'), tr('web_continue_story_tip'), () => continueNarration());
+    if (opts.isLast) {
+      const jumps = isModUsable('axiom.time') ? ['evening', 'morning'] : [];
+      ['continue', ...jumps, 'ending'].forEach(key => action(tr(SHORTCUTS[key]), tr(`${SHORTCUTS[key]}_tip`), () => runShortcut(key)));
+    }
     if (opts.turnId > 0) action(tr('web_rewrite'), tr('web_rewrite_tip'), () => regenerateMessage(opts.turnId));  // the opening is written by the universe
     if (opts.totalVariants > 1) {
       const nav = document.createElement('span');
@@ -2380,6 +2418,7 @@ async function submitMessageEdit() {
   if (!newText || STATE.isGenerating) return;
   closeAllModals();
   setGenerating(true, eventEditStatusLabel());
+  let kept = false;
   try {
     const res = await fetch('/api/session/edit-message', {
       method: 'POST',
@@ -2397,6 +2436,7 @@ async function submitMessageEdit() {
       if (updated.game_state_tag) updateAmbiance(updated.game_state_tag);
       await refreshTabletopState();
       if (updated.hardcore_death) await handleHardcoreDeath();
+      kept = true;
       showToast(tr('web_saved'));
     } else {
       await failed(await res.json().catch(() => ({})));
@@ -2406,6 +2446,7 @@ async function submitMessageEdit() {
     showStatus(tr('ready'));
   } finally {
     setGenerating(false);
+    if (!kept) openModal('modal-edit-message');  // the text typed is still in it
   }
 }
 
@@ -2478,6 +2519,9 @@ function formatMarkdown(text) {
   const keep = tag => `\u0000${tags.push(tag) - 1}\u0000`;
   let html = escapeHtml(text == null ? '' : String(text).replace(/\u0000/g, ''));
   // Images: ![alt](url)
+  // One kept on another site would tell that site who reads: a link, opened only by the player.
+  html = html.replace(/!\[([^\]\u0000]*)\]\((https?:[^)\u0000]*)\)/gi, (_m, alt, url) =>
+    keep(`<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(tr('web_remote_image_tip'))}">🖼 ${alt || escapeHtml(tr('web_remote_image'))}</a>`));
   html = html.replace(/!\[([^\]\u0000]*)\]\(([^)\u0000]*)\)/g, (_m, alt, url) => keep(`<img src="${safeUrl(url)}" alt="${alt}" style="max-width: 100%; max-height: 400px; border-radius: var(--border-radius); margin: 8px 0; display: block;">`));
   // Links: [text](url)
   html = html.replace(/\[([^\]]*)\]\(([^)\u0000]*)\)/g, (_m, label, url) => keep(`<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" style="color: var(--blue); text-decoration: underline;">`) + label + keep('</a>'));
@@ -2528,13 +2572,16 @@ function creatorPicture() {
   return JSON.stringify(collectCreator());
 }
 
+const inCreator = () => document.getElementById('view-creator').classList.contains('active');
+const formUnsaved = () => inCreator() && !!STATE.creatorData && creatorPicture() !== STATE.creatorSaved;
+
 function creatorHasUnsavedWork() {
-  return document.getElementById('view-creator').classList.contains('active')
-    && !!STATE.creatorData && creatorPicture() !== STATE.creatorSaved;
+  return formUnsaved() || (inCreator() && fileUnsaved());
 }
 
 // False: the player stays in the creator.
 async function leaveCreator() {
+  if (inCreator() && !(await leaveOpenFile())) return false;
   if (!creatorHasUnsavedWork()) return true;
   const what = await uiAsk(tr('web_unsaved_q'), { options: [['save', tr('web_unsaved_save')], ['drop', tr('web_unsaved_drop')]] });
   if (what === null) return false;
@@ -2561,6 +2608,7 @@ function idForNew(idField, name, list, key, prefix) {
 }
 
 async function openCreatorStudio(universePath) {
+  if (STATE.selectedUniversePath !== universePath) STATE.openFile = null;
   STATE.selectedUniversePath = universePath;
   STATE.selectedMapNodeId = STATE.selectedMapEdge = null;
   showStatus(tr('web_loading'));
@@ -3133,7 +3181,25 @@ function fillCreatorEntities() {
   const activeStats = ent.stats || {};
   const statDefs = (STATE.creatorData.stats || []).filter(def => statAppliesToType(def, ent.entity_type));
   
-  statDefs.forEach(def => {
+  const places = STATE.creatorData.locations || [];
+  if (places.length) {
+    const key = Object.keys(activeStats).find(isPlaceStat) || 'Location';
+    const row = document.createElement('div');
+    row.className = 'form-group';
+    const known = places.some(p => p.location_id === activeStats[key]);
+    row.innerHTML = `<label>${escapeHtml(tr('web_cr_starts_at'))}</label><select aria-label="${escapeHtml(tr('web_cr_starts_at'))}">
+      <option value="">—</option>${activeStats[key] && !known ? `<option>${escapeHtml(activeStats[key])}</option>` : ''}
+      ${places.map(p => `<option value="${escapeHtml(p.location_id)}">${escapeHtml(p.name)}</option>`).join('')}</select>`;
+    const pick = row.querySelector('select');
+    pick.value = activeStats[key] || '';
+    pick.onchange = () => {
+      if (!ent.stats) ent.stats = {};
+      if (pick.value) ent.stats[key] = pick.value; else delete ent.stats[key];
+    };
+    grid.appendChild(row);
+  }
+
+  statDefs.filter(def => !isPlaceStat(def.stat_id) || !places.length).forEach(def => {
     const row = document.createElement('div');
     row.className = 'form-group';
     const val = activeStats[def.stat_id] ?? '';
@@ -3585,13 +3651,27 @@ function renderFilesTree(files) {
   document.getElementById('files-current-path').textContent = tr('web_cr_choose_file');
 }
 
+const fileUnsaved = () => !!STATE.openFile && document.getElementById('files-editor-textarea').value !== STATE.openFileText;
+
+// True when the file shown can be left: saved, or given up.
+async function leaveOpenFile() {
+  if (!fileUnsaved()) return true;
+  const what = await uiAsk(tr('web_unsaved_q'), { options: [['save', tr('web_unsaved_save')], ['drop', tr('web_unsaved_drop')]] });
+  if (what === null) return false;
+  if (what === 'save') return saveActiveFile();
+  STATE.openFile = null;
+  return true;
+}
+
 async function loadFileToEditor(relPath) {
+  if (!(await leaveOpenFile())) return;
   try {
     const res = await fetch(`/api/creator/file?universe=${encodeURIComponent(STATE.selectedUniversePath)}&rel_path=${encodeURIComponent(relPath)}`);
     const data = await res.json();
     const ed = document.getElementById('files-editor-textarea');
     ed.value = data.content;
     STATE.openFile = relPath;
+    STATE.openFileText = ed.value;
     ed.removeAttribute('readonly');
     document.getElementById('files-current-path').textContent = relPath;
     const saveBtn = document.getElementById('files-save-btn');
@@ -3602,10 +3682,12 @@ async function loadFileToEditor(relPath) {
   }
 }
 
+// Resolves to true when the file is saved.
 async function saveActiveFile() {
   const relPath = STATE.openFile;
-  if (!relPath) return;
+  if (!relPath) return false;
   const content = document.getElementById('files-editor-textarea').value;
+  if (formUnsaved() && !(await saveCreatorChanges())) return false;  // the other tabs are read again below
   try {
     const res = await fetch(`/api/creator/file?universe=${encodeURIComponent(STATE.selectedUniversePath)}&rel_path=${encodeURIComponent(relPath)}`, {
       method: 'POST',
@@ -3614,14 +3696,18 @@ async function saveActiveFile() {
     });
     if (res.ok) {
       // Reload creator Studio to fetch compiled updates
+      STATE.openFileText = content;
       await openCreatorStudio(STATE.selectedUniversePath);
+      document.getElementById('files-current-path').textContent = relPath;
       showToast(tr('files_saved_refreshed'));
-    } else {
-      await failed(await res.json().catch(() => ({})));
+      return true;
     }
+    await failed(await res.json().catch(() => ({})));
   } catch (err) {
     console.error(err);
+    await failed(err);
   }
+  return false;
 }
 
 async function convertLegacyUniverse() {
@@ -3999,7 +4085,7 @@ function setupModalHandlers() {
       const menu = document.querySelector('.menu-btn[aria-expanded="true"]');
       if (menu) { menu.setAttribute('aria-expanded', 'false'); menu.focus(); }
       else if (STATE.closeAsk) STATE.closeAsk(null);
-      else if (!document.getElementById('modal-first-mods').classList.contains('show')) closeAllModals();
+      else if (!document.getElementById('modal-first-mods').classList.contains('show')) leaveModal();
     }
     if (e.key === 'Tab') keepFocusInside(e);
   });
@@ -4025,6 +4111,18 @@ function closeAllModals() {
   STATE.beforeModal = null;
 }
 
+// What a window holds, to know whether something was typed in it.
+const modalPicture = (overlay) => JSON.stringify([...overlay.querySelectorAll('input, textarea, select')]
+  .map(el => (el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value)));
+
+// Escape: nothing typed is lost without a question.
+async function leaveModal() {
+  const open = document.querySelector('.modal-overlay.show:not(#modal-ask)');
+  const guarded = open && ['modal-edit-message', 'modal-edit-save', 'modal-settings'].includes(open.id);
+  if (guarded && modalPicture(open) !== STATE.modalOpened && !(await uiConfirm(tr('web_drop_typed_q'), tr('web_unsaved_drop')))) return;
+  closeAllModals();
+}
+
 function openModal(id) {
   const opener = STATE.beforeModal || document.activeElement;
   document.querySelectorAll('.modal-overlay.show:not(#modal-ask)').forEach(modal => modal.classList.remove('show'));
@@ -4033,6 +4131,7 @@ function openModal(id) {
   overlay.classList.add('show');
   const target = overlay.querySelector('.modal-body input:not([type=file]):not([hidden]), .modal-body textarea, .modal-body select, .modal-body button, button');
   if (target) target.focus({ preventScroll: true });
+  STATE.modalOpened = modalPicture(overlay);
 }
 
 function setupTabHandlers() {
@@ -4811,11 +4910,13 @@ const triggerPopulateTargets = (targets) => populate(targets, '', false);
 // The AI writes `targets`. What was typed in the creator is saved first: the AI builds on it.
 async function populate(targets, promptText, previewOnly) {
   if (!STATE.selectedUniversePath || STATE.populating) return;
+  if (inCreator() && !(await leaveOpenFile())) return;
   if (creatorHasUnsavedWork() && !(await saveCreatorChanges())) return;
   const buttons = ['pop-run-btn', 'pop-preview-btn', 'lore-populate-btn', 'map-populate-btn', 'creator-save-btn'].map(id => document.getElementById(id));
   const logBox = document.getElementById('pop-logs');
   STATE.populating = true;
   buttons.forEach(b => { b.disabled = true; });
+  document.getElementById('view-creator').inert = true;  // what is typed now would be replaced at the end
   document.getElementById('pop-log-container').classList.remove('hidden');
   const started = Date.now();
   const tick = () => {
@@ -4836,6 +4937,8 @@ async function populate(targets, promptText, previewOnly) {
     clearInterval(timer);
     if (!res.ok) {
       const known = explainError(data.error);
+      // What was written before the failure is kept: shown, or the next save would erase it.
+      if (!previewOnly && STATE.selectedUniversePath === universe) await openCreatorStudio(universe);
       logBox.textContent = known.key ? known.text : `${known.text} ${data.error || ''}`;
       await failed(data);
       return;
@@ -4859,6 +4962,7 @@ async function populate(targets, promptText, previewOnly) {
   } finally {
     clearInterval(timer);
     STATE.populating = false;
+    document.getElementById('view-creator').inert = false;
     buttons.forEach(b => { b.disabled = false; });
   }
 }
@@ -5271,7 +5375,7 @@ async function openCheckpointDialog() {
   (STATE.activeSession.history || []).forEach(ev => {
     if (ev.event_type !== 'user_input') return;
     const text = (ev.payload && ev.payload.text) || (typeof ev.payload === 'string' ? ev.payload : '');
-    said[ev.turn_id] = text === CONTINUE_PROMPT ? tr('web_continue_story') : text;
+    said[ev.turn_id] = ev.shortcut ? tr(SHORTCUTS[ev.shortcut]) : text;
   });
   const list = document.getElementById('checkpoint-list');
   list.innerHTML = '';
@@ -5307,7 +5411,7 @@ async function undoLastTurn() {
   const text = last && last.payload && last.payload.text;
   if (!(await rewindTo(turn - 1, tr('web_undo_q')))) return;
   const input = document.getElementById('chat-input');
-  if (text && text !== CONTINUE_PROMPT && !input.value) input.value = text;
+  if (text && !last.shortcut && !input.value) input.value = text;
   fitInput();
 }
 
@@ -5796,6 +5900,7 @@ async function editSave(universePath, saveId, dbPath) {
     renderSaveInventory();
     renderSaveLore();
     renderSaveModifiers();
+    STATE.editingSaveOpened = JSON.stringify(STATE.editingSaveState);
     openModal('modal-edit-save');
     showStatus(tr('ready'));
   } catch (err) {
@@ -5807,10 +5912,16 @@ async function editSave(universePath, saveId, dbPath) {
 async function submitSaveEdit() {
   showStatus(tr('web_saving'));
   try {
-    const tomlPanel = document.getElementById('edit-save-panel-toml');
-    const isTomlTab = tomlPanel && !tomlPanel.classList.contains('hidden');
-    if (isTomlTab) {
-      const editedToml = document.getElementById('edit-save-toml-textarea').value;
+    const editedToml = document.getElementById('edit-save-toml-textarea').value;
+    const textChanged = editedToml !== (STATE.editingSaveOriginalToml || '');
+    const formChanged = JSON.stringify(STATE.editingSaveState) !== STATE.editingSaveOpened;
+    if (!textChanged && !formChanged) {
+      closeAllModals();
+      return showToast(tr('save_edit_nochange_msg'));
+    }
+    // Both were used: the form first, then what differs in the text.
+    if (formChanged && !(await postSaveForm(!textChanged))) return;
+    if (textChanged) {
       const res = await fetch('/api/saves/edit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -5830,9 +5941,16 @@ async function submitSaveEdit() {
       } else {
         await failed(data);
       }
-      return;
     }
+  } catch (err) {
+    console.error(err);
+    await failed(err);
+  }
+}
 
+// What was changed in the lists. True when it is saved.
+async function postSaveForm(last) {
+  try {
     const st = STATE.editingSaveState || {};
     const entities = {};
     (st.entities || []).forEach(e => { entities[e.entity_id] = e.stats || {}; });
@@ -5849,17 +5967,22 @@ async function submitSaveEdit() {
         modifiers: st.modifiers || []
       })
     });
-    if (res.ok) {
+    if (!res.ok) {
+      await failed(await res.json().catch(() => ({})));
+      return false;
+    }
+    if (last) {
       closeAllModals();
       await refreshHub();
       await loadSetupSaves();
       showToast(tr('web_saved'));
-    } else {
-      await failed(await res.json().catch(() => ({})));
     }
+    STATE.editingSaveOpened = JSON.stringify(STATE.editingSaveState);
+    return true;
   } catch (err) {
     console.error(err);
     await failed(err);
+    return false;
   }
 }
 

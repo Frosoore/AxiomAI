@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import threading
 import time
 from typing import Any
@@ -17,6 +18,7 @@ from typing import Any
 from axiom.backends.base import GenerationCancelled, LLMMessage
 from axiom.logger import logger
 from axiom.textfmt import fmt_num
+from mods.axiom.turn.narrative_prompt import format_stat_definitions_block
 
 _MAX_NAMES = 40
 _MAX_TOKENS = 1600
@@ -44,7 +46,10 @@ entity. Thrown where nobody can get it back, eaten, burnt, used up: "remove".
 such a thing next to what the player owns. A purse of coins received is money, not an object.
 - Place: compare the place where the player stands at the LAST line with their Location. Different: one state_change \
 of Location with "value" the exact ID (the closest known place, or the wider place it is in; invent an ID only if \
-none fits). The same: no entry.
+none fits). The same: no entry. Another character who arrives, leaves or goes along with the player: one state_change of \
+their own Location, the same way.
+- Other stats: read what each one means. When the story does what its description tells (a proof found, a repair done, a \
+kindness seen by the town), it goes up or down by a fair step, 3 to 15 of 100; else no entry.
 - Body: a wound, a blow received, a fall, poison, exhaustion lower the health of the one who suffers it (a scratch 1-5, \
 a real wound 10-25, a grave one 30-60, of 100); care or a real rest give some back. Pain already counted before is not counted again.
 - The state given is right. When the story only counts, names or describes what the player owns or how they feel, and \
@@ -81,9 +86,12 @@ def _state(ctx: Any) -> str:
     others = [f"{name} ({eid})" for eid, name in ctx.id_to_name.items() if eid not in here][:_MAX_NAMES]
     if others:
         lines.append(f"Other characters: {', '.join(others)}")
-    names = sorted({str(d.get("name")) for d in ctx.stat_definitions.values() if d.get("name")})
-    if names:
-        lines.append(f"Stats that exist: {', '.join(names)}")
+    stats = format_stat_definitions_block(ctx.stat_definitions)
+    if stats:
+        lines.append(f"\n{stats}")
+        author = _about_stats(ctx)
+        if author:
+            lines.append(f"\nWHAT THE AUTHOR OF THIS WORLD SAYS OF THEM:\n{author}")
     place = ctx.spatial_context or {}
     now = _place(ctx)
     if now:
@@ -91,6 +99,13 @@ def _state(ctx: Any) -> str:
         lines += [f"- {n['location_id']}: {n['name']}"
                   for n in [*(place.get("neighbors") or []), *(place.get("known_places") or [])]]
     return "\n".join([*lines, *(f"\n{text}" for text in ctx.check_sections)])
+
+
+def _about_stats(ctx: Any) -> str:
+    """The paragraphs of the world's instructions that say how its numbers move."""
+    names = [str(d.get("name")) for d in ctx.stat_definitions.values() if d.get("name")]
+    said = [p.strip() for p in str(getattr(ctx, "universe_system_prompt", "") or "").split("\n")]
+    return "\n".join(p for p in said if any(re.search(rf"\b{re.escape(n)}\b", p) for n in names) and re.search(r"\d", p))[:2000]
 
 
 def _place(ctx: Any) -> str:

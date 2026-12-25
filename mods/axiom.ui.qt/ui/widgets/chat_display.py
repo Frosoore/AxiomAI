@@ -2,62 +2,26 @@ import json
 import urllib.request
 import re
 from pathlib import Path
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QTextBrowser, QHBoxLayout, QTextEdit, QPushButton
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QTextBrowser, QHBoxLayout, QTextEdit, QPushButton, QMenu, QToolButton
 from PySide6.QtGui import QTextCursor, QTextCharFormat, QTextBlockFormat, QColor, QFont, QKeyEvent, QImage, QTextDocument
 from PySide6.QtCore import Signal, QUrl, Qt
 
-from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
+from axiom.shortcuts import expand, shortcut_of
 from core.localization import tr
 
+_SHORTCUTS = {
+    "continue": "web_continue_story", "evening": "web_to_evening", "morning": "web_to_morning", "ending": "web_end_story",
+}
+
+
 class _RichTextBrowser(QTextBrowser):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._image_cache = {}
-        self._nam = QNetworkAccessManager(self)
-        self._pending_urls = set()
-        # Use a transparent placeholder initially to prevent layout jumps
-        self._placeholder = QImage(1, 1, QImage.Format_ARGB32)
-        self._placeholder.fill(Qt.transparent)
-
     def loadResource(self, resource_type: int, url: QUrl):
-        if resource_type == QTextDocument.ImageResource:
-            url_str = url.toString()
-            if url_str in self._image_cache:
-                return self._image_cache[url_str]
-            
-            if url.scheme() in ("http", "https"):
-                if url_str not in self._pending_urls:
-                    self._pending_urls.add(url_str)
-                    self._async_fetch(url)
-                # Return placeholder while loading
-                return self._placeholder
-                
+        # An image kept on another site would tell that site who reads (cards, texts of the AI).
+        if resource_type == QTextDocument.ImageResource and url.scheme() in ("http", "https"):
+            blank = QImage(1, 1, QImage.Format_ARGB32)
+            blank.fill(Qt.transparent)
+            return blank
         return super().loadResource(resource_type, url)
-
-    def _async_fetch(self, url: QUrl):
-        request = QNetworkRequest(url)
-        request.setAttribute(QNetworkRequest.Attribute.CacheLoadControlAttribute, QNetworkRequest.CacheLoadControl.PreferCache)
-        reply = self._nam.get(request)
-        reply.finished.connect(lambda: self._on_fetch_finished(reply))
-
-    def _on_fetch_finished(self, reply: QNetworkReply):
-        url_str = reply.url().toString()
-        if reply.error() == QNetworkReply.NetworkError.NoError:
-            data = reply.readAll()
-            image = QImage.fromData(data)
-            if not image.isNull():
-                self._image_cache[url_str] = image
-                # Update the document resource cache
-                self.document().addResource(QTextDocument.ImageResource, reply.url(), image)
-                # Trigger a re-layout to show the image
-                self.setLineWrapColumnOrWidth(self.lineWrapColumnOrWidth())
-        else:
-            # Mark as broken to avoid re-fetching
-            self._image_cache[url_str] = self._placeholder
-            
-        if url_str in self._pending_urls:
-            self._pending_urls.remove(url_str)
-        reply.deleteLater()
 
 
 class _MultiLineInput(QTextEdit):
@@ -179,7 +143,14 @@ class ChatDisplayWidget(QWidget):
         self._send_button = doc(QPushButton(tr("send")), "tabletop.send")
         self._send_button.setFixedWidth(90)
         self._send_button.setFixedHeight(60)
+        self._go_on = QToolButton()
+        self._go_on.setPopupMode(QToolButton.MenuButtonPopup)
+        self._go_on.setFixedHeight(60)
+        self._go_on.setMenu(QMenu(self._go_on))
+        self._go_on.clicked.connect(lambda: self.message_submitted.emit("/continue"))
+        self._name_shortcuts()
         input_row.addWidget(self._input_box)
+        input_row.addWidget(self._go_on)
         input_row.addWidget(self._send_button)
         self._layout.addLayout(input_row)
 
@@ -225,9 +196,11 @@ class ChatDisplayWidget(QWidget):
     def retranslate_ui(self):
         self._input_box.setPlaceholderText(tr("type_message"))
         self._send_button.setText(tr("send"))
+        self._name_shortcuts()
 
     def set_send_enabled(self, enabled: bool):
         self._send_button.setEnabled(enabled)
+        self._go_on.setEnabled(enabled)
         self._input_box.setEnabled(enabled)
 
     def restore_input(self, text: str) -> None:
@@ -288,7 +261,22 @@ class ChatDisplayWidget(QWidget):
     def clear_after_turn_id(self, turn_id: int = None):
         pass
 
+    def _name_shortcuts(self) -> None:
+        """What one can ask besides an action: go on, jump in time, end the story."""
+        self._go_on.setText(tr(_SHORTCUTS["continue"]))
+        self._go_on.setToolTip(tr("web_continue_story_tip"))
+        menu = self._go_on.menu()
+        menu.clear()
+        menu.setToolTipsVisible(True)
+        for key in ("evening", "morning", "ending"):
+            entry = menu.addAction(tr(_SHORTCUTS[key]))
+            entry.setToolTip(tr(f"{_SHORTCUTS[key]}_tip"))
+            entry.triggered.connect(lambda _=False, key=key: self.message_submitted.emit(f"/{key}"))
+
     def append_user_message(self, text: str, turn_id: int | None = None):
+        shortcut = shortcut_of(expand(text))
+        if shortcut:
+            text, turn_id = tr(_SHORTCUTS[shortcut]), None  # not words to correct
         cursor = self._narrative_display.textCursor()
         cursor.movePosition(QTextCursor.End)
         

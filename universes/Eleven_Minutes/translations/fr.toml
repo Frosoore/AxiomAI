@@ -23,11 +23,11 @@ Que faites-vous ?
 
 [questions.reason]
 question = "Pourquoi avez-vous pris la dernière cabine ce soir ?"
-options = ["Odile Marchetti m'a écrit et m'a demandé de venir, sans dire pourquoi", "Je m'éloigne de quelque chose, et c'était le bout de la ligne", "J'inspecte des hôtels, c'est mon métier, et personne ici ne le sait encore", "Je suis venu pour la vue, le silence et la fameuse soupe", "Quelqu'un que j'aimais parlait de cet endroit, et je voulais le voir une fois"]
+options = ["Odile Marchetti m'a écrit et m'a demandé de venir, sans dire pourquoi", "Je m'éloigne de quelque chose, et c'était le bout de la ligne", "J'inspecte des hôtels, c'est mon métier, et personne ici ne le sait encore", "Je suis là pour la vue, le silence et la fameuse soupe", "Quelqu'un que j'aimais parlait de cet endroit, et je voulais le voir une fois"]
 
 [questions.trade]
 question = "Que faites-vous dans la vie ?"
-options = ["Infirmier : je remarque comment les gens respirent", "Serrurier : les portes me parlent", "Professeur : je vois tout de suite qui n'a pas appris sa leçon", "Policier à la retraite : je m'étais juré que c'était fini", "Acteur : je sais reconnaître quelqu'un qui joue", "Romancier : j'ai déjà fait ça, sur le papier"]
+options = ["Soins infirmiers : je remarque comment les gens respirent", "Serrurerie : les portes me parlent", "Enseignement : je vois tout de suite qui n'a pas appris sa leçon", "Police, à la retraite : je m'étais juré que c'était fini", "Théâtre : je sais reconnaître quelqu'un qui joue", "Romans policiers : j'ai déjà fait ça, sur le papier"]
 
 [questions.secret]
 question = "Qu'aimeriez-vous que les autres n'apprennent pas sur vous ?"

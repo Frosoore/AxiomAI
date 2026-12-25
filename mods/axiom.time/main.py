@@ -21,6 +21,7 @@ from typing import Any
 
 from axiom.kernel.context import ModContext
 from axiom.logger import logger
+from axiom.shortcuts import JUMP_HOURS, shortcut_of
 from mods.axiom.time.time_prompts import build_timekeeper_prompt
 from mods.axiom.time.time_system import CalendarConfig, TimeSystem, get_time_of_day_context
 
@@ -193,7 +194,26 @@ def _follow_told_clock(ctx: Any) -> None:
         ctx.new_time = ctx.total_mins + ctx.elapsed_minutes
 
 
+def _jump(ctx: Any) -> bool:
+    """The player asked for the evening or the next morning: exactly there."""
+    hour = JUMP_HOURS.get(shortcut_of(getattr(ctx, "combined_intents_text", "")) or "")
+    if hour is None or not getattr(ctx, "db_path", ""):
+        return False
+    ctx.elapsed_minutes = _minutes_until(ctx, hour)
+    ctx.new_time = ctx.total_mins + ctx.elapsed_minutes
+    return True
+
+
+def _minutes_until(ctx: Any, hour: int) -> int:
+    """Minutes until this hour (of a day of 24 hours), a whole day when it is now."""
+    system = TimeService.time_system(ctx.db_path)
+    clock, day = system.get_time_components(ctx.total_mins), system.config.minutes_per_day
+    return (day * hour // 24 - clock.hour * system.config.minutes_per_hour - clock.minute) % day or day
+
+
 def on_response_parsed(ctx: Any) -> None:
+    if _jump(ctx):
+        return
     _find_elapsed(ctx)
     _follow_told_clock(ctx)
 
@@ -270,13 +290,11 @@ def hour_note(ctx: Any) -> dict[str, Any] | None:
     now = getattr(ctx, "time_ctx", "")
     if not now or not getattr(ctx, "db_path", ""):
         return None
-    system = TimeService.time_system(ctx.db_path)
-    clock, day = system.get_time_components(ctx.total_mins), system.config.minutes_per_day
-    morning = day * 7 // 24
-    night = (morning - clock.hour * system.config.minutes_per_hour - clock.minute) % day or day
+    night = _minutes_until(ctx, JUMP_HOURS["morning"])
     return {"position": "user", "check": True, "text": (
         f"(It is now {now}: the light and what people do fit this hour, whatever earlier answers said. "
-        f"If the player sleeps until morning, elapsed_minutes is {night}.)"
+        f"If the player sleeps until morning, elapsed_minutes is {night}. If the action says how long it lasts and the story lets "
+        "it happen (\"I sleep two hours\", \"I watch for ten minutes\"), elapsed_minutes is that length.)"
     )}
 
 

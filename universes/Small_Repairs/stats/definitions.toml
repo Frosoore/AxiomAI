@@ -61,3 +61,25 @@ applies_to = ["npc"]
 
 [definitions.parameters]
 options = []
+
+[[definitions]]
+stat_id = "State"
+name = "State"
+description = "Whether you still stand on your feet. The game changes it by itself, from your Energy."
+value_type = "categorical"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+options = ["Rested", "Asleep on your feet"]
+
+[[definitions]]
+stat_id = "In town"
+name = "In town"
+description = "What Little Wending takes you for. The game changes it by itself, from Goodwill."
+value_type = "categorical"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+options = ["A stranger with a key", "One of us, nearly", "One of us"]

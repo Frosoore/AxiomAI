@@ -720,8 +720,9 @@ def build_inventory_prompt_section(ctx: Any) -> dict[str, str] | None:
             parts.append(f"INVENTORY (nested: on person / in containers / at locations):\n{text}")
         objects = _objects_of_the_world(db_path)
         if objects:
-            parts.append("OBJECTS OF THIS WORLD (they exist somewhere; bring one in when the story calls for "
-                         f"it, under its item_id):\n{objects}")
+            parts.append("OBJECTS OF THIS WORLD (they exist somewhere, each under its item_id. An everyday one appears when the "
+                         "story calls for it; a key, a clue, a letter, a secret thing is found LATE, by a player who looks "
+                         f"in the right place for a reason, never by chance at the start):\n{objects}")
         if parts:
             return {"position": "system", "text": "\n\n".join(parts), "depth": 4, "check": True}
     except Exception as err:

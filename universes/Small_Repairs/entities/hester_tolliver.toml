@@ -7,3 +7,4 @@ is_active = true
 [stats]
 Mood = "stubborn, ashamed"
 Location = "pump_house"
+__hidden = "1"

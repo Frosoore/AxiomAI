@@ -144,7 +144,7 @@ class TimeSystem:
         minute = rem_mins % cfg.minutes_per_hour
 
         month_name = (
-            cfg.month_names[month_idx] if month_idx < len(cfg.month_names) else "Unknown"
+            cfg.month_names[month_idx] if month_idx < len(cfg.month_names) else str(month_idx + 1)
         )
 
         # Simple phase detection based on fractional day → clé stable (non traduite).

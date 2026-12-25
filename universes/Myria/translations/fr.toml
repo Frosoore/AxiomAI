@@ -31,11 +31,11 @@ Que faites-vous ?
 
 [questions.origin]
 question = "D'où venez-vous ?"
-options = ["La République des Hauts-Ports : vous êtes né sous les lampes de cristal", "L'Empire des Cendres : vous avez grandi entre les cloches des temples et les sirènes d'usine", "La Fédération d'Aicamed : tous ceux que vous connaissiez savaient user de magie", "Les Khanats de la Steppe : vous avez été élevé en selle", "Les Royaumes des Marais : le sud est étrange, et c'est chez vous", "Les Pics du Nord : le froid vous a fait, comme tous ceux que vous aimiez"]
+options = ["La République des Hauts-Ports : vous avez vu le jour sous les lampes de cristal", "L'Empire des Cendres : vous avez grandi entre les cloches des temples et les sirènes d'usine", "La Fédération d'Aicamed : tous ceux que vous connaissiez savaient user de magie", "Les Khanats de la Steppe : vous avez grandi en selle", "Les Royaumes des Marais : le sud est étrange, et c'est chez vous", "Les Pics du Nord : le froid vous a fait, comme tous ceux que vous aimiez"]
 
 [questions.trade]
 question = "De quoi vivez-vous ?"
-options = ["Chasseur de bunkers : on vous paie pour descendre dans le vieux noir", "Érudit ou traducteur : le papier, c'est le pouvoir, et vous savez le lire", "Marin ou docker : le port vous nourrit, quand il est d'humeur", "Mage sans enseigne : votre noyau arcanique est exercé, votre licence un peu moins", "Courrier de commerce : vous portez des choses, et vous ne les ouvrez pas", "Médecin : vous rafistolez ceux qui paient, et quelques-uns qui ne peuvent pas"]
+options = ["Chasse aux bunkers : on vous paie pour descendre dans le vieux noir", "Études et traductions : le papier, c'est le pouvoir, et vous savez le lire", "La mer ou les docks : le port vous nourrit, quand il est d'humeur", "Mage sans enseigne : votre noyau arcanique est exercé, votre licence un peu moins", "Courrier de commerce : vous portez des choses, et vous ne les ouvrez pas", "Médecin : vous rafistolez ceux qui paient, et quelques-uns qui ne peuvent pas"]
 
 [questions.hook]
 question = "Qu'est-ce qui vous amène à Highport, et qu'y cherchez-vous ?"

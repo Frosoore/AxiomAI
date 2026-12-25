@@ -20,6 +20,7 @@ on the GUI side, the app wraps it in a QThread (see workers/narrative_worker.py)
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import sqlite3
 import threading
 from typing import Any, Callable
@@ -139,6 +140,17 @@ def _emit(callback: Callable[[str], None] | None, message: str) -> None:
     """Invoke an optional progress callback, ignoring None."""
     if callback is not None:
         callback(message)
+
+
+def _shortcut(row: Any) -> str | None:
+    from axiom.shortcuts import shortcut_of
+    if row["event_type"] != "user_input":
+        return None
+    try:
+        said = json.loads(row["payload"])
+    except (TypeError, ValueError):
+        said = row["payload"]
+    return shortcut_of(said.get("text") if isinstance(said, dict) else said)
 
 
 def is_player_death_triggered(result: Any) -> bool:
@@ -557,8 +569,9 @@ class Session:
 
         Wraps `submit_intent` and `resolve_tick` for backward compatibility.
         """
+        from axiom.shortcuts import expand
         self._intent_pool.clear()
-        self.submit_intent(player_id, player_input)
+        self.submit_intent(player_id, expand(player_input))
 
         if hero_action is None:
             hero_entity_id = self._collect_mod_intents(on_status, on_hero_decision) or hero_entity_id
@@ -1122,6 +1135,14 @@ class Session:
             pass
         return cfg_default
 
+    def _died(self) -> bool:
+        from axiom.schema import get_connection
+        with get_connection(self._db_path) as conn:
+            rows = conn.execute(
+                "SELECT payload FROM Event_Log WHERE save_id = ? AND turn_id = ? AND event_type = 'rule_trigger';",
+                (self._save_id, self._turn_id)).fetchall()
+        return any("player_death" in str(r[0]).lower() for r in rows)
+
     def get_state_snapshot(
         self,
         include_history: bool = True,
@@ -1171,6 +1192,8 @@ class Session:
         player_stats = stats.get(player_entity_id) or stats.get("player") or {}
         player_loc = player_stats.get("Location", "")
 
+        from axiom.db_helpers import people_met
+        met = people_met(self._db_path, self._save_id, stats, player_entity_id)
         entities_meta = {e["entity_id"]: e for e in load_active_entities(self._db_path)}
         entity_list = []
         for eid, estats in stats.items():
@@ -1179,7 +1202,8 @@ class Session:
                 "entity_id": eid,
                 "name": meta.get("name") or eid,
                 "entity_type": meta.get("entity_type") or "",
-                "stats": estats,
+                "stats": estats if eid == player_entity_id or estats.get("Location") == player_loc else {k: v for k, v in estats.items() if k != "Location"},
+                "met": eid in met,
             })
         entity_list.sort(key=lambda e: (0 if e["entity_id"] == player_entity_id else 1, e["name"]))
 
@@ -1218,6 +1242,8 @@ class Session:
             "modifiers": modifiers,
         }
 
+        if last_result is None and self._mode == "Hardcore":
+            snapshot["hardcore_death"] = self._died()  # the page was closed before the end of the game
         if last_result is not None:
             snapshot["narrative_text"] = getattr(last_result, "narrative_text", "")
             snapshot["image_path"] = last_result.image_path.name if getattr(last_result, "image_path", None) else None
@@ -1242,6 +1268,7 @@ class Session:
                     "turn_id": r["turn_id"],
                     "event_type": r["event_type"],
                     "payload": json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"],
+                    "shortcut": _shortcut(r),  # asked with a button: shown under its name
                 }
                 for r in rows
             ]

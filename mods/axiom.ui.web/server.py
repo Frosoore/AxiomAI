@@ -80,7 +80,7 @@ _MAX_JSON_BODY_BYTES = 20 * 1024 * 1024
 # the escaping of app.js still could not run anything.
 _PAGE_POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data: blob: https: http:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    "img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 
 
@@ -644,7 +644,9 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_cors_headers()
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Disposition", f'attachment; filename="{safe_filename}"')
+        plain = safe_filename.encode("ascii", "replace").decode().replace("?", "_")
+        self.send_header("Content-Disposition",
+                         f"attachment; filename=\"{plain}\"; filename*=UTF-8''{urllib.parse.quote(safe_filename)}")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -1062,7 +1064,11 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                         })
                     from axiom.translations import translate_questions
                     questions = translate_questions(conn, questions)
-                self.send_json({"questions": questions})
+                    players = conn.execute(
+                        "SELECT COUNT(*) FROM Entities WHERE entity_role = 'player' OR entity_type = 'player';").fetchone()[0]
+                    meta = dict(conn.execute("SELECT key, value FROM Universe_Meta WHERE key LIKE 'companion%';").fetchall())
+                companion = str(meta.get("companion_mode_enabled", meta.get("companion_enabled", ""))).lower() in ("1", "true")
+                self.send_json({"questions": questions, "players": players, "companion": companion})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 
@@ -1827,6 +1833,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/saves/create":
+            if self._reject_if_turn_busy():  # it could not be opened: no game left behind
+                return
             uni_path = payload.get("universe_path", "")
             player_name = payload.get("player_name", "Alice")
             player_persona = payload.get("player_persona", "")
@@ -2835,13 +2843,18 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 uni_root = Path(uni_path).resolve()
                 target = (uni_root / rel_path).resolve()
                 if target.is_relative_to(uni_root) and target != uni_root:
-                    target.write_text(content, encoding="utf-8")
-                    
-                    # Hot-compile folder back to db
-                    db_path = Path(uni_path) / ".axiom-cache" / "universe.db"
                     from axiom.compile import compile_universe
-                    compile_universe(uni_path, str(db_path), force=True)
-                    
+                    before = target.read_bytes() if target.is_file() else None
+                    target.write_text(content, encoding="utf-8")
+                    try:
+                        compile_universe(uni_path, str(Path(uni_path) / ".axiom-cache" / "universe.db"), force=True)
+                    except Exception:  # a file that breaks the world is not kept
+                        if before is None:
+                            target.unlink()
+                        else:
+                            target.write_bytes(before)
+                        raise
+
                     self.send_json({"status": "success"})
                 else:
                     self.send_error_json(403, "Invalid file path")

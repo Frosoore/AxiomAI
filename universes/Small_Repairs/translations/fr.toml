@@ -25,7 +25,7 @@ Que faites-vous ?
 
 [questions.before]
 question = "Que faisiez-vous avant de recevoir la lettre ?"
-options = ["Je travaillais dans un bureau, et je ne saurais pas vous dire à quoi", "J'étais musicien, entre deux groupes et sans argent", "Je m'occupais de quelqu'un, et ce n'est plus nécessaire", "Je cuisinais dans un endroit sans fenêtres", "J'ai fait de très longues études", "Je venais de perdre mon emploi, mon logement et une chaussure"]
+options = ["Je travaillais dans un bureau, et je ne saurais pas vous dire à quoi", "Je jouais de la musique, entre deux groupes et sans argent", "Je m'occupais de quelqu'un, et ce n'est plus nécessaire", "Je cuisinais dans un endroit sans fenêtres", "J'ai fait de très longues études", "Je venais de perdre mon emploi, mon logement et une chaussure"]
 
 [questions.hands]
 question = "À quoi vos mains sont-elles bonnes ?"

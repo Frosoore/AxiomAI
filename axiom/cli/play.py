@@ -21,10 +21,14 @@ from typing import Callable, TextIO
 
 from axiom.backends.base import LLMConnectionError
 from axiom.logger import logger
+from axiom.shortcuts import SHORTCUTS
 
 _HELP_TEXT = """\
 Commands:
   /help                this message
+  /continue            the story goes on, you do nothing
+  /evening, /morning   let the time go by until then
+  /ending              ask for the end of the story
   /stats               show the characters and their state
   /retry               play the last action again (after an error, or for another story)
   /checkpoints         list the turns you can go back to
@@ -326,7 +330,7 @@ def play_loop(
             err.write("There is no action to play again.\n")
             err.flush()
             continue
-        if line.startswith("/") and not again:
+        if line.startswith("/") and not again and line[1:].lower() not in SHORTCUTS:
             if line.lower().startswith("/rewind"):
                 last_action = ""
             if _handle_command(line, session, out, err) == "quit":

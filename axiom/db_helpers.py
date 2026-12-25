@@ -652,3 +652,42 @@ def replace_map(conn: sqlite3.Connection, locations: list[dict], connections: li
                 "VALUES (?, ?, ?);",
                 (link["source_id"], link["target_id"], int(link.get("distance_km") or 0)),
             )
+
+
+_TITLES = frozenset(
+    "the old young mr mrs miss ms dr sir lady lord captain doctor father mother brother sister uncle aunt king queen prince "
+    "princess big little le la les un une vieux vieille jeune monsieur madame der die das alte alter herr frau el los las viejo "
+    "vieja don doña il lo vecchio vecchia signor signora o a os as velho velha of de du des von van and et".split()
+)
+
+
+def name_words(name: str) -> set[str]:
+    """The words by which a text can name somebody: "Mr Ansel" and "Benedikt" are "Benedikt Ansel"."""
+    import re
+    words = re.findall(r"\w+", str(name or "").lower())
+    own = {w for w in words if len(w) > 2 and w not in _TITLES}
+    # No space between words in Japanese or Chinese: the whole name, found by the callers as it is.
+    return own or set(words)
+
+
+def people_met(db_path: str, save_id: str, stats: dict[str, dict], player_id: str = "player") -> set[str]:
+    """Who the player knows of: here now, or named in the story. The interfaces show nobody
+    else, nor where they are: it would tell the secrets of the world."""
+    import re
+
+    place = (stats.get(player_id) or {}).get("Location")
+    met = {player_id, "player", *(eid for eid, own in stats.items() if place and own.get("Location") == place)}
+    with get_connection(db_path) as conn:
+        told = " ".join(r[0] for r in conn.execute(
+            "SELECT payload FROM Event_Log WHERE save_id = ? AND event_type IN ('user_input', 'narrative_text');", (save_id,)))
+    told = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), told).replace("\\n", " ").lower()  # stored as JSON
+    words = set(re.findall(r"\w+", told))
+    everyone = load_active_entities(db_path)
+    few = len(everyone) <= 2  # a card about one character: the player came for them
+    for entity in everyone:
+        name = str(entity["name"] or "").lower()
+        if few or entity["entity_type"] in ("world", "faction", "player") or name_words(name) & words or (
+            not name.isascii() and name and name in told
+        ):
+            met.add(entity["entity_id"])
+    return met

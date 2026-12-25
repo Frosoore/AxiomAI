@@ -19,7 +19,7 @@ Que faites-vous ?
 
 [questions.trade]
 question = "Quel est votre travail à bord de Kettle Station ?"
-options = ["Second mécanicien : je répare ce que Tomasz insulte", "Technicien des scaphandres : dehors, c'est mon bureau", "Radio et navigation : j'écoute, c'est mon métier", "Biologiste au contrat douteux : officiellement, j'arrose des haricots", "Manutentionnaire : je sais où est chaque chose, et ce qui manque", "Pilote sans vaisseau : cloué au sol, et je n'en parle pas"]
+options = ["Mécanique, en second : je répare ce que Tomasz insulte", "Entretien des scaphandres : dehors, c'est mon bureau", "Radio et navigation : j'écoute, c'est mon métier", "Biologiste au contrat douteux : officiellement, j'arrose des haricots", "Manutentionnaire : je sais où est chaque chose, et ce qui manque", "Pilote sans vaisseau : je ne vole plus, et je n'en parle pas"]
 
 [questions.reason]
 question = "Pourquoi avoir signé pour un an dans les anneaux ?"

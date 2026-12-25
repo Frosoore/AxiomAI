@@ -154,6 +154,19 @@ class BaseDbTask(QRunnable):
 # Task Implementations
 # ---------------------------------------------------------------------------
 
+def _only_met(db_path: str, save_id: str, snapshots: list[dict]) -> list[dict]:
+    """The characters that the story has shown or named, without the place of the absent."""
+    from axiom.db_helpers import people_met
+
+    player = next((s["entity_id"] for s in snapshots if s["entity_type"] == "player"), "player")
+    stats = {s["entity_id"]: s["stats"] for s in snapshots}
+    met, here = people_met(db_path, save_id, stats, player), stats.get(player, {}).get("Location")
+    for one in snapshots:
+        if one["entity_id"] != player and one["entity_type"] != "player" and one["stats"].get("Location") != here:
+            one["stats"] = {k: v for k, v in one["stats"].items() if k != "Location"}
+    return [s for s in snapshots if s["entity_id"] in met]
+
+
 class LoadStatsTask(BaseDbTask):
     def __init__(self, db_path: str, save_id: str):
         super().__init__(db_path)
@@ -994,6 +1007,7 @@ class LoadStatsAndInventoryTask(BaseDbTask):
             if inv:
                 inventory_map[eid] = inv
         
+        stats_list = _only_met(self.db_path, self.save_id, stats_list)
         _add_location_names(self.db_path, stats_list)
         
         _add_gauges(self.db_path, stats_list)
@@ -1050,6 +1064,7 @@ class LoadFullGameStateTask(BaseDbTask):
             if inv:
                 inventory_map[eid] = inv
         
+        stats_list = _only_met(self.db_path, self.save_id, stats_list)
         _add_location_names(self.db_path, stats_list)
         
         _add_gauges(self.db_path, stats_list)

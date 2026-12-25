@@ -358,6 +358,10 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
                 custom_rule_groups.remove((r_mod_id, r_list))
         return out_actions
 
+    # The rules about the players hold every turn, not only when the narrator thought of a stat:
+    # a leaking hull leaks whatever the story is about.
+    players = {str(eid) for eid in getattr(ctx, "intents", None) or [player_id]} & set(all_stats)
+    mutated_entities = set(mutated_entities) | players
     if (base_rules or custom_rule_groups) and mutated_entities:
         seen_signatures: set[str] = set()
 
@@ -397,6 +401,8 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
                         continue
 
                     stat_key = _resolve_stat_key(stat_key, all_stats.get(target_eid, {}), aliases)
+                    if act_type != "stat_change" and str(all_stats.get(target_eid, {}).get(stat_key)) == str(act_val):
+                        continue  # already so
                     payload = {
                         "entity_id": target_eid,
                         "stat_key": stat_key,
@@ -437,6 +443,34 @@ def on_arbitrate_mutations(ctx: Any, custom_rules_provider: Any = None, *, mod_c
             mutated_entities = new_mutations
 
 
+def automatic_note(ctx: Any) -> dict[str, Any] | None:
+    """What the rules of the creator do by themselves: counted by the AI too, it counts twice."""
+    if not getattr(ctx, "db_path", ""):
+        return None
+    lines = []
+    for rule in _load_rules(ctx.db_path):
+        said = " and ".join(
+            f"{c.get('stat')} {c.get('comparator')} {c.get('value')}" for c in (rule.get("conditions") or {}).get("clauses") or []
+            if isinstance(c, dict))
+        lines += [
+            f"- {action.get('stat')} {float(action['delta']):+g} at each turn where {said}"
+            for action in rule.get("actions") or [] if action.get("type") == "stat_change" and _is_number(action.get("delta"))
+        ]
+    if not lines:
+        return None
+    return {"position": "system", "check": True, "text": (
+        "COUNTED BY THE GAME ITSELF (never put these in state_changes, the story may show them):\n" + "\n".join(lines[:12])
+    )}
+
+
+def _is_number(value: Any) -> bool:
+    try:
+        float(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 def numbers_note(ctx: Any) -> dict[str, Any] | None:
     """The numbers of the player, next to their action: narrators count another purse otherwise."""
     stats = (getattr(ctx, "all_stats", None) or {}).get(ctx.player_entity_id) or {}
@@ -460,6 +494,7 @@ def init(ctx: ModContext) -> None:
         ctx.contribute_slot("axiom.world:entity_types", entity_type)
 
     ctx.contribute_slot("axiom.turn:prompt_sections", numbers_note)
+    ctx.contribute_slot("axiom.turn:prompt_sections", automatic_note)
     ctx.register_hook("axiom.step:gather_context", on_gather_context)
     ctx.register_hook(
         "axiom.step:arbitrate_mutations",

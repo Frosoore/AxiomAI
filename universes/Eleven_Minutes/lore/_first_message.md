@@ -1,6 +1,6 @@
 "Everyone's pockets," says Theo Marchetti. "Coats as well. Now."
 
-Nobody argues. It is twenty to ten at night. Outside, the storm leans on the shutters of the Hotel Corvane; the cable car stopped an hour ago and will not run again until the wind drops. Fifteen minutes ago the lights went out. They stayed out for eleven minutes. When they came back, Odile Marchetti, seventy-four, owner of this house and of the mountain's worst temper, was sitting in her armchair by the fire exactly as before, except that she was dead.
+Nobody argues. It is twenty to ten at night. Outside, the storm leans on the shutters of the Hotel Corvane; the cable car stopped an hour ago and will not run again until the wind drops. A quarter of an hour ago the house was still in the dark. The lights were out for eleven minutes. When they came back, Odile Marchetti, seventy-four, owner of this house and of the mountain's worst temper, was sitting in her armchair by the fire exactly as before, except that she was dead.
 
 Her heart, says the doctor, a little too quickly.
 

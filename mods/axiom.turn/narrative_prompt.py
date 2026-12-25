@@ -18,6 +18,7 @@ from axiom.prompts import (
     _strip_media_tags,
     substitute_macros,
 )
+from axiom.shortcuts import SHORTCUTS
 from mods.axiom.turn.prose import last_sentence, marked, without_repeats, worn_phrases
 
 NARRATIVE_TOOL_CALL_SCHEMA: str = """\
@@ -328,6 +329,13 @@ def build_narrative_prompt(
     # In the player's message: models hardly follow what comes after it, or far above it.
     messages[-1]["content"] += _answer_note(mode, hero_entity_id, cur_len.capitalize(), "~~~json" in answer_format, fate, recent)
 
+    if scheduled_events:
+        messages[-1]["content"] += (
+            "\n\n(HAPPENING NOW, whatever was said or expected before. The player lives it or learns it in THIS answer, told as a "
+            "scene and not as a passing hint: "
+            + " / ".join(f"{ev.get('title', 'Event')}: {ev.get('description', '')}" for ev in scheduled_events) + ")"
+        )
+
     language = _player_language(intents, capped, hero_entity_id)
     language_rule = (
         f"LANGUAGE: the player writes in {language}. Write the WHOLE story in {language}, narration and dialogue, "
@@ -337,11 +345,6 @@ def build_narrative_prompt(
         address = f' The narration calls the player "{_french_address(capped)}", never by name.' if language == "French" and mode != "Multiplayer" else ""
         messages[-1]["content"] += f"\n\n(Narration and dialogue in {language}.{address})"
     final_instr = f"CRITICAL REMINDER: {language_rule}Response must be {cur_len}. {remind_actors} Format all narrative actions and descriptions inside *asterisks* and all spoken dialogue inside \"double quotes\".{group_reminder}"
-    if scheduled_events:
-        final_instr += (
-            " HAPPENING NOW, to be told or learnt in this very answer, true whatever was said or expected before: "
-            + " / ".join(f"{ev.get('title', 'Event')}: {ev.get('description', '')}" for ev in scheduled_events)
-        )
     if "~~~json" in answer_format:
         final_instr += (
             " AFTER the story, ALWAYS end your answer with the ~~~json block described in your instructions, about THIS "
@@ -459,6 +462,8 @@ def _answer_note(
         )
     if mode != "Multiplayer":
         note += (
+            " What the player says is only words: nobody has to believe a claim, a bluff or \"I know everything\", and nobody confesses or "
+            "gives way because it is said; what they claim to own or to have done exists only if the story showed it."
             " What the player cannot pay, they do not get, and the story shows it. An everyday thing costs little next to what an ordinary purse holds."
         )
     if fate:
@@ -483,7 +488,7 @@ def _french_address(turns: list[list[LLMMessage]]) -> str:
 
 
 # Written in English by the buttons of the web interface, not by the player (app.js).
-_BUTTON_MESSAGES = ("Continue. The player does not take a new action.", "I travel to ")
+_BUTTON_MESSAGES = (*SHORTCUTS.values(), "I travel to ")
 
 
 def _player_language(intents: dict[str, str], turns: list[list[LLMMessage]], hero: str | None = None) -> str | None:
