@@ -1,43 +1,47 @@
 """
 ui/widgets/universe_card.py
 
-Individual universe card widget for the Hub library grid.
-
-Each card represents one installed universe (.db file) and exposes
-Play and Export buttons.  A lightweight metadata read is performed
-on construction to show the name and last-played timestamp.
+One world of the library: its name, its last games and a single large button. What is used
+less often (edit, export, delete) is in the menu of the card.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QVBoxLayout,
 )
+
 from core.localization import tr
-from axiom.db_helpers import read_universe_card_metadata
+
+from ..help_bridge import doc
+from ..theme import look, save_summary
 
 
 class UniverseCard(QFrame):
     """A card in the Hub library grid representing one universe.
 
     Signals:
-        play_requested(str):   Emitted when Play is clicked.
-        export_requested(str): Emitted when Export is clicked.
-        edit_requested(str):   Emitted when Edit is clicked.
-        delete_requested(str): Emitted when Delete is clicked.
+        play_requested(str):   "New game" was clicked.
+        saves_requested(str):  The list of the games of this world is asked for.
+        resume_requested(str, dict): "Continue" was clicked on a game.
+        export_requested(str), edit_requested(str), delete_requested(str): from the menu.
     """
 
     play_requested = Signal(str)
+    saves_requested = Signal(str)
+    resume_requested = Signal(str, dict)
     export_requested = Signal(str)
     edit_requested = Signal(str)
     delete_requested = Signal(str)
 
-    _CARD_WIDTH: int = 240
+    _SHOWN_SAVES = 2
+    _SHOWN_TEXT = 220
 
     def __init__(
         self,
@@ -46,6 +50,7 @@ class UniverseCard(QFrame):
         last_updated: str,
         difficulty: str,
         description: str = "",
+        saves: list[dict] | None = None,
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -54,105 +59,94 @@ class UniverseCard(QFrame):
         self._last_updated = last_updated
         self._difficulty = difficulty
         self._description = description
+        self._saves = list(saves or [])
+        self._resume_btns: list[QPushButton] = []
         self._setup_ui()
-
-    # ------------------------------------------------------------------
-    # Setup
-    # ------------------------------------------------------------------
 
     def _setup_ui(self) -> None:
         """Build the card layout."""
-        self.setFrameShape(QFrame.StyledPanel)
-        self.setFrameShadow(QFrame.Raised)
-        self.setFixedWidth(self._CARD_WIDTH)
-
+        look(self, "card")
         layout = QVBoxLayout(self)
-        layout.setSpacing(6)
+        layout.setContentsMargins(18, 14, 18, 18)
+        layout.setSpacing(10)
 
-        # Title
-        self._title_label = QLabel(f"<b>{self._universe_name}</b>")
+        head = QHBoxLayout()
+        self._title_label = look(QLabel(self._universe_name), "name")
+        self._title_label.setTextFormat(Qt.TextFormat.PlainText)
         self._title_label.setWordWrap(True)
-        layout.addWidget(self._title_label)
-
-        # Last updated
-        self._updated_label = QLabel(f"{tr('last_played')}: {self._shown_date()}")
-        self._updated_label.setStyleSheet("color: gray; font-size: 11px;")
-        layout.addWidget(self._updated_label)
-
-        # Difficulty badge
-        if self._difficulty == "Hardcore":
-            badge_color = "#c0392b" # Red
-        elif self._difficulty == "Companion":
-            badge_color = "#2980b9" # Blue
-        else:
-            badge_color = "#27ae60" # Green
-        
-        self._difficulty_label = QLabel(tr(self._difficulty.lower()))
-        self._difficulty_label.setStyleSheet(
-            f"background: {badge_color}; color: white; "
-            f"border-radius: 4px; padding: 2px 6px; font-size: 11px;"
-        )
-        layout.addWidget(self._difficulty_label)
+        head.addWidget(self._title_label, 1)
+        self._menu_btn = look(doc(QPushButton("•••"), "hub.card_menu"), "quiet")
+        self._menu_btn.setAccessibleName(tr("web_more"))
+        menu = QMenu(self._menu_btn)
+        self._edit_action = menu.addAction(tr("web_edit_world"))
+        self._export_action = menu.addAction(tr("web_share_world"))
+        menu.addSeparator()
+        self._delete_action = menu.addAction(tr("web_delete_world"))
+        self._menu_btn.clicked.connect(
+            lambda: menu.exec(self._menu_btn.mapToGlobal(self._menu_btn.rect().bottomLeft())))
+        head.addWidget(self._menu_btn, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(head)
 
         if self._description:
-            display_desc = (self._description[:700] + "...") if len(self._description) > 700 else self._description
-            self._desc_label = QLabel(display_desc)
+            text = self._description
+            if len(text) > self._SHOWN_TEXT:
+                text = text[:self._SHOWN_TEXT].rsplit(" ", 1)[0] + "…"
+            self._desc_label = look(QLabel(text), "muted")
+            self._desc_label.setTextFormat(Qt.TextFormat.PlainText)
             self._desc_label.setWordWrap(True)
             self._desc_label.setToolTip(self._description)
-            self._desc_label.setStyleSheet("color: #888888; font-size: 11px; margin: 4px 0 0 0;")
             layout.addWidget(self._desc_label)
-
         layout.addStretch()
 
-        from ..help_bridge import doc
+        for i, save in enumerate(self._saves[:self._SHOWN_SAVES]):
+            layout.addWidget(self._save_row(save, first=i == 0))
+        self._saves_btn = look(doc(QPushButton(self._saves_text()), "hub.card_saves"), "link")
+        self._saves_btn.setVisible(bool(self._saves))
+        layout.addWidget(self._saves_btn, 0, Qt.AlignmentFlag.AlignLeft)
 
-        # Primary buttons row: Play + Export
-        btn_layout = QHBoxLayout()
-        self._play_btn = doc(QPushButton(tr("play")), "hub.card_play")
-        self._play_btn.setStyleSheet("font-weight: bold; background-color: #2E7D32;")
-        self._export_btn = doc(QPushButton(tr("export")), "hub.card_export")
-        btn_layout.addWidget(self._play_btn)
-        btn_layout.addWidget(self._export_btn)
-        layout.addLayout(btn_layout)
+        self._play_btn = doc(QPushButton(tr("web_new_game")), "hub.card_play")
+        if not self._saves:
+            look(self._play_btn, "primary")
+        layout.addWidget(self._play_btn)
 
-        # Secondary buttons row: Edit + Delete
-        mgmt_layout = QHBoxLayout()
-        self._edit_btn = doc(QPushButton(tr("edit")), "hub.card_edit")
-        self._delete_btn = doc(QPushButton(tr("delete")), "hub.card_delete")
-        from axiom.config import load_config
-        from pathlib import Path
-        cfg = load_config()
-        wallpaper_path = getattr(cfg, "custom_wallpaper", "")
-        if wallpaper_path and Path(wallpaper_path).exists():
-            self._delete_btn.setStyleSheet("color: #e74c3c; background-color: #172554; border: 1px solid #89b4fa;")
-        else:
-            self._delete_btn.setStyleSheet("color: #e74c3c;")
-        mgmt_layout.addWidget(self._edit_btn)
-        mgmt_layout.addWidget(self._delete_btn)
-        layout.addLayout(mgmt_layout)
-
+        self._saves_btn.clicked.connect(lambda: self.saves_requested.emit(self._db_path))
         self._play_btn.clicked.connect(lambda: self.play_requested.emit(self._db_path))
-        self._export_btn.clicked.connect(lambda: self.export_requested.emit(self._db_path))
-        self._edit_btn.clicked.connect(lambda: self.edit_requested.emit(self._db_path))
-        self._delete_btn.clicked.connect(lambda: self.delete_requested.emit(self._db_path))
+        self._export_action.triggered.connect(lambda: self.export_requested.emit(self._db_path))
+        self._edit_action.triggered.connect(lambda: self.edit_requested.emit(self._db_path))
+        self._delete_action.triggered.connect(lambda: self.delete_requested.emit(self._db_path))
 
-    def _shown_date(self) -> str:
-        if self._last_updated == "Never":  # the engine's word for an unplayed universe
-            return tr("never")
-        return self._last_updated[:16].replace("T", " ")
+    def _save_row(self, save: dict, *, first: bool) -> QFrame:
+        row = look(QFrame(), "row")
+        line = QHBoxLayout(row)
+        line.setContentsMargins(12, 8, 8, 8)
+        texts = QVBoxLayout()
+        texts.setSpacing(0)
+        name = QLabel(save.get("player_name", ""))
+        name.setTextFormat(Qt.TextFormat.PlainText)
+        texts.addWidget(name)
+        summary = look(QLabel(save_summary(save)), "muted")
+        summary.setWordWrap(True)
+        texts.addWidget(summary)
+        line.addLayout(texts, 1)
+        button = doc(QPushButton(tr("web_continue_game")), "hub.resume")
+        if first:
+            look(button, "primary")
+        button.clicked.connect(lambda: self.resume_requested.emit(self._db_path, save))
+        self._resume_btns.append(button)
+        line.addWidget(button)
+        return row
+
+    def _saves_text(self) -> str:
+        if len(self._saves) > self._SHOWN_SAVES:
+            return tr("web_all_saves", count=len(self._saves))
+        return tr("web_manage_saves")
 
     def retranslate_ui(self):
         """Dynamic text update for card elements."""
-        from axiom.config import load_config
-        lang = getattr(load_config(), "language", "en")
-        colon = "：" if lang in ("zh", "ja") else ":"
-        if lang == "fr": colon = " :"
-        
-        # Avoid direct string addition which might be causing issues on some Qt versions/platforms
-        label_text = f"{tr('last_played')}{colon} {self._shown_date()}"
-        self._updated_label.setText(label_text)
-        self._difficulty_label.setText(tr(self._difficulty.lower()))
-        self._play_btn.setText(tr("play"))
-        self._export_btn.setText(tr("export"))
-        self._edit_btn.setText(tr("edit"))
-        self._delete_btn.setText(tr("delete"))
+        self._edit_action.setText(tr("web_edit_world"))
+        self._export_action.setText(tr("web_share_world"))
+        self._delete_action.setText(tr("web_delete_world"))
+        self._play_btn.setText(tr("web_new_game"))
+        self._saves_btn.setText(self._saves_text())
+        for button in self._resume_btns:
+            button.setText(tr("web_continue_game"))

@@ -99,17 +99,17 @@ def test_4_qt_hub_visibility_deactivation(qtbot, monkeypatch):
     hub.show()
 
     assert hasattr(hub, "_import_st_btn")
-    assert not hub._import_st_btn.isHidden()
+    assert hub._import_st_btn.isVisible()
 
     # 2. Disabled in config -> hides button
     cfg.mod_settings["axiom.sillytavern"] = {"enabled": False}
     hub.update_mod_visibility(cfg)
-    assert hub._import_st_btn.isHidden()
+    assert not hub._import_st_btn.isVisible()
 
     # 3. Re-enabled -> restores button
     cfg.mod_settings["axiom.sillytavern"] = {"enabled": True}
     hub.update_mod_visibility(cfg)
-    assert not hub._import_st_btn.isHidden()
+    assert hub._import_st_btn.isVisible()
 
 
 def test_5_worker_guard_when_disabled(monkeypatch):

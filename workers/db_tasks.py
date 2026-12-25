@@ -1324,15 +1324,29 @@ class LoadLibraryTask(BaseDbTask):
 
     def execute(self) -> list:
         from axiom.library import discover_universes
-        return discover_universes(self.library_dir)
+        from axiom.db_helpers import get_max_turn_id
+        from axiom.savestore import list_saves
+        universes = discover_universes(self.library_dir)
+        for universe in universes:
+            try:
+                universe["saves"] = list_saves(universe["db_path"])
+                for save in universe["saves"]:
+                    save["turn_id"] = get_max_turn_id(save["db_path"], save["save_id"])
+            except Exception:  # an unreadable world is still shown
+                universe.setdefault("saves", [])
+        return universes
 
 
 class LoadSavesTask(BaseDbTask):
     """List a universe's saves (§7.6 : separate saves + legacy embedded)."""
 
     def execute(self) -> list:
+        from axiom.db_helpers import get_max_turn_id
         from axiom.savestore import list_saves
-        return list_saves(self.db_path)
+        saves = list_saves(self.db_path)
+        for save in saves:
+            save["turn_id"] = get_max_turn_id(save["db_path"], save["save_id"])
+        return saves
 
 
 class LoadFullUniverseTask(BaseDbTask):

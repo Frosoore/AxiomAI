@@ -52,10 +52,12 @@ def test_saves_sorting_by_last_updated_and_creation_date(qtbot):
     assert view._saves_list.item(1).data(Qt.UserRole)["save_id"] == "save_2"
     assert view._saves_list.item(2).data(Qt.UserRole)["save_id"] == "save_3"
 
-    # Verify formatting of the item texts (contains both dates)
-    assert view._saves_list.item(0).text() == "Alice (Normal) - Last Updated: 2026-06-20 18:00 | Creation Date: 2026-06-20 10:00"
-    assert view._saves_list.item(1).text() == "Bob (Hardcore) - Last Updated: 2026-06-20 17:00 | Creation Date: 2026-06-20 11:00"
-    assert view._saves_list.item(2).text() == "Charlie (Companion) - Last Updated: 2026-06-20 16:00 | Creation Date: 2026-06-20 12:00"
+    # One line for the name, one for the mode and the date that sorts the list; both dates on hover
+    assert view._saves_list.item(0).text() == "Alice\n20 Jun 2026, 18:00"
+    assert view._saves_list.item(1).text() == "Bob\nHardcore · 20 Jun 2026, 17:00"
+    assert "20 Jun 2026, 16:00" in view._saves_list.item(2).text()
+    assert "20 Jun 2026, 18:00" in view._saves_list.item(0).toolTip()
+    assert "20 Jun 2026, 10:00" in view._saves_list.item(0).toolTip()
 
     # 2. Switch sorting to: Creation Date (Descending)
     # Expected order: save_3 (12:00), save_2 (11:00), save_1 (10:00)
@@ -67,6 +69,7 @@ def test_saves_sorting_by_last_updated_and_creation_date(qtbot):
     assert view._saves_list.item(0).data(Qt.UserRole)["save_id"] == "save_3"
     assert view._saves_list.item(1).data(Qt.UserRole)["save_id"] == "save_2"
     assert view._saves_list.item(2).data(Qt.UserRole)["save_id"] == "save_1"
+    assert "20 Jun 2026, 12:00" in view._saves_list.item(0).text()
 
     # 3. Switch back to: Last Updated
     updated_index = view._sort_combo.findData("last_updated")
@@ -86,9 +89,9 @@ def test_saves_sorting_by_last_updated_and_creation_date(qtbot):
         "last_updated": "2026-06-20T18:00:00+00:00"
     }
     view._on_saves_loaded([s_tz])
-    expected_created = datetime.fromisoformat("2026-06-20T10:00:00+00:00").astimezone().strftime("%Y-%m-%d %H:%M")
-    expected_updated = datetime.fromisoformat("2026-06-20T18:00:00+00:00").astimezone().strftime("%Y-%m-%d %H:%M")
-    assert expected_created in view._saves_list.item(0).text()
+    expected_created = datetime.fromisoformat("2026-06-20T10:00:00+00:00").astimezone().strftime("%H:%M")
+    expected_updated = datetime.fromisoformat("2026-06-20T18:00:00+00:00").astimezone().strftime("%H:%M")
+    assert expected_created in view._saves_list.item(0).toolTip()
     assert expected_updated in view._saves_list.item(0).text()
 
 

@@ -18,6 +18,7 @@ import time
 from PySide6.QtCore import Slot, Qt, QUrl
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
+    QPushButton,
     QMainWindow,
     QMessageBox,
     QStackedWidget,
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from axiom.config import load_config
 from core.localization import tr
+from .theme import look
 
 
 # Progress messages the engine and the workers send in English.
@@ -100,6 +102,7 @@ class MainWindow(QMainWindow):
         from axiom.kernel.loader import get_kernel_registry
         get_kernel_registry()
 
+        self._ai_ok: bool | None = None
         self._setup_stack()
         self._setup_menu()
         self._setup_status_bar()
@@ -240,6 +243,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(self._setup_view)     # index 4
 
         # Connect Tabletop loading signals
+        self._hub_view.ai_checked.connect(self._show_ai_state)
         self._tabletop_view.session_loaded.connect(self._on_session_ready)
         self._tabletop_view.loading_status.connect(self._loading_view.set_message)
         self._tabletop_view.loading_failed.connect(self.show_hub)
@@ -293,10 +297,24 @@ class MainWindow(QMainWindow):
         about_action.triggered.connect(self._show_about)
         help_menu.addAction(about_action)
 
+        # Whether an AI can tell the story: always in sight, one click from its settings.
+        self._ai_pill = QPushButton()
+        self._ai_pill.clicked.connect(self._show_settings)
+        self._ai_pill.hide()
+        menu_bar.setCornerWidget(self._ai_pill)
+        if self._ai_ok is not None:
+            self._show_ai_state(self._ai_ok)
+
+    @Slot(bool)
+    def _show_ai_state(self, ok: bool) -> None:
+        self._ai_ok = ok
+        look(self._ai_pill, "pill" if ok else "pill-off").setText(tr("ai_connected" if ok else "web_ai_none"))
+        self._ai_pill.show()
+        self.menuBar().adjustSize()
+
     def _setup_status_bar(self) -> None:
         """Create and configure the status bar."""
         from PySide6.QtCore import QTimer
-        from PySide6.QtWidgets import QPushButton
 
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
@@ -306,7 +324,7 @@ class MainWindow(QMainWindow):
         # visible uniquement quand une génération annulable tourne (poll léger
         # sur le registre des workers — aucune vue à câbler).
         self._cancel_gen_btn = QPushButton(tr("cancel_generation"))
-        self._cancel_gen_btn.setStyleSheet("color: #FF4B4B;")
+        look(self._cancel_gen_btn, "danger")
         self._cancel_gen_btn.clicked.connect(self._on_cancel_generation)
         from .help_bridge import doc
         doc(self._cancel_gen_btn, "app.cancel_generation")
@@ -380,14 +398,20 @@ class MainWindow(QMainWindow):
         self._stack.setCurrentIndex(self._CREATOR_INDEX)
         self._creator_view.load_universe(db_path)
 
-    def show_setup(self, db_path: str) -> None:
+    def show_setup(self, db_path: str, *, saves: bool = False) -> None:
         """Switch to the Setup screen.
 
         Args:
             db_path: Path to the universe .db file.
+            saves:   Show the saved games of this world instead of a new one.
         """
         self._stack.setCurrentIndex(self._SETUP_INDEX)
-        self._setup_view.load_universe(db_path)
+        self._setup_view.load_universe(db_path, saves=saves)
+
+    def resume_game(self, db_path: str, save: dict) -> None:
+        """Open a saved game of the world ``db_path``."""
+        self.on_status_update(tr("web_loading"))
+        self._setup_view.resume(db_path, save)
 
     def show_tabletop(
         self,
@@ -699,22 +723,5 @@ class MainWindow(QMainWindow):
                 }}
             """
             app.setStyleSheet(_DARK_QSS + wallpaper_qss)
-            
-            # Apply deep blue theme inline to buttons with specific custom colors
-            self._cancel_gen_btn.setStyleSheet("color: #FF4B4B; background-color: #172554; border: 1px solid #89b4fa;")
-            if hasattr(self, "_setup_view"):
-                self._setup_view._del_save_btn.setStyleSheet("color: #FF4B4B; background-color: #172554; border: 1px solid #89b4fa;")
-            
-            if hasattr(self, "_hub_view"):
-                for card in self._hub_view._active_cards.values():
-                    card._delete_btn.setStyleSheet("color: #e74c3c; background-color: #172554; border: 1px solid #89b4fa;")
         else:
             app.setStyleSheet(_DARK_QSS)
-            self._cancel_gen_btn.setStyleSheet("color: #FF4B4B;")
-            if hasattr(self, "_setup_view"):
-                self._setup_view._del_save_btn.setStyleSheet("color: #FF4B4B;")
-                
-            if hasattr(self, "_hub_view"):
-                for card in self._hub_view._active_cards.values():
-                    card._delete_btn.setStyleSheet("color: #e74c3c;")
-
