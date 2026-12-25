@@ -29,3 +29,16 @@ def parse_st_card(filepath: str | Path) -> dict[str, Any]:
         return svc.parse_card(filepath)
     from mods.axiom.sillytavern.main import parse_st_card as mod_parse_st_card
     return mod_parse_st_card(filepath)
+
+
+def import_st_card(filepath: str | Path, dest_dir: str | Path) -> Path:
+    """Make a universe of a card (see `mods.axiom.sillytavern.main.import_card`).
+
+    Raises:
+        RuntimeError: If axiom.sillytavern mod is disabled or missing.
+        ValueError: If the file is not a card.
+    """
+    if not is_mod_usable("axiom.sillytavern", load_config()):
+        raise RuntimeError("SillyTavern Card Importer mod (axiom.sillytavern) is disabled.")
+    from mods.axiom.sillytavern.main import import_card
+    return import_card(filepath, dest_dir)

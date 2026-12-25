@@ -44,9 +44,7 @@ def parse_st_card(filepath: str | Path) -> dict:
         try:
             with path.open("r", encoding="utf-8-sig") as f:
                 data = json.load(f)
-                if "data" in data and isinstance(data["data"], dict):
-                    return _clean_card(data["data"])
-                return _clean_card(data)
+                return _clean_card(_card_of(data))
         except Exception as exc:
             raise ValueError(f"Failed to parse JSON card: {exc}") from exc
 
@@ -70,9 +68,7 @@ def parse_st_card(filepath: str | Path) -> dict:
                 decoded_bytes = base64.b64decode(chara_base64)
                 data = json.loads(decoded_bytes.decode("utf-8"))
 
-                if "data" in data and isinstance(data["data"], dict):
-                    return _clean_card(data["data"])
-                return _clean_card(data)
+                return _clean_card(_card_of(data))
 
         except Exception as exc:
             raise ValueError(f"Failed to extract/parse metadata from PNG: {exc}") from exc
@@ -81,12 +77,17 @@ def parse_st_card(filepath: str | Path) -> dict:
         raise ValueError(f"Unsupported file extension: {ext}")
 
 
+def _card_of(data: object) -> object:
+    """The card itself: V2 and V3 files hold it under "data"."""
+    return data["data"] if isinstance(data, dict) and isinstance(data.get("data"), dict) else data
+
+
 def _clean_card(card: dict) -> dict:
     """The card with texts where texts are expected (many cards hold nulls or numbers) and
     ``{{char}}`` replaced. ``{{user}}`` waits for the player's name."""
     from axiom.prompts import substitute_macros
 
-    if not any(str(card.get(key) or "").strip() for key in ("name", "description", "first_mes")):
+    if not isinstance(card, dict) or not any(str(card.get(key) or "").strip() for key in ("name", "description", "first_mes")):
         raise ValueError("This file is not a character card: no name, description or first message.")
     card = dict(card)
     name = card["name"] = str(card.get("name") or "").strip() or "Unknown Character"
@@ -132,6 +133,63 @@ def _clean_card(card: dict) -> dict:
     return card
 
 
+def import_card(filepath: str | Path, dest_dir: str | Path) -> Path:
+    """Make a universe of a character card. Returns its database (nothing stays on failure).
+
+    No game is created: a new game starts on the card's first message, with the name of the
+    player, and offers the other greetings.
+    """
+    import uuid
+    from contextlib import closing
+
+    from axiom.library import universe_name_taken
+    from axiom.schema import create_universe_db, get_connection
+
+    data = parse_st_card(filepath)
+    name = data["name"]
+    safe = "".join(c if c.isalnum() or c in "_ " else "_" for c in name).strip()
+    safe = safe.encode("utf-8")[:80].decode("utf-8", errors="ignore").strip() or "card"
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    folder_name, n = f"ST_{safe}", 0
+    while universe_name_taken(dest_dir, folder_name):
+        n += 1
+        folder_name = f"ST_{safe}_{n}"
+    db_path = dest_dir / f"{folder_name}.db"
+
+    lore = "\n\n".join(
+        f"### {title}\n{data[key]}" for title, key in
+        (("Description", "description"), ("Personality", "personality"), ("Scenario", "scenario")) if data[key].strip()
+    )
+    greetings = [g.strip() for g in (data["first_mes"], *data["alternate_greetings"]) if g.strip()]
+    meta = {
+        "universe_name": name,
+        "system_prompt": data["system_prompt"].strip() or DEFAULT_PROMPT,
+        "global_lore": lore,
+        "first_message": "\n\n---VARIANT---\n\n".join(greetings),
+    }
+    entries = [("Example Messages", name, "", data["mes_example"])] + [
+        ("Constant" if e["constant"] else "SillyTavern", e["name"] or "Lore Entry", ", ".join(e["keys"]), e["content"])
+        for e in data["character_book"]["entries"]
+    ]
+    try:
+        create_universe_db(str(db_path))
+        with closing(get_connection(str(db_path))) as conn, conn:
+            conn.executemany("INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);", meta.items())
+            conn.execute(
+                "INSERT INTO Entities (entity_id, entity_type, name, description) VALUES (?, 'npc', ?, ?);",
+                (safe.replace(" ", "_").lower(), name, data["description"]),
+            )
+            conn.executemany(
+                "INSERT INTO Lore_Book (entry_id, category, name, keywords, content) VALUES (?, ?, ?, ?, ?);",
+                [(str(uuid.uuid4()), *entry) for entry in entries if entry[3].strip()],
+            )
+    except BaseException:
+        db_path.unlink(missing_ok=True)
+        raise
+    return db_path
+
+
 class SillyTavernService:
     """Public service provided by the axiom.sillytavern mod."""
 
@@ -141,6 +199,10 @@ class SillyTavernService:
     def parse_card(self, filepath: str | Path) -> dict:
         """Parse card using mod parser."""
         return parse_st_card(filepath)
+
+    def import_card(self, filepath: str | Path, dest_dir: str | Path) -> Path:
+        """Make a universe of a card (see `import_card`)."""
+        return import_card(filepath, dest_dir)
 
     def is_available(self) -> bool:
         """Return True if the service is active."""

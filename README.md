@@ -115,6 +115,7 @@ bash run.sh --web      # Windows: run.bat --web
 ```bash
 bash run.sh --cli                      # Windows: run.bat --cli
 bash run.sh --cli universes/Myria/     # a universe that is not in your library
+bash run.sh --cli mods list            # every `axiom ...` command below works this way
 ```
 
 Four universes are ready to play: **Myria** (steam, gunpowder and forbidden magic), **Eleven Minutes in the Dark**
@@ -201,13 +202,15 @@ axiom mods list                        # List installed mods, activation status,
 axiom mods enable <mod_id>             # Enable a mod in user configuration
 axiom mods disable <mod_id>            # Disable a mod in user configuration
 axiom mods preset all|minimal          # Every mod, or just a chat and an AI
-axiom mods search <query>              # Search the remote/local mod Store index
-axiom mods install <mod_id>            # Download & verify SHA-256 integrity of mod
-axiom mods update                      # Update installed mods to latest store version
+axiom mods install <file.axmod>        # Install a mod you received (file or folder)
+axiom mods uninstall <mod_id>          # Remove it (a copy is kept aside)
+axiom mods search <query> --repo URL   # A catalogue of mods, once somebody hosts one
+axiom mods install <mod_id> --repo URL # Download from it, with SHA-256 verification
+axiom mods update --repo URL           # Update the mods that came from it
 axiom mods patches                     # Inspect declared bytecode and function patches
 
 # === MOD AUTHORING & TESTING ===
-axiom mod new <mod_id> [--type {hook,slot,data}] # Scaffold standard mod structure
+axiom mod new <mod_id> [--type {content,hook,slot,data}] # Scaffold standard mod structure
 axiom mod dev <mod_dir>/               # Live hot-reloading development loop for mods
 axiom mod test <mod_path_or_axmod>     # Checks, unit tests & a short scripted game with the mod
 axiom mod validate <mod_path>          # Statically validate mod.toml and patch targets

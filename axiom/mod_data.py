@@ -106,6 +106,48 @@ def _check_files(folder: Path) -> None:
         )
 
 
+#: Keys that Axiom reads in each file: a misspelt one would be ignored in silence.
+_KEYS = {
+    "stats/definitions.toml": {
+        "definitions": {"stat_id", "name", "description", "value_type", "parameters", "applies_to", "temporary"},
+    },
+    "locations/map.toml": {
+        "locations": {"location_id", "name", "scale", "parent_id", "description", "x", "y"},
+        "connections": {"source_id", "target_id", "distance_km"},
+    },
+    "rules": {"rule_id", "priority", "conditions", "actions", "target_entity"},
+    "entities": {"entity_id", "entity_type", "name", "description", "is_active", "stats"},
+    "items": {"item_id", "name", "description", "category", "weight", "rarity", "is_container", "capacity"},
+    "events": {"event_id", "trigger_minute", "title", "description"},
+}
+
+
+def _check_keys(folder: Path) -> None:
+    import difflib
+
+    from axiom.compile import _load_toml
+
+    def check(table: Any, known: set[str], where: str) -> None:
+        for key in table if isinstance(table, dict) else ():
+            if key not in known:
+                near = difflib.get_close_matches(key, sorted(known), n=1)
+                hint = f"did you mean '{near[0]}'?" if near else f"known keys: {', '.join(sorted(known))}."
+                raise ModDataError(f"data/{where}: '{key}' is not read by Axiom, {hint}")
+
+    for path in sorted(folder.rglob("*.toml")):
+        name = path.relative_to(folder).as_posix()
+        if any(part.startswith(".") for part in path.relative_to(folder).parts):
+            continue
+        known, table = _KEYS.get(name) or _KEYS.get(name.split("/")[0]), _load_toml(path)
+        if isinstance(known, set):
+            check(table, known, name)
+        elif known:
+            check(table, set(known), name)
+            for section, keys in known.items():
+                for entry in table.get(section, []):
+                    check(entry, keys, name)
+
+
 def _check_conditions(cond: Any, where: str) -> None:
     if isinstance(cond, dict) and "operator" in cond:
         clauses = cond.get("clauses")
@@ -178,6 +220,7 @@ def read_folder(folder: str | Path) -> ModData:
     folder = Path(folder)
     _check_files(folder)
     try:
+        _check_keys(folder)
         stats, links = _parse_stat_definitions(folder)
         data = ModData(_parse_lore(folder, set()), stats, links, _parse_rules(folder), _parse_events(folder))
         for row, own_stats in _parse_entities(folder):
@@ -188,6 +231,8 @@ def read_folder(folder: str | Path) -> ModData:
         data.items = _parse_items(folder)
         for prompt in (folder / "prompts").glob("*.md"):
             prompt.read_text(encoding="utf-8")
+    except ModDataError:
+        raise
     except (CompileError, ValueError, TypeError, AttributeError, KeyError) as err:
         raise ModDataError(str(err)) from err
     for stat_id, _name, _description, value_type, _params in data.stats:
@@ -206,6 +251,12 @@ def read_folder(folder: str | Path) -> ModData:
         if "player" in (entity_type.lower(), entity_id.lower()):
             raise ModDataError(f"character '{entity_id}': a mod cannot bring a player character.")
     _check_places(data)
+    import difflib
+    places = [row[0] for row in data.places]
+    for entity_id, key, value in data.entity_stats:
+        near = difflib.get_close_matches(value, places, n=1) if key.lower() == "location" and value not in places else []
+        if near:  # another place may be one of the universe the mod is made for
+            raise ModDataError(f"character '{entity_id}': no location '{value}', did you mean '{near[0]}'?")
     return data
 
 

@@ -15,7 +15,7 @@ from axiom.backends.universal import UniversalClient
 from axiom.config import AppConfig
 from axiom.prompts import substitute_macros, _format_lore_book_block
 from mods.axiom.turn.narrative_prompt import build_narrative_prompt
-from workers.import_export_worker import _substitute_st_macros
+from axiom.prompts import substitute_macros
 
 
 # ---------------------------------------------------------------------------
@@ -123,12 +123,12 @@ def test_narrative_prompt_companion_mode_agency():
 
 def test_sillytavern_macro_substitution():
     text = "You roleplay as {{char}} talking to {{user}}."
-    result = _substitute_st_macros(text, char_name="Nadine")
+    result = substitute_macros(text, char_name="Nadine", user_name=None)
     assert result == "You roleplay as Nadine talking to {{user}}."
 
     # Lorebook entry substitution at import time
     entry_content = "{{char}} wields a blade given by {{user}}."
-    res_entry = _substitute_st_macros(entry_content, char_name="Nadine")
+    res_entry = substitute_macros(entry_content, char_name="Nadine", user_name=None)
     assert res_entry == "Nadine wields a blade given by {{user}}."
 
     # Runtime substitution when building prompt for a player named Arthur

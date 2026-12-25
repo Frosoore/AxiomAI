@@ -173,6 +173,16 @@ Count by the time elapsed (`elapsed_minutes`), not by the turn: a turn lasts fro
   what to make happen now.
 - A panel's `render(session)` and a button's `on_click(session)` have no date, stats or turn: only
   `ctx.store.get(session, ...)`. Save in `after_step` whatever the panel must show (the day, a count).
+- Most turns last 1 to 10 minutes. Whatever moves with time adds up the minutes and keeps the rest
+  (`total = ctx.store.get(turn_ctx, "minutes", 0) + turn_ctx.elapsed_minutes`): `elapsed // 15` stays at 0 for ever.
+- Chance that decides an action is drawn BEFORE the story: in the prompt section of the turn, seeded so that telling
+  the turn again gives the same (`random.Random(f"{turn_ctx.save_id}:{turn_ctx.turn_id}")`), with what each result
+  means ("if the player tries something risky, they rolled 7 of 20: below 10 it fails"). Drawn from an output field, it
+  comes after the story and decides nothing. Remember it in `after_step` to show it in a panel.
+- What only the story knows (is the player indoors, did they eat, were they seen stealing) is asked to the narrator with
+  an output field that says exactly when to fill it, with examples ("-15 for a theft, -5 for a lie, 10 for a favour;
+  0 when nobody is concerned"); never guess it from the name of a place.
+- Nothing is shown that the mod does not really count.
 - What is used once (a dice roll, a warning) is deleted by the turn that used it.
 - A button's `on_click(session)` saves with `ctx.store.set(session, ...)` and returns a short sentence. In tests:
   `ctx.slots["axiom.ui.web:action_button"][0]["on_click"](turn)`.

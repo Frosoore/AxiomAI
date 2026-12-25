@@ -38,7 +38,13 @@ def add_mod_arguments(parser: argparse.ArgumentParser) -> None:
     # disable
     disable_p = sub.add_parser("disable", help="Disable a mod in configuration.")
     disable_p.add_argument("mod_id", help="ID of the mod to disable.")
+    disable_p.add_argument("--yes", "-y", action="store_true", help="Do not ask when other mods stop with it.")
     disable_p.set_defaults(func=run_mod_disable)
+
+    # uninstall
+    remove_p = sub.add_parser("uninstall", help="Remove a mod you installed (a copy is kept aside).")
+    remove_p.add_argument("mod_id", help="ID of the mod to remove.")
+    remove_p.set_defaults(func=run_mod_uninstall)
 
     # preset (§4.4)
     preset_p = sub.add_parser("preset", help="Start again from a set of mods: all, or the minimum.")
@@ -144,8 +150,8 @@ def add_mod_arguments(parser: argparse.ArgumentParser) -> None:
     search_p.set_defaults(func=run_mods_search)
 
     # install (Store Package Installer)
-    install_p = sub.add_parser("install", help="Install and verify a mod package from the store.")
-    install_p.add_argument("mod_id", help="ID of the mod to install (e.g. 'axiom.world').")
+    install_p = sub.add_parser("install", help="Install a mod from a file (.axmod), a folder, or a catalogue (--repo).")
+    install_p.add_argument("mod_id", metavar="FILE_OR_ID", help="A .axmod file, a mod folder, or the ID of a mod of the catalogue.")
     install_p.add_argument("--version", default=None, help="Specific version to install.")
     install_p.add_argument("--dest", default=None, help="Destination folder (default: the user mods folder).")
     install_p.add_argument("--repo", default=None, help="Custom repository index URL or path.")
@@ -229,6 +235,8 @@ def run_mods_order(args: argparse.Namespace) -> int:
 
     cfg = load_config()
     if args.mod_ids:
+        if not all([_is_installed(m.strip()) for m in args.mod_ids if m.strip()]):
+            return 1
         set_user_mod_order(cfg, [m.strip() for m in args.mod_ids if m.strip()])
         save_config(cfg)
         print("Mod order saved.")
@@ -322,16 +330,31 @@ def run_mod_list(args: argparse.Namespace) -> int:
     if state is not None:
         statuses.update({k: v for k, v in state.statuses.items() if k in statuses})
 
+    from axiom.kernel.loader import get_official_mods_dir
+    from axiom.kernel.tester import validate_mod_static
+    from axiom.mod_data import check_mod
+    official = get_official_mods_dir().resolve()
+    broken: dict[str, str] = {}
+    for manifest, path in mods:  # a mod of the player: read without running it
+        if Path(path).is_dir() and Path(path).resolve().parent != official:
+            problems = validate_mod_static(path).errors + check_mod(path)
+            if problems:
+                broken[manifest.id] = problems[0]
+
     print(f"{'MOD ID':<28} {'VERSION':<10} {'STATUS':<12} {'ORDER':<6} {'API':<8} {'NAME'}")
     print("-" * 90)
     for manifest, _path in mods:
         st = statuses[manifest.id]
         status = "enabled" if st.state in ("enabled", "active") else "disabled"
+        if status == "enabled" and manifest.id in broken:
+            status = "BROKEN"
         order = str(st.order + 1) if st.order is not None and status == "enabled" else "-"
         api_compat = f"v{manifest.axiom_api} (OK)" if manifest.axiom_api == KERNEL_API else f"v{manifest.axiom_api} (!)"
         print(f"{manifest.id:<28} {manifest.version:<10} {status:<12} {order:<6} {api_compat:<8} {manifest.localized_name()}")
         if st.reason:
             print(f"    -> {st.state}: {st.reason}")
+        elif manifest.id in broken:
+            print(f"    -> cannot work: {broken[manifest.id]}")
     if plan.exclusive_conflicts or plan.report.conflicts or plan.report.cycles:
         print("\nConflicts found: run 'axiom mods conflicts' for details.")
     return 0
@@ -378,16 +401,59 @@ def run_mods_preset(args: argparse.Namespace) -> int:
 def run_mod_disable(args: argparse.Namespace) -> int:
     """Handler for `axiom mods disable <mod_id>` command."""
     from axiom.config import load_config, save_config
-    from axiom.kernel.loader import set_mod_enabled
+    from axiom.kernel.loader import plan_modpack, set_mod_enabled
 
     mod_id = args.mod_id.strip()
     if not _is_installed(mod_id):
         return 1
     cfg = load_config()
+    mods = discover_installed_mods()
+
+    def running() -> set[str]:
+        return {m for m, st in plan_modpack(mods, cfg).statuses.items() if st.state in ("enabled", "active")}
+
+    before = running()
     set_mod_enabled(cfg, mod_id, False)
+    also = sorted(before - running() - {mod_id})
+    if also:
+        print(f"These mods need '{mod_id}' and stop with it: {', '.join(also)}.")
+        if not args.yes and sys.stdin.isatty() and not _yes("Turn it off anyway?"):
+            print("Nothing was changed.")
+            return 1
     save_config(cfg)
-    print(f"Mod '{mod_id}' disabled successfully.")
+    print(f"Mod '{mod_id}' disabled successfully. Enable it again with: axiom mods enable {mod_id}")
     return 0
+
+
+def run_mod_uninstall(args: argparse.Namespace) -> int:
+    """Handler for `axiom mods uninstall <mod_id>`."""
+    from axiom.kernel.store import StoreError, uninstall_mod
+    try:
+        aside = uninstall_mod(args.mod_id.strip())
+    except StoreError as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"Mod '{args.mod_id}' removed. A copy is kept in: {aside}")
+    return 0
+
+
+_NO_CATALOGUE = (
+    "There is no public catalogue of mods yet. Install a mod you received with: axiom mods install FILE.axmod "
+    "(or name a catalogue with --repo)."
+)
+
+
+def _has_catalogue(args: argparse.Namespace) -> bool:
+    if args.repo:
+        return True
+    from axiom.kernel.store import fetch_store_index
+    try:
+        if fetch_store_index():
+            return True
+    except Exception:
+        pass
+    print(_NO_CATALOGUE, file=sys.stderr)
+    return False
 
 
 def run_mod_pack(args: argparse.Namespace) -> int:
@@ -534,35 +600,34 @@ def run_mod_generate(args: argparse.Namespace) -> int:
     while True:
         _show_generated_mod(result)
         if not args.yes:
-            choice = _yes("Confirmer l'installation et l'activation de ce mod ?")
+            choice = _yes("Install and enable this mod?")
             if choice is None:
                 print("\nAborted.")
                 return 1
             if not choice:
-                print("\nInstallation annulée. Les fichiers générés sont conservés dans le dossier de "
-                      f"préparation :\n  {result.staged_dir}")
+                print(f"\nNot installed. The files are kept in the preparation folder:\n  {result.staged_dir}")
                 return 0
         try:
             dest_dir, axmod_path = creator.apply_generated_mod(result.staged_dir, expected_mod_id=result.mod_id)
             break
         except creator.ModTestsFailedError as err:
-            print(f"\nLes tests du mod ont échoué, rien n'a été installé :\n{err}", file=sys.stderr)
-            if fixes == _MAX_FIXES or not (args.yes or _yes("Demander à l'IA de corriger son mod ?")):
+            print(f"\nThe tests of the mod failed, nothing was installed:\n{err}", file=sys.stderr)
+            if fixes == _MAX_FIXES or not (args.yes or _yes("Ask the AI to correct its mod?")):
                 return 1
             fixes += 1
-            print("\nCorrection en cours...")
+            print("\nCorrecting...")
             try:
                 result = creator.fix_mod(result.staged_dir, str(err))
             except Exception as fix_err:
-                print(f"\nCorrection impossible : {fix_err}", file=sys.stderr)
+                print(f"\nIt could not be corrected: {fix_err}", file=sys.stderr)
                 return 1
         except Exception as err:
-            print(f"\nInstallation impossible : {err}", file=sys.stderr)
+            print(f"\nIt could not be installed: {err}", file=sys.stderr)
             return 1
-    print(f"\nMod '{result.mod_id}' installé avec succès dans : {dest_dir}")
+    print(f"\nMod '{result.mod_id}' installed in: {dest_dir}")
     if axmod_path:
-        print(f"Archive compilée : {axmod_path}")
-    print("Mod activé dans la configuration.")
+        print(f"Archive: {axmod_path}")
+    print("The mod is enabled.")
     return 0
 
 
@@ -589,7 +654,10 @@ def _show_generated_mod(result: Any) -> None:
 
 def run_mods_search(args: argparse.Namespace) -> int:
     """Handler for `axiom mods search [query]` command."""
-    from axiom.kernel.store import StoreError, search_store
+    from axiom.kernel.store import search_store
+
+    if not _has_catalogue(args):
+        return 1
 
     try:
         results = search_store(args.query, repo_url=args.repo)
@@ -610,8 +678,18 @@ def run_mods_search(args: argparse.Namespace) -> int:
 
 def run_mods_install(args: argparse.Namespace) -> int:
     """Handler for `axiom mods install <mod_id>` command."""
-    from axiom.kernel.store import ModIntegrityError, StoreError, install_mod_from_store
+    from axiom.kernel.store import ModIntegrityError, StoreError, install_mod_from_file, install_mod_from_store
 
+    if Path(args.mod_id).expanduser().exists() or args.mod_id.lower().endswith((".axmod", ".zip")):
+        try:
+            manifest = install_mod_from_file(args.mod_id)
+        except StoreError as err:
+            print(err, file=sys.stderr)
+            return 1
+        print(f"Mod '{manifest.id}' ({manifest.localized_name()}) installed and enabled.")
+        return 0
+    if not _has_catalogue(args):
+        return 1
     print(f"Resolving mod '{args.mod_id}' from store...")
     try:
         installed_path = install_mod_from_store(
@@ -640,8 +718,10 @@ def run_mods_update(args: argparse.Namespace) -> int:
     """Handler for `axiom mods update [<mod_id>]` command."""
     from axiom.config import load_config
     from axiom.kernel.loader import get_official_mods_dir, is_mod_enabled_in_config
-    from axiom.kernel.store import StoreError, _version_sort_key, fetch_store_index, install_mod_from_store
+    from axiom.kernel.store import _version_sort_key, fetch_store_index, install_mod_from_store
 
+    if not _has_catalogue(args):
+        return 1
     try:
         remote_entries = fetch_store_index(repo_url=args.repo, refresh=True)
     except Exception as err:

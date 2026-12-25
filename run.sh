@@ -3,7 +3,7 @@
 # Axiom AI — Linux / macOS launch script
 # Usage: bash run.sh          the application in a window
 #        bash run.sh --web    in the browser
-#        bash run.sh --cli    in this terminal
+#        bash run.sh --cli    in this terminal; also every command: bash run.sh --cli mods list
 # Works on both Ubuntu/Linux and macOS (both POSIX/bash).
 # ============================================================
 set -e
@@ -138,6 +138,6 @@ python3 debug/startup_check.py "--$MODE"
 echo "Starting Axiom AI..."
 case "$MODE" in
     web) exec python3 main_web.py "$@" ;;
-    cli) exec python3 -m axiom.cli play "$@" ;;
+    cli) exec python3 -m axiom.cli "$@" ;;
     *)   exec python3 main.py "$@" ;;
 esac

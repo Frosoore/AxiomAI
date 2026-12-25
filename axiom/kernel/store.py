@@ -343,7 +343,6 @@ def install_mod_from_store(
         pool = compatible or candidates
         target_entry = max(pool, key=lambda e: _version_sort_key(e.version))
 
-    import threading
     from axiom.kernel.manifest import _MOD_ID_REGEX
 
     if not isinstance(target_entry.id, str) or not _MOD_ID_REGEX.match(target_entry.id):
@@ -391,23 +390,31 @@ def install_mod_from_store(
             for w in missing_py:
                 logger.warning("[PythonDeps] %s", w)
 
-        def set_aside_other_copies(root: Path, keep: Path) -> None:
-            """A copy placed by hand under another name would be loaded instead of the new
-            one: it is renamed (hidden from the mod list), never deleted."""
-            from axiom.kernel.loader import discover_mods
-            for other, path in discover_mods([root]):
-                if other.id == manifest.id and path.parent == root and path != keep:
-                    aside = path.with_name(f".{path.name}.replaced")
-                    n = 1
-                    while aside.exists():
-                        n += 1
-                        aside = path.with_name(f".{path.name}.replaced{n}")
-                    path.rename(aside)
-                    logger.info("Previous copy of '%s' set aside: %s", manifest.id, aside)
+        # 4. Unpack and replace, inside the temporary folder's life
+        return _put_in_place(temp_axmod, manifest, dest_dir, enable)
 
-        # 4. Safely unpack into staging first (Zip Slip protection), then replace target_dir
-        staging_extract = Path(tmp_d) / "staging_extract"
-        extracted_root = safe_extract_zip(temp_axmod, staging_extract)
+
+def _set_aside_other_copies(mod_id: str, root: Path, keep: Path) -> None:
+    """A copy placed by hand under another name would be loaded instead of the new
+    one: it is renamed (hidden from the mod list), never deleted."""
+    from axiom.kernel.loader import discover_mods
+    for other, path in discover_mods([root]):
+        if other.id == mod_id and path.parent == root and path != keep:
+            aside = path.with_name(f".{path.name}.replaced")
+            n = 1
+            while aside.exists():
+                n += 1
+                aside = path.with_name(f".{path.name}.replaced{n}")
+            path.rename(aside)
+            logger.info("Previous copy of '%s' set aside: %s", mod_id, aside)
+
+
+def _put_in_place(archive: Path, manifest: Any, dest_dir: Path | str | None, enable: bool) -> Path:
+    """Unpack a verified archive (Zip Slip protection), replace the installed mod by it, enable it."""
+    import threading
+
+    with tempfile.TemporaryDirectory() as tmp_d:
+        extracted_root = safe_extract_zip(archive, Path(tmp_d) / "extract")
 
         if dest_dir is None:
             from axiom.kernel.loader import get_user_mods_dir
@@ -442,9 +449,8 @@ def install_mod_from_store(
         finally:
             shutil.rmtree(sibling_stage, ignore_errors=True)
 
-        set_aside_other_copies(dest_root, target_dir)
+        _set_aside_other_copies(manifest.id, dest_root, target_dir)
 
-    # 5. Enable in configuration
     if enable:
         from axiom.kernel.loader import set_mod_enabled
         cfg = load_config()
@@ -453,6 +459,60 @@ def install_mod_from_store(
 
     logger.info("Successfully installed mod '%s' (v%s) to %s", manifest.id, manifest.version, target_dir)
     return target_dir
+
+
+def install_mod_from_file(path: Path | str, enable: bool = True) -> Any:
+    """Install a mod received as a file (.axmod, .zip) or a folder. Nothing of it is run.
+    Returns its manifest. Raises StoreError when it cannot work."""
+    from axiom.kernel.archive import pack_mod
+    from axiom.kernel.loader import get_official_mods_dir
+    from axiom.kernel.tester import validate_mod_static
+    from axiom.mod_data import check_mod
+
+    source = Path(path).expanduser()
+    if not source.exists():
+        raise StoreError(f"No such file: {source}")
+    with tempfile.TemporaryDirectory() as tmp_d:
+        try:
+            archive = Path(pack_mod(source, Path(tmp_d) / "mod.axmod")) if source.is_dir() else source
+            root = safe_extract_zip(archive, Path(tmp_d) / "check")
+        except StoreError:
+            raise
+        except Exception as err:
+            raise StoreError(f"This file is not a mod: {err}") from err
+        static = validate_mod_static(root)
+        errors = static.errors + (check_mod(root) if static.manifest else [])
+        if static.manifest is None or errors:
+            raise StoreError("This mod cannot work:\n" + "\n".join(f"  - {e}" for e in errors))
+        manifest = static.manifest
+        if (get_official_mods_dir() / manifest.id).is_dir():
+            raise StoreError(f"'{manifest.id}' is a mod shipped with Axiom: it cannot be replaced by a file.")
+        _put_in_place(archive, manifest, None, enable)
+    return manifest
+
+
+def uninstall_mod(mod_id: str) -> Path:
+    """Take a mod of the player out of the mods folder. It is set aside under a hidden name,
+    not deleted. Returns where it is. The games that used it keep what it had saved."""
+    from axiom.kernel.loader import discover_mods, get_user_mods_dir, set_mod_enabled
+
+    root = get_user_mods_dir().resolve()
+    for manifest, path in discover_mods():
+        if manifest.id == mod_id:
+            break
+    else:
+        raise StoreError(f"No installed mod is called '{mod_id}'.")
+    if path.resolve().parent != root:
+        raise StoreError(f"'{mod_id}' is shipped with Axiom: it can be turned off, not removed.")
+    aside, n = path.with_name(f".{path.name}.removed"), 1
+    while aside.exists():
+        n += 1
+        aside = path.with_name(f".{path.name}.removed{n}")
+    path.rename(aside)
+    cfg = load_config()
+    set_mod_enabled(cfg, mod_id, False)
+    save_config(cfg)
+    return aside
 
 
 def publish_mod_to_store_spec(

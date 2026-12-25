@@ -39,7 +39,7 @@ from axiom.schema import create_universe_db, get_connection
 from axiom.paths import get_universes_dir, get_settings_file, get_config_dir
 import core
 from core.localization import get_translations_dict, tr
-from core.st_parser import parse_st_card
+from core.st_parser import import_st_card
 
 # Active session reference
 ACTIVE_SESSION = None
@@ -1771,110 +1771,10 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
             if p_st.suffix.lower() not in (".png", ".json"):
                 self.send_error_json(403, "SillyTavern import requires a .png or .json file")
                 return
-            created = None
             try:
-                data = parse_st_card(st_path)
-                name = data.get("name", "Unknown Character")
-                safe_name = "".join(c if c.isalnum() or c in "_ " else "_" for c in name)
                 universes_dir = get_universes_dir()
-                universes_dir.mkdir(parents=True, exist_ok=True)
-                db_path = universes_dir / f"ST_{safe_name}.db"
-                
-                # Check duplicate
-                counter = 1
-                while db_path.exists():
-                    db_path = universes_dir / f"ST_{safe_name}_{counter}.db"
-                    counter += 1
-                
-                db_path_str = str(db_path)
-                created = db_path  # half-made if what follows fails
-                create_universe_db(db_path_str)
-                
-                # Default prompt
-                default_prompt = (
-                    "You are the Game Master and the characters of this world. "
-                    "You MUST NOT act, speak, or think for the User/Player. "
-                    "Wait for the User input."
-                )
-                system_prompt = data.get("system_prompt", default_prompt) or default_prompt
-                
-                lore_parts = []
-                if data.get("description"): lore_parts.append(f"### Description\n{data['description']}")
-                if data.get("personality"): lore_parts.append(f"### Personality\n{data['personality']}")
-                if data.get("scenario"):    lore_parts.append(f"### Scenario\n{data['scenario']}")
-                composite_lore = "\n\n".join(lore_parts)
-
-                # Alternate greetings setup
-                first_mes = data.get("first_mes", "")
-                alt_greetings = data.get("alternate_greetings", [])
-                if not alt_greetings and "data" in data:
-                    alt_greetings = data.get("data", {}).get("alternate_greetings", [])
-                
-                all_variants = [first_mes] if first_mes else []
-                if isinstance(alt_greetings, list):
-                    for alt in alt_greetings:
-                        if isinstance(alt, str) and alt.strip():
-                            all_variants.append(alt.strip())
-                        elif isinstance(alt, dict) and alt.get("message"):
-                            all_variants.append(alt["message"].strip())
-
-                first_msg_meta = "\n\n---VARIANT---\n\n".join(all_variants) if all_variants else ""
-
-                # Insert metadata and tables
-                with get_connection(db_path_str) as conn:
-                    conn.execute("INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES ('universe_name', ?);", (name,))
-                    conn.execute("INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES ('system_prompt', ?);", (system_prompt,))
-                    conn.execute("INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES ('global_lore', ?);", (composite_lore,))
-                    conn.execute("INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES ('first_message', ?);", (first_msg_meta,))
-                    
-                    # Entity player & character
-                    char_id = safe_name.replace(" ", "_").lower() or "npc_character"
-                    conn.execute("INSERT INTO Entities (entity_id, entity_type, name, description) VALUES (?, 'npc', ?, ?);",
-                                 (char_id, name, data.get("description", "")))
-                    
-                    # Example messages
-                    if data.get("mes_example"):
-                        conn.execute("INSERT INTO Lore_Book (entry_id, category, name, keywords, content) VALUES (?, 'Example Messages', ?, '', ?);",
-                                     (str(uuid.uuid4()), name, data["mes_example"]))
-
-                    # Character book/lorebook V2
-                    char_book = data.get("character_book", {})
-                    if not char_book and "data" in data:
-                        char_book = data.get("data", {}).get("character_book", {})
-                    if char_book:
-                        entries = char_book.get("entries", [])
-                        if isinstance(entries, dict):
-                            entries = list(entries.values())
-                        for entry in entries:
-                            if not entry.get("enabled", True):
-                                continue
-                            entry_name = entry.get("name") or entry.get("comment") or "Lore Entry"
-                            entry_content = entry.get("content", "")
-                            keys = entry.get("keys", [])
-                            keywords_str = ", ".join(keys) if isinstance(keys, list) else str(keys)
-                            
-                            category = "Constant" if entry.get("constant") else "SillyTavern"
-                            conn.execute("INSERT INTO Lore_Book (entry_id, category, name, keywords, content) VALUES (?, ?, ?, ?, ?);",
-                                         (str(uuid.uuid4()), category, entry_name, keywords_str, entry_content))
-
-                    # Insert default player save turn 0
-                    if all_variants:
-                        default_save_id = str(uuid.uuid4())
-                        conn.execute("INSERT INTO Saves (save_id, player_name, difficulty, last_updated, player_persona) VALUES (?, 'Player', 'Normal', ?, '');",
-                                     (default_save_id, datetime.now().isoformat()))
-                        
-                        import random
-                        active_idx = random.randint(0, len(all_variants) - 1)
-                        event_payload = {"active": active_idx, "variants": all_variants}
-                        conn.execute("INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) VALUES (?, 0, 'narrative_text', ?, ?);",
-                                     (default_save_id, char_id, json.dumps(event_payload)))
-                    
-                    conn.commit()
-
-                self.send_json({"status": "success", "path": db_path_str})
+                self.send_json({"status": "success", "path": str(import_st_card(st_path, universes_dir))})
             except Exception as exc:
-                if created is not None:
-                    created.unlink(missing_ok=True)
                 self.send_error_json(500, str(exc))
 
         elif path == "/api/universes/delete":

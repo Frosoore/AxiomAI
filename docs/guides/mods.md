@@ -195,7 +195,6 @@ The hook `axiom.session:on_narrative_edited` tells when a text already played is
 The player is told at the start of a game when one is missing; nothing is imposed.
 
 ### Current limits
-- The AI mod creator is available in the web interface and the terminal, not in the desktop application.
 - Test games use a scripted fake AI: also try your mod with a real model.
 
 ---
@@ -217,6 +216,10 @@ axiom mods list
 # Enable or disable a mod (e.g. the bundled survival example)
 axiom mods enable community.survival
 axiom mods disable community.survival
+
+# Install a mod you received (.axmod file or folder), then remove it
+axiom mods install mymod.axmod
+axiom mods uninstall myauthor.mymod
 
 # Start again from everything, or from the minimum (a chat and an AI)
 axiom mods preset all

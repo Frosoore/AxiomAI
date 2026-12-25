@@ -195,7 +195,6 @@ Le hook `axiom.session:on_narrative_edited` prévient quand un texte déjà jou�
 Le joueur est prévenu au début de la partie s'il en manque un ; rien n'est imposé.
 
 ### Limites actuelles
-- Le créateur de mods par IA est disponible en web et en terminal, pas dans l'application de bureau.
 - Les parties de test utilisent une fausse IA scriptée : essayez aussi votre mod avec un vrai modèle.
 
 ---
@@ -217,6 +216,10 @@ axiom mods list
 # Activer ou désactiver un mod (ex. l'exemple community.survival)
 axiom mods enable community.survival
 axiom mods disable community.survival
+
+# Installer un mod reçu (fichier .axmod ou dossier), puis le retirer
+axiom mods install monmod.axmod
+axiom mods uninstall monauteur.monmod
 
 # Repartir de tout, ou du minimum (un chat et une IA)
 axiom mods preset all

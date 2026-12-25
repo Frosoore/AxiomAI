@@ -15,7 +15,7 @@ import pytest
 from axiom.backends.universal import UniversalClient
 from axiom.config import AppConfig
 from mods.axiom.turn.narrative_prompt import build_narrative_prompt
-from workers.import_export_worker import _substitute_st_macros
+from axiom.prompts import substitute_macros
 
 
 # ---------------------------------------------------------------------------
@@ -145,7 +145,7 @@ def test_companion_critical_reminder_physical_initiative():
 
 def test_st_import_preserves_user_macro():
     text = "{{char}} whispers to {{user}}: 'Meet me later, <user>'."
-    result = _substitute_st_macros(text, char_name="Nadine")
+    result = substitute_macros(text, char_name="Nadine", user_name=None)
     assert result == "Nadine whispers to {{user}}: 'Meet me later, <user>'."
     assert "{{char}}" not in result
     assert "{{user}}" in result
@@ -235,8 +235,8 @@ def test_timekeeper_stop_sequences_and_resilient_parsing():
     assert call_kwargs["temperature"] == 0.1
 
 
-def test_greeting_asterisks_cleaned(tmp_path):
-    """Test that import_sillytavern_card / ImportExportWorker strips asterisks from greetings."""
+def test_greetings_of_a_card_open_its_games(tmp_path):
+    """The narration keeps its *asterisks*, the format the narrator is asked for; no game is made up."""
     import json
     import sqlite3
     from unittest.mock import patch
@@ -259,13 +259,10 @@ def test_greeting_asterisks_cleaned(tmp_path):
     assert db_path.exists()
     conn = sqlite3.connect(db_path)
     meta = dict(conn.execute("SELECT key, value FROM Universe_Meta").fetchall())
-    assert "*" not in meta["first_message"]
-    assert "Nadine looks around nervously." in meta["first_message"]
+    assert meta["first_message"].startswith("*Nadine looks around nervously.*")
     assert "She smiles gently." in meta["first_message"]
+    assert conn.execute("SELECT COUNT(*) FROM Saves").fetchone()[0] == 0
+    conn.close()
 
-    # Also check Event_Log
-    event_payload = json.loads(conn.execute("SELECT payload FROM Event_Log WHERE turn_id = 0").fetchone()[0])
-    for v in event_payload["variants"]:
-        assert "*" not in v
 
 

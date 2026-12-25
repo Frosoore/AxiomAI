@@ -154,12 +154,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _play_by_default(argv: list[str], parser: argparse.ArgumentParser) -> list[str]:
+    """`axiom` alone, or followed by a universe (`axiom Myria`), plays."""
+    commands = next(a.choices for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    at = next((i for i, word in enumerate(argv) if word not in ("--debug", "--safe-mode")), len(argv))
+    if at < len(argv) and (argv[at] in commands or argv[at] in ("-h", "--help")):
+        return argv
+    return [*argv[:at], "play", *argv[at:]]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Point d'entrée du CLI. Retourne un code de sortie process."""
     from axiom.logger import enable_debug_mode, quiet_console
 
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_play_by_default(sys.argv[1:] if argv is None else argv, parser))
     if args.debug:
         enable_debug_mode()
     else:

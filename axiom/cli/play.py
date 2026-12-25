@@ -255,6 +255,10 @@ def _handle_command(line: str, session, out: TextIO, err: TextIO) -> str:
             err.write("Usage: /rewind <turn> (the turns are listed by /checkpoints)\n")
             err.flush()
             return "continue"
+        if not 0 <= int(parts[1]) <= session.turn_id:
+            err.write(f"There is no turn {parts[1]} to go back to (the game is at turn {session.turn_id}).\n")
+            err.flush()
+            return "continue"
         try:
             summary = session.rewind(int(parts[1]))
         except Exception as exc:
@@ -432,7 +436,7 @@ def _ready_ai(ask: bool):
 def run_play(args: argparse.Namespace) -> int:
     """Résout univers + save + LLM, construit la Session, lance la boucle."""
     from axiom.config import load_config
-    from axiom.kernel.loader import get_kernel_registry, interface_unavailable_message
+    from axiom.kernel.loader import get_kernel_registry, get_load_state, interface_unavailable_message
 
     first_launch = _ask_mods_on_first_launch()
     cfg = load_config()
@@ -442,6 +446,10 @@ def run_play(args: argparse.Namespace) -> int:
     if err_msg is not None:
         print(err_msg, file=sys.stderr)
         return 1
+
+    for mod_id, st in get_load_state(registry).statuses.items():
+        if st.state in ("failed", "faulted"):
+            print(f"The mod '{mod_id}' is broken and was left out: {st.reason}", file=sys.stderr)
 
     llm = _ready_ai(ask=first_launch)
     if llm is None:

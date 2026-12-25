@@ -3,7 +3,7 @@ REM ============================================================
 REM Axiom AI - Windows launch script
 REM   run.bat         the application in a window
 REM   run.bat --web   in the browser
-REM   run.bat --cli   in this terminal
+REM   run.bat --cli   in this terminal; also every command: run.bat --cli mods list
 REM ============================================================
 SETLOCAL
 
@@ -73,7 +73,7 @@ echo Starting Axiom AI...
 if "%MODE%"=="web" (
     python main_web.py %2 %3 %4 %5 %6 %7 %8 %9
 ) else if "%MODE%"=="cli" (
-    python -m axiom.cli play %2 %3 %4 %5 %6 %7 %8 %9
+    python -m axiom.cli %2 %3 %4 %5 %6 %7 %8 %9
 ) else (
     python main.py %*
 )
