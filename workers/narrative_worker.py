@@ -24,6 +24,8 @@ from PySide6.QtCore import QThread, Signal
 
 from axiom.backends.base import LLMConnectionError
 from axiom.session import Session
+from axiom.world_map import TravelError
+from core.localization import tr
 
 
 class NarrativeWorker(QThread):
@@ -53,6 +55,7 @@ class NarrativeWorker(QThread):
         *,
         intents: dict[str, str] | None = None,  # Multiplayer: {player_id: text}
         replace_turn: int | None = None,  # the action replaces the message of that turn
+        travel_to: str = "",  # id of the place chosen on the map
         temperature: float | None = None,
         top_p: float | None = None,
         min_p: float | None = None,
@@ -62,6 +65,8 @@ class NarrativeWorker(QThread):
         super().__init__()
         self._make_session = make_session
         self._replace_turn = replace_turn
+        self._travel_to = travel_to
+        self.travel_refused = False
         self._action = action
         self._intents = intents
         self._temperature = temperature
@@ -94,7 +99,8 @@ class NarrativeWorker(QThread):
                 )
             else:
                 play = (
-                    session.take_turn if self._replace_turn is None
+                    partial(session.take_turn, **({"travel_to": self._travel_to} if self._travel_to else {}))
+                    if self._replace_turn is None
                     else partial(session.replace_player_message, self._replace_turn)
                 )
                 result = play(
@@ -114,6 +120,10 @@ class NarrativeWorker(QThread):
         except LLMConnectionError as exc:
             self.error_occurred.emit(str(exc))  # says what happened and what to do
             self.status_update.emit("LLM connection error.")
+        except TravelError as exc:
+            self.travel_refused = True
+            self.error_occurred.emit(tr(f"travel_{exc.code}"))
+            self.status_update.emit("Ready.")
         except (Exception, SystemExit) as exc:
             self.error_occurred.emit(f"Unexpected error during turn: {exc}")
             self.status_update.emit("Error.")

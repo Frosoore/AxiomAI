@@ -133,6 +133,7 @@ class TabletopView(HardcoreMixin, QWidget):
         self._vector_init_worker: VectorInitWorker | None = None
         self._hardcore_worker: HardcoreWorker | None = None
         self._image_worker = None
+        self._travel = ("", "")  # place chosen on the map: id, name
         self._regen_worker = None
         self._rewind_in_progress: bool = False
         self._edit_rollback_pending_input: str | None = None
@@ -288,7 +289,7 @@ class TabletopView(HardcoreMixin, QWidget):
         # --- Connections ---
         self._rewind_btn.clicked.connect(self._on_rewind_clicked)
         self._undo_btn.clicked.connect(self._on_undo_clicked)
-        self._place_panel.travel_requested.connect(lambda name: self._chat.write_input(tr("web_i_go_to", name=name)))
+        self._place_panel.travel_requested.connect(self._write_travel)
         self._chat.changes_btn.clicked.connect(self._show_changes)
         self._hub_btn.clicked.connect(self._on_hub_clicked)
         self._canonize_btn.clicked.connect(self._on_canonize_clicked)
@@ -1003,6 +1004,11 @@ class TabletopView(HardcoreMixin, QWidget):
     # Slots (Turn Logic)
     # ------------------------------------------------------------------
 
+    @Slot(str, str)
+    def _write_travel(self, place_id: str, name: str) -> None:
+        self._travel = (place_id, name)
+        self._chat.write_input(tr("web_i_go_to", name=name))
+
     @Slot()
     def _on_send_message(self, text: str, replace_turn: int | None = None) -> None:
         """Handle user input: send to Arbitrator, then trigger NarrativeWorker.
@@ -1018,6 +1024,9 @@ class TabletopView(HardcoreMixin, QWidget):
             self._handle_multiplayer_input(text)
             return
 
+        # Rewritten by the player, the action is a journey only while it names the place.
+        place_id, place_name = self._travel
+        travel_to = place_id if place_name and place_name in text and replace_turn is None else ""
         self._sent_text = text
         self._chat.set_send_enabled(False)
 
@@ -1066,6 +1075,7 @@ class TabletopView(HardcoreMixin, QWidget):
             make_session,
             action,
             replace_turn=replace_turn,
+            travel_to=travel_to,
             temperature=self._llm_temperature,
             top_p=self._llm_top_p,
             verbosity=self._llm_verbosity,
@@ -1190,6 +1200,7 @@ class TabletopView(HardcoreMixin, QWidget):
         """
         if self._is_stale("_narrative_worker"):
             return
+        self._travel = ("", "")
         self._tell_stopped_mods()
         # Phase 8 Audit: Force-flush the typewriter buffer once turn logic finishes
         self._chat.flush_final_buffer()
@@ -1706,6 +1717,10 @@ class TabletopView(HardcoreMixin, QWidget):
 
         if self._mode != "Multiplayer":
             self._chat.restore_input(self._sent_text)
+        if self._narrative_worker is not None and self._narrative_worker.travel_refused:
+            self._travel = ("", "")  # the same text can be sent again, as an ordinary action
+            QMessageBox.information(self, tr("tab_map"), message)
+            return
         QMessageBox.critical(self, tr("error"), message)
 
     @Slot(bool)

@@ -1,7 +1,8 @@
 """ui/place_panel.py
 
 Where the player is, on the game screen: a small map, the ways out, and the whole known map in a
-window. Going somewhere only writes the action: the player may change it before it is sent.
+window. Going somewhere only writes the action: the player may change it before it is sent, and
+the engine makes the journey as long as the place is still named (``travel_to``).
 """
 
 from __future__ import annotations
@@ -20,14 +21,23 @@ from .widgets.story_map import StoryMap
 _SHOWN_WAYS = 6
 
 
+def duration(minutes: float) -> str:
+    """"45 min", "5 h", "12 days"."""
+    if minutes < 60:
+        return tr("web_minutes", count=round(minutes))
+    if minutes < 2880:
+        return tr("web_hours", count=fmt_num(round(minutes / 60, 1)))
+    return tr("web_days", count=round(minutes / 1440))
+
+
 def distance(place: dict[str, Any]) -> str:
-    """"12 km"; "" when it is next door or not known."""
-    km = place.get("distance_km")
-    return f"{fmt_num(km)} km" if km else ""
+    """"12 km · 3 h"; "" when no path leads there from here."""
+    km, minutes = place.get("distance_km"), place.get("minutes")
+    return " · ".join(filter(None, (f"{fmt_num(km)} km" if km else "", duration(minutes) if minutes else "")))
 
 
 class PlacePanel(QFrame):
-    travel_requested = Signal(str)  # the name of the place
+    travel_requested = Signal(str, str)  # id and name of the place
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -73,7 +83,7 @@ class PlacePanel(QFrame):
             far = distance(place)
             button = doc(QPushButton(place["name"].replace("&", "&&") + (f"   {far}" if far else "")), "tabletop.travel")
             look(button, "way")
-            button.clicked.connect(lambda _=False, name=place["name"]: self.travel_requested.emit(name))
+            button.clicked.connect(lambda _=False, p=place: self.travel_requested.emit(p["id"], p["name"]))
             self._ways.addWidget(button)
         if not ways:
             none = look(QLabel(tr("web_no_way")), "muted")
@@ -83,12 +93,12 @@ class PlacePanel(QFrame):
     def _on_place(self, place_id: str) -> None:
         place = next((p for p in self._data["places"] if p["id"] == place_id), None)
         if place and place["state"] != "here":
-            self.travel_requested.emit(place["name"])
+            self.travel_requested.emit(place["id"], place["name"])
 
     def open_map(self) -> None:
         dialog = MapDialog(self._data, self)
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.chosen():
-            self.travel_requested.emit(dialog.chosen()["name"])
+            self._on_place(dialog.chosen()["id"])
 
 
 class MapDialog(QDialog):

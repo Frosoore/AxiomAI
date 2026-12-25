@@ -80,10 +80,11 @@ def test_going_somewhere_writes_the_action(world, qtbot):
     panel = PlacePanel()
     qtbot.addWidget(panel)
     asked = []
-    panel.travel_requested.connect(asked.append)
+    panel.travel_requested.connect(lambda *place: asked.append(place))
     panel.show_map(known_map(world, "s", "p", "inn"))
     next(b for b in panel.findChildren(QPushButton) if "Mill" in b.text()).click()
-    assert asked == ["The Mill"]
+    assert asked == [("mill", "The Mill")]
+    assert any(tr("web_minutes", count=45) in b.text() for b in panel.findChildren(QPushButton))  # 3 km on foot
     panel.show_map({"here": "", "places": [], "links": []})
     assert panel.isHidden()  # a world without places
 
@@ -187,3 +188,37 @@ def test_no_volume_to_set_while_nothing_plays(qtbot, no_first_launch):
     window._ambiance_manager.update_ambiance = lambda tag: True
     window.update_audio_ambiance("combat")
     assert not window._volume_container.isHidden() and tr("ambiance")
+
+
+def test_the_map_travels_and_says_why_not(world, qtbot, monkeypatch):
+    """The place is told to the engine while the action names it; refused, it is an ordinary action."""
+    from axiom.world_map import TravelError
+    from workers.narrative_worker import NarrativeWorker
+
+    view, _went = _view(qtbot)
+    made = []
+
+    class Worker(NarrativeWorker):
+        def start(self):
+            made.append(self)
+
+    monkeypatch.setattr("workers.narrative_worker.NarrativeWorker", Worker)
+    told = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: told.append(a[-1]))
+    view._write_travel("mill", "The Mill")
+    view._chat._input_box.insertPlainText(" Slowly.")
+    view._chat._on_send_clicked()
+    assert made[-1]._travel_to == "mill"
+
+    class Refusing:
+        def take_turn(self, _text, travel_to="", **_k):
+            raise TravelError("no_way", travel_to)
+
+    made[-1]._make_session = Refusing
+    made[-1].run()
+    assert told == [tr("travel_no_way")] and "Slowly" in view._chat._input_box.toPlainText()
+    view._chat._on_send_clicked()
+    assert len(made) == 2 and made[-1]._travel_to == ""
+    view._write_travel("mill", "The Mill")
+    view._on_send_message("I sleep.")
+    assert made[-1]._travel_to == ""
