@@ -1,7 +1,7 @@
 """tests/test_canonical_mod_example.py
 
-Tests the canonical main.py mod example published in the documentation (README.md,
-docs/guides/mods.md, SYNTHESE_ARCHITECTURE.md).
+Tests the canonical main.py mod example published in the documentation
+(docs/guides/mods.md, SYNTHESE_ARCHITECTURE.md).
 
 Verifies:
 1. The exact canonical example executes without any exception.
@@ -119,7 +119,6 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
 _DOCS = [
-    "README.md",
     "maintenance/Mods/SYNTHESE_ARCHITECTURE.md",
     "maintenance/Mods/SYNTHESIS_ARCHITECTURE.en.md",
 ]

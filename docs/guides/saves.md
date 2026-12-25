@@ -137,17 +137,17 @@ minutes_remaining = 120
 Old flat `[[inventory]]` rows (`entity_id` / `item_id` / `quantity` only) still
 import as items carried on that entity.
 
-On the **web** Hub, Edit opens a structured editor (entities, nested inventory,
-session lore, temporary modifiers) with the TOML above as the Advanced tab. Qt
-still uses the TOML dialog. Both apply through the same `apply_correction` path.
+In the browser, **Correct this game** opens an editor (characters, objects, what is true
+here, temporary effects) with the TOML above as its last tab. The desktop application
+edits the TOML. Both apply through the same `apply_correction` path.
 
 **Stats the editor shows are the live play values** (Event_Log replayed on top
 of authored `Entity_Stats`), not the universe template. Stat keys are matched
-case-insensitively: a definition id `arousal` and an authored key `Arousal` are
+case-insensitively: a definition id `health` and an authored key `Health` are
 the same field.
 
-**Temporary stats** are marked on the definition (Creator checkbox, Infer, or
-play-start classification). The engine ticks them from that profile: heal
+**Temporary stats** are marked on their definition (see
+[the format](universe-format.md)). The engine moves them with the time: heal
 toward resting over days, hold a buildup at max for a few minutes, crash on a
 listed event. Extra short overlays still live in `[[modifiers]]` / the
 Temporary tab and count down in in-game minutes. The narrator emits

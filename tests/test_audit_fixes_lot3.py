@@ -363,6 +363,7 @@ def test_docs_clean_and_accurate():
     etat = (REPO_ROOT / "maintenance" / "Mods" / "ETAT_REEL.md").read_text(encoding="utf-8")
     todo = (REPO_ROOT / "maintenance" / "Mods" / "TODO.md").read_text(encoding="utf-8")
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    guide = (REPO_ROOT / "docs" / "guides" / "mods.md").read_text(encoding="utf-8")
     arch = (REPO_ROOT / "ARCHITECTURE.md").read_text(encoding="utf-8")
 
     assert "/home/frosoore/Projets" not in etat
@@ -371,9 +372,9 @@ def test_docs_clean_and_accurate():
     assert "hero_name=" not in readme
     assert "axiom --safe-mode play" in readme
     assert "universes/Myria/" in readme
-    assert "axiom.minimal_chat" in readme
-    assert "axiom.help_system" in readme
-    assert "axiom.sillytavern" in readme
+    assert "axiom.minimal_chat" in guide
+    assert "axiom.help_system" in guide
+    assert "axiom.sillytavern" in guide
     assert "mods/axiom.ui.qt/ui/" in arch
     assert "storage_registry.py" in arch
     assert "kernel/" in arch

@@ -17,10 +17,11 @@ Cette étape transforme la documentation intégrée et le système d'infobulles 
 3. **Dialogues d'aide** :
    - `ExplainPageDialog` : explication complète de la page courante et de ses éléments.
    - `DocDirectoryDialog` : annuaire de documentation global avec barre de recherche et arborescence.
-   - `QuickTourDialog` : visite guidée en 5 étapes.
+   - Tutoriels (`tutorials.py`, `ui/guide.py`) : sept parcours séparés ; une carte suit la vraie application et encadre l'élément cité.
+     Textes : clés `tuto_*` des `locales/`. Le libellé d'un bouton s'y écrit `[[clé]]`.
 4. **Menus et raccourcis clavier (`MainWindow`)** :
-   - Menu Aide : « Expliquer cette page » (raccourci F1), « Annuaire de la documentation », « Visite guidée ».
-   - Lancement automatique de la visite guidée au premier démarrage (`_check_first_launch`).
+   - Menu Aide : « Expliquer cette page » (raccourci F1), « Annuaire de la documentation », « Tutoriels ».
+   - Proposition des tutoriels au premier démarrage (`_check_first_launch`).
 5. **Interface Web SPA** :
    - Attributs `data-doc` dans `web/index.html`.
    - Fonction `applyDocTooltips()` dans `web/app.js` appliquant les titres au survol.
@@ -46,8 +47,8 @@ Cette étape transforme la documentation intégrée et le système d'infobulles 
    - Le mod contient **tout le code** de la fonctionnalité :
      - `mod.toml` avec `provides = ["help_system", "tooltips", "inapp_documentation"]`.
      - `main.py` déclarant et enregistrant le service `help_system` dans le registre de noyau via `ctx.register_service`.
-     - `ui/help_system.py` : implémentation canonique complète (registres `PAGES`, `STUDIO_TAB_PAGES`, `SETTINGS_TAB_PAGES`, `TOUR_STEPS`, `DETAILS`, moteur `tooltip_html`, filtre `_TooltipGate`, rechargement de langue, outil `audit_undocumented`).
-     - `ui/help_dialogs.py` : implémentation canonique des 3 dialogues (`ExplainPageDialog`, `DocDirectoryDialog`, `QuickTourDialog`) et de la fabrique de bouton `make_help_button`.
+     - `ui/help_system.py` : implémentation canonique complète (registres `PAGES`, `STUDIO_TAB_PAGES`, `SETTINGS_TAB_PAGES`, moteur `tooltip_html`, filtre `_TooltipGate`, rechargement de langue, outil `audit_undocumented`).
+     - `ui/help_dialogs.py` : implémentation canonique des 2 dialogues (`ExplainPageDialog`, `DocDirectoryDialog`) et de la fabrique de bouton `make_help_button`.
      - `locales/` : 10 fichiers de traduction JSON officiels (`en.json`, `fr.json`, `de.json`, `es.json`, `it.json`, `ja.json`, `ko.json`, `pt.json`, `ru.json`, `zh.json`).
 2. **Détachement total du noyau (`ui/help_system.py` et `ui/help_dialogs.py`)** :
    - Le noyau ne contient plus aucune implémentation en dur ni dictionnaire de pages.

@@ -87,7 +87,7 @@ sans code), `Mods/` (🔄 pas fusionné ; reste TICKET-154, 156, 157 et 159, sto
 | `qa-hindsight-2026-06-19` | ✅ | QA Hindsight : TICKET-077→081 (consolidation bornée, cache BM25, lectures réduites, alignement fait↔id, Trend déterministe + vue GUI mémoire) |
 | `hindsight-followups-073-076` | ✅ | TICKET-073 (focus persos), 074 (rewind modifiers), 075 (rewind events programmés), 076 (résidu legacy) |
 | `ticket-072-lore-semantic` | ✅ | TICKET-072 — Lore Book en recherche sémantique + link expansion |
-| `hindsight-mental-models` | ✅ | TICKET-082 (§7.8) — modèles mentaux (`axiom/mental_models.py` + `reflect.py`), toggle GUI, onglet browser |
+| `hindsight-mental-models` | ✅ | TICKET-082 (§7.8) — modèles mentaux (`mods/axiom.living_memory/mental_models.py` + `reflect.py`), toggle GUI, onglet browser |
 
 ### i18n-doc/
 | Sous-dossier | Statut | Description |
@@ -96,7 +96,7 @@ sans code), `Mods/` (🔄 pas fusionné ; reste TICKET-154, 156, 157 et 159, sto
 | `TICKET-054-i18n-engine-gui-split` | ✅ (validé GUI) | Le moteur ne traduit plus : tout l'i18n migré dans `core/localization.py` + `core/locales/` |
 | `TICKET-055-cli-english` | ✅ | CLI `axiom` (publié dans le wheel) passé FR→EN |
 | `TICKET-056-engine-english` | ✅ | Messages user-facing du moteur (exceptions, events `axiom dev`, statuts) FR→EN |
-| `TICKET-057-doc-integree` | 🔄 contenu à enrichir | Doc intégrée à l'app GUI (tooltips, « explique cette page » F1, quick tour, annuaire) — structure validée, contenu trop succinct |
+| `TICKET-057-doc-integree` | ✅ réécrite le 2026-12-25 (pages courtes, 7 tutoriels) | Doc intégrée à l'app GUI (tooltips, « explique cette page » F1, quick tour, annuaire) — structure validée, contenu trop succinct |
 | `TICKET-057-enrichissement` | 🔄 passe 1 faite | Enrichissement de la doc intégrée (découpage Studio par onglet + couche de détails riches) |
 | `TICKET-058-doc-sphinx` | ✅ (activer Pages) | Site de doc public de la lib (Sphinx, EN+FR, GitHub Pages) |
 | `TICKET-060-help-english` | ✅ | `axiom.help` (guide REPL publié dans le wheel) FR→EN |

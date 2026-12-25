@@ -1,11 +1,13 @@
-# Sphinx configuration for the axiomai-engine documentation site.
+# Sphinx configuration for the documentation site of Axiom AI (application and library).
 #
 # Build (from the repo root):
 #   English : .venv/bin/sphinx-build -b html docs docs/_build/html/en
 #   French  : .venv/bin/sphinx-build -b html -D language=fr docs docs/_build/html/fr
 #
-# Translations live in docs/locales/<lang>/LC_MESSAGES/*.po (gettext workflow,
-# managed with sphinx-intl). Anything not yet translated falls back to English.
+# Two ways to translate a page into French:
+# - page.fr.md beside page.md: the whole page, written in French (the manual, the index, the guide of the mods);
+# - docs/locales/fr/LC_MESSAGES/*.po (gettext, managed with sphinx-intl) for the others.
+# Anything not yet translated falls back to English.
 
 import os
 import sys
@@ -17,7 +19,7 @@ from axiom import __version__  # noqa: E402
 
 # -- Project information -----------------------------------------------------
 
-project = "Axiom Engine"
+project = "Axiom AI"
 author = "Pinpanicaille and Frosoore"
 copyright = "2026, Pinpanicaille and Frosoore"  # noqa: A001
 version = __version__
@@ -34,11 +36,13 @@ extensions = [
 ]
 
 myst_enable_extensions = ["colon_fence", "deflist"]
+myst_heading_anchors = 3  # links like page.md#a-title, as on GitHub
 
 templates_path = ["_templates"]
 exclude_patterns = ["_build", "locales", "Thumbs.db", ".DS_Store",
-    # Read on GitHub, not pages of the site (guides/mods.md is the page of the site).
-    "licensing_mods.md", "guides/mods.en.md", "guides/mods.fr.md",
+    # Read on GitHub, not pages of the site.
+    "licensing_mods.md", "guides/mods.en.md",
+    "**/*.fr.md", "*.fr.md",  # take the place of the English page: see _french_page
 ]
 
 # Heavy runtime dependencies are mocked so the docs build anywhere (CI included)
@@ -70,7 +74,7 @@ gettext_compact = False  # one .po file per source document
 # -- HTML output -------------------------------------------------------------
 
 html_theme = "furo"
-html_title = f"Axiom Engine {__version__}"
+html_title = "Axiom AI"
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
 
@@ -93,3 +97,16 @@ html_sidebars = {
         "sidebar/scroll-end.html",
     ]
 }
+
+
+def _french_page(app, docname, content):
+    """In French, page.fr.md is read in place of page.md when it exists."""
+    from pathlib import Path
+
+    twin = Path(app.srcdir) / f"{docname}.fr.md"
+    if app.config.language == "fr" and twin.is_file():
+        content[0] = twin.read_text(encoding="utf-8")
+
+
+def setup(app):
+    app.connect("source-read", _french_page)

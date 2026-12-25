@@ -40,7 +40,11 @@ The universe is also searched by name in `~/AxiomAI/universes/`; without one, th
 command shows that library. During the game, `/help` lists the commands: `/retry`
 plays the last action again, `/rewind` goes back to an earlier turn, `/changes` and `/undo <number>` correct what
 the turn counted, `/map` shows the places you
-know and `/go <place>` takes you there.
+know and `/go <place>` takes you there. `/continue`, `/evening`, `/morning` and `/ending` move the
+story on by themselves.
+
+If a mod prevents Axiom from starting, `axiom --safe-mode play` (the flag comes before the command)
+loads none of the added mods.
 
 ## Authoring (Universe-as-Code)
 
@@ -91,6 +95,11 @@ $ axiom populate MyWorld.db -t entities -t lore --text "A noir city of clockwork
 
 Without `--text`, the generation is inferred from the existing lore. See
 [Populating a universe](populate.md).
+
+## Mods
+
+`axiom mods` lists, installs, turns on and off; `axiom mod` creates, checks and packs. See
+[the commands of the modding guide](mods.md).
 
 ## Saves
 

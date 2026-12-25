@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Axiom Engine 0.1.2\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-06-12 02:48+0200\n"
+"POT-Creation-Date: 2026-12-25 18:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -18,169 +18,403 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: ../../guides/universe-format.md:1
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:1
 msgid "The Universe-as-Code format"
 msgstr "Le format Universe-as-Code"
 
-#: ../../guides/universe-format.md:3
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:3
 msgid ""
-"An Axiom universe can be defined entirely as a **tree of plain-text files** "
-"(TOML and Markdown). The text is the source of truth; the SQLite `.db` the "
-"engine actually runs on is a **compiled cache**, regenerated whenever the "
-"source changes. This makes universes diff-able, reviewable and shareable on "
-"Git, like code."
+"An Axiom universe can be defined entirely as a **tree of plain-text "
+"files** (TOML and Markdown). The text is the source of truth; the SQLite "
+"`.db` the engine actually runs on is a **compiled cache**, regenerated "
+"whenever the source changes. This makes universes diff-able, reviewable "
+"and shareable on Git, like code."
 msgstr ""
-"Un univers Axiom peut être défini entièrement comme une **arborescence de "
-"fichiers texte** (TOML et Markdown). Le texte est la source de vérité ; le "
-"`.db` SQLite sur lequel tourne réellement le moteur est un **cache "
-"compilé**, régénéré dès que la source change. Les univers deviennent ainsi "
-"diffables, relisibles et partageables sur Git, comme du code."
+"Un univers Axiom peut être défini entièrement comme une **arborescence de"
+" fichiers texte** (TOML et Markdown). Le texte est la source de vérité ; "
+"le `.db` SQLite sur lequel tourne réellement le moteur est un **cache "
+"compilé**, régénéré dès que la source change. Les univers deviennent "
+"ainsi diffables, relisibles et partageables sur Git, comme du code."
 
-#: ../../guides/universe-format.md:15
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:15
 msgid ""
-"Only the **definition** of the universe lives in the source tree (entities, "
-"rules, lore, map…). Player saves are runtime data, stored separately — see "
-"[Saves, rewind and sharing](saves.md)."
+"Only the **definition** of the universe lives in the source tree "
+"(entities, rules, lore, map…). Player saves are runtime data, stored "
+"separately — see [Saves, rewind and sharing](saves.md)."
 msgstr ""
 "Seule la **définition** de l'univers vit dans l'arborescence source "
 "(entités, règles, lore, carte…). Les sauvegardes des joueurs sont des "
 "données runtime, stockées à part — voir [Sauvegardes, rewind et "
 "partage](saves.md)."
 
-#: ../../guides/universe-format.md:19
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:19
 msgid "Layout"
 msgstr "Organisation"
 
-#: ../../guides/universe-format.md:46
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:50
 msgid ""
-"Every folder except `universe.toml` is optional. Files named `_index.toml` "
-"are ignored, and so is anything under `.axiom-cache/` and `.git/`."
+"Every folder except `universe.toml` is optional. Files named "
+"`_index.toml` are ignored, and so is anything under `.axiom-cache/` and "
+"`.git/`."
 msgstr ""
-"Tous les dossiers sont optionnels, sauf `universe.toml`. Les fichiers nommés"
-" `_index.toml` sont ignorés, ainsi que tout ce qui se trouve sous `.axiom-"
-"cache/` et `.git/`."
+"Tous les dossiers sont optionnels, sauf `universe.toml`. Les fichiers "
+"nommés `_index.toml` sont ignorés, ainsi que tout ce qui se trouve sous "
+"`.axiom-cache/` et `.git/`."
 
-#: ../../guides/universe-format.md:49
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:53
 msgid "`universe.toml`"
 msgstr "`universe.toml`"
 
-#: ../../guides/universe-format.md:79
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:87
 msgid ""
-"`global_lore` / `first_message` may be given inline or via a `*_file` path; "
-"referenced files are excluded from the lore book."
+"`global_lore` / `first_message` may be given inline or via a `*_file` "
+"path; referenced files are excluded from the lore book."
 msgstr ""
-"`global_lore` / `first_message` peuvent être donnés inline ou via un chemin "
-"`*_file` ; les fichiers référencés sont exclus du livre de lore."
+"`global_lore` / `first_message` peuvent être donnés inline ou via un "
+"chemin `*_file` ; les fichiers référencés sont exclus du livre de lore."
 
-#: ../../guides/universe-format.md:82
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:90
+msgid ""
+"A player who starts a game without a mod of `[mods]` is told so, and can "
+"play anyway."
+msgstr ""
+"Un joueur qui commence une partie sans un mod de `[mods]` en est prévenu,"
+" et peut jouer quand même."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:92
 msgid "Entities — `entities/*.toml`"
 msgstr "Entités — `entities/*.toml`"
 
-#: ../../guides/universe-format.md:84
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:94
 msgid "One file per entity:"
 msgstr "Un fichier par entité :"
 
-#: ../../guides/universe-format.md:99
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:109
+msgid ""
+"`entity_type` is a catalog id, not the character's name. The four "
+"builtins (`player`, `npc`, `faction`, `world`) are also **roles** the "
+"engine uses (who is the player, whom the Chronicler tracks). Extra types "
+"declare a role so a `robot` still counts as an `npc`."
+msgstr ""
+"`entity_type` est un identifiant du catalogue, pas le nom du personnage. "
+"Les quatre types fournis (`player`, `npc`, `faction`, `world`) sont aussi"
+" des **rôles** dont le moteur se sert (qui est le joueur, qui le "
+"Chronicler suit). Un type ajouté déclare un rôle : un `robot` compte donc"
+" toujours comme un `npc`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:114
+msgid ""
+"Someone whose place is part of the mystery gets `__hidden = \"1\"` in "
+"their `[stats]`: neither the narrator nor the screens say where they are."
+msgstr ""
+"Quelqu'un dont le lieu fait partie du mystère reçoit `__hidden = \"1\"` "
+"dans ses `[stats]` : ni le narrateur ni les écrans ne disent où il est."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:117
+msgid ""
+"The player is an entity like the others (`entity_type = \"player\"`): "
+"give it its starting stats and `Location`. Leave `name` out and it takes "
+"the name chosen when the game starts. A universe without a player gets "
+"one with no stats."
+msgstr ""
+"Le joueur est une entité comme les autres (`entity_type = \"player\"`) : "
+"donnez-lui ses stats de départ et `Location`. Sans `name`, il prend le "
+"nom choisi au début de la partie. Un univers sans joueur en reçoit un, "
+"sans stats."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:121
+msgid "Entity types — `types/types.toml`"
+msgstr "Types d'entités — `types/types.toml`"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:123
+msgid "Optional. Builtins are always present. Add kinds the world needs:"
+msgstr ""
+"Facultatif. Les types fournis sont toujours là. Ajoutez ceux dont le "
+"monde a besoin :"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:133
 msgid "Stat definitions — `stats/definitions.toml`"
 msgstr "Définitions de stats — `stats/definitions.toml`"
 
-#: ../../guides/universe-format.md:110
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:155
+msgid ""
+"`applies_to` lists type ids that may hold the stat. Empty (or omitted) "
+"means every type. Breath on a diver and Battery on a `robot` are the "
+"intended split."
+msgstr ""
+"`applies_to` liste les types qui peuvent avoir la stat. Vide (ou absent) "
+"veut dire tous les types. Le Souffle pour un plongeur et la Batterie pour"
+" un `robot` sont l'usage prévu."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:158
+msgid ""
+"A **temporary** stat moves by itself with the time of the story. In the "
+"workshop it is set under \"Over time\"; the AI can classify the stats of "
+"a world for you, and a world that says nothing about them is classified "
+"when a game starts. There are three kinds:"
+msgstr ""
+"Une stat **temporaire** bouge toute seule avec le temps de l'histoire. "
+"Dans l'atelier, cela se règle sous « Avec le temps » ; l'IA peut classer "
+"les stats d'un monde pour vous, et un monde qui n'en dit rien est classé "
+"au début d'une partie. Il y en a trois sortes :"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:162
+msgid "**heal** — drifts toward `resting` with in-game time (wounds, vitality)."
+msgstr ""
+"**heal** — glisse vers `resting` avec le temps du jeu (blessures, "
+"vitalité)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:163
+msgid ""
+"**buildup** — the narrator only reports scene-driven change; the engine "
+"clamps, tracks time at peak, and snaps to resting on a listed "
+"`stat_events` tag. Rate is allowed to vary by character."
+msgstr ""
+"**buildup** — le narrateur ne signale que ce que la scène fait changer ; "
+"le moteur borne, mesure le temps passé au maximum, et revient au repos "
+"sur une étiquette `stat_events` déclarée. La vitesse peut varier d'un "
+"personnage à l'autre."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:166
+msgid ""
+"**duration** — short overlay that also eases toward resting "
+"(intoxication)."
+msgstr ""
+"**duration** — un effet court qui revient lui aussi vers la valeur de "
+"repos (ivresse)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:168
+msgid ""
+"Lasting stats (cash, reputation, location) stay put until the story "
+"changes them. The narrator is told not to fake the decay."
+msgstr ""
+"Les stats durables (argent, réputation, lieu) ne bougent que si "
+"l'histoire les change. Le narrateur a pour consigne de ne pas simuler "
+"lui-même la baisse."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:171
 msgid "Rules — `rules/*.toml`"
 msgstr "Règles — `rules/*.toml`"
 
-#: ../../guides/universe-format.md:112
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:173
 msgid ""
 "One file per rule. Conditions and actions are stored as JSON-compatible "
 "structures and evaluated by the engine each turn:"
 msgstr ""
-"Un fichier par règle. Les conditions et actions sont stockées en structures "
-"compatibles JSON et évaluées par le moteur à chaque tour :"
+"Un fichier par règle. Les conditions et actions sont stockées en "
+"structures compatibles JSON et évaluées par le moteur à chaque tour :"
 
-#: ../../guides/universe-format.md:130
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:192
+msgid "A condition on a stat the character does not have is never met."
+msgstr "Une condition sur une stat que le personnage n'a pas n'est jamais remplie."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:194
 msgid "Locations — `locations/map.toml`"
 msgstr "Lieux — `locations/map.toml`"
 
-#: ../../guides/universe-format.md:148
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:234
+msgid ""
+"The player's map shows the places they visited, the next ones, and those "
+"the story named. A journey from the map takes the time it shows; one told"
+" faster than `fastest_kmh` too."
+msgstr ""
+"La carte du joueur montre les lieux qu'il a visités, ceux d'à côté, et "
+"ceux que l'histoire a nommés. Un trajet depuis la carte prend le temps "
+"affiché ; un trajet raconté plus vite que `fastest_kmh` aussi."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:237
 msgid "Lore book — `lore/**/*.md`"
 msgstr "Livre de lore — `lore/**/*.md`"
 
-#: ../../guides/universe-format.md:150
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:239
 msgid ""
-"Every Markdown file under `lore/` (recursively) becomes a lore-book entry, "
-"except files referenced from `universe.toml`. An optional **TOML "
+"Every Markdown file under `lore/` (recursively) becomes a lore-book "
+"entry, except files referenced from `universe.toml`. An optional **TOML "
 "frontmatter** between `+++` delimiters carries the metadata:"
 msgstr ""
-"Chaque fichier Markdown sous `lore/` (récursivement) devient une entrée du "
-"livre de lore, sauf les fichiers référencés depuis `universe.toml`. Un "
-"**frontmatter TOML** optionnel entre délimiteurs `+++` porte les métadonnées"
-" :"
+"Chaque fichier Markdown sous `lore/` (récursivement) devient une entrée "
+"du livre de lore, sauf les fichiers référencés depuis `universe.toml`. Un"
+" **frontmatter TOML** optionnel entre délimiteurs `+++` porte les "
+"métadonnées :"
 
-#: ../../guides/universe-format.md:164
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:253
 msgid ""
-"Without frontmatter, the `entry_id` is derived from the relative path and "
-"the name from the file name. The body is preserved byte-for-byte (compile → "
-"decompile round-trips are lossless)."
+"Without frontmatter, the `entry_id` is derived from the relative path and"
+" the name from the file name. The body is preserved byte-for-byte "
+"(compile → decompile round-trips are lossless)."
 msgstr ""
-"Sans frontmatter, l'`entry_id` est dérivé du chemin relatif et le nom du nom"
-" de fichier. Le corps est préservé octet pour octet (les allers-retours "
-"compile → decompile sont sans perte)."
+"Sans frontmatter, l'`entry_id` est dérivé du chemin relatif et le nom du "
+"nom de fichier. Le corps est préservé octet pour octet (les allers-"
+"retours compile → decompile sont sans perte)."
 
-#: ../../guides/universe-format.md:168
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:257
+msgid ""
+"Keyword lists matter: the arbitrator matches a turn against `keywords` + "
+"name (and a short content excerpt) when semantic retrieval is off. Empty "
+"keywords weaken that fallback. Lore that belongs only to one playthrough "
+"lives in the save (`Session_Lore`), not under `lore/` — see "
+"[Saves](saves.md)."
+msgstr ""
+"Les mots-clés comptent : quand la recherche par le sens est éteinte, "
+"l'arbitre compare le tour aux `keywords`, au nom et à un court extrait du"
+" texte. Une entrée sans mots-clés est donc plus difficile à retrouver. Le"
+" lore d'une seule partie vit dans cette partie (`Session_Lore`), pas dans"
+" `lore/` : voir [les parties](saves.md)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:262
+msgid ""
+"An entry whose `category` is `\"Secret\"` is only given to the narrator "
+"once one of its keywords (never its content) appears in the last few "
+"messages. Use it for what must not be told too early: a narrator that "
+"knows the end of the story tends to tell it. Give the keywords in every "
+"language your players may write in."
+msgstr ""
+"Une entrée dont la `category` est `\"Secret\"` n'est donnée au narrateur "
+"que lorsqu'un de ses mots-clés (jamais son contenu) apparaît dans les "
+"derniers messages. Servez-vous-en pour ce qui ne doit pas être dit trop "
+"tôt : un narrateur qui connaît la fin de l'histoire a tendance à la "
+"raconter. Donnez les mots-clés dans toutes les langues où vos joueurs "
+"peuvent écrire."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:267
 msgid "Scheduled events — `events/*.toml`"
 msgstr "Événements programmés — `events/*.toml`"
 
-#: ../../guides/universe-format.md:170
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:269
 msgid "Events fire when the in-game clock reaches `trigger_minute`:"
 msgstr ""
 "Les événements se déclenchent quand l'horloge in-game atteint "
 "`trigger_minute` :"
 
-#: ../../guides/universe-format.md:179
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:278
 msgid "Items — `items/*.toml`"
 msgstr "Objets — `items/*.toml`"
 
-#: ../../guides/universe-format.md:190
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:280
+msgid ""
+"Optional **definitions** only (name, category, whether it is a "
+"container). The narrator is told about the ones that have a description "
+"(30 at most) and may bring them in. There is no world-template inventory:"
+" what a character carries or stashes appears during play (or in the save "
+"editor). Worlds like Myria may still ship a few named relics here."
+msgstr ""
+"Des **définitions** facultatives seulement (nom, catégorie, contenant ou "
+"non). Le narrateur connaît celles qui ont une description (30 au plus) et"
+" peut les faire apparaître. Il n'y a pas d'inventaire dans le modèle du "
+"monde : ce qu'un personnage porte ou range apparaît pendant la partie (ou"
+" dans l'éditeur de sauvegarde). Des mondes comme Myria peuvent tout de "
+"même fournir ici quelques reliques nommées."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:297
+msgid ""
+"`rarity = \"unique\"`: the game never holds two of it. Found again, it "
+"moves from where it was."
+msgstr ""
+"`rarity = \"unique\"` : le jeu n'en tient jamais deux. Retrouvé, l'objet "
+"quitte l'endroit où il était."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:298
+msgid ""
+"`category = \"secret\"`: the narrator is not told about it from the "
+"start, so it is not handed over on the first turn. Put what leads to it "
+"in a lore entry."
+msgstr ""
+"`category = \"secret\"` : on n'en parle pas au narrateur au départ, pour "
+"qu'il ne soit pas donné dès le premier tour. Mettez ce qui y mène dans "
+"une entrée de lore."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:301
 msgid "Story setup — `setup/questions.toml`"
 msgstr "Mise en place de l'histoire — `setup/questions.toml`"
 
-#: ../../guides/universe-format.md:192
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:303
 msgid "Questions asked when a new game starts:"
 msgstr "Questions posées au démarrage d'une nouvelle partie :"
 
-#: ../../guides/universe-format.md:204
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:315
+msgid "Translations — `translations/<language>.toml`"
+msgstr "Traductions — `translations/<langue>.toml`"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:317
+msgid ""
+"The narrator answers in the player's language by itself. What you wrote "
+"yourself, and which is shown before the first turn, can be translated "
+"here (`fr`, `es`, `de`, `it`, `pt`, `ru`, `ja`, `ko`, `zh`):"
+msgstr ""
+"Le narrateur répond de lui-même dans la langue du joueur. Ce que vous "
+"avez écrit, et qui s'affiche avant le premier tour, peut être traduit ici"
+" (`fr`, `es`, `de`, `it`, `pt`, `ru`, `ja`, `ko`, `zh`) :"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:335
+msgid ""
+"`[names]` only changes what is displayed: files, saves and rules keep the"
+" original names."
+msgstr ""
+"`[names]` ne change que l'affichage : les fichiers, les parties et les "
+"règles gardent les noms d'origine."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:337
+msgid ""
+"A game takes the language of the application when it is created. If you "
+"change an original text in the Creator Studio, its translations are no "
+"longer shown until they are updated here and the `[made_for]` table of "
+"the file is removed."
+msgstr ""
+"Une partie prend la langue de l'application à sa création. Si vous "
+"changez un texte d'origine dans le Studio de création, ses traductions ne"
+" s'affichent plus tant qu'elles ne sont pas mises à jour ici et que la "
+"table `[made_for]` du fichier n'est pas retirée."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:341
+msgid "Check it"
+msgstr "Le vérifier"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:343
+msgid ""
+"**Check my world**, in the Creator Studio, lists what the game would "
+"silently ignore or show blank: an empty text, a rule on a stat that does "
+"not exist, a character in an unknown place, a question without answers. "
+"None of it prevents the world from being played."
+msgstr ""
+"**Vérifier mon monde**, dans le Studio de création, liste ce que le jeu "
+"ignorerait en silence ou montrerait vide : un texte absent, une règle sur"
+" une stat qui n'existe pas, un personnage dans un lieu inconnu, une "
+"question sans réponses. Rien de tout cela n'empêche d'y jouer."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:347
 msgid "Compilation and the cache"
 msgstr "Compilation et cache"
 
-#: ../../guides/universe-format.md:206
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:349
 msgid ""
 "`axiom compile my-world/` hashes the whole source tree and writes the "
-"compiled database to `my-world/.axiom-cache/universe.db`, plus the hash, so "
-"unchanged sources are not recompiled (`--force` overrides this; `-o` chooses"
-" another output path). During authoring, `axiom dev my-world/` watches the "
-"tree and recompiles on every change."
+"compiled database to `my-world/.axiom-cache/universe.db`, plus the hash, "
+"so unchanged sources are not recompiled (`--force` overrides this; `-o` "
+"chooses another output path). During authoring, `axiom dev my-world/` "
+"watches the tree and recompiles on every change."
 msgstr ""
-"`axiom compile my-world/` hashe toute l'arborescence source et écrit la base"
-" compilée dans `my-world/.axiom-cache/universe.db`, plus le hash, pour ne "
-"pas recompiler une source inchangée (`--force` outrepasse ; `-o` choisit un "
-"autre chemin de sortie). Pendant l'écriture, `axiom dev my-world/` surveille"
-" l'arborescence et recompile à chaque changement."
+"`axiom compile my-world/` hashe toute l'arborescence source et écrit la "
+"base compilée dans `my-world/.axiom-cache/universe.db`, plus le hash, "
+"pour ne pas recompiler une source inchangée (`--force` outrepasse ; `-o` "
+"choisit un autre chemin de sortie). Pendant l'écriture, `axiom dev my-"
+"world/` surveille l'arborescence et recompile à chaque changement."
 
-#: ../../guides/universe-format.md:212
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:355
 msgid "To **share** a universe, pack it into a single `.axiom` archive:"
-msgstr "Pour **partager** un univers, empaquetez-le en une archive `.axiom` unique :"
+msgstr ""
+"Pour **partager** un univers, empaquetez-le en une archive `.axiom` "
+"unique :"
 
-#: ../../guides/universe-format.md:219
+#: ../../../../../../home/user/AxiomAI/docs/guides/universe-format.md:362
 #, python-brace-format
 msgid ""
-"From Python, the same operations are available in {py:mod}`axiom.compile`, "
-"{py:mod}`axiom.decompile`, {py:mod}`axiom.package` and {py:mod}`axiom.dev`."
+"From Python, the same operations are available in "
+"{py:mod}`axiom.compile`, {py:mod}`axiom.decompile`, "
+"{py:mod}`axiom.package` and {py:mod}`axiom.dev`."
 msgstr ""
 "Depuis Python, les mêmes opérations sont disponibles dans "
-"{py:mod}`axiom.compile`, {py:mod}`axiom.decompile`, {py:mod}`axiom.package` "
-"et {py:mod}`axiom.dev`."
+"{py:mod}`axiom.compile`, {py:mod}`axiom.decompile`, "
+"{py:mod}`axiom.package` et {py:mod}`axiom.dev`."
 
-#: ../../guides/universe-format.md
-msgid "Optional **definitions** only (name, category, whether it is a container). The narrator is told about the ones that have a description (30 at most) and may bring them in. There is no world-template inventory: what a character carries or stashes appears during play (or in the save editor). Worlds like Myria may still ship a few named relics here."
-msgstr "Des **définitions** facultatives seulement (nom, catégorie, contenant ou non). Le narrateur connaît celles qui ont une description (30 au plus) et peut les faire apparaître. Il n'y a pas d'inventaire dans le modèle du monde : ce qu'un personnage porte ou range apparaît pendant la partie (ou dans l'éditeur de sauvegarde). Des mondes comme Myria peuvent tout de même fournir ici quelques reliques nommées."

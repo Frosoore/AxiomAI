@@ -7,9 +7,10 @@ the engine makes the journey as long as the place is still named (``travel_to``)
 
 from __future__ import annotations
 
+from html import escape
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
 
 from core.localization import fmt_num, tr
@@ -34,6 +35,28 @@ def distance(place: dict[str, Any]) -> str:
     """"12 km · 3 h"; "" when no path leads there from here."""
     km, minutes = place.get("distance_km"), place.get("minutes")
     return " · ".join(filter(None, (f"{fmt_num(km)} km" if km else "", duration(minutes) if minutes else "")))
+
+
+class _WayButton(QPushButton):
+    """A place and how far it is. A long name is cut, not the column: the time stays in sight."""
+
+    def __init__(self, name: str, far: str) -> None:
+        super().__init__()
+        self._name, self._far = name, f"   {far}" if far else ""
+        self.setAccessibleName(name + self._far)
+        self._fit()
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(80, super().minimumSizeHint().height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        room = self.width() - 28 - self.fontMetrics().horizontalAdvance(self._far)
+        name = self.fontMetrics().elidedText(self._name, Qt.TextElideMode.ElideRight, max(room, 40))
+        self.setText((name + self._far).replace("&", "&&"))
 
 
 class PlacePanel(QFrame):
@@ -81,7 +104,8 @@ class PlacePanel(QFrame):
         ways = sorted((p for p in data["places"] if p["distance_km"] is not None), key=lambda p: p["distance_km"])
         for place in ways[:_SHOWN_WAYS]:
             far = distance(place)
-            button = doc(QPushButton(place["name"].replace("&", "&&") + (f"   {far}" if far else "")), "tabletop.travel")
+            button = doc(_WayButton(place["name"], far), "tabletop.travel")
+            button.setToolTip(f"<b>{escape(place['name'])}</b><br>{button.toolTip()}")
             look(button, "way")
             button.clicked.connect(lambda _=False, p=place: self.travel_requested.emit(p["id"], p["name"]))
             self._ways.addWidget(button)

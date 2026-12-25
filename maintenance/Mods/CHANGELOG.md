@@ -158,3 +158,5 @@
 - `axiom.relations` : actions hors champ (`behind.py`), option `axiom.relations:behind`.
 - `axiom.turn` : `turns_not_summed_up` (service `living_memory.story_told_until`), `check` d'une section peut être le texte à montrer à la
   seconde lecture ; `axiom.living_memory` : `passages_about`.
+- Le chargeur lit `data/` au chargement du mod : une faute le met « échec » avec la raison. `loader.unreadable_mods()`.
+- Guide des utilisateurs : `docs/manual/create-mods.md` et `.fr.md`.

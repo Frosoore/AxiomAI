@@ -6926,16 +6926,16 @@ function renderModsManager() {
   const conflictsBanner = document.getElementById('mods-conflicts-banner');
   if (conflictsBanner) {
     const conflicts = overview.exclusive_conflicts || [];
+    const lines = (overview.unreadable || []).map(u => `⚠️ ${escapeHtml(tr('mods_unreadable', u))}`);
     if (conflicts.length > 0) {
       const parts = conflicts.map(c => {
         const others = (c.contenders || []).slice(1).join(', ');
         return `<code>${escapeHtml(c.slot)}</code> → ${escapeHtml(tr('mods_conflicts_winner', { winner: c.winner, others }))}`;
       });
-      conflictsBanner.innerHTML = `⚠️ <strong>${escapeHtml(tr('mods_conflicts_title'))}:</strong> ${parts.join(' &nbsp;|&nbsp; ')}`;
-      conflictsBanner.classList.remove('hidden');
-    } else {
-      conflictsBanner.classList.add('hidden');
+      lines.push(`⚠️ <strong>${escapeHtml(tr('mods_conflicts_title'))}:</strong> ${parts.join(' &nbsp;|&nbsp; ')}`);
     }
+    conflictsBanner.innerHTML = lines.join('<br>');
+    conflictsBanner.classList.toggle('hidden', !lines.length);
   }
 
   const enabledCount = mods.filter(_isModEffectivelyOn).length;

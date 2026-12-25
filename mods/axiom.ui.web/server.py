@@ -302,6 +302,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
             "conflicts": mod_conflicts,
         })
 
+    from axiom.kernel.loader import unreadable_mods
     from axiom.paths import get_settings_file
     return {
         "safe_mode": is_safe_mode(),
@@ -309,6 +310,7 @@ def _build_mods_overview(cfg: AppConfig | None = None) -> dict:
         "first_choice": not get_settings_file().exists() and not is_safe_mode(),
         "user_order": list(user_order),
         "exclusive_conflicts": excl_conflicts,
+        "unreadable": [{"folder": folder, "reason": reason} for folder, reason in unreadable_mods()],
         "mods": mods_out,
     }
 

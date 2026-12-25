@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Axiom Engine 0.1.2\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 10:39+0000\n"
+"POT-Creation-Date: 2026-12-25 18:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -36,111 +36,208 @@ msgid "**Python 3.11 or newer.**"
 msgstr "**Python 3.11 ou plus récent.**"
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:8
-msgid "An LLM you can call: either a **Google Gemini API key** (free tier works) or any **OpenAI-compatible endpoint** — a local [Ollama](https://ollama.com) server, LM Studio, llama.cpp, vLLM…"
-msgstr "Un LLM que vous pouvez appeler : soit une **clé API Google Gemini** (le palier gratuit suffit), soit n'importe quel **endpoint compatible OpenAI** — un serveur [Ollama](https://ollama.com) local, LM Studio, llama.cpp, vLLM…"
+msgid ""
+"An LLM you can call: either a **Google Gemini API key** (free tier works)"
+" or any **OpenAI-compatible endpoint** — a local "
+"[Ollama](https://ollama.com) server, LM Studio, llama.cpp, vLLM…"
+msgstr ""
+"Un LLM que vous pouvez appeler : soit une **clé API Google Gemini** (le "
+"palier gratuit suffit), soit n'importe quel **endpoint compatible "
+"OpenAI** — un serveur [Ollama](https://ollama.com) local, LM Studio, "
+"llama.cpp, vLLM…"
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:12
 msgid "Install"
 msgstr "Installation"
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:18
-msgid "This installs the `axiom` Python package and the `axiom` command-line tool. Check it works:"
-msgstr "Cela installe le paquet Python `axiom` et l'outil en ligne de commande `axiom`. Vérifiez que tout fonctionne :"
+msgid ""
+"This installs the `axiom` Python package and the `axiom` command-line "
+"tool. Check it works:"
+msgstr ""
+"Cela installe le paquet Python `axiom` et l'outil en ligne de commande "
+"`axiom`. Vérifiez que tout fonctionne :"
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:26
 msgid "`axiom.help()` prints a short usage guide right in the REPL."
-msgstr "`axiom.help()` affiche un petit guide d'utilisation directement dans le REPL."
+msgstr ""
+"`axiom.help()` affiche un petit guide d'utilisation directement dans le "
+"REPL."
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:28
 msgid "Configure an LLM backend"
 msgstr "Configurer un backend LLM"
 
 #: ../../../../../../home/user/AxiomAI/docs/quickstart.md:30
-msgid "It writes `~/.config/AxiomAI/settings.json`, which you can also edit by hand:"
-msgstr "Elle écrit `~/.config/AxiomAI/settings.json`, que vous pouvez aussi modifier à la main :"
+msgid ""
+"The simplest way is to answer the questions of this command, which also "
+"checks that the AI replies:"
+msgstr ""
+"Le plus simple est de répondre aux questions de cette commande, qui "
+"vérifie aussi que l'IA répond :"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:41
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:37
+msgid ""
+"It writes `~/.config/AxiomAI/settings.json`, which you can also edit by "
+"hand:"
+msgstr ""
+"Elle écrit `~/.config/AxiomAI/settings.json`, que vous pouvez aussi "
+"modifier à la main :"
+
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:47
 msgid "or, for a local OpenAI-compatible server such as Ollama:"
 msgstr "ou, pour un serveur local compatible OpenAI comme Ollama :"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:51
-msgid "See the [LLM backends guide](guides/backends.md) for every option, including rate limiting and fallback models. From Python you can also bypass the file entirely and construct a backend yourself."
-msgstr "Voir le [guide des backends LLM](guides/backends.md) pour toutes les options, dont la limitation de débit et les modèles de repli. Depuis Python, vous pouvez aussi ignorer complètement ce fichier et construire un backend vous-même."
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:57
+msgid ""
+"See the [LLM backends guide](guides/backends.md) for every option, "
+"including rate limiting and fallback models. From Python you can also "
+"bypass the file entirely and construct a backend yourself."
+msgstr ""
+"Voir le [guide des backends LLM](guides/backends.md) pour toutes les "
+"options, dont la limitation de débit et les modèles de repli. Depuis "
+"Python, vous pouvez aussi ignorer complètement ce fichier et construire "
+"un backend vous-même."
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:55
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:61
 msgid "Get a universe"
 msgstr "Obtenir un univers"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:57
-msgid "A universe is a single file (`.db` or `.axiom`) or a source folder. Three ways to get one:"
-msgstr "Un univers est un fichier unique (`.db` ou `.axiom`) ou un dossier source. Trois façons d'en obtenir un :"
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:63
+msgid ""
+"A universe is a single file (`.db` or `.axiom`) or a source folder. Three"
+" ways to get one:"
+msgstr ""
+"Un univers est un fichier unique (`.db` ou `.axiom`) ou un dossier "
+"source. Trois façons d'en obtenir un :"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:60
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:66
 msgid "**Import a shared `.axiom` archive** someone published:"
 msgstr "**Importer une archive `.axiom` partagée** publiée par quelqu'un :"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:66
-msgid "**Write one as text** — a folder with a `universe.toml` and friends, then compile it (see [Universe-as-Code](guides/universe-format.md)):"
-msgstr "**En écrire un en texte** — un dossier avec un `universe.toml` et compagnie, puis le compiler (voir [Universe-as-Code](guides/universe-format.md)) :"
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:72
+msgid ""
+"**Write one as text** — a folder with a `universe.toml` and friends, then"
+" compile it (see [Universe-as-Code](guides/universe-format.md)):"
+msgstr ""
+"**En écrire un en texte** — un dossier avec un `universe.toml` et "
+"compagnie, puis le compiler (voir [Universe-as-Code](guides/universe-"
+"format.md)) :"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:73
-msgid "**Let an LLM fill one** — an existing universe, even almost empty (see [Populating a universe](guides/populate.md)):"
-msgstr "**Laisser un LLM en remplir un** — un univers existant, même presque vide (voir [Peupler un univers](guides/populate.md)) :"
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:79
+msgid ""
+"**Let an LLM fill one** — an existing universe, even almost empty (see "
+"[Populating a universe](guides/populate.md)):"
+msgstr ""
+"**Laisser un LLM en remplir un** — un univers existant, même presque vide"
+" (voir [Peupler un univers](guides/populate.md)) :"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:80
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:86
 msgid "Play in the terminal"
 msgstr "Jouer dans le terminal"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:86
-msgid "The `play` command looks for the universe where you point it, and also in `~/AxiomAI/universes/`; without a universe, it shows that library. It goes on with your last game: use `--save SAVE_ID` for another one (`axiom save-list` gives the identifiers), `--new` for a new game, and `--difficulty Normal|Hardcore|Companion` to pick a mode."
-msgstr "La commande `play` cherche l'univers là où vous le pointez, et aussi dans `~/AxiomAI/universes/` ; sans univers, elle montre cette bibliothèque. Elle reprend votre dernière partie : utilisez `--save SAVE_ID` pour une autre (`axiom save-list` donne les identifiants), `--new` pour une nouvelle partie, et `--difficulty Normal|Hardcore|Companion` pour choisir un mode."
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:94
+msgid ""
+"The `play` command looks for the universe where you point it, and also in"
+" `~/AxiomAI/universes/`; without a universe, it shows that library. It "
+"goes on with your last game: use `--save SAVE_ID` for another one (`axiom"
+" save-list` gives the identifiers), `--new` for a new game, and "
+"`--difficulty Normal|Hardcore|Companion` to pick a mode."
+msgstr ""
+"La commande `play` cherche l'univers là où vous le pointez, et aussi dans"
+" `~/AxiomAI/universes/` ; sans univers, elle montre cette bibliothèque. "
+"Elle reprend votre dernière partie : utilisez `--save SAVE_ID` pour une "
+"autre (`axiom save-list` donne les identifiants), `--new` pour une "
+"nouvelle partie, et `--difficulty Normal|Hardcore|Companion` pour choisir"
+" un mode."
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:90
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:99
+msgid ""
+"While playing, `/continue`, `/evening`, `/morning` and `/ending` move the"
+" story on without having to write anything (the graphical interfaces have"
+" buttons for them). How often risky actions fail (easy, normal, hard) is "
+"chosen when a game is created."
+msgstr ""
+"Pendant la partie, `/continue`, `/evening`, `/morning` et `/ending` font "
+"avancer l'histoire sans rien avoir à écrire (les interfaces graphiques "
+"ont des boutons pour cela). La fréquence à laquelle les actions risquées "
+"échouent (facile, normale, difficile) se choisit à la création d'une "
+"partie."
+
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:103
 msgid "Play from Python"
 msgstr "Jouer depuis Python"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:113
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:126
 msgid "Key objects:"
 msgstr "Objets clés :"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:115
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:128
 #, python-brace-format
-msgid "{py:class}`axiom.session.Session` — the high-level game loop: submit intents, resolve turns, rewind, regenerate variants."
-msgstr "{py:class}`axiom.session.Session` — la boucle de jeu de haut niveau : soumettre des intentions, résoudre des tours, rembobiner, régénérer des variantes."
+msgid ""
+"{py:class}`axiom.session.Session` — the high-level game loop: submit "
+"intents, resolve turns, rewind, regenerate variants."
+msgstr ""
+"{py:class}`axiom.session.Session` — la boucle de jeu de haut niveau : "
+"soumettre des intentions, résoudre des tours, rembobiner, régénérer des "
+"variantes."
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:117
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:130
 #, python-brace-format
-msgid "{py:class}`axiom.universe.Universe` — read-only metadata and save listing for a universe file."
-msgstr "{py:class}`axiom.universe.Universe` — métadonnées en lecture seule et liste des sauvegardes d'un fichier univers."
+msgid ""
+"{py:class}`axiom.universe.Universe` — read-only metadata and save listing"
+" for a universe file."
+msgstr ""
+"{py:class}`axiom.universe.Universe` — métadonnées en lecture seule et "
+"liste des sauvegardes d'un fichier univers."
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:120
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:133
 msgid "Where files live"
 msgstr "Où vivent les fichiers"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:122
-msgid "By default the engine keeps its data under `~/AxiomAI/` (universes, saves, vector memory, generated assets) and its settings under `~/.config/AxiomAI/`. Both roots can be redirected with the `AXIOM_DATA_DIR` and `AXIOM_CONFIG_DIR` environment variables — handy for tests and sandboxes."
-msgstr "Par défaut, le moteur range ses données sous `~/AxiomAI/` (univers, sauvegardes, mémoire vectorielle, images générées) et ses réglages sous `~/.config/AxiomAI/`. Les deux racines peuvent être redirigées avec les variables d'environnement `AXIOM_DATA_DIR` et `AXIOM_CONFIG_DIR` — pratique pour les tests et les bacs à sable."
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:135
+msgid ""
+"By default the engine keeps its data under `~/AxiomAI/` (universes, "
+"saves, vector memory, generated assets) and its settings under "
+"`~/.config/AxiomAI/`. Both roots can be redirected with the "
+"`AXIOM_DATA_DIR` and `AXIOM_CONFIG_DIR` environment variables — handy for"
+" tests and sandboxes."
+msgstr ""
+"Par défaut, le moteur range ses données sous `~/AxiomAI/` (univers, "
+"sauvegardes, mémoire vectorielle, images générées) et ses réglages sous "
+"`~/.config/AxiomAI/`. Les deux racines peuvent être redirigées avec les "
+"variables d'environnement `AXIOM_DATA_DIR` et `AXIOM_CONFIG_DIR` — "
+"pratique pour les tests et les bacs à sable."
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:127
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:140
 msgid "Next steps"
 msgstr "Étapes suivantes"
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:129
-msgid "[The Universe-as-Code format](guides/universe-format.md) — define worlds as versionable text."
-msgstr "[Le format Universe-as-Code](guides/universe-format.md) — définir des mondes en texte versionnable."
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:142
+msgid ""
+"[The Universe-as-Code format](guides/universe-format.md) — define worlds "
+"as versionable text."
+msgstr ""
+"[Le format Universe-as-Code](guides/universe-format.md) — définir des "
+"mondes en texte versionnable."
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:131
-msgid "[The `axiom` command line](guides/cli.md) — universes and saves. The `axiom mods` and `axiom mod` commands are in the [Modding guide](guides/mods.md)."
-msgstr "[La ligne de commande `axiom`](guides/cli.md) — univers et sauvegardes. Les commandes `axiom mods` et `axiom mod` sont dans le [guide des mods](guides/mods.md)."
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:144
+msgid ""
+"[The `axiom` command line](guides/cli.md) — universes and saves. The "
+"`axiom mods` and `axiom mod` commands are in the [Modding "
+"guide](guides/mods.md)."
+msgstr ""
+"[La ligne de commande `axiom`](guides/cli.md) — univers et sauvegardes. "
+"Les commandes `axiom mods` et `axiom mod` sont dans le [guide des "
+"mods](guides/mods.md)."
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:133
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:146
 msgid "[Saves, rewind and sharing](guides/saves.md) — event sourcing in practice."
-msgstr "[Sauvegardes, rewind et partage](guides/saves.md) — l'event sourcing en pratique."
+msgstr ""
+"[Sauvegardes, rewind et partage](guides/saves.md) — l'event sourcing en "
+"pratique."
 
-#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:134
+#: ../../../../../../home/user/AxiomAI/docs/quickstart.md:147
 msgid "[API reference](api/index.md)."
 msgstr "[Référence d'API](api/index.md)."
 
-
-msgid "The simplest way is to answer the questions of this command, which also checks that the AI replies:"
-msgstr "Le plus simple est de répondre aux questions de cette commande, qui vérifie aussi que l'IA répond :"

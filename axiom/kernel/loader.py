@@ -243,6 +243,15 @@ def get_mod_search_dirs(extra_dirs: list[Path] | None = None) -> list[Path]:
     return unique
 
 
+#: Mods whose mod.toml could not be read at the last scan: (name of the folder or file, why).
+_unreadable_mods: list[tuple[str, str]] = []
+
+
+def unreadable_mods() -> list[tuple[str, str]]:
+    """What the last `discover_mods` had to leave out, to be told to whoever wrote it."""
+    return list(_unreadable_mods)
+
+
 def discover_mods(extra_dirs: list[Path] | None = None) -> list[tuple[ModManifest, Path]]:
     """Scan the mod folders for installed mods (.axmod archives or unpacked dirs).
 
@@ -251,6 +260,7 @@ def discover_mods(extra_dirs: list[Path] | None = None) -> list[tuple[ModManifes
     """
     found: dict[str, tuple[ModManifest, Path]] = {}
     seen_paths: set[Path] = set()
+    _unreadable_mods.clear()
 
     for base_dir in get_mod_search_dirs(extra_dirs):
         if not base_dir.is_dir():
@@ -268,6 +278,7 @@ def discover_mods(extra_dirs: list[Path] | None = None) -> list[tuple[ModManifes
                 manifest = parse_manifest_file(sub_dir / "mod.toml")
             except Exception as err:
                 logger.warning("Ignoring mod folder %s: invalid manifest: %s", sub_dir, err)
+                _unreadable_mods.append((sub_dir.name, str(err)))
                 continue
             local.setdefault(manifest.id, (manifest, sub_dir))
 
@@ -276,6 +287,7 @@ def discover_mods(extra_dirs: list[Path] | None = None) -> list[tuple[ModManifes
                 manifest = load_manifest_from_archive(archive_file)
             except Exception as err:
                 logger.warning("Ignoring archive %s: %s", archive_file, err)
+                _unreadable_mods.append((archive_file.name, str(err)))
                 continue
             local.setdefault(manifest.id, (manifest, archive_file))
 
@@ -495,6 +507,8 @@ def _load_mod_root(
         # Content without code (DOC §6): read by the engine, removed with the mod.
         data_dir = root / "data"
         if data_dir.is_dir():
+            import axiom
+            axiom.check_mod_content(data_dir)  # a mistake in a file is said now, not in the middle of a game
             mod_ctx.contribute_slot("axiom.kernel:data_folders", data_dir)
 
         # Declarative storage policies of the manifest (DOC §10.2, K9); already done

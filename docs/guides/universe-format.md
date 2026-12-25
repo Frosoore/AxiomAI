@@ -147,24 +147,17 @@ kind = "heal"                    # heal | buildup | duration
 resting = 100                    # value time pulls toward (healthy max, or 0)
 heal_minutes = 20160             # ~2 weeks to close a serious wound
 # peak_hold_minutes = 8          # buildup: how long it can sit at max
-# crash_on = ["orgasm"]          # buildup: event tags that snap to resting
-# extend_on = ["edging"]         # buildup: event tags that refresh the peak
+# crash_on = ["fainted"]         # buildup: event tags that snap to resting
+# extend_on = ["provoked"]       # buildup: event tags that refresh the peak
 # basis = "Closes over days unless treated."
 ```
 
 `applies_to` lists type ids that may hold the stat. Empty (or omitted) means
-every type — existing worlds keep working. Arousal on a human player and
-Battery on a `robot` are the intended split.
+every type. Breath on a diver and Battery on a `robot` are the intended split.
 
-**Temporary** is a property of the definition, not a hardcoded list of names.
-When you Add a stat, Creator sends **name + optional note** through a fixed
-form: is it temporary, what kind, and is the timeline **fast** (scene /
-hours) or **slow** (days–weeks)? The note is never overwritten; an empty
-note may get a short description back. The stats table is a summary
-(lasting vs `kind · pace`); **Edit** opens the full profile. Crash/extend
-tags only appear on **buildup** meters. **Infer temporary…** runs the same
-form on every row. Play start classifies anything still unmarked on that
-save. The engine then:
+A **temporary** stat moves by itself with the time of the story. In the workshop it is set
+under "Over time"; the AI can classify the stats of a world for you, and a world that says
+nothing about them is classified when a game starts. There are three kinds:
 
 - **heal** — drifts toward `resting` with in-game time (wounds, vitality).
 - **buildup** — the narrator only reports scene-driven change; the engine

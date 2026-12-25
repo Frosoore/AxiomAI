@@ -1792,3 +1792,15 @@ Bien : les relations et les actions hors champ reviennent au bon moment, un nom 
   pendant l'écriture rend l'action (bureau) ; la croix et Échap demandent avant de jeter ce qui est saisi ; une correction refusée se recoche.
 - Un monde créé par les cinq questions porte le nom choisi pour la partie, chez l'IA aussi. Règles (site) : la fiche vient sous les yeux,
   « −5 » et « -2,5 » sont compris. Paramètres (bureau) : recherche sans accents, la page ne saute plus. Téléphone de 360 px : en-tête sur deux lignes.
+
+**Documentation, tutoriels, traductions** (2026-12-25)
+- Partie réelle de 40 tours : aucun tour perdu, aucun mod en erreur, environ 0,13 $. Défaut trouvé et corrigé : « je retourne voir Maela »
+  était ignoré quand elle est ailleurs (`_named_elsewhere`, `prompt_sections.py`) ; 4 essais réels sur 4, et parler *d'elle* ne déplace personne.
+- Manuel des utilisateurs, `docs/manual/`, en anglais et en français (`page.md`, `page.fr.md` ; crochet `_french_page` de `docs/conf.py`) :
+  installer, jouer, créer un monde, créer ses mods, paramètres, pannes. Dans ces pages, `**…**` est un libellé de l'écran et `__…__` tout autre mot en
+  gras : `tests/test_manual.py` compare les libellés à l'interface, installe et essaie les trois mods donnés en exemple, dans les deux langues.
+- Accueil de la doc par usage, `README.md` ramené de 396 à une centaine de lignes, captures refaites, guides relus, français complété.
+- Mod écrit à la main : une faute dans `data/` est dite dès l'ouverture (avant : le mod semblait allumé et la partie l'ignorait) ; un `mod.toml`
+  illisible est signalé en haut de la liste des mods (`unreadable_mods`), bureau et site.
+- Bureau : un nom de lieu long ne coupe plus la colonne de droite.
+- Préréglages de stats, noms des mondes, distances de la carte et autres textes en dur traduits dans les 10 langues.

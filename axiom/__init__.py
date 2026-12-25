@@ -86,6 +86,13 @@ if TYPE_CHECKING:
     from axiom.universe import Universe
 
 
+def check_mod_content(folder) -> None:
+    """Raise when the `data/` folder of a mod cannot be read. The kernel calls it without knowing what the
+    folder means: worlds, characters and rules are the engine's business (DOC K12)."""
+    from axiom.mod_data import read_folder
+    read_folder(folder)
+
+
 def __getattr__(name: str):
     # Exposition paresseuse : `import axiom` reste léger (pas de chromadb/LLM
     # chargés tant qu'on ne touche pas à Session/Universe).

@@ -348,9 +348,11 @@ class ModsDialog(QDialog):
         self._apply_filter()
 
     def _update_conflicts_banner(self) -> None:
-        if not self._exclusive_conflicts:
-            self._conflicts_banner.hide()
-            return
+        from html import escape
+
+        from axiom.kernel.loader import unreadable_mods
+
+        lines = ["⚠️ " + escape(tr("mods_unreadable", folder=folder, reason=reason)) for folder, reason in unreadable_mods()]
         parts = []
         for slot_name, mods_in_order in self._exclusive_conflicts:
             winner = mods_in_order[0]
@@ -359,10 +361,10 @@ class ModsDialog(QDialog):
                 f"<code>{slot_name}</code> → "
                 + tr("mods_conflicts_winner", winner=f"<b>{winner}</b>", others=others)
             )
-        self._conflicts_banner.setText(
-            f"⚠️ <b>{tr('mods_conflicts_title')} :</b> " + " &nbsp;|&nbsp; ".join(parts)
-        )
-        self._conflicts_banner.show()
+        if parts:
+            lines.append(f"⚠️ <b>{tr('mods_conflicts_title')} :</b> " + " &nbsp;|&nbsp; ".join(parts))
+        self._conflicts_banner.setText("<br>".join(lines))
+        self._conflicts_banner.setVisible(bool(lines))
 
     def _update_priority_buttons(self) -> None:
         self._btn_move_up.setEnabled(self._neighbour(-1) >= 0)
