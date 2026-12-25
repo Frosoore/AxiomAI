@@ -149,12 +149,13 @@ def init(ctx: ModContext) -> None:
         for who, opinion in opinions.items():
             name = turn_ctx.id_to_name.get(who) or who.replace("_", " ").title()
             here = place and (turn_ctx.all_stats.get(who) or {}).get("Location") == place
-            why = "; ".join(w["text"] for w in reasons(opinion))
+            present = here or any(len(w) > 3 and w in asked for w in name.lower().split())
+            why = "; ".join(w["text"] for w in (reasons(opinion) if present else [max(opinion["why"], key=lambda w: abs(w["points"]))]))
             line = f"- {name} ({who}) {LEVELS[level(opinion['score'])][2]}: {why}"
             act = acts.get("of", {}).get(who)
-            if act and act["back"] is not None:
+            if act and act["back"] is not None and (present or turn_ctx.turn_id - act["back"] <= 5):
                 line += f". Their answer, which the player has met: {act['act']}"
-            if here or any(len(w) > 3 and w in asked for w in name.lower().split()):
+            if present:
                 near.append(line)
             elif abs(opinion["score"]) >= 30:
                 far.append((abs(opinion["score"]), line))

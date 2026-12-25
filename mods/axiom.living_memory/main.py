@@ -54,6 +54,14 @@ class LivingMemoryService:
 
         return get_story(db_path, save_id, turn_id)[1] if memory_mode_is_living(load_config()) else ""
 
+    def story_told_until(self, db_path: str, save_id: str, turn_id: int) -> int:
+        """The last turn that the story so far tells, 0 before the first pass or outside living mode."""
+        from axiom.config import load_config, memory_mode_is_living
+        from mods.axiom.living_memory.story import get_story
+
+        told, text = get_story(db_path, save_id, turn_id) if memory_mode_is_living(load_config()) else (0, "")
+        return told if text else 0
+
     def extract_now(
         self,
         db_path: str,

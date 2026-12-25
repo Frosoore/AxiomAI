@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from functools import lru_cache
 from typing import Any, Callable, Iterable
 
 from axiom.prompts import HISTORY_TURN_CAP
@@ -22,6 +23,10 @@ from mods.axiom.living_memory.facts import get_facts
 from mods.axiom.living_memory.mental_models import get_mental_models
 from mods.axiom.living_memory.observations import get_observations
 from mods.axiom.living_memory.story import get_story
+
+
+_PASSAGE = 350  # characters, about
+_MOST_PASSAGES = 4
 
 
 def _pick(
@@ -67,11 +72,12 @@ def relevant_facts(db_path: str, save_id: str, max_turn_id: int, on_scene: list[
     )
 
 
-def _words(text: str) -> set[str]:
+@lru_cache(maxsize=40000)
+def _words(text: str) -> frozenset[str]:
     """Words worth searching: long enough, without accents, cut so that a plural matches."""
     text = text.lower().replace("œ", "oe").replace("æ", "ae")
     plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
-    return {w[:6] for w in re.findall(r"[^\W_]+", plain) if len(w) > 3 or not w.isascii()}
+    return frozenset(w[:6] for w in re.findall(r"[^\W_]+", plain) if len(w) > 3 or not w.isascii())
 
 
 def _closest(statements: list[str], limit: int, question: str, scene: str = "") -> list[str]:
@@ -105,6 +111,32 @@ def facts_about(
     """Fact statements closest to what the player just said, however old."""
     facts = get_facts(db_path, save_id, max_turn_id=max_turn_id)
     return _closest([f.statement for f in facts], limit, question, scene)
+
+
+@lru_cache(maxsize=4000)
+def _passages(text: str) -> tuple[str, ...]:
+    """A turn cut in passages of a few sentences, whole ones."""
+    out: list[str] = []
+    for part in re.split(r"\n\s*\n|\n(?=\*)", text):
+        own = part.startswith("[The player]")
+        for sentence in re.findall(r".+?(?:[.!?…。！？]+[\"»”’)」]*(?=\s|$)|[。！？]|$)", " ".join(part.replace("*", "").split())):
+            sentence = sentence.strip()
+            alone = not out or out[-1].startswith("[The player]") and not own  # their words, then the story
+            if not alone and sentence and len(out[-1]) + len(sentence) < _PASSAGE:
+                out[-1] += " " + sentence
+            elif sentence:
+                out.append(sentence[:2 * _PASSAGE])
+    return tuple(out)
+
+
+def passages_about(db_path: str, save_id: str, max_turn_id: int, question: str, limit: int) -> list[str]:
+    """What was told and said long ago, word for word, where it is closest to what the player just said."""
+    from mods.axiom.living_memory.living_memory import recent_narratives_since
+    if limit <= 0 or max_turn_id < 1 or not _words(question):
+        return []
+    turns = {p: turn for turn, text in recent_narratives_since(db_path, save_id, after_turn_id=0, up_to_turn_id=max_turn_id)
+             for p in _passages(text)}
+    return [f"Told at turn {turns[p]}: {p}" for p in _closest(list(turns), limit, question)]
 
 
 def relevant_beliefs(
@@ -179,4 +211,5 @@ def recall_lines(ctx: Any, cfg: Any) -> list[str]:
         about += [s for s in relevant_facts(db_path, save_id, before, on_scene, limit) if s not in about]
         about = about[:limit]
     lines += [f"Known fact: {s}" for s in about]
+    lines += passages_about(db_path, save_id, before, said, min(limit, _MOST_PASSAGES))
     return lines

@@ -884,16 +884,17 @@ def build_inventory_prompt_section(ctx: Any) -> dict[str, str] | None:
         tree = load_inventory_tree(db_path, save_id, at_turn)
         id_to_name = getattr(ctx, "id_to_name", None)
         text = format_inventory_prompt(tree, id_to_name)
-        parts = []
+        parts, records = [], []
         if text and text.strip() != "(empty)":
             parts.append(f"INVENTORY (nested: on person / in containers / at locations):\n{text}")
         objects = _objects_of_the_world(db_path) if option_value("axiom.inventory:world_objects", True) else ""
         if objects:
+            records = [*parts, "OTHER OBJECTS OF THIS WORLD:\n" + "\n".join(line.split("): ", 1)[0] + ")" for line in objects.split("\n"))]
             parts.append("OBJECTS OF THIS WORLD (they exist somewhere, each under its item_id. An everyday one appears when the "
                          "story calls for it; a key, a clue, a letter, a secret thing is found LATE, by a player who looks "
                          f"in the right place for a reason, never by chance at the start):\n{objects}")
         if parts:
-            return {"position": "system", "text": "\n\n".join(parts), "depth": 4, "check": True}
+            return {"position": "system", "text": "\n\n".join(parts), "depth": 4, "check": "\n\n".join(records) or True}
     except Exception as err:
         logger.debug("[axiom.inventory] Error building prompt section: %s", err)
     return None

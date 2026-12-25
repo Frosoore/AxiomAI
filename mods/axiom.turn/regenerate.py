@@ -16,7 +16,7 @@ from axiom.turn_contract import TurnStepContext
 from axiom.logger import logger
 from axiom.prompts import DEFAULT_VERBOSITY_LEVEL, format_entity_stats_block
 from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext, fate_of, is_about_one_character, _filter_kwargs
-from mods.axiom.turn.economy import last_turns, world_of
+from mods.axiom.turn.economy import last_turns, turns_not_summed_up, world_of
 from mods.axiom.turn.narrative_prompt import NARRATIVE_TOOL_CALL_SCHEMA, build_narrative_prompt
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
@@ -147,7 +147,8 @@ def _build_variant_prompt(step_context: TurnStepContext, mod_ctx: ModContext) ->
         hero_entity_id=step_context.hero_entity_id,
         verbosity=step_context.verbosity_level,
         intents=intents,
-        history=last_turns(list(step_context.history or [])),
+        history=last_turns(list(step_context.history or []), turns_not_summed_up(
+            mod_ctx, step_context.db_path, step_context.save_id, step_context.step)),
         universe_system_prompt=step_context.system_prompt or "",
         mode=step_context.mode,
         combined_intents_text=" ".join(intents.values()) or step_context.input,

@@ -22,7 +22,7 @@ from axiom.mini_dico import is_secret
 from axiom.options import SLOT as OPTIONS
 from axiom.turn_contract import TurnResult, TurnStepContext
 from mods.axiom.turn.arbitrator import ArbitratorEngine, TurnContext
-from mods.axiom.turn.economy import last_turns
+from mods.axiom.turn.economy import last_turns, turns_not_summed_up
 from mods.axiom.turn.prompt_sections import (
     _add_memory_sections,
     _apply_prompt_sections,
@@ -111,6 +111,12 @@ def check_options(mod_ctx: ModContext) -> dict[str, dict[str, Any]]:
             if isinstance(c, dict) and isinstance(c.get("check"), dict) and "name" in c}
 
 
+def _shape(fields: dict[str, Any]) -> str:
+    """The example of the block, one field by line: AIs write theirs as they see it, and every space is paid for."""
+    import json
+    return "{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in fields.items()) + "\n}"
+
+
 def build_dynamic_tool_call_schema(mod_ctx: ModContext, only: list[str] | None = None) -> str:
     """Build the JSON tool call schema instructions dynamically based on registered output fields (M5).
 
@@ -183,7 +189,7 @@ def build_dynamic_tool_call_schema(mod_ctx: ModContext, only: list[str] | None =
 
     rules_str = "\n".join(rules)
     import json as _json
-    json_str = _json.dumps(json_obj, indent=2)
+    json_str = _shape(json_obj)
 
     return (
         "At the end of your response, append exactly one fenced JSON block using ~~~json.\n"
@@ -260,7 +266,7 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
         player_entity_id=player_entity_id,
         verbosity=step_context.verbosity_level,
         intents=intents,
-        history=last_turns(list(history)),
+        history=last_turns(list(history), turns_not_summed_up(mod_ctx, db_path, step_context.save_id, step_context.step)),
         universe_system_prompt=system_prompt,
         mode=step_context.mode,
         hero_entity_id=hero_entity_id,
@@ -290,7 +296,7 @@ def _execute_step_locked(step_context: TurnStepContext, mod_ctx: ModContext) -> 
     ctx.check_options = check_options(mod_ctx)
     ctx.check_schema = build_dynamic_tool_call_schema(mod_ctx, ctx.checked_fields) if "state_changes" in ctx.checked_fields else ""
     sections = _collect_prompt_sections(ctx, mod_ctx)
-    ctx.check_sections = [s["text"] for s in sections if s.get("check")]
+    ctx.check_sections = [s["text"] if s["check"] is True else s["check"] for s in sections if s.get("check")]
     _add_memory_sections(ctx, sections)
     engine.step_2_build_prompt(ctx)
     _apply_prompt_sections(ctx, sections)

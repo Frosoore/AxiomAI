@@ -121,3 +121,34 @@ def test_only_the_parts_that_are_too_long_are_summed_up():
     assert all(kept in short for kept in ("Elle part.", "La clé est sous la dalle.", "1. Rendre la clé.\n2. Revoir Brask."))
     for bad in ("no json", '{"lines": 3}', '{"lines": []}'):
         assert shorten(SimpleNamespace(complete=lambda *_a, **_k: LLMResponse(narrative_text=bad)), text) == text.strip()
+
+
+def test_the_turns_already_summed_up_leave_the_conversation():
+    from mods.axiom.turn.economy import KEPT_TURNS, last_turns
+
+    history = [{"role": r, "content": str(i)} for i in range(18) for r in ("user", "assistant")]
+    assert len(last_turns(history)) == 36  # no summary: nothing is lost
+    assert len(last_turns(history, 3)) == 2 * KEPT_TURNS
+    assert len(last_turns(history, 14)) == 28  # the summary is late: what it does not tell stays
+
+
+def test_an_old_passage_comes_back_word_for_word(tmp_path):
+    import json
+    import sqlite3
+    from contextlib import closing
+
+    from axiom.schema import create_universe_db
+    from mods.axiom.living_memory.recall import passages_about
+
+    db = str(tmp_path / "u.db")
+    create_universe_db(db)
+    with closing(sqlite3.connect(db)) as conn, conn:
+        conn.execute("INSERT INTO Saves (save_id, player_name, difficulty, last_updated) VALUES ('s', 'Ann', 'Normal', '2026-01-01')")
+        for turn, said, told in ((1, "I tell Maela my mother feared gulls.", "*Maela nods.* \"The password is crystal.\""),
+                                 (2, "I walk.", "The road is long.\n\nRain falls on the hills."), (3, "I wait.", "The password changed.")):
+            for kind, text in (("user_input", said), ("narrative_text", told)):
+                conn.execute("INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) VALUES ('s', ?, ?, 'player', ?)",
+                             (turn, kind, json.dumps({"text": text})))
+    assert passages_about(db, "s", 2, "What was the password?", 4) == ['Told at turn 1: Maela nods. "The password is crystal."']
+    assert "my mother feared gulls" in passages_about(db, "s", 2, "What did my mother fear?", 1)[0]
+    assert passages_about(db, "s", 0, "the password", 4) == []

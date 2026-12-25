@@ -119,7 +119,7 @@ def test_light_instructions_are_much_shorter_and_the_game_goes_on(play):  # noqa
         sizes[profile] = sum(len(m["content"]) for m in asked[0])
         told = asked[0][0]["content"]
         assert "The Gilded Compass" in told and "Highport" in told and "Coin" in told
-    assert sizes["light"] < 0.65 * sizes["full"]
+    assert sizes["light"] < 0.7 * sizes["full"], sizes
     assert play.stat("Coin") == "48"
 
 

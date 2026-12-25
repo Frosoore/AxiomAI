@@ -84,7 +84,7 @@ def test_who_is_elsewhere_is_told_only_for_a_strong_feeling(tell):
     assert "Calder" not in tell.asked().split("WHAT THEY THINK of the player, from")[-1] or "WHAT THEY THINK of the player, from" not in tell.asked()
     tell([_said("calder_veyran", "much_worse", "burnt the shop down")])
     tell([])
-    assert "holds a grudge against them: haggled badly; burnt the shop down" in tell.asked()
+    assert "holds a grudge against them: burnt the shop down" in tell.asked()  # the strongest reason is enough from afar
 
 
 def test_a_character_the_story_invents_keeps_an_opinion(tell):

@@ -13,6 +13,10 @@ import re
 from typing import Any
 
 from axiom.options import option_value
+from axiom.prompts import HISTORY_TURN_CAP
+
+#: Turns told word for word even when the story so far tells them already.
+KEPT_TURNS = 10
 
 #: option -> characters of background, lore entries, characters of each, of somebody absent
 _ROOM = {"main": (8000, 4, 600, 350), "minimum": (3500, 2, 400, 150)}
@@ -57,13 +61,23 @@ def short_background(text: str, room: int, place: set[str], stats: set[str]) -> 
     return "\n\n".join([*(parts[i] for i in sorted(kept)), *([note] if note else [])])
 
 
+def _named_factions(ctx: Any) -> set[str]:
+    """Those that the player or the last answers speak of: the others are in the prompt for their stats only."""
+    from axiom.db_helpers import name_words
+    said = " ".join([ctx.combined_intents_text or "", *(str(m.get("content", "")) for m in (ctx.history or [])[-3:])]).lower()
+    words = set(re.findall(r"\w+", said))
+    return {eid for eid, name in ctx.id_to_name.items() if name_words(name) & words or str(name).lower() in said}
+
+
 def world_of(ctx: Any) -> dict[str, Any]:
     """``system``, ``lore``, ``entries`` and ``describe(entity_id)`` for the prompt of this turn."""
     system, lore, entries = ctx.universe_system_prompt or "", ctx.global_lore or "", ctx.lore_book_subset
     about = ctx.id_to_description
     room = _ROOM.get(option_value("axiom.turn:world", "all"))
     if room is None:
-        return {"system": system, "lore": lore, "entries": entries, "describe": lambda eid: about.get(eid, "")}
+        named = _named_factions(ctx)
+        return {"system": system, "lore": lore, "entries": entries, "describe": lambda eid: (
+            about.get(eid, "") if ctx.id_to_type.get(eid) != "faction" or eid in named else cut(about.get(eid, ""), 200))}
     background, many, each, absent = room
     place = _names_of_the_place(ctx)
     stats = {str(d.get("name")).lower() for d in ctx.stat_definitions.values() if d.get("name")}
@@ -83,8 +97,17 @@ def world_of(ctx: Any) -> dict[str, Any]:
     }
 
 
-def last_turns(history: list[Any]) -> list[Any]:
-    """The turns told again to the narrator; memory brings back what is older."""
-    from axiom.prompts import HISTORY_TURN_CAP
+def last_turns(history: list[Any], not_summed_up: int = HISTORY_TURN_CAP) -> list[Any]:
+    """The turns told again to the narrator, word for word; memory brings back what is older.
+    ``not_summed_up``: the last turns that the story so far does not tell yet."""
     turns = int(option_value("axiom.turn:history", HISTORY_TURN_CAP))
+    turns = min(turns, max(KEPT_TURNS, not_summed_up))
     return history[-2 * turns:] if turns < HISTORY_TURN_CAP else history
+
+
+def turns_not_summed_up(mod_ctx: Any, db_path: str, save_id: str, turn_id: int) -> int:
+    """How many of the turns before ``turn_id`` only the conversation tells: all of them without the
+    mod of the memory, or before its first summary."""
+    told_until = getattr(mod_ctx.get_service("living_memory"), "story_told_until", None)
+    told = told_until(db_path, save_id, turn_id - 1) if told_until else 0
+    return turn_id - 1 - told if told else HISTORY_TURN_CAP

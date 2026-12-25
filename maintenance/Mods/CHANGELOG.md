@@ -156,3 +156,5 @@
 - Carte (TICKET-171), moteur : `axiom.world_map`, `turn_ctx.travel`, section et arrivée dans `axiom.world`.
 - Mod officiel `axiom.relations` ; emplacement `axiom.world:character_notes` ; `check` : `only_adds`, `ask`.
 - `axiom.relations` : actions hors champ (`behind.py`), option `axiom.relations:behind`.
+- `axiom.turn` : `turns_not_summed_up` (service `living_memory.story_told_until`), `check` d'une section peut être le texte à montrer à la
+  seconde lecture ; `axiom.living_memory` : `passages_about`.

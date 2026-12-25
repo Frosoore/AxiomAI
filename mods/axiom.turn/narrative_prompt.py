@@ -45,6 +45,8 @@ CRITICAL RULES:
 # Past answers shown to the narrator with their data block: all of them. As soon as one has
 # none, models start forgetting it (seen on a game of 40 turns).
 SHOWN_DATA_BLOCKS = HISTORY_TURN_CAP
+#: Of these, the last ones as they were given; the older ones without their notes nor their empty fields.
+WHOLE_BLOCKS = 4
 
 
 @patchable("mods.axiom.turn.narrative_prompt:build_narrative_prompt")
@@ -288,7 +290,7 @@ def build_narrative_prompt(
     for age, turn_pair in zip(range(len(capped), 0, -1), capped):
         if "~~~json" in answer_format and age <= SHOWN_DATA_BLOCKS and turn_pair[-1]["role"] == "assistant":
             told = turn_pair[-1]
-            turn_pair = [*turn_pair[:-1], {**told, "content": told["content"] + _past_block((data_blocks or {}).get(age), answer_format)}]
+            turn_pair = [*turn_pair[:-1], {**told, "content": told["content"] + _past_block((data_blocks or {}).get(age), answer_format, age)}]
         messages.extend(turn_pair)
 
     # 3. Pending correction (injected as system message before user input)
@@ -515,12 +517,14 @@ def _player_language(intents: dict[str, str], turns: list[list[LLMMessage]], her
     return names.get(getattr(load_config(), "language", "en"))
 
 
-def _past_block(data: dict | None, answer_format: str = "") -> str:
+def _past_block(data: dict | None, answer_format: str = "", age: int = 1) -> str:
     """The data block as the narrator wrote it after a past answer. Models imitate their
     past answers: shown without their block, they stop giving it."""
     if not data:  # turn 0, or a turn played before the blocks were kept
         data = {"state_changes": [], "inventory_changes": [], "elapsed_minutes": 2, "game_state_tag": "exploration"}
         data = {k: v for k, v in data.items() if not answer_format or k in answer_format}
+    if age > WHOLE_BLOCKS:  # the notes are in the lore, the rest in the state of the game
+        data = {k: v for k, v in data.items() if v not in ([], "", {}) and k != "session_lore" or k in ("state_changes", "inventory_changes")}
     text = json.dumps(data, ensure_ascii=False)
     if len(text) > 1500:  # long notes: they are in the lore already
         text = json.dumps({**data, "session_lore": []}, ensure_ascii=False)

@@ -65,7 +65,7 @@ def normalize_prompt_section(item: Any) -> dict[str, Any] | None:
     Accepted forms (see ``axiom.kernel.api.PUBLIC_SLOTS``):
     - ``"text"`` (position "system");
     - ``{"position", "text" | "content", "depth", "order" | "priority"}``;
-      ``"check": True`` if it says the state of the game: it is also shown to the second
+      ``"check": True`` (or the text to show there) if it says the state of the game: it is also shown to the second
       reading of the data block (data_check.py);
     - ``(position, text)``, ``(position, depth, text)``,
       ``(id, position, depth, text)``, ``(id, position, depth, text, order)``.
@@ -73,7 +73,7 @@ def normalize_prompt_section(item: Any) -> dict[str, Any] | None:
     """
     if item is None:
         return None
-    check = isinstance(item, dict) and bool(item.get("check"))
+    check = isinstance(item, dict) and item.get("check")
     if isinstance(item, str):
         position, depth, text, order = "system", 0, item, 0
     elif isinstance(item, dict):
@@ -113,7 +113,7 @@ def normalize_prompt_section(item: Any) -> dict[str, Any] | None:
         raise PromptSectionError(f"section text must be a string, got {type(text).__name__}")
     if not text.strip():
         return None
-    return {"position": position, "depth": depth, "text": text, "order": order, **({"check": True} if check else {})}
+    return {"position": position, "depth": depth, "text": text, "order": order, **({"check": check if isinstance(check, str) else True} if check else {})}
 
 
 def _resolve_prompt_section(raw_item: Any, ctx: TurnContext) -> dict[str, Any] | None:

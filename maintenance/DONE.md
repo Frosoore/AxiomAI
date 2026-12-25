@@ -1765,3 +1765,13 @@ Bien : les relations et les actions hors champ reviennent au bon moment, un nom 
   retirés des réglages d'IA ; `axiom mod generate --change <id> "..."` modifie un mod installé.
 - « Je dors jusqu'au matin » était ignoré quand une discussion était en cours (4 à 5 essais sur 6) : l'action du joueur est redite
   après les notes des mods ; 14 nuits sur 16 passent.
+
+**Texte envoyé à l'IA allégé** (2026-12-25). Mêmes sauvegardes au tour 41 : 94 000 → 72 000 et 108 000 → 85 000 caractères.
+- Les tours que le résumé raconte déjà quittent la conversation ; au moins les 10 derniers restent, et tout ce que le résumé n'a pas
+  encore dit. Sans la mémoire vivante, rien ne change (20 tours).
+- En échange, 4 passages d'époque reviennent mot pour mot, choisis dans toute la partie selon ce que dit le joueur.
+- Factions dont personne ne parle : une phrase. Personnages absents : la raison la plus forte. Notes des vieux blocs de données retirées.
+- Corrigé : le premier personnage du monde (un empereur lointain) était envoyé à chaque tour avec sa fiche, comme « présent ici ».
+- Mesures, IA réelle, avant / après : 48 questions sur des détails des tours 1 à 30, 42 / 43 justes ; 20 suites d'histoire jugées en
+  aveugle dans les deux ordres, 13 / 15 préférées ; blocs de données rendus, 15 / 14 sur 20 ; comptes du tour sur récits piégés, 75 à 79 % / 75 %.
+- Partie réelle de 40 tours : 69 000 caractères au plus (92 000 avant), 61 000 à 69 000 à partir du tour 18, aucun mod en erreur.

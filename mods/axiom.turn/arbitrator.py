@@ -618,10 +618,8 @@ class ArbitratorEngine:
 
         if ctx.hero_entity_id:
             relevant_entity_ids.add(ctx.hero_entity_id)
-        for eid, etype in ctx.id_to_type.items():
-            if etype == "npc":
-                relevant_entity_ids.add(eid)
-                break
+        if is_about_one_character(ctx):  # in a world, it was somebody far away, told as present
+            relevant_entity_ids.update([eid for eid, etype in ctx.id_to_type.items() if etype == "npc"][:1])
 
         ctx.relevant_stats = {
             eid: stats for eid, stats in ctx.all_stats.items()
