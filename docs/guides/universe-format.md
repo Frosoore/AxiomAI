@@ -41,6 +41,8 @@ my-world/
 │   └── rusty_sword.toml     # item definitions
 ├── setup/
 │   └── questions.toml       # story-setup questionnaire
+├── translations/
+│   └── fr.toml              # opening text and questions in another language (optional)
 └── .axiom-cache/            # compiled cache (generated; don't commit)
     └── universe.db
 ```
@@ -59,7 +61,7 @@ system_prompt = "You are the narrator of a noir city of clockwork gods."
 # Long texts can live in their own file instead of inline:
 global_lore_file = "lore/_global_lore.md"     # or: global_lore = "…"
 first_message_file = "lore/_first_message.md" # or: first_message = "…"
-world_tension_level = "simmering unrest"
+world_tension_level = 0.6                     # 0.0 (calm) to 1.0
 
 [calendar]               # optional custom calendar
 minutes_per_hour = 60
@@ -74,12 +76,18 @@ start_minute = 0
 enabled = true
 hero_id = "hero"
 
+[mods]                   # optional: mods this universe recommends (never required)
+"axiom.inventory" = ">=1.0"
+"community.survival" = "*"
+
 [extra]                  # free-form keys, preserved verbatim
 my_custom_key = "value"
 ```
 
 `global_lore` / `first_message` may be given inline or via a `*_file` path;
 referenced files are excluded from the lore book.
+
+A player who starts a game without a mod of `[mods]` is told so, and can play anyway.
 
 ## Entities — `entities/*.toml`
 
@@ -103,6 +111,13 @@ Mood = "wary"
 (who is the player, whom the Chronicler tracks). Extra types declare a role
 so a `robot` still counts as an `npc`.
 
+Someone whose place is part of the mystery gets `__hidden = "1"` in their `[stats]`: neither
+the narrator nor the screens say where they are.
+
+The player is an entity like the others (`entity_type = "player"`): give it its
+starting stats and `Location`. Leave `name` out and it takes the name chosen when
+the game starts. A universe without a player gets one with no stats.
+
 ## Entity types — `types/types.toml`
 
 Optional. Builtins are always present. Add kinds the world needs:
@@ -124,7 +139,7 @@ name = "Health"
 description = "Hit points."
 value_type = "numeric"           # default: "numeric"
 temporary = true                 # engine ticks this; omit or false = lasting
-parameters = { min = 0, max = 100 }
+parameters = { min = 0, max = 100 }   # start = 100: value given to who has none
 # applies_to = ["player", "npc"] # optional; omit = every type
 
 [definitions.dynamics]
@@ -132,24 +147,17 @@ kind = "heal"                    # heal | buildup | duration
 resting = 100                    # value time pulls toward (healthy max, or 0)
 heal_minutes = 20160             # ~2 weeks to close a serious wound
 # peak_hold_minutes = 8          # buildup: how long it can sit at max
-# crash_on = ["orgasm"]          # buildup: event tags that snap to resting
-# extend_on = ["edging"]         # buildup: event tags that refresh the peak
+# crash_on = ["fainted"]         # buildup: event tags that snap to resting
+# extend_on = ["provoked"]       # buildup: event tags that refresh the peak
 # basis = "Closes over days unless treated."
 ```
 
 `applies_to` lists type ids that may hold the stat. Empty (or omitted) means
-every type — existing worlds keep working. Arousal on a human player and
-Battery on a `robot` are the intended split.
+every type. Breath on a diver and Battery on a `robot` are the intended split.
 
-**Temporary** is a property of the definition, not a hardcoded list of names.
-When you Add a stat, Creator sends **name + optional note** through a fixed
-form: is it temporary, what kind, and is the timeline **fast** (scene /
-hours) or **slow** (days–weeks)? The note is never overwritten; an empty
-note may get a short description back. The stats table is a summary
-(lasting vs `kind · pace`); **Edit** opens the full profile. Crash/extend
-tags only appear on **buildup** meters. **Infer temporary…** runs the same
-form on every row. Play start classifies anything still unmarked on that
-save. The engine then:
+A **temporary** stat moves by itself with the time of the story. In the workshop it is set
+under "Over time"; the AI can classify the stats of a world for you, and a world that says
+nothing about them is classified when a game starts. There are three kinds:
 
 - **heal** — drifts toward `resting` with in-game time (wounds, vitality).
 - **buildup** — the narrator only reports scene-driven change; the engine
@@ -170,24 +178,38 @@ rule_id = "poison_tick"
 priority = 10                    # default: 0
 target_entity = "*"              # default: "*" (any entity)
 
-[conditions]
+[conditions]                     # or operator = "AND"/"OR" with [[conditions.clauses]]
 stat = "Poisoned"
-equals = "true"
+comparator = "=="                # <= | >= | == | != | < | >
+value = "true"
 
 [[actions]]
-type = "modify_stat"
+type = "stat_change"             # stat_change (delta) | stat_set | set_status (value)
 stat = "Health"
 delta = -5
 ```
+
+A condition on a stat the character does not have is never met.
 
 ## Locations — `locations/map.toml`
 
 ```toml
 [[locations]]
+location_id = "old_town"
+name = "The Old Town"
+scale = "district"
+
+[[locations]]
+location_id = "market"
+name = "The Market"
+scale = "poi"
+parent_id = "old_town"
+
+[[locations]]
 location_id = "tavern"
 name = "The Rusty Cog"
-scale = "poi"                    # e.g. "poi", "district", "city", "region"
-parent_id = "old_town"           # optional hierarchy
+scale = "poi"                    # e.g. "poi", "district", "city", "zone"  
+parent_id = "old_town"           # optional; must be the id of another location
 description = "Smoke, gears and cheap gin."
 x = 12.5
 y = 4.0
@@ -196,7 +218,21 @@ y = 4.0
 source_id = "tavern"
 target_id = "market"
 distance_km = 1
+minutes = 20                     # optional: how long this road takes
+
+[travel]                         # optional, with these values by default
+speed_kmh = 4                    # on foot
+fastest_kmh = 100                # the narrator may tell a horse or a train up to this speed
+min_minutes = 5                  # between two places at 0 km
+
+[[encounters]]                   # optional: drawn when the player travels from the map
+place = "market"                 # or: between = ["tavern", "market"]
+chance = 0.2
+text = "A pickpocket tries their luck."
 ```
+
+The player's map shows the places they visited, the next ones, and those the story named.
+A journey from the map takes the time it shows; one told faster than `fastest_kmh` too.
 
 ## Lore book — `lore/**/*.md`
 
@@ -223,6 +259,11 @@ Keyword lists matter: the arbitrator matches a turn against `keywords` + name
 weaken that fallback. Lore that belongs only to one playthrough lives in the
 save (`Session_Lore`), not under `lore/` — see [Saves](saves.md).
 
+An entry whose `category` is `"Secret"` is only given to the narrator once one of
+its keywords (never its content) appears in the last few messages. Use it for what
+must not be told too early: a narrator that knows the end of the story tends to
+tell it. Give the keywords in every language your players may write in.
+
 ## Scheduled events — `events/*.toml`
 
 Events fire when the in-game clock reaches `trigger_minute`:
@@ -236,7 +277,8 @@ description = "The clockwork sun grinds to a halt."
 
 ## Items — `items/*.toml`
 
-Optional **definitions** only (name, category, whether it is a container).
+Optional **definitions** only (name, category, whether it is a container). The
+narrator is told about the ones that have a description (30 at most) and may bring them in.
 There is no world-template inventory: what a character carries or stashes
 appears during play (or in the save editor). Worlds like Myria may still
 ship a few named relics here.
@@ -252,6 +294,10 @@ is_container = false             # optional; bags, purses, drawers
 # capacity = 8                   # optional; omit = unlimited
 ```
 
+- `rarity = "unique"`: the game never holds two of it. Found again, it moves from where it was.
+- `category = "secret"`: the narrator is not told about it from the start, so it is not handed
+  over on the first turn. Put what leads to it in a lore entry.
+
 ## Story setup — `setup/questions.toml`
 
 Questions asked when a new game starts:
@@ -260,11 +306,43 @@ Questions asked when a new game starts:
 [[questions]]
 setup_id = "origin"
 question = "Where do you come from?"
-type = "choice"                  # default: "text"
+type = "single_choice"           # "text" (default), "single_choice" or "multi_choice"
 options = ["The Foundry", "The Undercity", "Outside the walls"]
 max_selections = 1
 priority = 0
 ```
+
+## Translations — `translations/<language>.toml`
+
+The narrator answers in the player's language by itself. What you wrote yourself,
+and which is shown before the first turn, can be translated here (`fr`, `es`, `de`,
+`it`, `pt`, `ru`, `ja`, `ko`, `zh`):
+
+```toml
+description = "La ville où les dieux sont des horloges."
+first_message = """
+Tu te réveilles au son des cloches.
+"""
+
+[questions.origin]
+question = "D'où viens-tu ?"
+options = ["La Fonderie", "Les Bas-Fonds", "Hors des murs"]   # same order as the original
+
+[names]                          # places, stats, characters, items: as shown on screen
+"The Foundry" = "La Fonderie"
+```
+
+`[names]` only changes what is displayed: files, saves and rules keep the original names.
+
+A game takes the language of the application when it is created. If you change an
+original text in the Creator Studio, its translations are no longer shown until they
+are updated here and the `[made_for]` table of the file is removed.
+
+## Check it
+
+**Check my world**, in the Creator Studio, lists what the game would silently ignore or show
+blank: an empty text, a rule on a stat that does not exist, a character in an unknown place,
+a question without answers. None of it prevents the world from being played.
 
 ## Compilation and the cache
 

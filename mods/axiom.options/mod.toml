@@ -1,0 +1,20 @@
+[mod]
+id = "axiom.options"
+version = "1.0.0"
+axiom_api = 1
+name = "Options et profils"
+description = "Tableau des options que les mods laissent régler, et profils (Léger, Équilibré, Complet) pour économiser l'ordinateur ou l'IA."
+author = "Vanilla"
+
+[dependencies]
+
+[ordering]
+provides = ["options"]
+
+[contributes]
+slots = [
+    "axiom.ui.qt:settings_tab"
+]
+
+[provides_slots]
+"axiom.options:entries" = { rule = "collect" }

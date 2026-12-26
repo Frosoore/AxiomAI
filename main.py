@@ -7,6 +7,8 @@ Bootstraps the QApplication, installs a global exception handler, and
 launches the MainWindow.  Contains zero business logic.
 """
 
+import logging
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -17,7 +19,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtCore import Qt
 
-from ui.main_window import MainWindow
 from axiom.logger import logger, enable_debug_mode, is_debug
 
 _DARK_QSS: str = """
@@ -26,8 +27,9 @@ QWidget {
     background-color: #1e1e2e;
     color: #cdd6f4;
     font-size: 11pt;
-    font-family: sans-serif;
+    font-family: "Inter", "Segoe UI", "Noto Sans", sans-serif;
 }
+.QWidget { background: transparent; }  /* plain holders show the panel behind them */
 
 /* ── Main window / frames ───────────────────────────────────── */
 QMainWindow, QDialog {
@@ -50,9 +52,9 @@ QPushButton {
     background-color: #313244;
     color: #cdd6f4;
     border: 1px solid #45475a;
-    border-radius: 6px;
-    padding: 6px 16px;
-    min-height: 28px;
+    border-radius: 8px;
+    padding: 5px 16px;
+    min-height: 24px;
 }
 QPushButton:hover {
     background-color: #45475a;
@@ -83,25 +85,23 @@ QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {
 /* ── Tabs ───────────────────────────────────────────────────── */
 QTabWidget::pane {
     border: 1px solid #313244;
-    background-color: #1e1e2e;
-}
-QTabBar::tab {
+    border-radius: 12px;
     background-color: #181825;
+}
+QTabBar { qproperty-drawBase: 0; }
+QTabBar::tab {
+    background-color: transparent;
     color: #a6adc8;
-    padding: 8px 20px;
-    border: 1px solid #313244;
-    border-bottom: none;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    margin-right: 2px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    margin: 0 4px 6px 0;
 }
 QTabBar::tab:selected {
-    background-color: #1e1e2e;
-    color: #cdd6f4;
-    border-bottom: 2px solid #89b4fa;
+    background-color: #313244;
+    color: #89b4fa;
 }
 QTabBar::tab:hover:!selected {
-    background-color: #313244;
+    color: #cdd6f4;
 }
 
 /* ── Scroll bars ────────────────────────────────────────────── */
@@ -132,7 +132,7 @@ QScrollBar::handle:horizontal {
 
 /* ── Splitter ───────────────────────────────────────────────── */
 QSplitter::handle {
-    background-color: #313244;
+    background-color: transparent;
 }
 
 /* ── Status bar ─────────────────────────────────────────────── */
@@ -146,6 +146,13 @@ QStatusBar {
 QMenuBar {
     background-color: #11111b;
     color: #cdd6f4;
+    border-bottom: 1px solid #313244;
+    padding: 4px 8px;
+}
+QMenuBar::item {
+    background: transparent;
+    padding: 5px 12px;
+    border-radius: 6px;
 }
 QMenuBar::item:selected {
     background-color: #313244;
@@ -155,9 +162,11 @@ QMenu {
     color: #cdd6f4;
     border: 1px solid #313244;
 }
+QMenu::item { padding: 7px 22px; }
 QMenu::item:selected {
     background-color: #313244;
 }
+QMenu::separator { height: 1px; background: #313244; margin: 4px 8px; }
 
 /* ── Group boxes ────────────────────────────────────────────── */
 QGroupBox {
@@ -188,6 +197,10 @@ QListWidget, QListView {
     border-radius: 8px;
     outline: none;
 }
+QAbstractItemView {
+    alternate-background-color: #25253a;
+}
+QListWidget::item { padding: 6px 8px; }
 QListWidget::item:selected {
     background-color: #313244;
     color: #89b4fa;
@@ -202,7 +215,9 @@ QComboBox {
 }
 QComboBox::drop-down {
     border: none;
+    width: 26px;
 }
+QComboBox::down-arrow { image: url("CHEVRON"); width: 12px; height: 12px; }
 QComboBox QAbstractItemView {
     background-color: #181825;
     color: #cdd6f4;
@@ -234,12 +249,70 @@ QProgressBar::chunk {
 
 /* ── Chat display ───────────────────────────────────────────── */
 ChatDisplayWidget QTextEdit {
-    border: none;
-    background-color: #1e1e2e;
-    padding: 12px 16px;
-    line-height: 1.6;
+    background-color: #11111b;
+    border-radius: 8px;
+    padding: 8px 12px;
 }
-"""
+ChatDisplayWidget QTextBrowser { background: transparent; border: none; padding: 0; }
+QCheckBox, QRadioButton { background: transparent; }
+QCheckBox::indicator, QRadioButton::indicator, QListView::indicator {
+    width: 14px; height: 14px; border: 1px solid #7f849c; background: #181825; border-radius: 3px;
+}
+QRadioButton::indicator { border-radius: 8px; }
+QCheckBox::indicator:checked, QRadioButton::indicator:checked, QListView::indicator:checked {
+    background: #89b4fa; border: 1px solid #cdd6f4;
+}
+
+/* ── Looks (mods/axiom.ui.qt/ui/theme.py) ───────────────────── */
+QFrame[look="card"] { background-color: #181825; border: 1px solid #313244; border-radius: 12px; }
+QFrame[look="accent"] { background-color: #232840; border: 1px solid #89b4fa; border-radius: 12px; }
+QFrame[look="row"] { background-color: #11111b; border: 1px solid #313244; border-radius: 8px; }
+QLabel[look="title"] { font-size: 18pt; font-weight: 600; }
+QLabel[look="heading"] { font-size: 12pt; font-weight: 600; }
+QLabel[look="name"] { font-size: 13pt; font-weight: 600; color: #89b4fa; }
+QLabel[look="muted"] { color: #a6adc8; font-size: 10pt; }
+QPushButton[look="primary"] {
+    background-color: #89b4fa; color: #11111b; border: 1px solid #89b4fa; font-weight: 600;
+}
+QPushButton[look="primary"]:hover { background-color: #a5c6fb; }
+QPushButton[look="primary"]:pressed { background-color: #74a0ea; }
+QPushButton[look="primary"]:disabled { background-color: #313244; color: #7f849c; border-color: #45475a; }
+QPushButton[look="danger"] { color: #f38ba8; }
+QPushButton[look="link"] {
+    background: transparent; border: none; color: #89b4fa; padding: 2px 0; text-align: left;
+}
+QPushButton[look="link"]:hover { text-decoration: underline; }
+QPushButton[look="quiet"] { background: transparent; border: none; color: #a6adc8; padding: 2px 8px; }
+QPushButton[look="quiet"]:checked { background-color: #313244; color: #89b4fa; }
+QLabel[look="note"] { background-color: #3b3426; color: #f9e2af; border-radius: 8px; padding: 8px 12px; }
+QPushButton[look="quiet"]:hover { background-color: #313244; }
+QPushButton[look="small"] { padding: 4px 12px; font-size: 10pt; }
+QPushButton[look="way"] { text-align: left; padding: 5px 12px; }
+QListWidget[look="nav"], QListWidget[look="nav"]:focus { background: transparent; border: none; }
+QTabWidget[look="pages"]::pane { border: none; }
+QListView[look="rows"], QListView[look="rows"]:focus { background: transparent; border: none; }
+QListWidget[look="nav"]::item { padding: 8px 12px; border-radius: 8px; color: #a6adc8; }
+QListWidget[look="nav"]::item:disabled { color: #7f849c; padding: 14px 12px 4px 12px; }
+QListWidget[look="nav"]::item:hover:!selected:!disabled { color: #cdd6f4; }
+QListWidget[look="nav"]::item:selected { background-color: #313244; color: #89b4fa; }
+QListWidget[look="nav"]::item:selected:focus { border: 1px solid #f9e2af; }
+QPushButton[look="choice"] { text-align: left; padding: 10px 14px; border-radius: 10px; background-color: #11111b; }
+QPushButton[look="choice"]:checked { background-color: #232840; border: 1px solid #89b4fa; color: #89b4fa; }
+QLabel[look="value"] { color: #a6e3a1; }
+QLabel[look="good"] { color: #a6e3a1; }
+QLabel[look="bad"] { color: #f38ba8; }
+QLabel[look="place"] { font-size: 12pt; font-weight: 600; color: #f9e2af; }
+QFrame[look="line"] { background-color: #313244; max-height: 1px; min-height: 1px; border: none; }
+QTabWidget[look="side"]::pane { border: none; background: transparent; }
+QTabWidget[look="side"] QTabBar::tab { padding: 6px 8px; font-size: 10pt; }
+QPushButton[look="pill"], QPushButton[look="pill-off"] {
+    border: none; border-radius: 10px; padding: 3px 12px; margin: 5px 14px; font-size: 10pt;
+    background-color: #253a30; color: #a6e3a1;
+}
+QPushButton[look="pill-off"] { background-color: #3d3628; color: #f9e2af; }
+QPushButton:focus, QCheckBox:focus, QTabBar:focus { outline: none; }
+QPushButton:focus { border: 1px solid #f9e2af; }
+""".replace("CHEVRON", (Path(__file__).parent / "assets" / "chevron.svg").as_posix())
 
 
 def _install_exception_hook() -> None:
@@ -258,7 +331,8 @@ def _install_exception_hook() -> None:
         now = datetime.now()
         timestamp = now.isoformat()
         file_timestamp = now.strftime("%Y%m%d_%H%M%S")
-        crash_log = Path.home() / ".cache" / "Axiom AI" / f"crash_{file_timestamp}.log"
+        from axiom import paths as axiom_paths
+        crash_log = axiom_paths.get_app_cache_dir() / f"crash_{file_timestamp}.log"
         
         py_ver = sys.version.replace("\n", " ")
         plat = platform.platform()
@@ -373,40 +447,56 @@ def main() -> None:
     from debug.startup_check import run_checks
     try:
         run_checks()
-    except SystemExit:
-        # startup_check already printed the error and sys.exit(1)
-        return
+    except SystemExit as exc:
+        # startup_check already printed the error and called sys.exit(code)
+        code = exc.code
+        return int(code) if isinstance(code, int) and code != 0 else 1
     except Exception as exc:
         print(f"CRITICAL: Startup check failed with an unexpected error: {exc}")
-        return
+        return 1
 
     _install_exception_hook()
+    if "--safe-mode" in sys.argv:
+        from axiom.kernel.loader import set_safe_mode
+        set_safe_mode(True)
+        logger.warning("Safe mode requested via command line: interface + providers + minimal chat only.")
     logger.info("Application starting...")
     if is_debug():
         logger.debug("Debug mode enabled — verbose console output active.")
 
-    # Front-load torch's native runtime on the main thread. The embedding model
-    # runs on worker threads, and its first encode dlopen()s libtriton.so —
-    # which segfaults if that dlopen happens off the main thread under Qt. Doing
-    # it here (once, on the main thread) makes the later cross-thread use safe.
+    # The search model of the memory runs on worker threads: its native libraries are loaded
+    # here, on the main thread (off it, under Qt, such a load has crashed the process).
     from axiom.memory import preload_embedding_runtime
     if preload_embedding_runtime():
         logger.info("Embedding runtime pre-loaded on main thread.")
     else:
-        logger.warning("Embedding runtime not pre-loaded (torch unavailable).")
+        logger.warning("Embedding runtime not pre-loaded (memories are searched by keywords).")
 
     # TICKET-062 : the bundled default universe (Myria) is offered to the
     # library on first launch, before the Hub's first discovery.
     from core.bundled_universes import install_bundled_universes
     install_bundled_universes()
 
-    # TICKET-062 : shared beta keys (used only when the user has no own key)
-    # + zero-config default backend on the very first launch.
-    from core.builtin_keys import apply_beta_defaults, register_builtin_providers
-    register_builtin_providers()
-    apply_beta_defaults()
+    # The process modpack: bootstrapped once, shared by the UI and every Session (D-4).
+    # The Qt interface is a mod: it starts only if it really loaded (its turn
+    # pipeline included), not just because its box is checked.
+    from axiom.config import load_config
+    from axiom.kernel.loader import get_kernel_registry, interface_unavailable_message
+    cfg = load_config()
+    get_kernel_registry(cfg)
 
-    app = QApplication(sys.argv)
+    err_msg = interface_unavailable_message("axiom.ui.qt")
+    if err_msg is not None:
+        logger.error(err_msg)
+        print(f"\n[Axiom AI] {err_msg}\n", file=sys.stderr)
+        try:
+            _app = QApplication.instance() or QApplication(sys.argv)
+            QMessageBox.critical(None, "Axiom AI — Interface unavailable", err_msg)
+        except Exception:
+            logger.exception("Could not show the 'interface unavailable' dialog")
+        return 1
+
+    app = QApplication.instance() or QApplication(sys.argv)
     # Keep a reference on the app so the filter isn't garbage-collected.
     app._wheel_guard = _make_wheel_guard()
     app.installEventFilter(app._wheel_guard)
@@ -422,17 +512,25 @@ def main() -> None:
 
     app.setStyleSheet(_DARK_QSS)
 
+    # Lazy-import MainWindow after safe-mode and interface availability checks.
+    from mods.axiom.ui.qt.ui.main_window import MainWindow
     window = MainWindow()
     window.show()
 
-    # GUI-only: if torch's native runtime failed to load (typically a missing
+    # GUI-only: if its native runtime failed to load (typically a missing
     # Visual C++ Redistributable on Windows), tell the user how to fix it. The
     # engine already degraded silently; this surfaces the actionable link.
-    from ui.runtime_check import maybe_warn_missing_runtime
+    from mods.axiom.ui.qt.ui.runtime_check import maybe_warn_missing_runtime
     maybe_warn_missing_runtime(window)
 
-    sys.exit(app.exec())
+    code = app.exec()
+    if not window.finish_background_work():
+        # An AI request still hangs: tearing down its thread would abort the program.
+        logging.shutdown()
+        os._exit(code)
+    return code
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)
+

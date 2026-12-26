@@ -1,0 +1,6 @@
+{
+  "title": "Inventar",
+  "description": "Was jeder bei sich trägt, bis auf den Grund der Taschen und Schubladen.",
+  "option_axiom_inventory_world_objects": "Liste der Gegenstände der Welt",
+  "option_axiom_inventory_world_objects_loses": "Die KI erfindet öfter Gegenstände, statt die des Universums zu verwenden."
+}

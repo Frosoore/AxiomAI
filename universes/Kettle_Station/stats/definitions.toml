@@ -1,0 +1,121 @@
+[[definitions]]
+stat_id = "Health"
+name = "Health"
+description = "Physical condition. Vacuum, cold and burns are what kills here. At 0, you are dying; when somebody dresses the wound or warms you in time, give back 5 to 15."
+value_type = "numeric"
+temporary = true
+applies_to = ["player", "npc"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[definitions.dynamics]
+kind = "heal"
+resting = 100
+heal_minutes = 8640
+basis = "Days of rest, or an hour with something nobody can explain."
+
+[[definitions]]
+stat_id = "Stamina"
+name = "Stamina"
+description = "What you have left in your arms and your head. Work in a suit costs 15 to 25. Under 20, you make mistakes."
+value_type = "numeric"
+temporary = true
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[definitions.dynamics]
+kind = "heal"
+resting = 100
+heal_minutes = 600
+basis = "Sleep and food bring it back."
+
+[[definitions]]
+stat_id = "Air"
+name = "Air"
+description = "The station's breathable reserve, in percent. The crew's breathing is already counted by the game; change it only for leaks, fires, airlocks and new supplies. Thin under 25, deadly at 0."
+value_type = "numeric"
+temporary = true
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[definitions.dynamics]
+kind = "duration"
+resting = 0
+heal_minutes = 14400
+basis = "It is not recovery: the reserve runs DOWN towards 0 as six people breathe, about 7 points on the first day."
+
+[[definitions]]
+stat_id = "Power"
+name = "Power"
+description = "The station's batteries, in percent. Heaters, doors, winches and the radio all drink from it. It moves only when something is switched on, repaired or shut down. Under 15, only the red lamps are left."
+value_type = "numeric"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[[definitions]]
+stat_id = "Morale"
+name = "Morale"
+description = "How far the crew still holds together, and still follows you. Good news, honesty and a hot meal raise it; secrets discovered and losses lower it. Under 25, people act alone."
+value_type = "numeric"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[[definitions]]
+stat_id = "Mood"
+name = "Mood"
+description = "The visible state of mind of a character, in two or three words."
+value_type = "categorical"
+temporary = false
+applies_to = ["npc"]
+
+[definitions.parameters]
+options = []
+
+[[definitions]]
+stat_id = "Atmosphere"
+name = "Atmosphere"
+description = "What it is like to breathe aboard. Set by the game from the Air."
+value_type = "categorical"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+options = ["Breathable", "Thin"]
+
+[[definitions]]
+stat_id = "Crew"
+name = "Crew"
+description = "Whether the crew acts as one. Set by the game from Morale."
+value_type = "categorical"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+options = ["Holding together", "Every one for themselves"]
+
+[[definitions]]
+stat_id = "Hull"
+name = "Hull"
+description = "Whether the station holds its air. While it is Leaking the game takes Air away every turn: set it to Sealed as soon as the hole is patched or the door on it is shut, and back to Leaking if something gives."
+value_type = "categorical"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+options = ["Leaking", "Sealed"]

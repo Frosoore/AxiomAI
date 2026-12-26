@@ -1,0 +1,9 @@
+entity_id = "odalys_crumb"
+entity_type = "npc"
+name = "Odalys Crumb"
+description = "Baker, fifty-one, flour to the elbows, voice like a church bell. Feeds first and interrogates after. Runs the queue, and therefore the town.\n\nWANTS: her sourdough starter, Clement, to stop sulking; he has not risen since her son left for the city. And the shop next door to stay a shop.\n\nHIDES: Mr Bright has offered to buy her out too, and she has not said no. She is tired, and she is ashamed of being tired."
+is_active = true
+
+[stats]
+Mood = "hearty, tired"
+Location = "crumb_bakery"

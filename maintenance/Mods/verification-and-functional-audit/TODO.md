@@ -1,0 +1,40 @@
+# TODO — Vérification & Audit Fonctionnel et Déconnexion des Mods
+
+- [x] 1. Inventaire exhaustif des mods dans `mods/` et de leurs points d'attachement (hooks, slots, services, patches, UI)
+- [x] 2. Audit de déconnexion du core (`axiom/`, `core/`, `ui/`, `workers/`, `web/`) :
+    - [x] Vérifier qu'aucun code métier résiduel/doublon n'est exécuté en dur dans le core (suppression de `_apply_inventory_change` résiduel, suppression des fallbacks de mutation en dur dans `step_5_arbitrate_rules`)
+    - [x] Vérifier le comportement quand chaque mod est désactivé (détachement total, zéro overhead, pas de fallback silencieux pour `axiom.world`, `axiom.time`, `axiom.living_memory`, `axiom.rag`, `core.stat_dynamics`)
+    - [x] Vérifier l'absence d'imports statiques directs vers `mods.*` dans le micro-noyau headless (`axiom/`)
+- [x] 3. Audit fonctionnel mod par mod :
+    - [x] Vérifier que chaque mod change réellement quelque chose (non silencieux, non factice)
+    - [x] Analyser la solidité du code et repérer tout code inutile/obsolète
+    - [x] Corriger le cas de `community.survival` : ajout de `build_survival_prompt_section` sur `axiom.turn:prompt_sections`, écoute de `axiom.step:after_step` pour consigner la fatigue physique sur efforts prolongés (>= 120 min), re-packaging de l'archive .axmod et mise à jour sha256 dans `store_index.json`
+- [x] 4. Corrections ciblées des anomalies constatées :
+    - [x] Dynamisation du bootstrap dans `Session.__init__` et `main_web.py` avec `bootstrap_all_mods`
+    - [x] Sécurisation de `main_web.py` (/api/store/install respecte désormais le paramètre `dest` sans écraser `mods/community.survival` local)
+    - [x] Ajout de la méthode `has_service` sur `KernelRegistry`
+    - [x] Prise en compte de `config.disabled_mods` dans `is_mod_enabled`
+- [x] 5. Validation par tests automatisés de non-régression et d'effectivité :
+    - [x] Création de `tests/test_mods_decoupling_and_effectivity.py` (7 tests dédiés à la déconnexion stricte et à l'effectivité des mods)
+    - [x] 157 tests unitaires et d'intégration mods & kernel 100% verts
+- [x] 6. Contrôle et effectivité des mods d'interface (`axiom.ui.qt`, `axiom.ui.web`, `axiom.cli`) :
+    - [x] Gating au point d'entrée `main.py` : vérification de `is_mod_enabled("axiom.ui.qt", cfg)` avant instanciation Qt/MainWindow avec message d'orientation (`axiom mod enable axiom.ui.qt` ou `python main_web.py`)
+    - [x] Désactivation in-app depuis `ModsDialog` : avertissement avec dialogue de confirmation (`QMessageBox.question`), enregistrement de config et fermeture propre de l'application via `QApplication.quit()`
+    - [x] Parité fonctionnelle pour `main_web.py` (`axiom.ui.web`) et `axiom play` (`axiom.cli`)
+    - [x] Instanciation dynamique des classes QWidget contribuées via slots `axiom.ui.qt:sidebar_widget` et `axiom.ui.qt:settings_tab`
+    - [x] Couverture i18n complète des 10 langues du projet pour les messages de confirmation
+    - [x] Tests unitaires et intégration dans `tests/test_ui_mods_and_cli.py` (8/8 verts)
+- [x] 7. Suppression des doublons et shims résiduels de mods dans `/ui` :
+    - [x] Suppression des shims orphelins : `ui/widgets/inventory_view.py`, `ui/widgets/timeline_view.py`, `ui/widgets/mental_models_widget.py`
+    - [x] Suppression du doublon historique orphelin `mods/axiom.ui.qt/ui/memory_browser.py`
+    - [x] Redirection des imports de `MemoryBrowserDialog` vers `mods.axiom.living_memory.ui.memory_browser` dans `tabletop_view.py` et `tests/test_memory_browser.py`
+    - [x] Suppression du shim `ui/memory_browser.py`
+    - [x] Suite complète de tests validée : 1 179 passed à 100%
+- [x] 8. Consolidation totale de l'UI desktop et éradication complète du dossier racine `/ui` :
+    - [x] Migration de l'instrumentation d'aide autonome dans `mods/axiom.help_system/ui/` (`help_system.py`, `help_dialogs.py`) avec gardes de découplage à coût nul (`is_help_system_enabled()`)
+    - [x] Suppression des doublons orphelins `mods/axiom.ui.qt/ui/help_system.py` et `help_dialogs.py`
+    - [x] Découplage interne complet de tous les composants de `mods/axiom.ui.qt/ui/` (imports relatifs et canoniques)
+    - [x] Redirection des imports dans `main.py`, `debug/`, `tools/` et l'ensemble de la suite `tests/`
+    - [x] Amélioration du finder `_DottedModFinder` dans `mods/__init__.py` (`spec.has_location = True`) pour la prise en charge native de `__file__`
+    - [x] Suppression définitive de tous les fichiers Python du dossier racine `/ui` (0 fichier restant, dossier supprimé)
+    - [x] Validation intégrale de la suite de tests : 1 189 passed à 100% (0 échec)

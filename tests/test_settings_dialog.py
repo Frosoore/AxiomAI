@@ -10,7 +10,14 @@ import pytest
 from PySide6.QtCore import Qt
 
 from axiom.config import AppConfig
-from ui.settings_dialog import SettingsDialog
+from mods.axiom.ui.qt.ui.settings_dialog import SettingsDialog
+
+
+@pytest.fixture(autouse=True)
+def _mods_loaded():
+    """The tabs come from the mods: load them."""
+    from axiom.kernel.loader import get_kernel_registry
+    get_kernel_registry(AppConfig())
 
 
 def test_settings_dialog_image_fields(qtbot) -> None:
@@ -31,30 +38,30 @@ def test_settings_dialog_image_fields(qtbot) -> None:
     qtbot.addWidget(dialog)
 
     # Verify fields loaded successfully
-    assert dialog._image_enabled_cb.isChecked() is True
-    assert dialog._image_backend_combo.currentData() == "comfyui"
-    assert dialog._image_url.text() == "http://local-generator:8188"
-    assert dialog._image_width_spin.value() == 1024
-    assert dialog._image_height_spin.value() == 1024
-    assert dialog._image_steps_spin.value() == 30
-    assert dialog._image_cfg_spin.value() == 8.5
-    assert dialog._image_workflow.text() == "my_workflow.json"
-    assert dialog._image_gemini_model.text() == "gemini-2.5-flash-image"
-    assert dialog._image_timeout_spin.value() == 240
+    assert dialog.mod_tab("illustrations")._image_enabled_cb.isChecked() is True
+    assert dialog.mod_tab("illustrations")._image_backend_combo.currentData() == "comfyui"
+    assert dialog.mod_tab("illustrations")._image_url.text() == "http://local-generator:8188"
+    assert dialog.mod_tab("illustrations")._image_width_spin.value() == 1024
+    assert dialog.mod_tab("illustrations")._image_height_spin.value() == 1024
+    assert dialog.mod_tab("illustrations")._image_steps_spin.value() == 30
+    assert dialog.mod_tab("illustrations")._image_cfg_spin.value() == 8.5
+    assert dialog.mod_tab("illustrations")._image_workflow.text() == "my_workflow.json"
+    assert dialog.mod_tab("illustrations")._image_gemini_model.text() == "gemini-2.5-flash-image"
+    assert dialog.mod_tab("illustrations")._image_timeout_spin.value() == 240
 
     # Modify widget values
-    dialog._image_enabled_cb.setChecked(False)
-    dialog._image_backend_combo.setCurrentIndex(
-        dialog._image_backend_combo.findData("stable_diffusion")
+    dialog.mod_tab("illustrations")._image_enabled_cb.setChecked(False)
+    dialog.mod_tab("illustrations")._image_backend_combo.setCurrentIndex(
+        dialog.mod_tab("illustrations")._image_backend_combo.findData("stable_diffusion")
     )
-    dialog._image_gemini_model.setText("gemini-3-pro-image-preview")
-    dialog._image_timeout_spin.setValue(90)
-    dialog._image_url.setText("http://another-generator:7860")
-    dialog._image_width_spin.setValue(256)
-    dialog._image_height_spin.setValue(256)
-    dialog._image_steps_spin.setValue(10)
-    dialog._image_cfg_spin.setValue(6.0)
-    dialog._image_workflow.setText("another.json")
+    dialog.mod_tab("illustrations")._image_gemini_model.setText("gemini-3-pro-image-preview")
+    dialog.mod_tab("illustrations")._image_timeout_spin.setValue(90)
+    dialog.mod_tab("illustrations")._image_url.setText("http://another-generator:7860")
+    dialog.mod_tab("illustrations")._image_width_spin.setValue(256)
+    dialog.mod_tab("illustrations")._image_height_spin.setValue(256)
+    dialog.mod_tab("illustrations")._image_steps_spin.setValue(10)
+    dialog.mod_tab("illustrations")._image_cfg_spin.setValue(6.0)
+    dialog.mod_tab("illustrations")._image_workflow.setText("another.json")
 
     # Collect updated config and assert values
     updated_cfg = dialog.collect_config()
@@ -76,11 +83,11 @@ def test_settings_dialog_default_verbosity_roundtrip(qtbot) -> None:
     dialog = SettingsDialog(cfg)
     qtbot.addWidget(dialog)
 
-    assert dialog._default_verbosity_combo.currentData() == "short"
+    assert dialog.mod_tab("universal_llm")._default_verbosity_combo.currentData() == "short"
 
-    idx = dialog._default_verbosity_combo.findData("talkative")
+    idx = dialog.mod_tab("universal_llm")._default_verbosity_combo.findData("talkative")
     assert idx >= 0
-    dialog._default_verbosity_combo.setCurrentIndex(idx)
+    dialog.mod_tab("universal_llm")._default_verbosity_combo.setCurrentIndex(idx)
 
     updated = dialog.collect_config()
     assert updated.default_verbosity == "talkative"
@@ -92,9 +99,9 @@ def test_settings_dialog_gemini_image_backend_selectable(qtbot) -> None:
     dialog = SettingsDialog(cfg)
     qtbot.addWidget(dialog)
 
-    assert dialog._image_backend_combo.currentData() == "gemini"
+    assert dialog.mod_tab("illustrations")._image_backend_combo.currentData() == "gemini"
     # Empty model field falls back to the default model on save
-    dialog._image_gemini_model.setText("")
+    dialog.mod_tab("illustrations")._image_gemini_model.setText("")
     updated_cfg = dialog.collect_config()
     assert updated_cfg.image_backend == "gemini"
     assert updated_cfg.image_gemini_model == "gemini-2.5-flash-image"
@@ -106,14 +113,38 @@ def test_settings_dialog_cloud_provider_dropdown(qtbot) -> None:
     qtbot.addWidget(dialog)
 
     providers = [
-        dialog._cloud_provider_combo.itemData(i)
-        for i in range(dialog._cloud_provider_combo.count())
+        dialog.mod_tab("cloud_llm")._cloud_provider_combo.itemData(i)
+        for i in range(dialog.mod_tab("cloud_llm")._cloud_provider_combo.count())
     ]
     assert providers == ["gemini", "claude", "venice", "fireworks", "openai", "openrouter"]
     # Default config (universal backend) shows the Gemini provider with its
     # gemini-only rows visible.
-    assert dialog._cloud_provider_combo.currentData() == "gemini"
-    assert dialog._cloud_form.isRowVisible(dialog._gemini_fallback)
+    assert dialog.mod_tab("cloud_llm")._cloud_provider_combo.currentData() == "gemini"
+    assert dialog.mod_tab("cloud_llm")._cloud_form.isRowVisible(dialog.mod_tab("cloud_llm")._gemini_fallback)
+
+
+def test_looking_at_a_provider_tab_does_not_change_the_ai(qtbot) -> None:
+    dialog = SettingsDialog(AppConfig(llm_backend="venice"))
+    qtbot.addWidget(dialog)
+    local, cloud = dialog.mod_tab("universal_llm"), dialog.mod_tab("cloud_llm")
+    dialog._tabs.setCurrentWidget(local)
+    assert dialog.collect_config().llm_backend == "venice"
+
+    local._in_use.click()
+    assert not cloud._in_use.isChecked()
+    dialog._tabs.setCurrentWidget(cloud)
+    assert dialog.collect_config().llm_backend == "universal"
+
+    cloud._in_use.click()
+    cloud._in_use.click()  # a second click does not leave the game without an AI
+    assert dialog.collect_config().llm_backend == "venice"
+
+
+def test_the_ai_of_another_mod_is_left_alone(qtbot) -> None:
+    dialog = SettingsDialog(AppConfig(llm_backend="my_mod_ai"))
+    qtbot.addWidget(dialog)
+    dialog._tabs.setCurrentWidget(dialog.mod_tab("cloud_llm"))
+    assert dialog.collect_config().llm_backend == "my_mod_ai"
 
 
 def test_settings_dialog_cloud_provider_loads_and_collects(qtbot) -> None:
@@ -131,18 +162,18 @@ def test_settings_dialog_cloud_provider_loads_and_collects(qtbot) -> None:
 
     # Loaded on the Cloud tab with venice selected and its values displayed
     assert dialog._tabs.currentIndex() == 1
-    assert dialog._cloud_provider_combo.currentData() == "venice"
-    assert dialog._cloud_key.text() == "venice-key"
-    assert dialog._cloud_model.text() == "zai-org-glm-4.7"
+    assert dialog.mod_tab("cloud_llm")._cloud_provider_combo.currentData() == "venice"
+    assert dialog.mod_tab("cloud_llm")._cloud_key.text() == "venice-key"
+    assert dialog.mod_tab("cloud_llm")._cloud_model.text() == "zai-org-glm-4.7"
     # Gemini-only rows are hidden for the other providers
-    assert not dialog._cloud_form.isRowVisible(dialog._gemini_fallback)
-    assert not dialog._cloud_form.isRowVisible(dialog._llm_rpm_spin)
+    assert not dialog.mod_tab("cloud_llm")._cloud_form.isRowVisible(dialog.mod_tab("cloud_llm")._gemini_fallback)
+    assert not dialog.mod_tab("cloud_llm")._cloud_form.isRowVisible(dialog.mod_tab("cloud_llm")._llm_rpm_spin)
 
     # Switch to claude: its stored key appears, venice's is stashed
-    idx = dialog._cloud_provider_combo.findData("claude")
-    dialog._cloud_provider_combo.setCurrentIndex(idx)
-    assert dialog._cloud_key.text() == "claude-key"
-    dialog._cloud_model.setText("claude-opus-4-8")
+    idx = dialog.mod_tab("cloud_llm")._cloud_provider_combo.findData("claude")
+    dialog.mod_tab("cloud_llm")._cloud_provider_combo.setCurrentIndex(idx)
+    assert dialog.mod_tab("cloud_llm")._cloud_key.text() == "claude-key"
+    dialog.mod_tab("cloud_llm")._cloud_model.setText("claude-opus-4-8")
 
     updated = dialog.collect_config()
     assert updated.llm_backend == "claude"
@@ -166,12 +197,12 @@ def test_settings_dialog_memory_tab_roundtrip(qtbot) -> None:
     dialog = SettingsDialog(cfg)
     qtbot.addWidget(dialog)
 
-    assert dialog._memory_mode_combo.currentData() == "living"
-    assert dialog._memory_interval_spin.value() == 7
-    assert dialog._memory_model_edit.text() == "gpt-oss-20b"
-    assert dialog._memory_reranker_cb.isChecked() is True
+    assert dialog.mod_tab("living_memory")._memory_mode_combo.currentData() == "living"
+    assert dialog.mod_tab("living_memory")._memory_interval_spin.value() == 7
+    assert dialog.mod_tab("living_memory")._memory_model_edit.text() == "gpt-oss-20b"
+    assert dialog.mod_tab("living_memory")._memory_reranker_cb.isChecked() is True
     # Living mode → interval/model/extract enabled
-    assert dialog._memory_interval_spin.isEnabled()
+    assert dialog.mod_tab("living_memory")._memory_interval_spin.isEnabled()
 
     # Round-trip: nothing is silently reset on save.
     updated = dialog.collect_config()
@@ -182,21 +213,21 @@ def test_settings_dialog_memory_tab_roundtrip(qtbot) -> None:
 
 
 def test_settings_dialog_memory_lite_disables_controls(qtbot) -> None:
-    """Lite mode (default) greys out the living-only controls; the extract-now
+    """Lite mode greys out the living-only controls; the extract-now
     button stays disabled without an active session."""
-    dialog = SettingsDialog(AppConfig())  # default = lite, db_path None
+    dialog = SettingsDialog(AppConfig(memory_mode="lite"))  # db_path None
     qtbot.addWidget(dialog)
 
-    assert dialog._memory_mode_combo.currentData() == "lite"
-    assert not dialog._memory_interval_spin.isEnabled()
-    assert not dialog._memory_model_edit.isEnabled()
-    assert not dialog._memory_extract_btn.isEnabled()
+    assert dialog.mod_tab("living_memory")._memory_mode_combo.currentData() == "lite"
+    assert not dialog.mod_tab("living_memory")._memory_interval_spin.isEnabled()
+    assert not dialog.mod_tab("living_memory")._memory_model_edit.isEnabled()
+    assert not dialog.mod_tab("living_memory")._memory_extract_btn.isEnabled()
 
     # Switching to living enables interval/model, but extract still needs a save.
-    idx = dialog._memory_mode_combo.findData("living")
-    dialog._memory_mode_combo.setCurrentIndex(idx)
-    assert dialog._memory_interval_spin.isEnabled()
-    assert not dialog._memory_extract_btn.isEnabled()  # db_path is None
+    idx = dialog.mod_tab("living_memory")._memory_mode_combo.findData("living")
+    dialog.mod_tab("living_memory")._memory_mode_combo.setCurrentIndex(idx)
+    assert dialog.mod_tab("living_memory")._memory_interval_spin.isEnabled()
+    assert not dialog.mod_tab("living_memory")._memory_extract_btn.isEnabled()  # db_path is None
 
 
 def test_settings_dialog_extract_now_emits(qtbot, tmp_path) -> None:
@@ -206,11 +237,11 @@ def test_settings_dialog_extract_now_emits(qtbot, tmp_path) -> None:
     create_universe_db(db_path)
     dialog = SettingsDialog(AppConfig(memory_mode="living"), db_path=db_path)
     qtbot.addWidget(dialog)
-    assert dialog._memory_extract_btn.isEnabled()
+    assert dialog.mod_tab("living_memory")._memory_extract_btn.isEnabled()
 
     fired: list[bool] = []
     dialog.extract_now_requested.connect(lambda: fired.append(True))
-    dialog._memory_extract_btn.click()
+    dialog.mod_tab("living_memory")._memory_extract_btn.click()
     assert fired == [True]
 
 
@@ -227,16 +258,16 @@ def test_settings_dialog_browse_memory_gated_on_active_session(qtbot, tmp_path) 
     # A universe is loaded (db_path) but no active session → still disabled.
     dialog = SettingsDialog(AppConfig(memory_mode="living"), db_path=db_path)
     qtbot.addWidget(dialog)
-    assert not dialog._memory_browse_btn.isEnabled()
+    assert not dialog.mod_tab("living_memory")._memory_browse_btn.isEnabled()
 
     # An active session → enabled, and emits on click.
     dialog2 = SettingsDialog(AppConfig(memory_mode="lite"), db_path=db_path,
                              can_browse_memory=True)
     qtbot.addWidget(dialog2)
-    assert dialog2._memory_browse_btn.isEnabled()  # read-only, even in lite mode
+    assert dialog2.mod_tab("living_memory")._memory_browse_btn.isEnabled()  # read-only, even in lite mode
     fired: list[bool] = []
     dialog2.view_memory_requested.connect(lambda: fired.append(True))
-    dialog2._memory_browse_btn.click()
+    dialog2.mod_tab("living_memory")._memory_browse_btn.click()
     assert fired == [True]
 
 
@@ -244,16 +275,16 @@ def test_settings_tab_help_is_tab_aware(qtbot) -> None:
     """The 'Information' help composes the active tab's rich intro + its elements
     + the always-visible General section."""
     from core.localization import set_language
-    from ui.help_dialogs import settings_tab_help_html
-    from ui.help_system import SETTINGS_TAB_PAGES, SETTINGS_GENERAL_PAGE
+    from mods.axiom.help_system.ui.help_dialogs import settings_tab_help_html
+    from mods.axiom.help_system.ui.help_system import SETTINGS_TAB_PAGES, SETTINGS_GENERAL_PAGE
 
     set_language("en")
     # Memory tab (last in SETTINGS_TAB_PAGES) → its intro + a memory element + General.
     mem_idx = len(SETTINGS_TAB_PAGES) - 1
     title, html = settings_tab_help_html(mem_idx)
     assert title == "Settings — Memory"
-    assert "Living" in html              # rich tab intro
-    assert "cross-encoder" in html       # memory element details block (_d)
+    assert "cannot reread everything" in html  # the page
+    assert "Living" in html                    # one of its elements
     assert "Settings — General" in html  # General section appended
 
     # Out-of-range index falls back to the General page and does not double it.
@@ -333,10 +364,10 @@ def test_settings_dialog_cloud_empty_models_fall_back_to_defaults(qtbot) -> None
     qtbot.addWidget(dialog)
 
     updated = dialog.collect_config()
-    assert updated.anthropic_model == "claude-opus-4-8"
-    assert updated.venice_model == "zai-org-glm-4.7"
-    assert updated.fireworks_model == "accounts/fireworks/models/gpt-oss-120b"
-    assert updated.openai_model == "gpt-4.1-mini"
+    assert updated.anthropic_model == "claude-opus-5-6"
+    assert updated.venice_model == "deepseek-v4-flash"
+    assert updated.fireworks_model == "accounts/fireworks/models/deepseek-v4p1-flash"
+    assert updated.openai_model == "gpt-5.4-mini"
     assert updated.openrouter_model == "openrouter/auto"
 
 
@@ -400,7 +431,7 @@ def test_settings_dialog_custom_wallpaper(qtbot, tmp_path) -> None:
 
 def test_main_window_wallpaper_styling(qtbot, tmp_path) -> None:
     """MainWindow correctly updates the QApplication stylesheet based on custom_wallpaper."""
-    from ui.main_window import MainWindow
+    from mods.axiom.ui.qt.ui.main_window import MainWindow
     from PySide6.QtWidgets import QApplication
     from axiom.config import save_config, AppConfig
     
@@ -439,6 +470,63 @@ def test_main_window_wallpaper_styling(qtbot, tmp_path) -> None:
     save_config(cfg)
     window.apply_wallpaper_styling()
     assert app.styleSheet() == _DARK_QSS
+
+
+def test_settings_dialog_universe_params_global_controls(qtbot) -> None:
+    """Universe parameters are global, present in settings tab with coupled sliders and spinboxes."""
+    from axiom.config import AppConfig
+    from mods.axiom.ui.qt.ui.settings_dialog import SettingsDialog
+
+    cfg = AppConfig(
+        llm_temperature=1.25,
+        llm_top_p=0.92,
+        llm_min_p=0.15,
+        llm_dry_multiplier=0.65,
+    )
+    dialog = SettingsDialog(cfg, db_path=None)
+    qtbot.addWidget(dialog)
+
+    # 1. Universe Parameters tab is always enabled even without a loaded universe db
+    tab_idx = dialog._tabs.indexOf(dialog._univ_params_widget)
+    assert tab_idx >= 0
+    assert dialog._tabs.isTabEnabled(tab_idx)
+
+    # 2. Controls are initialized from config
+    assert round(dialog._temp_spin.value(), 2) == 1.25
+    assert dialog._temp_slider.value() == 125
+    assert round(dialog._top_p_spin.value(), 2) == 0.92
+    assert dialog._top_p_slider.value() == 92
+    assert round(dialog._min_p_spin.value(), 2) == 0.15
+    assert dialog._min_p_slider.value() == 15
+    assert round(dialog._dry_spin.value(), 2) == 0.65
+    assert dialog._dry_slider.value() == 65
+
+    # 3. Two-way synchronization between slider and spinbox
+    dialog._min_p_slider.setValue(25)
+    assert round(dialog._min_p_spin.value(), 2) == 0.25
+
+    dialog._dry_spin.setValue(1.10)
+    assert dialog._dry_slider.value() == 110
+
+    dialog._temp_slider.setValue(150)
+    assert round(dialog._temp_spin.value(), 2) == 1.50
+
+    dialog._top_p_spin.setValue(0.85)
+    assert dialog._top_p_slider.value() == 85
+
+    # 4. collect_config() preserves and exposes all four global values
+    collected = dialog.collect_config()
+    assert round(collected.llm_temperature, 2) == 1.50
+    assert round(collected.llm_top_p, 2) == 0.85
+    assert round(collected.llm_min_p, 2) == 0.25
+    assert round(collected.llm_dry_multiplier, 2) == 1.10
+    assert round(collected.universal_temperature, 2) == 1.50
+    assert round(collected.universal_min_p, 2) == 0.25
+    assert round(collected.universal_dry_multiplier, 2) == 1.10
+
+    # 5. retranslate_ui() updates labels without resetting or disabling
+    dialog.retranslate_ui()
+    assert dialog._tabs.isTabEnabled(tab_idx)
 
 
 

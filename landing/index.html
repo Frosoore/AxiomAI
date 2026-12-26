@@ -50,7 +50,7 @@
       <div class="tag-row">
         <span class="tag accent">AGPL-3.0 · open source</span>
         <span class="tag">local-first</span>
-        <span class="tag">early alpha</span>
+        <span class="tag">1.0 beta</span>
       </div>
       <h1>The LLM <em>narrates.</em><br>The <span class="mono">engine</span> adjudicates.</h1>
       <p class="lead">Axiom AI is a deterministic sandbox RPG engine. The model tells the story freely. Then a strict rules engine checks every consequence against the world's logic, so your campaign never quietly forgets your wounds, your gold or the NPC you just killed.</p>
@@ -64,7 +64,7 @@
 
       <div class="install" id="install">
         <span class="dollar">$</span>
-        <code id="install-cmd">pip install axiomai-engine</code>
+        <code id="install-cmd">pip install "axiomai-engine>=1.0.0b1"</code>
         <button onclick="copyInstall()" id="copy-btn">COPY</button>
       </div>
     </div>
@@ -114,6 +114,46 @@
   </div>
 </div>
 
+<!-- ===================== CHRISTMAS UPDATE ===================== -->
+<section id="christmas">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow">New · December 2026</p>
+      <h2 class="section-title">Axiom 1.0 beta: the Christmas Update.</h2>
+      <p class="section-lead">Our biggest update ever. Nearly everything is a mod, characters remember what you did to them, and anybody can open a mod store.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="blog/the-christmas-update.html">Read the story</a>
+        <a class="btn btn-ghost" href="dev-updates.html">Everything that changed</a>
+      </div>
+    </div>
+    <figure class="shot shot-main reveal">
+      <video src="assets/axiom.mp4" autoplay muted loop playsinline controls width="800" height="480" style="width:100%;height:auto;display:block" aria-label="Animation: a turn is told and counted, the player goes back in time, mods are switched on"></video>
+    </figure>
+  </div>
+</section>
+
+<!-- ===================== TWO DOORS ===================== -->
+<section id="start">
+  <div class="wrap">
+    <div class="reveal">
+      <p class="eyebrow">Two ways in</p>
+      <h2 class="section-title">Play and create, or develop.</h2>
+    </div>
+    <div class="thesis-cols reveal">
+      <div class="tcol good">
+        <h4>Play &amp; create</h4>
+        <p>Install the application, connect an AI, play, build your own world, make mods without programming. Step by step, for everybody.</p>
+        <p style="margin-top:18px"><a class="btn btn-primary" href="https://frosoore.github.io/AxiomAI/app/en/">Open the guide</a> <a class="btn btn-ghost" href="https://frosoore.github.io/AxiomAI/app/fr/">en français</a></p>
+      </div>
+      <div class="tcol">
+        <h4>Develop</h4>
+        <p>Use the engine from Python or a terminal, program mods, write worlds as text files. Guides and the full reference.</p>
+        <p style="margin-top:18px"><a class="btn btn-primary" href="https://frosoore.github.io/AxiomAI/en/">Open the engine docs</a> <a class="btn btn-ghost" href="https://frosoore.github.io/AxiomAI/fr/">en français</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== HOW IT WORKS ===================== -->
 <section id="how">
   <div class="wrap">
@@ -154,9 +194,9 @@
 
       <p>The further we push the “that would be cool” approach, the more Axiom becomes capable of things that exist nowhere else. <span class="now-tag">live now</span> the world evolves off-screen: during a time skip, a background <mark>Chronicler</mark> advances the world without you, so NPCs move and events unfold while you're away. <span class="soon-tag">roadmap</span> a multiplayer system built on a custom, decentralized connection protocol. Even if no Axiom servers exist anymore, as long as the source code is out there, it will always be possible to play together. (Today multiplayer works locally, in a shared instance; the networked, decentralized layer is what we're building next.)</p>
 
-      <p>And we don't only add <em>our</em> wild ideas. We add other people's too. If you've always dreamed of a feature that has never been implemented anywhere else, <a href="#request">tell us</a> and we'll eventually get to it. A <mark>plugin system</mark> is planned so anyone can add their own features easily, and we intend to launch a free extension store. It would be populated by us at first, and later by the community if things take off.</p>
+      <p>And we don't only add <em>our</em> wild ideas. We add other people's too. If you've always dreamed of a feature that has never been implemented anywhere else, <a href="#request">tell us</a> and we'll eventually get to it. A <mark>mod system</mark> lets anyone add their own features, with or without code. Anyone can also open a <a href="https://frosoore.github.io/AxiomAI/app/en/stores.html" target="_blank" rel="noopener">mod store</a>: a folder on any web site, which Axiom browses once you give it the address.</p>
 
-      <p>That said, we're packing in as many built-in features as possible so you have plenty to play with long before you ever need a plugin. That includes direct import of <mark>SillyTavern</mark> character cards, so you can bring characters you already have straight into a full simulated world.</p>
+      <p>That said, we're packing in as many built-in features as possible so you have plenty to play with long before you ever need a mod. That includes direct import of <mark>SillyTavern</mark> character cards, so you can bring characters you already have straight into a full simulated world.</p>
     </div>
   </div>
 </section>
@@ -167,12 +207,12 @@
     <div class="reveal">
       <p class="eyebrow">What's in the box</p>
       <h2 class="section-title">A whole simulated world, not a chat window.</h2>
-      <p class="section-lead">Everything below exists and runs today. We're in early alpha, though. Some of it is solid, some is still rough or actively being reworked, and we flag that honestly with a tag. Anything that doesn't exist yet lives in the <a href="#roadmap">roadmap</a>, never here.</p>
+      <p class="section-lead">Everything below exists and runs today. This is a beta, though: few people have tried it yet, and we flag honestly with a tag what is still rough. Anything that doesn't exist yet lives in the <a href="#roadmap">roadmap</a>, never here.</p>
     </div>
 
     <div class="honesty-note reveal">
       <b>HEADS-UP</b>
-      <span>Tags below mean: <b style="color:var(--peach)">being reworked</b> = works but we're actively changing it; <b style="color:var(--yellow)">unstable</b> = usable but expect bugs; <b style="color:var(--sky)">optional</b> = needs an extra backend. No tag means it's in solid shape for an alpha. The time/turn system in particular is mid-rework (see the roadmap).</span>
+      <span>Tags below mean: <b style="color:var(--yellow)">unstable</b> = usable but expect bugs; <b style="color:var(--sky)">optional</b> = needs an extra backend. No tag means it's in solid shape for a beta.</span>
     </div>
 
     <div class="feat-grid">
@@ -180,15 +220,15 @@
 
       <div class="feat reveal"><div class="ic">{ }</div><h3>Universe-as-Code</h3><p>A world is a plain-text TOML/Markdown source tree you can read, edit, diff and version with git. The SQLite <code>.db</code> is just a compiled cache, with hot reload via <code>axiom&nbsp;dev</code>.</p></div>
 
-      <div class="feat reveal"><span class="stab rework">being reworked</span><div class="ic">⏳</div><h3>Causal time &amp; a living world</h3><p>A background <em>Chronicler</em> advances factions and NPCs off-screen while you're away. The time/turn model itself is mid-rework: we're untangling turn-based logic from in-game time, so expect changes here.</p></div>
+      <div class="feat reveal"><div class="ic">⏳</div><h3>Causal time &amp; a living world</h3><p>A background <em>Chronicler</em> advances factions and NPCs off-screen while you're away. The clock follows the story: a night told is a night passed, and the journey to the next town takes the time it takes.</p></div>
 
       <div class="feat reveal"><div class="ic">⌂</div><h3>Local-first &amp; private</h3><p>Run entirely on local models. Nothing leaves your machine. No cloud servers, no telemetry, no data collection. Cloud backends are optional, never required.</p></div>
 
-      <div class="feat reveal"><span class="stab unstable">unstable</span><div class="ic">⟲</div><h3>Event sourcing &amp; rewind</h3><p>Every action is an immutable event. Rewind the timeline to any prior turn with full state reconstruction. It works, but it's not stable yet, and we say so up front.</p></div>
+      <div class="feat reveal"><div class="ic">⟲</div><h3>Event sourcing &amp; rewind</h3><p>Every action is an immutable event. Rewind the timeline to any prior turn with full state reconstruction, or fork the story there to try another path.</p></div>
 
-      <div class="feat reveal"><div class="ic">▤</div><h3>Spreadsheet Studio</h3><p>A built-in universe creator: bulk editing, keyboard navigation, a Files tab over the source tree, and AI-assisted population with a diff preview before anything is written.</p></div>
+      <div class="feat reveal"><div class="ic">▤</div><h3>World Studio</h3><p>Answer five questions and the AI writes a first world; then edit each place, person, object and rule on its own page, or ask the AI to change it. Nothing is written before you accept.</p></div>
 
-      <div class="feat reveal"><div class="ic">⌕</div><h3>Vector memory (RAG)</h3><p>Local semantic search via ChromaDB + sentence-transformers keeps narrative memory consistent across long campaigns. It runs fully offline, and lore retrieval is getting smarter (see roadmap).</p></div>
+      <div class="feat reveal"><div class="ic">⌕</div><h3>Vector memory (RAG)</h3><p>Local semantic search via ChromaDB keeps narrative memory consistent across long campaigns. It runs fully offline, and lore retrieval is getting smarter (see roadmap).</p></div>
 
       <div class="feat reveal"><div class="ic">☠</div><h3>Game modes</h3><p><b>Normal</b>, <b>Hardcore</b> (character death triggers permanent file deletion + memory wipe) and <b>Companion</b> (an AI hero plays alongside you with its own decision model).</p></div>
 
@@ -213,7 +253,7 @@
     </div>
     <div class="shots reveal">
       <figure class="shot shot-main">
-        <img src="assets/in_game.png" alt="Axiom AI in-game: narration, stats sidebar, lore book and an AI-generated illustration">
+        <img src="assets/in_game.png" alt="Axiom AI in game: the story, the character sheet, the people present, the map">
         <figcaption>In game: narration column, live stats &amp; inventory, lore book, optional per-turn illustration.</figcaption>
       </figure>
       <div class="shot-row">
@@ -223,7 +263,7 @@
         </figure>
         <figure class="shot">
           <img src="assets/creator.png" alt="Axiom AI Creator Studio">
-          <figcaption>Creator Studio: spreadsheet-style world building with AI-assisted population.</figcaption>
+          <figcaption>Creator Studio: places, people, objects and rules, with an AI that helps to fill them.</figcaption>
         </figure>
       </div>
     </div>
@@ -281,16 +321,16 @@ result = session.<span class="tok-fn">take_turn</span>(<span class="tok-str">"I 
     <div class="reveal">
       <p class="eyebrow">Where we're going</p>
       <h2 class="section-title">Roadmap: clearly not done yet.</h2>
-      <p class="section-lead">None of this exists today. It's where we want to take Axiom. We keep it deliberately separate from the features above, so there's never any confusion about what you actually get right now. Here's what's next — the full roadmap (plus what recently shipped) lives on the dev page.</p>
+      <p class="section-lead">None of this exists today. It's where we want to take Axiom. We keep it deliberately separate from the features above, so there's never any confusion about what you actually get right now. Here's what's next. The full roadmap (plus what recently shipped) lives on the dev page.</p>
     </div>
 
     <div class="reveal">
       <!-- BUILD:roadmap-teaser -->
       <ul class="road-list road-teaser">
-        <li><span class="marker">▸</span><div><span class="rl-title">Arbitrator reliability (story matches state)</span></div></li>
-        <li><span class="marker">▸</span><div><span class="rl-title">Cost controls &amp; budget presets</span></div></li>
-        <li><span class="marker">▸</span><div><span class="rl-title">Rework the time system</span></div></li>
-        <li><span class="marker">▸</span><div><span class="rl-title">Plugin system</span></div></li>
+        <li><span class="marker">▸</span><div><span class="rl-title">From beta to 1.0</span></div></li>
+        <li><span class="marker">▸</span><div><span class="rl-title">Lighter for small local AIs</span></div></li>
+        <li><span class="marker">▸</span><div><span class="rl-title">A world you can hear</span></div></li>
+        <li><span class="marker">▸</span><div><span class="rl-title">A more present companion</span></div></li>
       </ul>
       <a class="btn btn-primary" href="dev-updates.html">See the full roadmap &amp; dev updates →</a>
         <!-- /BUILD:roadmap-teaser -->
@@ -373,7 +413,8 @@ result = session.<span class="tok-fn">take_turn</span>(<span class="tok-str">"I 
         <h5>Project</h5>
         <a href="https://github.com/Frosoore/AxiomAI" target="_blank" rel="noopener">GitHub repository</a>
         <a href="https://pypi.org/project/axiomai-engine/" target="_blank" rel="noopener">PyPI · axiomai-engine</a>
-        <a href="https://frosoore.github.io/AxiomAI/en/" target="_blank" rel="noopener">Documentation (EN/FR)</a>
+        <a href="https://frosoore.github.io/AxiomAI/app/en/" target="_blank" rel="noopener">Play &amp; create: the guide (EN/FR)</a>
+        <a href="https://frosoore.github.io/AxiomAI/en/" target="_blank" rel="noopener">Develop: the engine docs (EN/FR)</a>
         <a href="https://discord.gg/ttyjqvX3tp" target="_blank" rel="noopener">Discord community</a>
       </div>
       <div class="foot-col">

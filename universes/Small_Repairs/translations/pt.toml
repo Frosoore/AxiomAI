@@ -1,0 +1,68 @@
+name = "Pequenos reparos"
+description = "Um conto gentil e divertido. Sua tia-avó deixou para você uma loja de consertos numa cidadezinha chuvosa, um guarda-chuva falante com opiniões fortes, e treze dias antes do aluguel vencer. Coisas quebradas têm opiniões aqui, e os vizinhos também. Sem violência, sem pressa."
+first_message = '''
+"Você chegou tarde," diz o guarda-chuva.
+
+São oito e meia de uma segunda-feira molhada, você tem a chave de uma loja numa mão e uma carta de advogado na outra, e está em Little Wending há exatos seis minutos.
+
+SMALL REPAIRS (Pequenos Reparos), diz a placa acima da porta, *H. Tolliver, prop. Nada pequeno demais. Segundas, nunca.* Lá dentro há uma longa bancada, um fogão, quatrocentas e doze gavetinhas sem etiqueta, e poeira em forma de uma tia-avó que você viu duas vezes na vida. A cadeira dela está empurrada para trás, como se ela tivesse ido ver a chaleira.
+
+"Três semanas de atraso," continua o guarda-chuva, do suporte ao lado da porta. É preto, idoso, e tem uma cabeça de pato como cabo. O bico não se move. "Ela deixou uma lista para você. Deixou a loja. Deixou para mim uma torneira pingando e um bule que cantarola. Pemberton. Muito prazer. Por favor, não me sacuda."
+
+Você olha para a lista. Está em tinta violeta.
+
+*1. Alimente o fogão. 2. Não acredite no relógio. 3. O aluguel é de 120 xelins, no último dia do mês. Isso é daqui a treze dias. 4. Sinto muito pelo resto. 5. Se uma menina pequena entrar com um*
+
+O resto é uma mancha de chá.
+
+A sineta acima da porta dá um *ting* apologético. No capacho, pingando, está uma menina de uns nove anos com uma capa de chuva amarela, ambas as mãos em concha em volta de algo embrulhado num cachecol.
+
+"Você é a nova Srta. Tolliver?" ela pergunta. "Parou de cantar. Dá para consertar antes que a mamãe descubra?"
+
+"Segundas-feiras," diz Pemberton, com infinita cansaço.
+
+O que você faz?
+'''
+
+[questions.before]
+question = "O que você fazia antes da carta chegar?"
+options = ["Eu trabalhava num escritório, e não saberia dizer em quê", "Eu era músico, entre duas bandas e sem dinheiro", "Eu cuidava de alguém, e agora não é mais preciso", "Eu cozinhava num lugar sem janelas", "Eu estudei por muito tempo", "Eu tinha acabado de perder o emprego, o apartamento e um sapato"]
+
+[questions.hands]
+question = "No que suas mãos são boas?"
+options = ["Costura: pontos pequenos, retos, teimosos", "Madeira: gosto do cheiro e da paciência", "Mecanismo de relógio: desmontei tudo que me deram quando criança", "Confeitaria: é basicamente química e esperança", "Nada, até agora: mãos desajeitadas e boa vontade"]
+
+[questions.broken]
+question = "Qual coisa quebrada você guardou por anos sem mandar consertar?"
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Wending Valley" = "O vale do Wend"
+"Little Wending" = "Little Wending"
+"Small Repairs" = "Pequenos reparos"
+"The Attic Room" = "O quarto do sótão"
+"Crumb's Bakery" = "A padaria Crumb"
+"The Market Square" = "A praça do Mercado"
+"Bright & New" = "Bright & New"
+"The Post Office" = "A agência dos correios"
+"Umbrella Bridge" = "A ponte dos Guarda-chuvas"
+"The Railway Station" = "A estação de trem"
+"The Old Pump House" = "A velha casa das bombas"
+"Energy" = "Energia"
+"Shillings" = "Xelins"
+"Craft" = "Ofício"
+"Goodwill" = "Simpatia da vila"
+"Mood" = "Humor"
+"State" = "Estado"
+"In town" = "Na vila"
+"Rested" = "Descansado"
+"Asleep on your feet" = "Dormindo em pé"
+"A stranger with a key" = "Um rosto novo com uma chave"
+"One of us, nearly" = "Quase um dos nossos"
+"One of us" = "Um dos nossos"
+"Posy's Musical Box" = "A caixinha de música de Posy"
+"Pot of Plum Jam" = "Pote de geleia de ameixa"
+"Green Iron Key" = "Chave de ferro verde"
+"Hester's Roll of Tools" = "O rolo de ferramentas de Hester"
+"Tin Bird" = "Pássaro de lata"
+"Hester's List" = "A lista de Hester"

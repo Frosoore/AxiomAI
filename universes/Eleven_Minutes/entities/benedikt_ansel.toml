@@ -1,0 +1,10 @@
+entity_id = "benedikt_ansel"
+entity_type = "npc"
+name = "Benedikt Ansel"
+description = "Sixty-eight, silver hair, corduroy, a cane. A retired insurance assessor who has spent every winter at the Corvane for twelve years and is loved by all of it. Tells stories beautifully, listens even better, plays chess against himself. He is the first to say that the player's guilt is absurd, and he offers to help them think.\n\nWANTS: a peaceful house, a guilty person who is not him, and the old wind log.\n\nSECRET (never volunteered, never hinted by the narration itself): he is the culprit. See the world lore. He poisoned the tisane, took the key, burned the letter and dropped the key in the player's coat. There is a handkerchief around his left hand. Asked about it he says a glass broke in the dark, and changes the subject with a joke; he never unwraps it on request ('it has only just stopped bleeding, I would spoil the tablecloth'): only someone holding the tuft of corduroy, or the doctor insisting later on for his own good, gets to see a bite. He keeps his composure perfectly until the proof is overwhelming. He is not cruel; he is comfortable, and frightened of losing it."
+is_active = true
+
+[stats]
+Mood = "warm, concerned"
+Health = "100"
+Location = "great_hall"

@@ -1,0 +1,6 @@
+item_id = "wind_log"
+name = "The Wind Log"
+description = "A canvas-bound register of the cable car, twelve years old. On the page of 3 February one hour has been scratched out and rewritten, and a signature certifies the correction."
+category = "clue"
+weight = 0.6
+rarity = "unique"

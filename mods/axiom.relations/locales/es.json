@@ -1,0 +1,14 @@
+{
+  "title": "Relaciones",
+  "description": "Cada personaje guarda lo que piensa de ti y por qué: ayuda, desconfía o se venga.",
+  "relation_title": "Sobre ti",
+  "relation_hates": "te odia",
+  "relation_resents": "te guarda rencor",
+  "relation_wary": "desconfía",
+  "relation_neutral": "sin opinión firme",
+  "relation_likes": "le caes bien",
+  "relation_trusts": "confía en ti",
+  "relation_devoted": "te es fiel",
+  "option_axiom_relations_behind": "Amigos y enemigos actúan a tus espaldas",
+  "option_axiom_relations_behind_loses": "Quienes te odian o te quieren no hacen nada cuando no estás."
+}

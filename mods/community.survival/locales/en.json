@@ -1,0 +1,20 @@
+{
+  "title": "Survival",
+  "description": "Hunger, thirst and fatigue: meals, drinks and nights count, and you are told when your body complains.",
+  "survival_food": "Food",
+  "survival_water": "Water",
+  "survival_awake": "Sleep",
+  "survival_food_0": "Fine",
+  "survival_food_1": "You are getting hungry",
+  "survival_food_2": "You are very hungry and weakened",
+  "survival_food_3": "You are starving",
+  "survival_water_0": "Fine",
+  "survival_water_1": "You are thirsty",
+  "survival_water_2": "You are very thirsty, your head aches",
+  "survival_water_3": "You are badly dehydrated",
+  "survival_awake_0": "Rested",
+  "survival_awake_1": "You are getting tired",
+  "survival_awake_2": "You are exhausted",
+  "survival_awake_3": "You are about to collapse",
+  "survival_title": "Survival"
+}

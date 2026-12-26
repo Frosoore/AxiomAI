@@ -1,0 +1,10 @@
+entity_id = "hanne_rook"
+entity_type = "npc"
+name = "Hanne Rook"
+description = "Gunsmith and machinist of Foundry Row, fifty, burn-scarred forearms, half deaf and entirely unimpressed. Repairs anything, asks what it is for only when she already knows.\n\nWANTS: a customer honest enough to tell her what she has been building.\n\nSECRET: every tenth night she machines a set of sleeves and needles for an anonymous client, from drawings with one corner cut off. She thinks they are parts for a medical press. They are a restraint and drawing-frame made to hold one patient who heals too fast. She kept the cut corners of the drawings: a snake around a quill, mark of the Coalition's Biology section."
+is_active = true
+
+[stats]
+Demeanor = "gruff, exact"
+Health = "100"
+Location = "rook_works"

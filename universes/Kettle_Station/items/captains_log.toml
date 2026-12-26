@@ -1,0 +1,6 @@
+item_id = "captains_log"
+name = "Log of the Patience"
+description = "A paper notebook kept by a man alone on a barge for eleven days. The last pages are not written in words: they are rows of dots in threes, fours, fives, and one line of answers."
+category = "document"
+weight = 0.3
+rarity = "unique"

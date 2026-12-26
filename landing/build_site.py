@@ -56,7 +56,11 @@ def _read_version() -> str:
     """Engine version from axiom/__init__.py (no import, no network)."""
     init = (REPO / "axiom" / "__init__.py").read_text(encoding="utf-8")
     m = re.search(r'__version__\s*=\s*"([^"]+)"', init)
-    return m.group(1) if m else "?"
+    if not m:
+        return "?"
+    # 1.0.0b1 is said "1.0 beta" (as axiom.version_name does; no import here).
+    number, beta, rank = m.group(1).partition("b")
+    return f"{number.removesuffix('.0')} beta{'' if rank == '1' else ' ' + rank}" if beta else number
 
 
 def _git_last_updated() -> str:

@@ -1,0 +1,6 @@
+item_id = "oxygen_candle"
+name = "Oxygen Candle"
+description = "A steel can that burns for an hour and gives back breathable air. There are five in the lockers according to the inventory, and three according to the lockers."
+category = "consumable"
+weight = 2.0
+rarity = "uncommon"

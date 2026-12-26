@@ -1,0 +1,20 @@
+{
+  "title": "Survie",
+  "description": "Faim, soif et fatigue : les repas, les boissons et les nuits comptent, et vous êtes prévenu quand votre corps proteste.",
+  "survival_food": "Faim",
+  "survival_water": "Soif",
+  "survival_awake": "Sommeil",
+  "survival_food_0": "Ça va",
+  "survival_food_1": "Vous commencez à avoir faim",
+  "survival_food_2": "Vous êtes affamé et affaibli",
+  "survival_food_3": "Vous mourez de faim",
+  "survival_water_0": "Ça va",
+  "survival_water_1": "Vous avez soif",
+  "survival_water_2": "Vous avez très soif, la tête vous tourne",
+  "survival_water_3": "Vous êtes gravement déshydraté",
+  "survival_awake_0": "En forme",
+  "survival_awake_1": "La fatigue se fait sentir",
+  "survival_awake_2": "Vous êtes épuisé",
+  "survival_awake_3": "Vous êtes sur le point de vous effondrer",
+  "survival_title": "Survie"
+}

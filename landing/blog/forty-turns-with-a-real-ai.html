@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>We played forty turns with a real AI. It cheated. · Axiom AI blog</title>
+<meta name="description" content="Tests with a fake AI all passed. Then we played long games with real ones, and found everything the tests could not see." />
+<meta name="theme-color" content="#1e1e2e" />
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml" />
+<link rel="alternate" type="application/rss+xml" title="Axiom AI blog" href="../feed.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+        <header class="nav">
+            <div class="wrap nav-inner">
+                <a class="brand" href="../index.html#top"><img src="../assets/icon.svg" alt="Axiom AI logo" /><b>Axiom&nbsp;AI</b></a>
+                <nav class="nav-links">
+                    <a href="../index.html#how">How it works</a>
+                    <a href="../index.html#features">Features</a>
+                    <a href="../dev-updates.html">Roadmap</a>
+                    <a href="../blog/index.html">Blog</a>
+                    <a class="nav-cta" href="https://github.com/Frosoore/AxiomAI" target="_blank" rel="noopener">GitHub ↗</a>
+                </nav>
+            </div>
+        </header>
+        <section class="post-section"><div class="wrap">
+        <article class="post">
+            <p class="post-back"><a href="index.html">← All posts</a></p>
+            <h1 class="post-title">We played forty turns with a real AI. It cheated.</h1>
+            <p class="post-meta">December 25, 2026 · Pinpanicaille</p>
+            <div class="tldr"><span class="tldr-label">TL;DR</span>
+            <ul>
+                <li>Tests with a fake AI all passed. Then we played long games with real ones, and found everything the tests could not see.</li>
+                <li>The AI forgot to report what it had done, handed out free friendship, and copied the summary instead of summarising.</li>
+                <li>The numbers are much better now, not perfect, and we&#x27;d rather show them to you than pretend.</li>
+            </ul></div>
+            <div class="post-body">
+<p>Axiom has more than two thousand automatic tests. They're great. They also use a fake AI that always answers politely and in the right format, which is not exactly what happens in real life.</p>
+<p>So for this update we did the obvious thing: we played. Long games, thirty to forty turns, with real models from several providers, and a bunch of AI reviewers told to be as nasty as possible. Here's the hall of shame.</p>
+<h2>The forgetful accountant</h2>
+<p>At each turn, the AI tells the story, and then has to declare what changed: this much gold, this object, this place. That's what Axiom checks and records.</p>
+<p>Except that from about the ninth turn, it forgot to declare anything <strong>one turn out of two</strong>. The story said you bought a sword. Your bag said otherwise.</p>
+<p>Now Axiom shows the AI its past declarations, asks again when one is missing, and reads the story a second time to check that nothing slipped through. In normal games we got down to about one miss out of ten, and the second reading catches part of what is left.</p>
+<p>We also wrote nasty little stories full of traps (promises that aren't gifts, two different keys, objects that are only mentioned). One pass of fixes took the correct accounts from 34 to 43 out of 48.</p>
+<h2>The goldfish</h2>
+<p>A story of two hundred turns doesn't fit in what an AI can read at once, so Axiom has to pick what to remind it of. We asked 24 questions about things that happened long ago.</p>
+<p>Before: 9 right answers, 10 wrong ones. Wrong is worse than &quot;I don't know&quot;, by the way.</p>
+<p>After: 20 right, 0 wrong.</p>
+<p>One detail we enjoyed: on long stories, the &quot;summary of the story so far&quot; kept growing, because the AI was copying it instead of summarising it. We've all had that classmate.</p>
+<h2>Everybody loves you</h2>
+<p>Characters now have an opinion of the player. In the first version, listening politely was enough to earn the friendship of every stranger in town. Very sweet, not very credible. Politeness is now just politeness.</p>
+<p>Burn someone's trust, on the other hand, and it sticks. In our tests a theft, a fight and a promise were all remembered. A <em>betrayed</em> promise was missed once out of three. We're on it.</p>
+<h2>Assorted nonsense</h2>
+<ul>
+<li>&quot;Tell me more&quot; made the narrator switch to Spanish. One word looked Spanish. One.</li>
+<li>One provider's model, with the wrong setting, wrote pure gibberish with great confidence.</li>
+<li>An iron key and a brass key were the same object, because a key is a key, right?</li>
+<li>One English game turned Chinese at turn 11. It happened once, and we still don't know why.</li>
+</ul>
+<h2>And one that wasn't the AI's fault</h2>
+<p>A few days before this release, a library we depend on published a new major version. The memory that searches by meaning stopped working on every new install. Nothing on our side had changed, and on our own machines everything looked fine, because we had the old version.</p>
+<p>What caught it was a test that runs on a brand new machine. It had been red for a while. We just hadn't looked. Lesson learned: look at the red light.</p>
+<h2>What's still wrong</h2>
+<p>Let's be fair. If you use words that never appeared in the story, old memories can still be hard to find. If you walk somewhere in the text without using the map, the AI can forget to say you moved (the second reading often saves it). And small AIs running on your own computer struggle with the richest worlds, even with the Light profile.</p>
+<p>That's also why every turn shows what it counted, with a box to untick. The AI will be wrong again. At least now you can see it, and fix it in one click.</p>
+<p>Play a long game, and tell us <a href="https://github.com/Frosoore/AxiomAI/issues">what went wrong</a>. The weirder the better.</p>
+
+            </div>
+            <p class="post-foot"><a href="index.html">← Back to the blog</a> · <a href="../index.html#top">Home</a></p>
+        </article>
+        </div></section>
+        <footer>
+            <div class="wrap">
+                <div class="foot-bottom">
+                    <span>AGPL-3.0-or-later · built by Pinpanicaille &amp; Frosoore</span>
+                    <span><a href="../feed.xml">RSS feed</a> · <a href="../blog/index.html">Blog</a> · <a href="../dev-updates.html">Dev updates</a></span>
+                </div>
+            </div>
+        </footer>
+    </body>
+</html>

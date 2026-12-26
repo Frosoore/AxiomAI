@@ -1,0 +1,21 @@
+rule_id = "trusted"
+priority = 10
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Trust"
+comparator = ">="
+value = 70
+
+[[conditions.clauses]]
+stat = "Standing"
+comparator = "!="
+value = "Trusted"
+
+[[actions]]
+type = "set_status"
+stat = "Standing"
+value = "Trusted"

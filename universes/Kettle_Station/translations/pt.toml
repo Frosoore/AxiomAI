@@ -1,0 +1,66 @@
+name = "Estação Kettle"
+description = "Ficção científica de sobrevivência. Seis pessoas fervem gelo na borda dos anéis de um planeta, e algo acabou de atravessar o casco. Conte o ar, conserte o que pode ser consertado, descubra o que te atingiu e por que agora está batendo. Tensão, maravilha, escolhas difíceis."
+first_message = '''
+Você acorda porque o som parou.
+
+Onze meses a bordo da Estação Kettle, e sempre houve um som: bombas, ventiladores, o forno rolando o gelo repetidamente como uma pedra no sapato. Agora não há nada. Então seus ouvidos doem, e você entende.
+
+"Bom dia," diz TANSY pela grade acima do seu beliche, na voz que usa para o cardápio do café da manhã. "São seis e doze. Por favor, não se alarme. Algo atravessou o Anel Três. O ar está saindo da estufa a uma taxa que eu descreveria como vigorosa. A porta da antepara deveria ter fechado. Não fechou. Você é a pessoa mais próxima dela, por quarenta metros."
+
+As luzes vermelhas acendem no corredor. Um chinelo flutua lentamente na direção do vazamento, passando pelo seu rosto.
+
+"Devo acrescentar," diz TANSY, "que Juno está na estufa. Deste lado do buraco, por enquanto. Ela está segurando uma estrutura de tomateiros, e está perguntando por você pelo nome."
+
+Ao lado do seu beliche: um kit de remendo do tamanho de uma lancheira, uma máscara de respiração com dez minutos de autonomia, um pé de cabra. À esquerda, o corredor, o vento e a porta que não fecha. À direita, a sala de controle, de onde daria para forçar o fechamento da porta, se houver energia.
+
+Em algum lugar distante atrás da parede, muito regular, algo bate três vezes.
+
+O que você faz?
+'''
+
+[questions.trade]
+question = "Qual é o seu trabalho a bordo da Estação Kettle?"
+options = ["Segundo engenheiro: conserto o que Tomasz xinga", "Técnico de trajes: lá fora é meu escritório", "Rádio e navegação: escuto para viver", "Biólogo em um contrato ruim: oficialmente, rego feijões", "Carregador: sei onde tudo está, e o que está faltando", "Piloto sem nave: em terra, e não falo sobre isso"]
+
+[questions.reason]
+question = "Por que você se inscreveu para um ano nos anéis?"
+options = ["Pelo dinheiro: alguém está contando com isso", "Para ficar o mais longe possível de algo que fiz", "Pela vista, honestamente", "Porque alguém que amei trabalhou aqui uma vez", "Era isso ou a prisão"]
+
+[questions.keepsake]
+question = "Qual pequeno objeto pessoal você guarda perto do seu beliche?"
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Rings of Brannoch" = "Os anéis de Brannoch"
+"Kettle Station" = "Estação Kettle"
+"Crew Quarters, Ring One" = "Alojamentos, Anel Um"
+"The Galley" = "O refeitório"
+"The Spine" = "O corredor central"
+"The Control Room, Ring Two" = "A sala de controle, Anel Dois"
+"The Sick Bay, Ring Two" = "A enfermaria, Anel Dois"
+"The Greenhouse, Ring Three" = "A estufa, Anel Três"
+"The Furnace Hall, Ring Four" = "A sala do forno, Anel Quatro"
+"The Workshop, Ring Four" = "A oficina, Anel Quatro"
+"The Main Airlock" = "A eclusa principal"
+"The Ore Barge Patience" = "A barcaça de minério Patience"
+"Health" = "Saúde"
+"Stamina" = "Resistência"
+"Air" = "Ar"
+"Power" = "Energia"
+"Morale" = "Moral"
+"Mood" = "Humor"
+"Atmosphere" = "Atmosfera"
+"Crew" = "Tripulação"
+"Hull" = "Casco"
+"Breathable" = "Respirável"
+"Thin" = "Rarefeita"
+"Holding together" = "Unida"
+"Every one for themselves" = "Cada um por si"
+"Leaking" = "Com vazamento"
+"Sealed" = "Selado"
+"Emergency Mask" = "Máscara de emergência"
+"Log of the Patience" = "Diário de bordo da Patience"
+"Cutting Torch" = "Maçarico de corte"
+"Oxygen Candle" = "Vela de oxigênio"
+"Patch Kit" = "Kit de remendos"
+"Vail's Sealed Orders" = "As ordens seladas de Vail"

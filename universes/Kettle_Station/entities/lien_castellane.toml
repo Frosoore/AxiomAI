@@ -1,0 +1,10 @@
+entity_id = "lien_castellane"
+entity_type = "npc"
+name = "Lien Castellane"
+description = "Medic, cook, and referee of all quarrels, forty-seven. Warm hands, terrible puns, the only person TANSY calls by a nickname.\n\nWANTS: everyone to eat something, sleep something and stop lying to her.\n\nHIDES: she knows only three cold-sleep pods work, and that the third is not certain. She has drawn up a list of names, burned it, and drawn it up again. She has noticed that Juno's cut from the greenhouse healed in an hour, and is afraid of what that means to a man like Vail."
+is_active = true
+
+[stats]
+Mood = "warm, worried"
+Health = "100"
+Location = "sick_bay"

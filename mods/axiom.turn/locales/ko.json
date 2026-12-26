@@ -1,0 +1,10 @@
+{
+  "title": "이야기꾼",
+  "description": "이야기를 들려주고 당신의 행동이 무엇을 바꾸는지 정합니다. 게임에 꼭 필요합니다.",
+  "option_axiom_turn_world": "AI에게 알려주는 세계 정보",
+  "option_axiom_turn_world_loses": "장면에서 먼 것(역사, 먼 세력, 조연)을 AI가 덜 알게 됩니다.",
+  "option_axiom_turn_history": "AI가 다시 읽는 지난 턴",
+  "option_axiom_turn_history_loses": "더 오래된 턴의 세부 내용은 기억을 통해서만 돌아옵니다.",
+  "option_axiom_turn_second_reading": "이야기 다시 읽기",
+  "option_axiom_turn_second_reading_loses": "물건, 지불, 장소가 더 자주 잘못 계산됩니다(온라인 AI만)."
+}

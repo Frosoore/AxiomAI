@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Make a mod in five minutes, without writing code · Axiom AI blog</title>
+<meta name="description" content="A mod can be two small text files in a folder. No Python, no tools, nothing to compile." />
+<meta name="theme-color" content="#1e1e2e" />
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml" />
+<link rel="alternate" type="application/rss+xml" title="Axiom AI blog" href="../feed.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+        <header class="nav">
+            <div class="wrap nav-inner">
+                <a class="brand" href="../index.html#top"><img src="../assets/icon.svg" alt="Axiom AI logo" /><b>Axiom&nbsp;AI</b></a>
+                <nav class="nav-links">
+                    <a href="../index.html#how">How it works</a>
+                    <a href="../index.html#features">Features</a>
+                    <a href="../dev-updates.html">Roadmap</a>
+                    <a href="../blog/index.html">Blog</a>
+                    <a class="nav-cta" href="https://github.com/Frosoore/AxiomAI" target="_blank" rel="noopener">GitHub ↗</a>
+                </nav>
+            </div>
+        </header>
+        <section class="post-section"><div class="wrap">
+        <article class="post">
+            <p class="post-back"><a href="index.html">← All posts</a></p>
+            <h1 class="post-title">Make a mod in five minutes, without writing code</h1>
+            <p class="post-meta">December 25, 2026 · Pinpanicaille</p>
+            <div class="tldr"><span class="tldr-label">TL;DR</span>
+            <ul>
+                <li>A mod can be two small text files in a folder. No Python, no tools, nothing to compile.</li>
+                <li>If even that is too much, describe what you want and the AI writes the mod, then shows it to you before anything is installed.</li>
+                <li>To share your mods, put them in a folder online: that&#x27;s a store, and Axiom knows how to browse it.</li>
+            </ul></div>
+            <div class="post-body">
+<p>&quot;I'd love to mod this, but I can't code.&quot; Good news: for a big part of what you probably have in mind, you don't need to.</p>
+<h2>Two files</h2>
+<p>Let's make the narrator tell everything like a bedtime story. Open the folder of your mods (there's a link at the bottom of the mod manager) and create this:</p>
+<pre><code class="language-text">me.bedtime_story/
+├── mod.toml
+└── data/
+    └── prompts/
+        └── tone.md
+</code></pre>
+<p><code>mod.toml</code> is the identity card:</p>
+<pre><code class="language-toml">[mod]
+id = &quot;me.bedtime_story&quot;
+version = &quot;1.0.0&quot;
+axiom_api = 1
+name = &quot;Bedtime story&quot;
+description = &quot;The story is told gently, like a tale.&quot;
+author = &quot;Me&quot;
+</code></pre>
+<p><code>tone.md</code> is what you want the narrator to know, in your own words:</p>
+<pre><code class="language-markdown">Tell it like a story read in the evening to an eight-year-old: short sentences, simple images, a touch of humour.
+Nobody dies in front of the player; a danger ends with an escape, a trick or an encounter.
+</code></pre>
+<p>Close Axiom, open it again, done. Your grim war story now has a gentle voice. It's surprisingly unsettling.</p>
+<h2>A bit more ambitious</h2>
+<p>With the same kind of files, a mod can bring characters, places, objects, secrets that only come out when the right word is said, events on a given date, and gauges with their own rules. The manual has three complete mods to copy, including a <strong>bitter cold</strong> that takes your warmth outside and gives it back near a fire: <a href="https://frosoore.github.io/AxiomAI/app/en/create-mods.html">Create your mods</a>.</p>
+<p>And if you mess up a file (you will, we all do), Axiom tells you which one and why when it opens. Down to &quot;did you mean <code>description</code>?&quot;.</p>
+<h2>Or just ask</h2>
+<p>In the mod manager there's a button to create a mod with the AI. You type something like &quot;my character is afraid of the dark, and it gets worse the longer they stay in it&quot;, and it writes the mod, tests it, and shows you what it made. You say yes or no.</p>
+<p>Small warning. When text isn't enough, the AI writes an actual program, and Axiom says so clearly. A program can do anything on your computer, so read it, or have somebody read it, before you accept. And results are uneven: a good AI makes good mods, a small one makes interesting accidents.</p>
+<h2>Give it to the world</h2>
+<p>One mod is one file: zip the folder, rename it to <code>.axmod</code>, send it.</p>
+<p>Several mods? Open a store! Sounds fancy, it's a folder:</p>
+<ol>
+<li>put your mods in a folder;</li>
+<li>run one command, it writes the list for you (<code>mods store build</code>);</li>
+<li>put the folder online. A public GitHub project is free and works out of the box;</li>
+<li>give people the address.</li>
+</ol>
+<p>They paste it into Axiom and browse your mods. The <a href="https://frosoore.github.io/AxiomAI/app/en/stores.html">page about stores</a> has the details.</p>
+<p>We don't validate stores, we don't rank them, we don't take a cut. It also means nobody checks them for you, so be a bit picky about whose store you add.</p>
+<p>If you make something fun, come show it on <a href="https://discord.gg/ttyjqvX3tp">Discord</a>. For now mods are shared under the same licence as Axiom (AGPL), so everybody can learn from everybody.</p>
+<p>Now go make something weird.</p>
+
+            </div>
+            <p class="post-foot"><a href="index.html">← Back to the blog</a> · <a href="../index.html#top">Home</a></p>
+        </article>
+        </div></section>
+        <footer>
+            <div class="wrap">
+                <div class="foot-bottom">
+                    <span>AGPL-3.0-or-later · built by Pinpanicaille &amp; Frosoore</span>
+                    <span><a href="../feed.xml">RSS feed</a> · <a href="../blog/index.html">Blog</a> · <a href="../dev-updates.html">Dev updates</a></span>
+                </div>
+            </div>
+        </footer>
+    </body>
+</html>

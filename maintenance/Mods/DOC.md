@@ -1,7 +1,10 @@
 # Système de mods — Vision, architecture cible et garde-fous
 
 > **Statut : vision VALIDÉE par l'utilisateur (2026-09-23), complétée après critique + arbitrage
-> (2026-09-26). Aucune ligne de code du système de mods n'est encore écrite.**
+> (2026-09-26).** Implémentée sur la branche `mods` (Frosoore, 2026-09-28 → 10-01), revue le 2026-10-03,
+> puis corrigée et complétée jusqu'au 2026-12-24 (pas encore fusionnée dans `main`). L'état réel, phase par
+> phase, et ce qui manque sont dans **`ETAT_REEL.md`** — c'est lui qui fait foi sur
+> l'avancement, pas les cases cochées d'un document de phase.
 >
 > Ce document est la **référence** du chantier. Il fixe ce qu'Axiom doit devenir, ce qu'il ne doit
 > **pas** devenir, et les décisions déjà prises. Tout agent (Claude, Gemini, autre) qui travaille sur
@@ -154,7 +157,7 @@ Le noyau contient **uniquement** ce qui ne peut pas être un mod. Il ne connaît
 | **Config des mods** | Une section par mod (`[mods.<id>]`), préservée telle quelle, jamais effacée. |
 | **Migrations de schéma** | Version de schéma **par mod**, stockée dans la save, avec un exécuteur de migrations. |
 | **Modpack** | La save enregistre ses mods + versions ; les exports embarquent cette liste. |
-| **Mode sans échec + gestion CLI** | `--safe-mode` (démarrer sans aucun mod) et `axiom mods list / enable / disable / patches`, **utilisables sans aucune UI** (puisque toutes les UI sont des mods). |
+| **Mode sans échec + gestion CLI** | `--safe-mode` (démarrer avec les seuls mods officiels de secours : interfaces, fournisseurs d'IA, chat minimal) et `axiom mods list / enable / disable / patches`, **utilisables sans aucune UI** (puisque toutes les UI sont des mods). |
 
 **Décision (§14, D-3) : le noyau connaît un « step » générique et un journal d'événements
 générique, et rien de plus.** Il faut une unité de temps pour rembobiner ; « step » (et non « tour »)
@@ -232,6 +235,7 @@ after = ["axiom.time"]           # contraintes de chargement (en plus de l'ordre
 before = []
 conflicts = ["other.hunger"]
 provides = []                    # ids « virtuels » fournis (ex. un autre mod de mémoire compatible)
+fallback_for = []                # parmi `provides` : chargé en secours si aucun autre mod ne le fournit
 
 [python]
 requires = []                    # dépendances pip DÉCLARÉES (pas installées automatiquement en v1)
@@ -389,7 +393,7 @@ rewind, au fork, à l'export et à l'import **sans que le mod écrive une ligne 
 |---|---|---|
 | **`events`** | Le mod émet des événements typés `mod.<id>.<type>` et enregistre un **réducteur pur**. Rewind/fork suivent le journal. | État dérivé de l'historique |
 | **`versioned_kv`** | Clé/valeur avec validité temporelle (`from_step`, `to_step`) dans une table du noyau. `store.get/set`, point. | **Le plus simple — le chemin par défaut**, idéal pour un LLM |
-| **`step_keyed_table`** | Table SQL propre au mod, avec une colonne de step **déclarée** ; le noyau supprime/copie selon le step. | Gros volumes structurés (ce que font déjà Facts, Modifier_Snapshots) |
+| **`step_keyed_table`** | Table SQL propre au mod, avec une colonne de step **déclarée** ; le noyau supprime/copie selon le step (table créée par la fonction `create` du mod, TICKET-136). | Gros volumes structurés (ce que font déjà Facts, Modifier_Snapshots) |
 | **`custom`** | Le mod implémente `on_rewind / on_fork / on_export / on_import`, appelés **depuis le point d'entrée unique**. | Stockages externes (ChromaDB, fichiers, images) |
 
 Règles associées :
@@ -425,8 +429,9 @@ La liste à cocher l'**affiche clairement** (« prendra effet au prochain lancem
 
 ### 10.6 Variantes (régénération)
 
-Une variante est **purement textuelle** : régénérer une narration ne rappelle pas les mods et ne
-rejoue pas leurs effets. C'est le modèle « multivers » existant (TICKET-011), assumé.
+Une variante est **purement textuelle** : les mods actifs fournissent leurs consignes à l'IA comme
+au tour d'origine, mais leurs effets ne sont **pas rejoués** (rien ne change dans le monde).
+C'est le modèle « multivers » existant (TICKET-011), assumé.
 
 ---
 
@@ -504,7 +509,7 @@ Trampolines `@patchable`, secours `__code__`, visibilité, validation.
 `axiom mod new / validate / test`, rechargement à chaud, créateur LLM.
 
 ### Phase 5 — Store
-Préalable : trancher la licence des mods (AGPL imposée ou non), l'installeur de dépendances pip.
+Préalable : l'installeur de dépendances pip.
 
 ### Coordination (décision D-6)
 Pendant les phases 0b, 0c, 0d et 0f, **un seul propriétaire** de `axiom/arbitrator.py` et
@@ -543,9 +548,14 @@ Le chantier `Multiplayer/` (touche le tour) est **fini ou gelé avant 0f**.
 | — | 2026-09-26 | Format v1 | Ids namespacés, `provides`, `before/after/conflicts`, hash, contributions déclarées : dès la v1 |
 | — | 2026-09-26 | Variantes | Purement textuelles, les mods ne sont pas rappelés |
 | — | 2026-09-26 | Univers vs mods de données | Le mod de données s'applique à tous les univers ; l'univers gagne sur conflit d'id |
+| — | 2026-10-03 | Revue de l'implémentation `mods` | Le §15/§16 « Grand bilan » ajouté par l'agent de Frosoore est retiré de ce document (→ `BILAN_AGENT_FROSOORE_NON_VALIDE.md`) ; la clause de licence ajoutée à `NOTICE` est retirée ; la licence des mods reste une **question reportée** |
+| — | 2026-12-24 | Le tour hors du noyau | Le tour (arbitre, prompt de narration, régénération) vit dans `axiom.turn` **avant** la fusion de `mods` dans `main`. Remplace le choix du 2026-10-03 (« `arbitrator.py` reste dans le noyau pour l'instant »), qui n'était pas inscrit ici |
+| — | 2026-12-24 | Mods de secours | Un mod déclare `fallback_for` dans son `mod.toml` ; le noyau ne nomme ni mod ni rôle (D2). Remplace la promotion en dur de `axiom.minimal_chat` (TICKET-128) |
+| — | 2026-12-24 | Licence des mods | **AGPL obligatoire pour tous les mods, « pour le moment »** (pinpanicaille). Remplace « à trancher avant le store » (D-9) |
+| — | 2026-12-24 | Fusion dans `main` | Seulement quand la feature est finie et relue ; les essais réels se font à ce moment-là |
+| — | 2026-12-24 | Store et PyPI | Store hébergé par pinpanicaille sur son serveur, plus tard ; `axiomai-engine` 1.0.0 publié après la fusion |
 
 ### Questions reportées (à trancher plus tard, pas maintenant)
-- Licence des mods tiers et du store (avis juridique avant la phase 5).
 - Installeur de dépendances pip (phase 5).
 - Utiliser `pluggy` comme brique interne des hooks : à **évaluer** en phase 1 (son ordre d'appel ne
   suit pas un load order utilisateur ; ne pas l'adopter d'office).

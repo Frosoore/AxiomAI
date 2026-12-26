@@ -3,41 +3,22 @@
 The narration pipeline and its helpers. Most applications drive these through
 {py:class}`axiom.session.Session` rather than directly.
 
-## `axiom.arbitrator`
+The turn itself is played by the `axiom.turn` mod (`mods/axiom.turn/`), not by the engine package.
+
+## `axiom.turn_contract`
 
 ```{eval-rst}
-.. automodule:: axiom.arbitrator
+.. automodule:: axiom.turn_contract
    :members:
 ```
 
-## `axiom.chronicler`
-
-```{eval-rst}
-.. automodule:: axiom.chronicler
-   :members:
-```
-
-The narrative memory subsystem (`axiom.memory`, `axiom.retrieval`, `axiom.facts`,
-`axiom.factextract`) has its own page: [Memory](memory.md).
-
-## `axiom.time_system`
-
-```{eval-rst}
-.. automodule:: axiom.time_system
-   :members:
-```
+The narrative memory subsystem has its own page: [Memory](memory.md). The in-game clock
+(`mods/axiom.time/`) and the stat modifiers (`mods/core.stat_dynamics/`) are mods.
 
 ## `axiom.rules`
 
 ```{eval-rst}
 .. automodule:: axiom.rules
-   :members:
-```
-
-## `axiom.modifiers`
-
-```{eval-rst}
-.. automodule:: axiom.modifiers
    :members:
 ```
 

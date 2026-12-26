@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-TARGET_CHOICES = ("meta", "stats", "entities", "rules", "events", "lore", "map")
+TARGET_CHOICES = ("all", "meta", "stats", "entities", "rules", "events", "lore", "map")
 
 
 def add_populate_arguments(parser: argparse.ArgumentParser) -> None:
@@ -20,7 +20,7 @@ def add_populate_arguments(parser: argparse.ArgumentParser) -> None:
         action="append",
         choices=TARGET_CHOICES,
         required=True,
-        help="What to generate (repeatable: -t entities -t lore).",
+        help="What to generate (repeatable: -t entities -t lore; 'all' for everything).",
     )
     parser.add_argument(
         "--text",
@@ -31,7 +31,7 @@ def add_populate_arguments(parser: argparse.ArgumentParser) -> None:
 def run_populate(args: argparse.Namespace) -> int:
     from axiom.backends.base import LLMConnectionError
     from axiom.cli.play import _resolve_playable_db
-    from axiom.populate import POPULATE_TARGETS
+    from axiom.populate import POPULATE_ORDER, POPULATE_TARGETS, ordered_targets
 
     db = _resolve_playable_db(args.universe)
     if db is None:
@@ -39,7 +39,7 @@ def run_populate(args: argparse.Namespace) -> int:
         return 2
 
     mode = "custom" if args.text else "auto"
-    for target in args.target:
+    for target in POPULATE_ORDER if "all" in args.target else ordered_targets(args.target):
         try:
             result = POPULATE_TARGETS[target](
                 db, mode, args.text, on_status=lambda msg: print(f"  {msg}"))

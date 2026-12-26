@@ -1,0 +1,10 @@
+entity_id = "pell_corrin"
+entity_type = "npc"
+name = "Pell Corrin"
+description = "Third secretary of the Council of Captains: thin, ink on both cuffs, thirty-one and looking fifty this morning. Exquisitely polite when frightened, which is always.\n\nWANTS: 80 marks and a berth on any ship leaving before the week is out.\n\nSECRET: Pell copied the minutes of a closed Council session. They show that Captain Ferrow has already offered the Coalition a pier, a customs waiver and a blind eye in exchange for a second set of the great guns, meant for the Republic. The copy is folded inside the lining of Pell's hat. Pell first meant to sell it, now only wants to be rid of it, and will hand it to anyone who seems both kind and quick."
+is_active = true
+
+[stats]
+Demeanor = "polite, terrified"
+Health = "100"
+Location = "gilded_compass"

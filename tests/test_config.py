@@ -27,9 +27,14 @@ from axiom.config import (
 # ---------------------------------------------------------------------------
 
 @pytest.fixture
-def config_dir(tmp_path: Path):
-    """Patch _CONFIG_FILE to use a temp directory."""
+def config_dir(tmp_path: Path, monkeypatch):
+    """Point the config root at a temp directory.
+
+    AXIOM_CONFIG_DIR takes precedence over the module globals (_CONFIG_FILE),
+    so both are set: the test passes whether or not the env var was already set.
+    """
     config_file = tmp_path / "settings.json"
+    monkeypatch.setenv("AXIOM_CONFIG_DIR", str(tmp_path))
     with patch("axiom.config._CONFIG_FILE", config_file), \
          patch("axiom.config._CONFIG_DIR", tmp_path):
         yield tmp_path, config_file
@@ -48,7 +53,7 @@ class TestAppConfig:
         assert cfg.universal_base_url == "http://localhost:11434/v1"
         assert cfg.universal_model == "llama3.2"
         assert cfg.gemini_api_key == ""
-        assert cfg.gemini_model == "gemini-2.0-flash"
+        assert cfg.gemini_model == "gemini-flash-latest"
         assert cfg.custom_wallpaper == ""
 
 
@@ -128,9 +133,10 @@ class TestSaveConfig:
         assert loaded.custom_wallpaper == "my_wallpaper.png"
 
 
-    def test_creates_directory(self, tmp_path: Path) -> None:
+    def test_creates_directory(self, tmp_path: Path, monkeypatch) -> None:
         """save_config creates any missing parent directories for the settings file."""
         nested = tmp_path / "a" / "b" / "settings.json"
+        monkeypatch.setenv("AXIOM_CONFIG_DIR", str(nested.parent))
         with patch("axiom.config._CONFIG_FILE", nested), \
              patch("axiom.config._CONFIG_DIR", nested.parent):
             save_config(AppConfig())
@@ -142,6 +148,27 @@ class TestSaveConfig:
         save_config(AppConfig(universal_model="llama3.2"))
         loaded = load_config()
         assert loaded.universal_model == "llama3.2"
+
+    def test_mod_settings_round_trip_and_preservation(self, config_dir) -> None:
+        """mod_settings open dictionary is serialized, saved, and loaded without truncation."""
+        custom_mod_data = {
+            "comm.hunger": {"decay_rate": 1.5, "enabled": True, "nested": {"param": [1, 2, 3]}},
+            "core.weather": {"current": "stormy"},
+        }
+        cfg = AppConfig(mod_settings=custom_mod_data)
+        save_config(cfg)
+        loaded = load_config()
+        assert loaded.mod_settings == custom_mod_data
+
+    def test_legacy_mods_alias_mapped_to_mod_settings(self, config_dir) -> None:
+        """A settings.json containing 'mods' section maps seamlessly into mod_settings."""
+        _, config_file = config_dir
+        raw = {
+            "mods": {"comm.test": {"active": True}}
+        }
+        config_file.write_text(json.dumps(raw))
+        loaded = load_config()
+        assert loaded.mod_settings == {"comm.test": {"active": True}}
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +272,7 @@ class TestOpenAICompatCloudProviders:
         for provider, kwargs in keys.items():
             llm = build_llm_from_config(AppConfig(llm_backend=provider, **kwargs))
             payload = llm._get_payload([{"role": "user", "content": "hi"}], stream=False)
-            assert len(payload["stop"]) <= 4, provider
+            assert len(payload.get("stop", [])) <= 4, provider  # OpenAI's reasoning models: none
 
         claude = build_llm_from_config(
             AppConfig(llm_backend="claude", anthropic_api_key="k")
@@ -265,14 +292,9 @@ class TestOpenAICompatCloudProviders:
         import httpx
         from axiom.backends.universal import UniversalClient
 
-        request = httpx.Request(
-            "POST", "https://api.fireworks.ai/inference/v1/chat/completions"
-        )
-        response = httpx.Response(
-            400, request=request, text='{"error": "stop: at most 4 items"}'
-        )
-        exc = httpx.HTTPStatusError("Bad Request", request=request, response=response)
-        msg = UniversalClient._format_status_error(exc)
+        response = httpx.Response(400, text='{"error": "stop: at most 4 items"}')
+        llm = UniversalClient("https://api.fireworks.ai/inference/v1", "k", "m")
+        msg = str(llm._status_failure(response))
         assert "400" in msg
         assert "stop: at most 4 items" in msg
 
@@ -282,15 +304,11 @@ class TestOpenAICompatCloudProviders:
         import httpx
         from axiom.backends.universal import UniversalClient
 
-        request = httpx.Request(
-            "POST", "https://api.fireworks.ai/inference/v1/chat/completions"
-        )
-        response = httpx.Response(404, request=request, text="")
-        exc = httpx.HTTPStatusError("Not Found", request=request, response=response)
-        msg = UniversalClient._format_status_error(exc)
+        llm = UniversalClient("https://api.fireworks.ai/inference/v1", "k", "m")
+        msg = str(llm._status_failure(httpx.Response(404, text="")))
         assert "404" in msg
         assert "model" in msg.lower()
-        assert "Settings" in msg
+        assert "settings" in msg
 
     def test_model_override_wins(self) -> None:
         cfg = AppConfig(llm_backend="venice", venice_api_key="vk")

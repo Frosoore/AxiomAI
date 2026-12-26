@@ -1,0 +1,6 @@
+item_id = "rubber_ferrule"
+name = "Rubber Tip"
+description = "A small black rubber cap, worn smooth on one side: the foot of something that stands on stone. A stick, a stool, a tripod."
+category = "clue"
+weight = 0.05
+rarity = "unique"

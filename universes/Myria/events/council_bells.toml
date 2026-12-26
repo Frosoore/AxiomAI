@@ -1,0 +1,4 @@
+event_id = "council_bells"
+trigger_minute = 35
+title = "The Council Bells Ring Out of Hours"
+description = "The bells of the Council Hall ring a session nobody had announced. Within the hour the harbour knows why: a secretary has gone missing with papers, and constables in blue are working their way along the docks, tavern by tavern, with a description and a reward of 60 marks. The secretary is Pell Corrin."

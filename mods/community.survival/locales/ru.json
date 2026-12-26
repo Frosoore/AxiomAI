@@ -1,0 +1,20 @@
+{
+  "title": "Выживание",
+  "description": "Голод, жажда и усталость: еда, питьё и ночи имеют значение, и вас предупредят, когда тело напомнит о себе.",
+  "survival_food": "Голод",
+  "survival_water": "Жажда",
+  "survival_awake": "Сон",
+  "survival_food_0": "В порядке",
+  "survival_food_1": "Вы начинаете хотеть есть",
+  "survival_food_2": "Вы очень голодны и ослабли",
+  "survival_food_3": "Вы умираете от голода",
+  "survival_water_0": "В порядке",
+  "survival_water_1": "Вас мучает жажда",
+  "survival_water_2": "Вам очень хочется пить, болит голова",
+  "survival_water_3": "У вас сильное обезвоживание",
+  "survival_awake_0": "Вы отдохнули",
+  "survival_awake_1": "Вы начинаете уставать",
+  "survival_awake_2": "Вы измотаны",
+  "survival_awake_3": "Вы вот-вот рухнете",
+  "survival_title": "Выживание"
+}

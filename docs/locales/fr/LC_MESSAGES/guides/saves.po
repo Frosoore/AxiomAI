@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Axiom Engine 0.1.2\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-06-19 02:30+0200\n"
+"POT-Creation-Date: 2026-12-25 18:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -18,13 +18,13 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: ../../guides/saves.md:1
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:1
 msgid "Saves, rewind and sharing"
 msgstr "Sauvegardes, rewind et partage"
 
-#: ../../guides/saves.md:3
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:3
 msgid ""
 "Axiom is **event-sourced**: every turn appends events (player input, "
 "narrative text, stat changes, time…) to a journal, the `Event_Log`. The "
@@ -37,7 +37,7 @@ msgstr ""
 "seule décision de conception offre la plupart des tours de magie du "
 "moteur :"
 
-#: ../../guides/saves.md:8
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:8
 msgid ""
 "**Rewind** — drop the events after turn *N* and rebuild the state: you "
 "are back at turn *N*."
@@ -45,7 +45,7 @@ msgstr ""
 "**Rewind** — supprimer les événements après le tour *N* et reconstruire "
 "l'état : vous êtes revenu au tour *N*."
 
-#: ../../guides/saves.md:10
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:10
 msgid ""
 "**Fork** — copy a save with its journal truncated at a point: an "
 "alternate timeline."
@@ -53,7 +53,7 @@ msgstr ""
 "**Fork** — copier une sauvegarde avec son journal tronqué à un point : "
 "une chronologie alternative."
 
-#: ../../guides/saves.md:12
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:12
 msgid ""
 "**Inspect anywhere** — materialise the state at any past turn or in-game "
 "minute without touching the save."
@@ -61,7 +61,7 @@ msgstr ""
 "**Inspecter n'importe où** — matérialiser l'état à n'importe quel tour ou"
 " minute in-game passés sans toucher à la sauvegarde."
 
-#: ../../guides/saves.md:14
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:14
 msgid ""
 "**Edit safely** — corrections are applied on top of the journal, never by"
 " mutating derived state."
@@ -69,17 +69,17 @@ msgstr ""
 "**Éditer sans risque** — les corrections s'appliquent par-dessus le "
 "journal, jamais en mutant l'état dérivé."
 
-#: ../../guides/saves.md:17
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:17
 msgid "Where saves live"
 msgstr "Où vivent les sauvegardes"
 
-#: ../../guides/saves.md:19
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:19
 msgid "The universe definition and the play-throughs are separate things:"
 msgstr ""
 "La définition de l'univers et les parties jouées sont deux choses "
 "séparées :"
 
-#: ../../guides/saves.md:27
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:27
 msgid ""
 "Each save database is **self-contained**: it carries a copy of the "
 "universe definition taken at creation time. Patching the universe never "
@@ -93,7 +93,30 @@ msgstr ""
 "resynchronisée à l'ouverture, et l'état runtime survit. Une sauvegarde "
 "est donc un fichier unique portable."
 
-#: ../../guides/saves.md:33
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:33
+msgid ""
+"**Pulling new Axiom code does not delete saves.** They live under "
+"`~/AxiomAI/saves/`, not in the git tree. The first time you open a save "
+"after an upgrade, `migrate_schema` runs in place: new tables/columns are "
+"added, a flat inventory bag is copied into the nested `Item_Instances` "
+"tree, and play-promoted lore that used to sit in `Lore_Book` is moved to "
+"`Session_Lore` before a world refresh can wipe it. A one-time "
+"`save_<id>.db.pre-migrate.bak` is written next to the file on that first "
+"structural migrate. Journal, stats, and turns stay. If migrate itself "
+"throws, the save still opens."
+msgstr ""
+"**Mettre à jour le code d'Axiom ne supprime pas les parties.** Elles sont"
+" dans `~/AxiomAI/saves/`, pas dans le dépôt git. La première fois qu'une "
+"partie est ouverte après une mise à jour, `migrate_schema` s'exécute sur "
+"place : les nouvelles tables et colonnes sont ajoutées, un ancien "
+"inventaire à plat est copié dans l'arbre `Item_Instances`, et le lore né "
+"du jeu qui se trouvait dans `Lore_Book` passe dans `Session_Lore` avant "
+"qu'un rafraîchissement du monde ne puisse l'effacer. Une copie "
+"`save_<id>.db.pre-migrate.bak` est écrite à côté du fichier lors de cette"
+" première migration. Le journal, les stats et les tours restent. Si la "
+"migration échoue, la partie s'ouvre quand même."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:42
 msgid ""
 "(Saves created by very old versions live *inside* the universe `.db`; "
 "they remain listed and playable as-is.)"
@@ -101,15 +124,15 @@ msgstr ""
 "(Les sauvegardes créées par de très anciennes versions vivent *dans* le "
 "`.db` de l'univers ; elles restent listées et jouables telles quelles.)"
 
-#: ../../guides/saves.md:36
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:45
 msgid "Rewind and checkpoints"
 msgstr "Rewind et checkpoints"
 
-#: ../../guides/saves.md:38
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:47
 msgid "From Python, rewind is one call on the session:"
 msgstr "Depuis Python, le rewind est un seul appel sur la session :"
 
-#: ../../guides/saves.md:45
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:54
 #, python-brace-format
 msgid ""
 "A rewind is **comprehensive**. "
@@ -117,11 +140,11 @@ msgid ""
 "after turn *N* and rebuilds every derived view to its turn-*N* state in a"
 " single transaction:"
 msgstr ""
-"Un rewind est **complet**. {py:class}`axiom.checkpoint.CheckpointManager` "
-"supprime l'`Event_Log` après le tour *N* et reconstruit chaque vue dérivée "
-"à son état du tour *N* en une seule transaction :"
+"Un rewind est **complet**. {py:class}`axiom.checkpoint.CheckpointManager`"
+" supprime l'`Event_Log` après le tour *N* et reconstruit chaque vue "
+"dérivée à son état du tour *N* en une seule transaction :"
 
-#: ../../guides/saves.md:49
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:58
 msgid ""
 "the materialised stats (`State_Cache`), the `Timeline`, periodic "
 "`Snapshots`, and — in living mode — the structured **facts** and "
@@ -131,7 +154,7 @@ msgstr ""
 "périodiques et — en mode vivant — les **faits** et **croyances** "
 "structurés ;"
 
-#: ../../guides/saves.md:51
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:60
 msgid ""
 "temporary **modifiers** (buffs/debuffs): these decay in in-game *minutes*"
 " and are not event-sourced, so the engine snapshots the modifier table "
@@ -139,10 +162,26 @@ msgid ""
 msgstr ""
 "les **modifiers** temporaires (buffs/débuffs) : ils décroissent en "
 "*minutes* in-game et ne sont pas event-sourcés, donc le moteur fait un "
-"snapshot de la table des modifiers à chaque tour et restaure celui capturé "
-"au tour *N* ;"
+"snapshot de la table des modifiers à chaque tour et restaure celui "
+"capturé au tour *N* ;"
 
-#: ../../guides/saves.md:54
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:63
+msgid ""
+"the nested **inventory** (`Item_Instances`): same idea, one snapshot of "
+"the whole tree per turn (`Inventory_Snapshots`), so an item gained, lost "
+"or moved after turn *N* goes back to where it was — containers keep their"
+" contents. Turns played before inventory snapshots existed have none: "
+"rewinding to such a turn leaves the inventory as it is. Viewing or "
+"forking a save at a past turn uses the same snapshots;"
+msgstr ""
+"l'**inventaire** imbriqué (`Item_Instances`) : même idée, une photo de "
+"tout l'arbre à chaque tour (`Inventory_Snapshots`) ; un objet gagné, "
+"perdu ou déplacé après le tour *N* retourne donc où il était, et les sacs"
+" gardent leur contenu. Les tours joués avant l'existence de ces photos "
+"n'en ont pas : y revenir laisse l'inventaire tel quel. Regarder ou "
+"dupliquer une partie à un tour passé utilise les mêmes photos ;"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:69
 msgid ""
 "**scheduled events**: any event that *fired* after turn *N* is un-fired, "
 "so it triggers again once the in-game clock next crosses its minute."
@@ -151,22 +190,22 @@ msgstr ""
 "*N* est « dé-tiré », pour qu'il se redéclenche dès que l'horloge in-game "
 "refranchit sa minute."
 
-#: ../../guides/saves.md:57
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:72
 #, python-brace-format
 msgid ""
 "The semantic memory store is rolled back alongside via "
 "{py:meth}`axiom.memory.VectorMemory.rollback`, which removes every "
 "narrative chunk from a later turn. Nothing from a later turn leaks back: "
-"buffs, world events and remembered facts all return to exactly how they "
-"stood at turn *N*."
+"buffs, items, world events and remembered facts all return to exactly how"
+" they stood at turn *N*."
 msgstr ""
-"Le store de mémoire sémantique est roulé en parallèle via "
-"{py:meth}`axiom.memory.VectorMemory.rollback`, qui retire tout fragment "
-"narratif d'un tour ultérieur. Rien d'un tour ultérieur ne refait surface : "
-"buffs, événements du monde et faits mémorisés reviennent exactement à leur "
-"état du tour *N*."
+"La mémoire sémantique revient en arrière en même temps, avec "
+"{py:meth}`axiom.memory.VectorMemory.rollback`, qui retire tous les "
+"passages des tours suivants. Rien d'un tour ultérieur ne fuit : effets, "
+"objets, événements du monde et faits retenus redeviennent exactement ce "
+"qu'ils étaient au tour *N*."
 
-#: ../../guides/saves.md:62
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:77
 msgid ""
 "In **Hardcore** mode, death deletes the save — that is the point of "
 "Hardcore."
@@ -174,11 +213,11 @@ msgstr ""
 "En mode **Hardcore**, la mort supprime la sauvegarde — c'est tout "
 "l'intérêt du Hardcore."
 
-#: ../../guides/saves.md:64
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:79
 msgid "Inspecting and editing a save"
 msgstr "Inspecter et éditer une sauvegarde"
 
-#: ../../guides/saves.md:66
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:81
 msgid ""
 "The `axiom save-*` commands (see [the CLI guide](cli.md)) expose the "
 "editing toolbox. Points in time are selected by turn (`--turn N`) or by "
@@ -188,15 +227,72 @@ msgstr ""
 " boîte à outils d'édition. Les points dans le temps se choisissent par "
 "tour (`--turn N`) ou par minutes in-game (`--minute M`)."
 
-#: ../../guides/saves.md:78
-msgid "The editable `save_state.toml` format:"
-msgstr "Le format éditable `save_state.toml` :"
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:93
+msgid ""
+"The editable `save_state.toml` format (what a mod keeps for itself is not"
+" in it; an `.axiomsave` has everything):"
+msgstr ""
+"Le format modifiable `save_state.toml` (ce qu'un mod garde pour lui n'y "
+"est pas ; un `.axiomsave` contient tout) :"
 
-#: ../../guides/saves.md:106
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:137
+msgid ""
+"Old flat `[[inventory]]` rows (`entity_id` / `item_id` / `quantity` only)"
+" still import as items carried on that entity."
+msgstr ""
+"Les anciennes lignes `[[inventory]]` à plat (`entity_id` / `item_id` / "
+"`quantity` seulement) s'importent toujours, comme des objets portés par "
+"cette entité."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:140
+msgid ""
+"In the browser, **Correct this game** opens an editor (characters, "
+"objects, what is true here, temporary effects) with the TOML above as its"
+" last tab. The desktop application edits the TOML. Both apply through the"
+" same `apply_correction` path."
+msgstr ""
+"Dans le navigateur, **Corriger cette partie** ouvre un éditeur "
+"(personnages, objets, ce qui est vrai ici, effets temporaires), avec le "
+"TOML ci-dessus dans le dernier onglet. L'application de bureau modifie le"
+" TOML. Les deux passent par le même `apply_correction`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:144
+msgid ""
+"**Stats the editor shows are the live play values** (Event_Log replayed "
+"on top of authored `Entity_Stats`), not the universe template. Stat keys "
+"are matched case-insensitively: a definition id `health` and an authored "
+"key `Health` are the same field."
+msgstr ""
+"**Les stats montrées par l'éditeur sont les valeurs réelles de la "
+"partie** (l'Event_Log rejoué par-dessus les `Entity_Stats` de l'auteur), "
+"pas celles du modèle de l'univers. Les clés ne tiennent pas compte des "
+"majuscules : un identifiant `health` et une clé `Health` sont le même "
+"champ."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:149
+msgid ""
+"**Temporary stats** are marked on their definition (see [the format"
+"](universe-format.md)). The engine moves them with the time: heal toward "
+"resting over days, hold a buildup at max for a few minutes, crash on a "
+"listed event. Extra short overlays still live in `[[modifiers]]` / the "
+"Temporary tab and count down in in-game minutes. The narrator emits "
+"`stat_events` (and optional modifiers); it does not invent a decay "
+"schedule."
+msgstr ""
+"Les **stats temporaires** sont marquées dans leur définition (voir [le "
+"format](universe-format.md)). Le moteur les fait bouger avec le temps : "
+"guérir vers la valeur de repos en quelques jours, tenir une montée au "
+"maximum pendant quelques minutes, retomber sur un événement déclaré. Les "
+"effets courts restent dans `[[modifiers]]` (l'onglet des effets "
+"temporaires) et se décomptent en minutes de l'histoire. Le narrateur "
+"signale des `stat_events` (et des effets facultatifs) ; il n'invente pas "
+"la vitesse à laquelle une stat redescend."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:156
 msgid "Two rules keep editing safe:"
 msgstr "Deux règles gardent l'édition sûre :"
 
-#: ../../guides/saves.md:108
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:158
 msgid ""
 "The journal stays the source of truth. Imports create a *new* save whose "
 "journal starts with \"genesis\" events at turn 0; exports materialise the"
@@ -206,7 +302,7 @@ msgstr ""
 "sauvegarde dont le journal commence par des événements « genèse » au tour"
 " 0 ; les exports matérialisent l'état en rejouant le journal."
 
-#: ../../guides/saves.md:111
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:161
 msgid ""
 "An imported save starts with an empty vector memory — it fills up again "
 "as you play."
@@ -214,11 +310,22 @@ msgstr ""
 "Une sauvegarde importée démarre avec une mémoire vectorielle vide — elle "
 "se remplit à nouveau en jouant."
 
-#: ../../guides/saves.md:114
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:164
+msgid ""
+"**Session lore** (`Session_Lore`) is runtime data on the save. World "
+"refresh and a new game do not see it. Promoting a fact into the universe "
+"still goes through Canonize with **world** scope."
+msgstr ""
+"Le **lore de session** (`Session_Lore`) est une donnée de la partie. Ni "
+"le rafraîchissement du monde ni une nouvelle partie ne le voient. Pour "
+"faire entrer un fait dans l'univers, il faut toujours canoniser avec la "
+"portée **monde**."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:168
 msgid "Sharing a save"
 msgstr "Partager une sauvegarde"
 
-#: ../../guides/saves.md:116
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:170
 msgid ""
 "Pack a save (journal, state, illustrations metadata) into a single "
 "`.axiomsave` archive and import it next to any copy of the same universe:"
@@ -227,11 +334,11 @@ msgstr ""
 "en une archive `.axiomsave` unique et importez-la auprès de n'importe "
 "quelle copie du même univers :"
 
-#: ../../guides/saves.md:124
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:178
 msgid "From Python"
 msgstr "Depuis Python"
 
-#: ../../guides/saves.md:126
+#: ../../../../../../home/user/AxiomAI/docs/guides/saves.md:180
 #, python-brace-format
 msgid ""
 "The same operations are exposed by {py:mod}`axiom.savestore` (separate "

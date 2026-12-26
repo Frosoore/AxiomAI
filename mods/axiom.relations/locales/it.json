@@ -1,0 +1,14 @@
+{
+  "title": "Relazioni",
+  "description": "Ogni personaggio conserva ciò che pensa di te, e perché: aiuta, diffida o si vendica.",
+  "relation_title": "Su di te",
+  "relation_hates": "ti odia",
+  "relation_resents": "ti serba rancore",
+  "relation_wary": "diffida",
+  "relation_neutral": "nessuna opinione netta",
+  "relation_likes": "ti ha in simpatia",
+  "relation_trusts": "si fida di te",
+  "relation_devoted": "ti è devoto",
+  "option_axiom_relations_behind": "Amici e nemici agiscono alle tue spalle",
+  "option_axiom_relations_behind_loses": "Chi ti odia o ti ama non fa nulla quando non ci sei."
+}

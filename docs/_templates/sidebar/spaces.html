@@ -1,0 +1,6 @@
+{% set site = "https://frosoore.github.io/AxiomAI/" %}
+<div class="sidebar-language" role="navigation" aria-label="{{ 'Documentation' }}">
+  <a href="{{ site }}app/{{ language or 'en' }}/" {% if space == "app" %}class="current-lang"{% endif %}>Application</a>
+  <span aria-hidden="true">·</span>
+  <a href="{{ site }}{{ language or 'en' }}/" {% if space == "engine" %}class="current-lang"{% endif %}>{{ "Moteur" if language == "fr" else "Engine" }}</a>
+</div>

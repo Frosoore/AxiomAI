@@ -19,9 +19,7 @@ reimplemented on Axiom's offline stack (ChromaDB + SQLite + a pluggable
 ## Editing memory in the app
 
 Wrong or outdated living-mode entries can be fixed without a database tool:
-
-- **Desktop:** tabletop **Memory** button, or Settings → Memory → Browse memory.
-- **Web:** tabletop **Memory** button (modal editor).
+press the **Memory** button during a game, on the desktop or in the browser.
 
 You can **edit** or **delete** facts, beliefs, and mental models, and **add** a fact
 manually. Changes live in the save's SQLite tables and affect the next turn's
@@ -31,16 +29,15 @@ chunks, and it is **not** Canonize (universe definition).
 **Lore books** are a separate recall path. World entries (`lore/**/*.md` →
 `Lore_Book`) are copied into each save at create. Play-promoted entries
 (Canonize → this save, or the save editor's Session lore tab) live in
-`Session_Lore` and do **not** pollute a new game. After a turn the tabletop
-lists **Lore used this turn** (semantic, keyword, or link, and world vs
-session). Empty keywords on an entry weaken the keyword fallback.
+`Session_Lore` and do **not** pollute a new game. After a turn the screen lists
+**What the AI looked up this turn**. Empty keywords on an entry weaken the keyword fallback.
 
 ## The two modes
 
 The mode is a per-save preference, read from
 {py:attr}`axiom.config.AppConfig.memory_mode`:
 
-| | **lite** (default) | **living** (opt-in) |
+| | **lite** | **living** |
 |---|---|---|
 | Hybrid search | yes | yes |
 | LLM fact extraction | no | yes (background) |
@@ -50,16 +47,20 @@ The mode is a per-save preference, read from
 | Determinism | total | tested with a mocked LLM |
 | Cost | none | bounded (every *N* turns) |
 
-`lite` is the safe default: it never touches an LLM or the network, so the game
-loop runs anywhere and the test-suite stays deterministic. Use
-{py:func}`axiom.config.memory_mode_is_living` to branch on the mode (any value
-other than the explicit `"living"` opt-in resolves to `lite`).
+The default is `auto`: `living` with an online AI, `lite` with a local one (which
+serves one request at a time). `lite` never touches an LLM or the network. Use
+{py:func}`axiom.config.memory_mode_is_living` to branch on the mode (an unknown
+value resolves to `lite`).
 
 ## Search layer (both modes)
 
 Long-term narrative is embedded into a local
-[ChromaDB](https://www.trychroma.com/) store, one collection per save, with the
-offline `all-MiniLM-L6-v2` model. Each chunk is tagged with the `turn_id` that
+[ChromaDB](https://www.trychroma.com/) store, one collection per save, cut into
+passages of about 500 characters: the model does not read further. The model is
+`all-MiniLM-L6-v2` in its ONNX form (no PyTorch): about 80 MB, downloaded in the
+background the first time you play, then offline. Until it is there, when it cannot
+load, or when the option "search memories by meaning" is off, the
+same store is searched by keywords alone (about 150 MB of memory less). Each chunk is tagged with the `turn_id` that
 produced it, which makes rollback surgical: rewinding to turn *N* deletes every
 chunk from a later turn.
 
@@ -72,9 +73,11 @@ chunk from a later turn.
    The BM25 index is cached and only rebuilt when the corpus actually changes
    (keyed by the chunk id-set), so a stable subset like the lore is not
    re-indexed every turn.
+   Accents are ignored, and Chinese and Japanese are read by pairs of characters.
 3. **Rank fusion** — the two ranked lists are merged with Reciprocal Rank Fusion
    ({py:func}`axiom.retrieval.fusion.reciprocal_rank_fusion`); the normalised RRF
-   score is the base relevance.
+   score is the base relevance. The first answer of each arm always has its place in the
+   result, and one turn gives two passages at most.
 4. **Recency modulation** — turn-age nudges the score by a small factor
    (±10%) so a relevant-but-old memory is ranked down, never crushed.
 5. **Focus boost** — chunks that mention the current scene get a flat additive
@@ -85,7 +88,7 @@ chunk from a later turn.
    {py:attr}`axiom.config.AppConfig.memory_reranker_enabled` is set, a
    cross-encoder ({py:class}`axiom.retrieval.reranker.CrossEncoderReranker`)
    re-scores the fused candidates jointly against the query for the most precise
-   ordering. It is **off by default** (it needs a ~90 MB torch model) and
+   ordering. It is **off by default** (it needs PyTorch: `pip install "axiomai-engine[rerank]"`, and a ~90 MB model) and
    degrades to a no-op when its runtime is unavailable.
 
 Every step is offline and deterministic; the reranker is the only optional
@@ -106,7 +109,7 @@ entries relevant to the player's input in two steps:
    link expansion. It is computed at query time over the small lore table (no
    precomputed graph), giving the narrator associative context, not just direct hits.
 
-When the embedding runtime is unavailable (e.g. Windows without the torch runtime),
+When the embedding runtime is unavailable (e.g. Windows without the Visual C++ runtime),
 retrieval falls back to a deterministic keyword overlap on the structured table, so
 the lore never disappears.
 
@@ -116,14 +119,14 @@ In `living` mode the engine additionally distils the narrative into atomic
 **facts** — a who/what/when/where/why model adapted from the
 [Hindsight](https://github.com/vectorize-io/hindsight) memory system.
 
-A fact ({py:class}`axiom.facts.Fact`) carries a canonical `statement`, a
+A fact (`mods.axiom.living_memory.facts.Fact`) carries a canonical `statement`, a
 `fact_type` (`world` / `experience` / `assistant`), the structured fields, and a
 list of `entities`. Facts are produced by
-{py:func}`axiom.factextract.extract_facts` (an LLM call, run off the turn loop)
-and stored with {py:func}`axiom.facts.insert_facts`, tagged with their `turn_id`.
+`mods.axiom.living_memory.factextract.extract_facts` (an LLM call, run off the turn loop)
+and stored with `mods.axiom.living_memory.facts.insert_facts`, tagged with their `turn_id`.
 
 ```python
-from axiom import facts, factextract
+from mods.axiom.living_memory import facts, factextract
 
 new_facts = factextract.extract_facts(llm, narrative_text, when_hint="dusk")
 facts.insert_facts("MyWorld.db", save_id, turn_id, new_facts)
@@ -147,6 +150,14 @@ entirely). {py:attr}`axiom.config.AppConfig.memory_fact_model` overrides the
 model used (empty = reuse the configured game backend), so a cheaper, faster
 model can do the extraction.
 
+## The story so far (living mode)
+
+The narrator only sees the last turns word for word. Every few turns one more LLM call
+rewrites a single text: what happened, who counts, what was hidden or promised, what is
+still open. It goes in every narrator prompt, next to the facts closest to what the player
+just said. Each pass is a row of `Story_So_Far` stamped with its last turn, so a rewind
+finds the text as it was.
+
 ## Beliefs (living mode, opt-in)
 
 Facts are immutable observations of single moments. On top of them, Axiom can
@@ -156,13 +167,13 @@ holds — when {py:attr}`axiom.config.AppConfig.memory_beliefs_enabled` is set
 mode *and* the opt-in). This is what lets an NPC hold a grudge hundreds of turns
 after you wronged them.
 
-A belief ({py:class}`axiom.observations.Observation`) carries a canonical
+A belief (`mods.axiom.living_memory.observations.Observation`) carries a canonical
 `statement`, the `subject` it is about, a `proof_count`, and — crucially — its
 `sources`: the facts that back it, as `{fact_id, turn_id}` pairs.
 
-After a batch of facts is stored, {py:func}`axiom.consolidate.consolidate` asks
+After a batch of facts is stored, `mods.axiom.living_memory.consolidate.consolidate` asks
 the LLM how the beliefs should change and returns CREATE / UPDATE / DELETE
-actions; {py:func}`axiom.observations.apply_consolidation` applies them
+actions; `mods.axiom.living_memory.observations.apply_consolidation` applies them
 deterministically (a new belief, a reinforced one with merged sources, or a
 contradicted one removed). Like extraction, consolidation is background and
 fire-and-forget. To keep the prompt (and its cost) bounded as beliefs accumulate
@@ -179,7 +190,7 @@ concluded, backed by the specifics.
 
 Beliefs derive from several turns, so they cannot be dropped by a single
 `turn_id`. The `sources` turn ids are the rollback key
-({py:func}`axiom.observations.rollback_observations`, run inside
+(`mods.axiom.living_memory.observations.rollback_observations`, run inside
 {py:meth}`axiom.checkpoint.CheckpointManager.rewind`'s transaction): rewinding to
 turn *N* deletes every belief *created* after *N* and, for the survivors, keeps
 only the sources at turns `<= N`, recomputing `proof_count`. Beliefs thus roll
@@ -192,8 +203,8 @@ That signal can be read for free from the turn distribution of its `sources`, wi
 no extra LLM call — an idea adapted from Hindsight, transposed from wall-clock
 time to Axiom's native `turn_id` axis (so it stays correct across rewinds).
 
-{py:func}`axiom.observations.compute_trend` (and the convenience
-{py:meth}`axiom.observations.Observation.trend`) classifies a belief at the
+`mods.axiom.living_memory.observations.compute_trend` (and the convenience
+`mods.axiom.living_memory.observations.Observation.trend`) classifies a belief at the
 current turn as one of:
 
 - `new` — all its evidence is recent;
@@ -221,16 +232,16 @@ pile of statements. The idea is adapted from Hindsight's `reflect/` layer, minus
 the heavy tool-calling agent: for a single-player game one regenerated paragraph
 per subject is enough.
 
-A model ({py:class}`axiom.mental_models.MentalModel`) is written by
-{py:func}`axiom.reflect.reflect` from the subject's beliefs and stored — one row
-per `(save_id, subject)` — via {py:func}`axiom.mental_models.upsert_mental_model`.
+A model (`mods.axiom.living_memory.mental_models.MentalModel`) is written by
+`mods.axiom.living_memory.reflect.reflect` from the subject's beliefs and stored — one row
+per `(save_id, subject)` — via `mods.axiom.living_memory.mental_models.upsert_mental_model`.
 After consolidation, the background job refreshes the models of the subjects whose
 beliefs just changed (plus any left stale by a rewind), capped per pass to bound
 LLM cost; subjects with fewer than a few beliefs are skipped (a model only earns
 its keep once memory accumulates).
 
 **Rollback.** A model is fully reconstructible from its beliefs, so
-{py:func}`axiom.mental_models.rollback_mental_models` (run inside the rewind
+`mods.axiom.living_memory.mental_models.rollback_mental_models` (run inside the rewind
 transaction) just drops models *created* after the target turn and flags the
 survivors `stale`, so the next refresh regenerates them from the rewound beliefs.
 
@@ -240,7 +251,7 @@ Different characters remember differently: a rancorous NPC dwells on betrayals, 
 merchant on debts. A **belief mission** biases what the consolidator records
 about each subject. Missions live in `Universe_Meta` (so they round-trip with the
 Universe-as-Code source and travel with saves) and are read by
-{py:mod}`axiom.missions`:
+`mods.axiom.living_memory.missions`:
 
 - `belief_mission` — the universe-wide default;
 - `belief_missions` — a JSON `{entity_name: mission}` of per-character overrides,

@@ -1,0 +1,28 @@
+# TODO — Audit Fixes Lot 6 (Mods officiels, Interfaces Qt & Web)
+
+- [x] **Mods officiels** :
+  - [x] `mods/core.stat_dynamics/main.py` & `storage.py` : valider existence `entity_id` avant `INSERT Active_Modifiers` (fin du crash SQLite FK), ne pas décrémenter/supprimer un modificateur au tour même de sa création, corriger `fork_modifiers` pour tuples bruts + tour 0
+  - [x] `mods/axiom.inventory/inventory.py` & `main.py` : corriger `rollback_inventory` au tour 0 (ne plus laisser fuiter les objets du futur), valider le détenteur avec `_pending_container`, dédupliquer les nouveaux conteneurs dans le même tour, retirer `_pending_container` et clés internes `_` avant `stage_event`/`ctx.inventory_changes`
+  - [x] `mods/axiom.world/main.py` : gérer `delta=0` + `value` (`stat_set`/Location), clamper `plot_armor` Companion à `0` (jamais négatif), rendre la détection `Location` insensible à la casse
+  - [x] `axiom/arbitrator.py:555` : corriger le ternaire inversé `r.get(...)` sur résultats RAG non-dict
+  - [x] `mods/axiom.turn/main.py` : garder `final_text_filter` contre un retour `None`/non-`str`
+  - [x] `mods/axiom.minimal_chat/main.py` : transmettre `player_entity_id` sur `ArbitratorResult`, `sampling_kwargs` sur `llm.stream`, et `cfg` à `resolve_llm_backend`
+  - [x] `mods/axiom.providers/main.py`, `axiom/backends/gemini.py` & `axiom/session.py:resolve_llm_backend` : transmettre `enable_prompt_cache` dans `gemini_driver`, corriger `fallback_model=None` qui crashait `.strip()`, lever une erreur claire si clé Gemini absente, laisser remonter les `ValueError` de config provider au lieu de dire « activez axiom.providers »
+  - [x] `mods/axiom.help_system/main.py`, `axiom/kernel/context.py`, `ui/help_system.py` + `core/locales/*.toml` : lazy import `PySide6`, câbler le slot `axiom.help_system:contributions`, retirer l'eventFilter au cleanup via `ctx.on_cleanup()`, ajouter `tabletop.image` + clés locales `doc_tabletop_image` / `doc_tabletop_image_t` (vérifié : `i18n_check.py` 891/891 ×10 + `doc_check.py` 307/307)
+  - [x] `axiom/compile.py`, `axiom/decompile.py`, `axiom/dev.py`, `axiom/cli/compile_cmd.py` : résolution par défaut de `kernel_registry` via `get_active_registry()` (+ `get_kernel_registry()` en CLI) afin que les hooks `axiom.universe:{compile,decompile,refresh_definition}` s'exécutent effectivement
+- [x] **Backend & Frontend Web (`main_web.py`, `web/app.js`, `web/index.html`, `axiom/paths.py`)** :
+  - [x] `POST /api/mods/apply` : autoriser `get_default_staged_mods_dir()` et `tempfile.gettempdir()` (fin du 403 systématique en prod)
+  - [x] `POST /api/creator/convert` : appeler `convert_flat_db_to_folder(uni_path)` avec 1 seul argument (fin du 500 `TypeError`)
+  - [x] `POST /api/session/canonize` : résoudre le LLM d'extraction, attacher `TURN_CANCEL` et le transmettre à `canonize_story`
+  - [x] `POST /api/store/install` : confiner `dest` dans `get_user_mods_dir()` (HTTP 403 en cas d'évasion)
+  - [x] Démarrage Web : appeler `install_bundled_universes()`, `register_builtin_providers()`, `apply_beta_defaults()`, ajouter `paths.get_universes_dir()` dynamique et l'utiliser partout dans `main_web.py` et `axiom/cli/compile_cmd.py`
+  - [x] `GET /api/mods` & `POST /api/mods/toggle` : utiliser `is_mod_enabled_in_config` pour le choix utilisateur en `--safe-mode`
+  - [x] `web/app.js` & `web/index.html` : sélecteur `.studio-tabs [data-target="studio-tab-events"]`, `moveModPriority` avec filtre catégorie/description, `illustrateCurrentScene` avec `data.url` + cache-buster, `accept=".png,.json"`, retirer "sandboxed"
+- [x] **Interface Qt & Workers (`mods/axiom.ui.qt/ui/*`, `workers/import_export_worker.py`, `core/st_parser.py`)** :
+  - [x] `creator_studio_view.py` : indexer les onglets par référence widget (`self._tab_specs`) — fin du décalage tooltips/F1/`retranslate_ui` quand `axiom.time` est désactivé ; corriger `_on_tab_changed` et `update_mod_visibility`
+  - [x] `tabletop_view.py` : séparer `_on_aux_worker_error` (ne dépile plus `_history`/`_turn_id` sur erreur DB/Regenerate) + passer `assets_dir` à `rebuild_from_history` ; exécuter `extract_facts_now()` dans un thread de fond ; corriger visibilité `_memory_btn` & `_canonize_btn`/`_canon_auto_check` ; corriger `in_game_time is not None` ; supprimer l'instance morte `ArbitratorEngine` dans `_on_regenerate_requested`
+  - [x] `settings_dialog.py` : remplacer `build_llm_from_config(cfg)` par `resolve_llm_backend(cfg)`
+  - [x] `mods_dialog.py` : utiliser `is_mod_enabled_in_config` en `--safe-mode` pour que le toggle reflète le choix persisté
+  - [x] `hub_view.py` : corriger les fallbacks `tr("warning")`
+  - [x] `workers/import_export_worker.py` & `core/st_parser.py` : utiliser `is_mod_usable("axiom.sillytavern", ...)` + lookup service registre
+- [x] Vérifier tous les scénarios Lot 6 en direct en environnement isolé

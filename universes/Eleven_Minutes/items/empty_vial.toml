@@ -1,0 +1,6 @@
+item_id = "empty_vial"
+name = "Empty Vial"
+description = "A brown glass vial with a dropper, empty and carefully wiped. The label of a country pharmacy: heart drops, ten a day, never more."
+category = "clue"
+weight = 0.05
+rarity = "unique"

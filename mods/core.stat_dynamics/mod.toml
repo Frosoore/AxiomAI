@@ -1,0 +1,33 @@
+[mod]
+id = "core.stat_dynamics"
+version = "1.0.0"
+axiom_api = 1
+name = "Chiffres qui évoluent avec le temps"
+description = "La santé revient avec le repos, un bonus temporaire s'efface."
+author = "Vanilla"
+
+[dependencies]
+"axiom.turn" = ">=1.0.0"
+
+[ordering]
+after = []
+before = []
+conflicts = []
+provides = ["stat_dynamics"]
+
+[contributes]
+hooks = [
+    "axiom.step:gather_context",
+    "axiom.turn:arbitrate_stats",
+    "axiom.step:after_step"
+]
+slots = [
+    "axiom.turn:output_fields"
+]
+patches = []
+
+[storage]
+# Live modifiers + per-turn snapshots: rewound/forked/captured by storage.py, even
+# while the mod is disabled (only that module runs then).
+active_modifiers = { policy = "custom", table = "Active_Modifiers", create = "tables:ensure_active_modifiers_table", rewind = "storage:rewind_modifiers", fork = "storage:fork_modifiers", snapshot = "storage:snapshot_modifiers", section = "modifiers", state = "storage:state_modifiers", load = "storage:load_modifiers", diff = "storage:diff_modifiers" }
+modifier_snapshots = { policy = "step_keyed_table", table = "Modifier_Snapshots", create = "tables:ensure_modifier_snapshots_table", step_column = "turn_id", columns = ["save_id", "turn_id", "state_json"], fork_with = "Active_Modifiers" }

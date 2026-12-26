@@ -11,7 +11,7 @@ import shutil
 import sqlite3
 from pathlib import Path
 
-from database.backup_manager import create_auto_backup
+from axiom.backup import create_auto_backup
 
 
 def _open_wal_db(path: Path) -> sqlite3.Connection:
@@ -77,3 +77,53 @@ def test_absorbe_les_sidecars_historiques(tmp_path: Path):
 
 def test_source_introuvable(tmp_path: Path):
     assert create_auto_backup(str(tmp_path / "nope.db"), "test") is None
+
+
+def test_command_line_rewind_makes_a_backup(tmp_path, capsys):
+    """TICKET-120: only Qt and the web used to back a save up before a rewind."""
+    from axiom.checkpoint import CheckpointManager
+    from axiom.db_helpers import create_new_save
+    from axiom.schema import create_universe_db
+
+    db = str(tmp_path / "u.db")
+    create_universe_db(db)
+    save_id = create_new_save(db, "Aria", "Normal")
+    CheckpointManager(db).rewind(save_id, 0)
+    assert list((tmp_path / "auto_backups").glob("*rewind_to_turn_0*"))
+    CheckpointManager(db).rewind(save_id, 0, backup=False)
+    assert len(list((tmp_path / "auto_backups").glob("*.db"))) == 1
+
+
+def test_two_rewinds_in_a_second_keep_both_copies_and_a_failure_is_told(tmp_path, monkeypatch):
+    import axiom.checkpoint as checkpoint
+    from axiom.db_helpers import create_new_save
+    from axiom.schema import create_universe_db
+
+    db = str(tmp_path / "u.db")
+    create_universe_db(db)
+    save_id = create_new_save(db, "Aria", "Normal")
+    assert len({create_auto_backup(db, "rewind") for _ in range(3)}) == 3
+    monkeypatch.setattr(checkpoint, "_REWIND_BACKUP", lambda *_: None)
+    assert checkpoint.CheckpointManager(db).rewind(save_id, 0)["backup_failed"] == 1
+
+
+def test_seules_les_dernieres_copies_de_retour_en_arriere_restent(tmp_path: Path):
+    from axiom.backup import KEPT_REWIND_COPIES
+
+    db = tmp_path / "demo.db"
+    _open_wal_db(db).close()
+    folder = tmp_path / "auto_backups"
+    folder.mkdir()
+    old = [folder / f"20250101_0000{n:02d}_rewind_to_turn_{n}_demo.db" for n in range(12)]
+    kept = [
+        folder / "20240101_000000_rewind_to_turn_3_my_demo.db",  # another database
+        folder / "20240101_000000_hardcore_death_demo.db",
+        folder / "notes_demo.db",
+    ]
+    for path in old + kept:
+        path.write_bytes(b"")
+
+    new = Path(create_auto_backup(str(db), "rewind_to_turn_4"))
+
+    assert new.exists() and all(p.exists() for p in kept)
+    assert [p for p in old if p.exists()] == old[-(KEPT_REWIND_COPIES - 1):]

@@ -46,7 +46,11 @@ from axiom.compile import (
 # Refresh in-place de la définition
 # ---------------------------------------------------------------------------
 
-def refresh_definition(src_dir: str | Path, db_path: str | Path | None = None) -> Path:
+def refresh_definition(
+    src_dir: str | Path,
+    db_path: str | Path | None = None,
+    kernel_registry: Any | None = None,
+) -> Path:
     """Recompile the universe definition into an existing `.db`, in place.
 
     Runtime/save tables are not touched. When the `.db` does not exist yet,
@@ -55,6 +59,7 @@ def refresh_definition(src_dir: str | Path, db_path: str | Path | None = None) -
     Args:
         src_dir: Universe source folder (contains universe.toml).
         db_path: Target `.db`. Defaults to `<src_dir>/.axiom-cache/universe.db`.
+        kernel_registry: Optional KernelRegistry to invoke mod definition hooks.
 
     Returns:
         The path of the refreshed `.db`.
@@ -70,7 +75,7 @@ def refresh_definition(src_dir: str | Path, db_path: str | Path | None = None) -
     db_path = Path(db_path)
 
     if not db_path.exists():
-        return compile_universe(src_dir, db_path, force=True)
+        return compile_universe(src_dir, db_path, force=True, kernel_registry=kernel_registry)
 
     parsed = _parse_tree(src_dir)  # lève CompileError avant d'ouvrir la DB
 
@@ -95,7 +100,34 @@ def refresh_definition(src_dir: str | Path, db_path: str | Path | None = None) -
         conn.execute("PRAGMA defer_foreign_keys=ON;")
         try:
             _sync_definition(conn, parsed, amnesty=amnesty)
+            if kernel_registry is None:
+                from axiom.kernel.registry import get_active_registry
+                kernel_registry = get_active_registry()
+            if kernel_registry is not None:
+                import tomllib
+                uni_toml_path = src_dir / "universe.toml"
+                universe_toml: dict[str, Any] = {}
+                if uni_toml_path.is_file():
+                    try:
+                        with open(uni_toml_path, "rb") as f:
+                            universe_toml = tomllib.load(f)
+                    except Exception:
+                        pass
+                refresh_context = {
+                    "src_tree": src_dir,
+                    "target_dir": src_dir,
+                    "conn": conn,
+                    "db_conn": conn,
+                    "universe_toml": universe_toml,
+                }
+                from axiom.compile import _invoke_universe_hook_isolated
+                _invoke_universe_hook_isolated(
+                    kernel_registry, "axiom.universe:refresh_definition", conn, refresh_context
+                )
             conn.commit()
+        except sqlite3.IntegrityError as exc:
+            conn.rollback()
+            raise CompileError(f"{src_dir.name}: invalid reference in source ({exc})") from exc
         except BaseException:
             conn.rollback()
             raise
@@ -105,7 +137,7 @@ def refresh_definition(src_dir: str | Path, db_path: str | Path | None = None) -
     # Le hash de cache n'a de sens que pour le cache par défaut de la source :
     # rafraîchir une autre cible (ex. un save db, §7.6) ne doit pas marquer le
     # cache univers comme frais alors qu'il ne l'est pas.
-    if db_path == src_dir / CACHE_DIRNAME / CACHE_DB_NAME:
+    if db_path.resolve() == (src_dir / CACHE_DIRNAME / CACHE_DB_NAME).resolve():
         hash_file = src_dir / CACHE_DIRNAME / CACHE_HASH_NAME
         hash_file.parent.mkdir(parents=True, exist_ok=True)
         hash_file.write_text(hash_directory(src_dir), encoding="utf-8")
@@ -169,9 +201,13 @@ def _sync_definition(
         "VALUES (?, ?, ?, ?, ?);",
         parsed["stat_definitions"],
     )
+    from axiom.schema import ensure_entity_type
+    stat_type_links = parsed.get("stat_type_links") or []
+    for _sid, tid in stat_type_links:
+        ensure_entity_type(conn, tid)
     conn.executemany(
         "INSERT OR IGNORE INTO Stat_Type_Links (stat_id, type_id) VALUES (?, ?);",
-        parsed.get("stat_type_links") or [],
+        stat_type_links,
     )
 
     conn.execute("DELETE FROM Rules;")
@@ -215,12 +251,20 @@ def _sync_definition(
 
     # --- Tables avec enfants runtime en CASCADE : sync ciblé -------------------
     _sync_entities(conn, parsed["entities"], amnesty=amnesty)
+    # Preserve emergent Item_Definitions still referenced by runtime tables
+    # (e.g. inventory item instances) so editing universe text files never
+    # CASCADE-deletes player items (H-3), without hardcoding feature SQL in kernel.
+    from axiom.mod_data import definition_replaced, items_in_play
+
+    protected_item_ids = items_in_play(conn)
+    definition_replaced(conn, {row[0] for row in parsed["items"]})
     _sync_by_pk(
         conn,
         table="Item_Definitions",
         pk="item_id",
         columns=("item_id", "name", "description", "category", "weight", "rarity", "is_container", "capacity"),
         rows=parsed["items"],
+        protected_pks=protected_item_ids,
     )
     _sync_by_pk(
         conn,
@@ -228,6 +272,9 @@ def _sync_definition(
         pk="event_id",
         columns=("event_id", "trigger_minute", "title", "description"),
         rows=parsed["events"],
+        # Those of the mods stay: which ones already happened is remembered with them.
+        protected_pks={r[0] for r in conn.execute(
+            "SELECT event_id FROM Scheduled_Events WHERE event_id LIKE 'mod:%';")},
     )
 
 
@@ -301,17 +348,20 @@ def _sync_by_pk(
     pk: str,
     columns: tuple[str, ...],
     rows: list[tuple],
+    protected_pks: set[str] | None = None,
 ) -> None:
     """UPDATE les lignes existantes, INSERT les nouvelles, DELETE les retirées.
 
     Un UPDATE ne déclenche pas les `ON DELETE CASCADE` : les enfants runtime des
-    lignes conservées survivent. Seules les lignes absentes de la source sont
-    supprimées (cascade voulue).
+    lignes conservées survivent. Seules les lignes absentes de la source (et non
+    protégées par une référence runtime) sont supprimées.
     """
     existing = {r[0] for r in conn.execute(f"SELECT {pk} FROM {table};")}
     incoming = {row[0] for row in rows}
 
     removed = existing - incoming
+    if protected_pks:
+        removed -= protected_pks
     if removed:
         conn.executemany(
             f"DELETE FROM {table} WHERE {pk} = ?;",

@@ -1,0 +1,4 @@
+event_id = "tug_silent"
+trigger_minute = 2880
+title = "No Answer from the Obstinate"
+description = "The daily call to the relief tug gets no reply: no static, no beacon, just a channel that somebody has closed. TANSY remarks that this is unusual. It says it one second too late, and more than one person notices."

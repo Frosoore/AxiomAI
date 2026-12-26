@@ -1,0 +1,6 @@
+item_id = "cutting_torch"
+name = "Cutting Torch"
+description = "Opens almost any door once, and closes almost any hole badly. Eats Power like a small town."
+category = "tool"
+weight = 3.0
+rarity = "common"

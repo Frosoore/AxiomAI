@@ -3,4 +3,11 @@
 <path d="M128 40L160 100H96L128 40Z" fill="#F5E0DC"/>
 <rect x="64" y="120" width="128" height="96" rx="8" fill="#89B4FA"/>
 <path d="M96 160H160M128 120V216" stroke="#1E1E2E" stroke-width="8"/>
+<!-- Christmas hat: remove this group after the holidays -->
+<g id="christmas-hat" transform="translate(128 74) rotate(-7) scale(.74) translate(-128 -94)">
+<path d="M88 84C92 46 112 22 142 20C170 19 190 36 196 62C184 54 174 54 164 60C168 68 169 76 168 84Z" fill="#E64553"/>
+<path d="M164 60C152 50 138 48 124 54" stroke="#B4303F" stroke-width="5" stroke-linecap="round"/>
+<rect x="76" y="78" width="104" height="24" rx="12" fill="#FFFFFF"/>
+<circle cx="197" cy="68" r="14" fill="#FFFFFF"/>
+</g>
 </svg>

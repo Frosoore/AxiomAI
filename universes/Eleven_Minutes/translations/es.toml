@@ -1,0 +1,66 @@
+name = "Once minutos a oscuras"
+description = "Misterio de círculo cerrado. Un hotel de montaña, una tormenta, un teleférico que se ha detenido. Las luces se apagan durante once minutos; cuando vuelven, la dueña está muerta y su llave está en tu abrigo. Tienes hasta que llegue la policía. Un culpable real, pistas reales, varios finales."
+first_message = '''
+«Todos, los bolsillos», dice Theo Marchetti. «Los abrigos también. Ahora.»
+
+Nadie discute. Son las diez menos veinte de la noche. Fuera, la tormenta se apoya contra las contraventanas del Hotel Corvane; el teleférico se detuvo hace una hora y no volverá a funcionar hasta que amaine el viento. Hace quince minutos se fueron las luces. Estuvieron apagadas once minutos. Cuando volvieron, Odile Marchetti, de setenta y cuatro años, dueña de esta casa y del peor genio de la montaña, estaba sentada en su sillón junto al fuego exactamente igual que antes, salvo que estaba muerta.
+
+Su corazón, dice el médico, un poco demasiado deprisa.
+
+Pero la cadena que Odile llevaba al cuello está rota, y la llave maestra que colgaba de ella ha desaparecido.
+
+Así que uno tras otro los abrigos bajan del guardarropa y se vacían sobre la larga mesa: guantes, billetes, un libro de bolsillo, una caja de pastillas de menta. Pim, el joven portero de noche, llega al tuyo. Es el último; subiste en la última cabina y llevas aquí menos de una hora. Le da la vuelta al bolsillo izquierdo.
+
+Algo pequeño y pesado golpea la madera, gira y se queda quieto. Una llave de latón, con seis eslabones de cadena rota.
+
+Nunca la has visto en tu vida.
+
+Seis caras se vuelven hacia ti. Junto al hogar, el viejo perro del hotel levanta la cabeza y gruñe, muy quedo, a toda la fila, como si uno de los olores no encajara.
+
+«Bueno», dice Theo en voz baja. «Creo que todos querríamos oír esto.»
+
+¿Qué haces?
+'''
+
+[questions.reason]
+question = "¿Por qué subiste en la última cabina esta noche?"
+options = ["Odile Marchetti me escribió y me pidió que viniera, sin decir por qué", "Estoy huyendo de algo, y este era el final del camino", "Inspecciono hoteles para ganarme la vida, y nadie aquí lo sabe todavía", "Vine por las vistas, el silencio y la sopa famosa", "Alguien a quien amé habló de este lugar, y quería verlo una vez"]
+
+[questions.trade]
+question = "¿A qué te dedicas en la vida?"
+options = ["Enfermero: me fijo en cómo respira la gente", "Cerrajero: las puertas me hablan", "Profesor: sé cuándo alguien no ha hecho la lectura", "Policía jubilado: me había prometido no volver a hacerlo", "Actor: sé cómo es una actuación", "Novelista: ya he hecho esto antes, sobre el papel"]
+
+[questions.secret]
+question = "¿Qué preferirías que los demás no descubrieran sobre ti?"
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Corvane Shelf" = "La meseta del Corvane"
+"Hotel Corvane" = "Hotel Corvane"
+"The Great Hall" = "El gran salón"
+"The Cloakroom" = "El guardarropa"
+"Odile's Office" = "El despacho de Odile"
+"The Library" = "La biblioteca"
+"The Kitchen" = "La cocina"
+"The Bedroom Floor" = "La planta de las habitaciones"
+"The Attic Archive" = "El archivo del desván"
+"The Machine Room" = "La sala de máquinas"
+"The Boarding Platform" = "El andén del teleférico"
+"The Old Refuge Hut" = "El viejo refugio"
+"Health" = "Salud"
+"Composure" = "Serenidad"
+"Trust" = "Confianza"
+"Proof" = "Pruebas"
+"Warmth" = "Calor"
+"Standing" = "Reputación"
+"Mood" = "Humor"
+"To be locked up" = "Para encerrar"
+"Under suspicion" = "Bajo sospecha"
+"Trusted" = "De confianza"
+"Burnt Corner of a Letter" = "Esquina quemada de una carta"
+"Empty Vial" = "Frasco vacío"
+"Crampons and Rope" = "Crampones y cuerda"
+"Odile's Master Key" = "La llave maestra de Odile"
+"Rubber Tip" = "Contera de goma"
+"Hand Torch" = "Linterna"
+"The Wind Log" = "El registro del viento"

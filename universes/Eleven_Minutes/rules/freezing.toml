@@ -1,0 +1,16 @@
+rule_id = "freezing"
+priority = 1
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Warmth"
+comparator = "<="
+value = 0
+
+[[actions]]
+type = "stat_change"
+stat = "Health"
+delta = -15

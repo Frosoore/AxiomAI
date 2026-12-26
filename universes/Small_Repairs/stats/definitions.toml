@@ -1,0 +1,85 @@
+[[definitions]]
+stat_id = "Energy"
+name = "Energy"
+description = "How awake and willing you are. A repair costs 10 to 30. Low, your stitches wander and you agree to things. At 0 you fall asleep where you are, and somebody puts a blanket on you."
+value_type = "numeric"
+temporary = true
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[definitions.dynamics]
+kind = "heal"
+resting = 100
+heal_minutes = 600
+basis = "A night under the quilt, or a long lunch."
+
+[[definitions]]
+stat_id = "Shillings"
+name = "Shillings"
+description = "Money, in shillings. The rent is 120, on the last day of the month."
+value_type = "numeric"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+
+[[definitions]]
+stat_id = "Craft"
+name = "Craft"
+description = "What your hands know. 10 is a beginner with good intentions, 40 a decent mender, 80 a Tolliver."
+value_type = "numeric"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[[definitions]]
+stat_id = "Goodwill"
+name = "Goodwill"
+description = "What Little Wending thinks of you. From 30, people bring you their gossip; from 60, they would carry your workbench through a flood."
+value_type = "numeric"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+min = 0
+max = 100
+
+[[definitions]]
+stat_id = "Mood"
+name = "Mood"
+description = "The visible state of mind of a character, in two or three words."
+value_type = "categorical"
+temporary = false
+applies_to = ["npc"]
+
+[definitions.parameters]
+options = []
+
+[[definitions]]
+stat_id = "State"
+name = "State"
+description = "Whether you still stand on your feet. The game changes it by itself, from your Energy."
+value_type = "categorical"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+options = ["Rested", "Asleep on your feet"]
+
+[[definitions]]
+stat_id = "In town"
+name = "In town"
+description = "What Little Wending takes you for. The game changes it by itself, from Goodwill."
+value_type = "categorical"
+temporary = false
+applies_to = ["player"]
+
+[definitions.parameters]
+options = ["A stranger with a key", "One of us, nearly", "One of us"]

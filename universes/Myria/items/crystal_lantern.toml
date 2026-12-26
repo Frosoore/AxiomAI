@@ -1,0 +1,6 @@
+item_id = "crystal_lantern"
+name = "Crystal Lantern"
+description = "A shuttered hand lamp fed by a sliver of crystal. It gives a steady white light for weeks, burns without air, and flickers near old wards, which is the reason hunters really carry one."
+category = "tool"
+weight = 0.9
+rarity = "common"

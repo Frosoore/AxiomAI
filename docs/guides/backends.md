@@ -1,14 +1,16 @@
 # LLM backends and configuration
 
 The engine talks to LLMs through a small backend interface
-({py:class}`axiom.backends.base.LLMBackend`). Two implementations ship with
-it:
+({py:class}`axiom.backends.base.LLMBackend`). These implementations ship with
+it, in the official `axiom.providers` mod:
 
 - **`universal`** — any **OpenAI-compatible** HTTP API: a local
   [Ollama](https://ollama.com) server, LM Studio, llama.cpp, vLLM, or a
   hosted service.
 - **`gemini`** — the **Google Gemini** API, with quota-aware retries, an
   optional fallback model and an optional rate limiter.
+- **`claude`**, **`openai`**, **`openrouter`**, **`venice`**, **`fireworks`** — hosted
+  services, each with its own key and model settings.
 
 ## The settings file
 
@@ -24,9 +26,10 @@ ignored.
   "universal_base_url": "http://localhost:11434/v1",
   "universal_api_key": "",
   "universal_model": "llama3.2",
+  "local_context_size": 0,
 
   "gemini_api_key": "YOUR_KEY",
-  "gemini_model": "gemini-2.5-flash-lite",
+  "gemini_model": "gemini-flash-latest",
   "gemini_fallback_model": "",
   "llm_requests_per_minute": 0,
 
@@ -50,8 +53,20 @@ auxiliary roles can use cheaper models:
   `"timekeeper_enabled": false` to save a call per turn (time is then
   estimated from the scene pace alone).
 
-Both auxiliary names are local-model identifiers; on the Gemini backend they
-are ignored and `gemini_model` is used instead.
+Both auxiliary names are local-model identifiers; with an online service they
+are ignored and its main model is used instead. A helper model that is not
+installed is replaced by the main model: one downloaded model is enough.
+
+### How much a local model reads
+
+A request is about 5,000 to 15,000 tokens long, depending on the world and on the
+[profile](https://frosoore.github.io/AxiomAI/app/en/settings.html), more than many local servers read by
+default. With **Ollama**, the engine asks for a window of 16,384 tokens (or more,
+if the server is set for more); `local_context_size` chooses another size: larger
+for long games, smaller if the graphics card runs out of memory. **LM Studio**,
+**llama.cpp**, **KoboldCpp** and **vLLM** decide their window when the model is
+loaded: give them at least 16,384. When a turn does not fit, the engine leaves
+out the oldest exchanges, never the rules or your action.
 
 ### Gemini specifics
 

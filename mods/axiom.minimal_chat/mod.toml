@@ -1,0 +1,29 @@
+[mod]
+id = "axiom.minimal_chat"
+version = "1.0.0"
+axiom_api = 1
+name = "Mode de secours"
+description = "Parler seulement avec l'IA, sans règles ni inventaire : de quoi continuer quand un autre mod casse le jeu."
+author = "Vanilla"
+# Loaded in safe mode (recovery: interface + minimal chat, nothing else).
+safe_mode = true
+enabled_by_default = false
+
+[ordering]
+after = []
+before = []
+conflicts = ["axiom.turn"]
+provides = ["turn_pipeline"]
+# Loaded when no other mod provides the turn, even if disabled by default.
+fallback_for = ["turn_pipeline"]
+
+[contributes]
+hooks = [
+    "axiom.kernel:execute_step",
+    "axiom.kernel:regenerate_step"
+]
+slots = []
+patches = []
+
+[provides_slots]
+"axiom.turn:llm_backend" = { rule = "exclusive" }

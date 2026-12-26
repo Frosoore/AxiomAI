@@ -13,6 +13,7 @@ import hashlib
 import math
 import random
 from pathlib import Path
+import threading
 from unittest.mock import patch
 from typing import List
 
@@ -21,7 +22,9 @@ import pytest
 import chromadb
 from chromadb import EmbeddingFunction, Documents, Embeddings
 
-from axiom.memory import VectorMemory, _COLLECTION_NAME, _EmbeddingSingleton
+from axiom.memory import VectorMemory, _COLLECTION_NAME, _EmbeddingSingleton, passages
+
+_MODEL_HOME = Path.home()  # before the fixtures move it
 
 
 # ---------------------------------------------------------------------------
@@ -74,10 +77,21 @@ def vm(tmp_path: Path):
 
 class TestEmbedChunk:
     def test_returns_string_id(self, vm: VectorMemory) -> None:
-        """embed_chunk returns the new chunk's id as a 36-char UUID string."""
+        """embed_chunk returns the chunk's deterministic id "{save}:{turn}:{type}:{idx}" (TICKET-100)."""
         doc_id = vm.embed_chunk("save1", 1, "The knight enters the dungeon.")
-        assert isinstance(doc_id, str)
-        assert len(doc_id) == 36  # UUID format
+        assert doc_id == "save1:1:narrative:0"
+        assert vm.embed_chunk("save1", 1, "A second chunk.") == "save1:1:narrative:1"
+
+    def test_replayed_turn_overwrites_its_chunk(self, vm: VectorMemory) -> None:
+        """TICKET-100: re-embedding chunk 0 of a turn (turn replayed after a rewind
+        whose vector rollback did not run) replaces it instead of duplicating it."""
+        vm.embed_chunk("save1", 2, "Old version of turn two.", chunk_index=0)
+        vm.embed_chunk("save1", 2, "New version of turn two.", chunk_index=0)
+        res = vm._collection.get(where={"turn_id": {"$eq": 2}})
+        assert res["ids"] == ["save1:2:narrative:0"]
+        assert res["documents"] == ["New version of turn two."]
+        hits = vm.query("save1", "version of turn two", k=5)
+        assert [h["text"] for h in hits] == ["New version of turn two."]
 
     def test_returns_unique_ids(self, vm: VectorMemory) -> None:
         """Distinct chunks get distinct ids."""
@@ -352,64 +366,102 @@ class TestRollback:
 
 
 # ---------------------------------------------------------------------------
-# Embedding model is loaded OFFLINE when already cached
+# The model: offline once on the disk, downloaded without making the game wait
 # ---------------------------------------------------------------------------
 
+class _FakeModel(_FakeEmbeddingFn):
+    EXTRACTED_FOLDER_NAME = "onnx"
+    built = 0
+
+    def __init__(self, folder: Path) -> None:
+        self.DOWNLOAD_PATH = folder
+        type(self).built += 1
+
+
 class TestEmbeddingSingletonOffline:
-    """The embedding model must load without a HF Hub network round-trip when
-    it is already cached. That HEAD request stalls ~90s on hosts with broken
-    IPv6 routing to huggingface.co and runs on the first turn of every session,
-    so the narrative never seems to arrive (regression guard)."""
+    """The first turn of a session never waits for the network (regression guard: the check
+    made by the former library stalled ~90 s on some hosts, at every session)."""
 
     @pytest.fixture(autouse=True)
-    def _reset_singleton(self):
-        _EmbeddingSingleton._instance = None
-        yield
-        _EmbeddingSingleton._instance = None
+    def _fresh(self, tmp_path, monkeypatch):
+        for name, value in (("_instance", None), ("_fetching", None), ("_failed", False)):
+            monkeypatch.setattr(_EmbeddingSingleton, name, value)
+        monkeypatch.setattr(_FakeModel, "built", 0)
+        monkeypatch.setattr("chromadb.utils.embedding_functions.ONNXMiniLM_L6_V2", lambda **_: _FakeModel(tmp_path))
+        self.model_file = tmp_path / "onnx" / "model.onnx"
 
-    def test_loads_with_local_files_only(self) -> None:
-        """The cached fast path passes local_files_only=True (no network)."""
-        with patch(
-            "chromadb.utils.embedding_functions.SentenceTransformerEmbeddingFunction"
-        ) as fake:
-            fake.return_value = _FakeEmbeddingFn()
-            _EmbeddingSingleton.get()
+    def test_a_model_on_the_disk_is_loaded_at_once(self) -> None:
+        self.model_file.parent.mkdir()
+        self.model_file.touch()
+        assert isinstance(_EmbeddingSingleton.get(), _FakeModel)
+        assert _EmbeddingSingleton._fetching is None
 
-        fake.assert_called_once()
-        assert fake.call_args.kwargs.get("local_files_only") is True
-
-    def test_falls_back_to_online_when_not_cached(self) -> None:
-        """If the offline load fails (model not on disk), retry online once."""
-        attempts: list[bool] = []
-
-        def _side_effect(*args, **kwargs):
-            local_only = kwargs.get("local_files_only", False)
-            attempts.append(local_only)
-            if local_only:
-                raise OSError("model not found in local cache")
-            return _FakeEmbeddingFn()
-
-        with patch(
-            "chromadb.utils.embedding_functions.SentenceTransformerEmbeddingFunction",
-            side_effect=_side_effect,
-        ):
-            result = _EmbeddingSingleton.get()
-
-        # First attempt offline (raised), second attempt online (succeeded).
-        assert attempts == [True, False]
-        assert isinstance(result, _FakeEmbeddingFn)
+    def test_a_missing_model_is_fetched_in_the_background(self, tmp_path, monkeypatch) -> None:
+        """Until it is there, passages are found by keywords; then they get their vector."""
+        gate = threading.Event()
+        monkeypatch.setattr(_FakeModel, "__call__", lambda self, input: gate.wait(5) and [[1.0] + [0.0] * 383 for _ in input])
+        store = VectorMemory(persist_dir=str(tmp_path / "chroma"))
+        store.update_turn_narrative("s", 1, "The dagger sleeps under the oak.")
+        assert store.query("s", "dagger")[0]["distance"] is None
+        gate.set()
+        _EmbeddingSingleton._fetching.join(5)
+        assert store.query("s", "dagger")[0]["distance"] is not None
+        assert not store._collection.get(where={"bare": {"$eq": True}})["ids"]
 
     def test_singleton_caches_instance(self) -> None:
         """The model is built once and reused across calls."""
-        with patch(
-            "chromadb.utils.embedding_functions.SentenceTransformerEmbeddingFunction"
-        ) as fake:
-            fake.return_value = _FakeEmbeddingFn()
-            first = _EmbeddingSingleton.get()
-            second = _EmbeddingSingleton.get()
+        self.model_file.parent.mkdir()
+        self.model_file.touch()
+        assert _EmbeddingSingleton.get() is _EmbeddingSingleton.get()
+        assert _FakeModel.built == 1
 
-        assert first is second
-        fake.assert_called_once()
+    def test_the_settings_can_refuse_the_model(self, monkeypatch) -> None:
+        monkeypatch.setattr("axiom.options.option_value", lambda option, normal: False if option == "axiom.rag:semantic" else normal)
+        assert _EmbeddingSingleton.get() is None and _FakeModel.built == 0
+
+
+class TestPassages:
+    """A turn is remembered by passages: the model reads the beginning of a text only."""
+
+    def test_nothing_is_lost_and_nothing_is_too_long(self) -> None:
+        text = "\n\n".join(["Il pleut. " * 90, "Fin.", "Lucien s'est noyé."])
+        cut = passages(text)
+        assert all(len(p) <= 510 for p in cut) and len(cut) > 1
+        assert " ".join(cut).split() == text.split()
+
+    def test_what_only_keywords_find_stays_ahead(self, vm: VectorMemory) -> None:
+        """The fact of an old turn, among talk that shares a few of its words."""
+        for turn in range(1, 40):
+            vm.update_turn_narrative("s", turn, f"Vous regardez la pluie tomber sur la ville. Le jour {turn} passe.")
+        vm.update_turn_narrative("s", 40, "Le vent se lève.\n\n" * 60 + "Yselda est allergique aux noix.")
+        found = vm.query("s", "Je regarde la ville : Yselda est-elle allergique ?", k=3)
+        assert any("allergique" in r["text"] for r in found)
+
+    def test_one_long_scene_does_not_take_all_the_room(self, vm: VectorMemory) -> None:
+        vm.update_turn_narrative("s", 1, "\n\n".join(f"The dragon roars {'loudly ' * 60}{i}" for i in range(6)))
+        vm.update_turn_narrative("s", 2, "A small dragon sleeps.")
+        assert [r["turn_id"] for r in vm.query("s", "dragon", k=3)].count(1) == 2
+
+    def test_a_shorter_rewrite_leaves_nothing_behind(self, vm: VectorMemory) -> None:
+        vm.update_turn_narrative("s", 1, "word " * 400)
+        vm.update_turn_narrative("s", 1, "short")
+        assert vm._collection.get()["documents"] == ["short"]
+
+
+@pytest.mark.skipif(
+    not (_MODEL_HOME / ".cache/chroma/onnx_models/all-MiniLM-L6-v2/onnx/model.onnx").exists(),
+    reason="search model not downloaded")
+def test_the_real_model_finds_by_meaning(tmp_path, monkeypatch) -> None:
+    """The only test with the true model: without it, nobody saw that it did not help."""
+    from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
+    monkeypatch.setattr(ONNXMiniLM_L6_V2, "DOWNLOAD_PATH", _MODEL_HOME / ".cache/chroma/onnx_models/all-MiniLM-L6-v2")
+    monkeypatch.setattr(_EmbeddingSingleton, "_instance", ONNXMiniLM_L6_V2())
+    store = VectorMemory(persist_dir=str(tmp_path / "chroma"))
+    for turn, text in enumerate(("The countess is allergic to nuts.", "The bridge collapsed after the flood.",
+                                 "Tomas lost his dog in the woods.", "The bell rings at noon."), 1):
+        store.update_turn_narrative("s", turn, text)
+    assert store.query("s", "Which food would kill the noble lady?", k=1)[0]["turn_id"] == 1
+    assert store.query("s", "Where is his pet?", k=1)[0]["turn_id"] == 3
 
 
 class TestLoreSync:
@@ -479,3 +531,52 @@ class TestBM25Cache:
             vm.embed_chunk("save1", 2, "The hero met a stranger.")
             vm.query("save1", "hero stranger", k=5, exclude_chunk_type="lore")
             assert spy.call_count == 2  # corpus grew → fresh index each time
+
+
+def test_a_store_of_the_former_model_opens_without_it(tmp_path, monkeypatch) -> None:
+    """Games started before keep their memories, and PyTorch is not loaded for them."""
+    from chromadb.utils import embedding_functions as chroma
+
+    rebuilt: list = []
+
+    class Former(_FakeEmbeddingFn):
+        def __init__(self, *_a, **_k): pass
+        def __call__(self, input): return [[1.0] + [0.0] * 383 for _ in input]  # noqa: A002
+        name = staticmethod(lambda: "sentence_transformer")
+        get_config = lambda self: {"model_name": "all-MiniLM-L6-v2"}
+        build_from_config = staticmethod(lambda config: rebuilt.append(config) or Former())
+
+    folder = str(tmp_path / "chroma")
+    monkeypatch.setitem(chroma.known_embedding_functions, "sentence_transformer", Former)
+    chromadb.PersistentClient(path=folder).create_collection(_COLLECTION_NAME, embedding_function=Former()).upsert(
+        ids=["s:1:narrative:0"], documents=["The dagger sleeps under the oak."],
+        metadatas=[{"save_id": "s", "turn_id": 1, "chunk_type": "narrative"}])
+    chromadb.api.client.SharedSystemClient.clear_system_cache()
+    rebuilt.clear()
+    store = VectorMemory(persist_dir=folder)
+    assert store.query("s", "dagger")[0]["turn_id"] == 1 and not rebuilt
+    store.update_turn_narrative("s", 1, "The dagger is gone.")
+    assert store._collection.count() == 1
+
+
+class TestKeywordsAlone:
+    """What a small computer uses, and everyone until the search model is there."""
+
+    @pytest.mark.parametrize("told, asked", [
+        ("L'épée est cachée sous le chêne.", "Ou est mon epee ?"),
+        ("伯爵夫人は木の実を食べると死ぬ。", "木の実の料理を出す"),
+        ("强盗的暗号是红月亮。", "我说出暗号"),
+        ("Пароль воров — рыжая луна.", "Я называю пароль"),
+        ("도둑들의 암호는 붉은 달이다.", "암호는 무엇인가"),
+    ])
+    def test_every_language_finds_its_words(self, tmp_path, told, asked) -> None:
+        store = VectorMemory(persist_dir=str(tmp_path / "chroma"))
+        store.update_turn_narrative("s", 1, "Rien ne bouge. 静かな夜。 静静的夜。 Тихая ночь. 조용한 밤.")
+        store.update_turn_narrative("s", 2, told)
+        found = store.query("s", asked, k=1)
+        assert found and found[0]["turn_id"] == 2
+
+    def test_the_first_memory_is_already_found(self, tmp_path) -> None:
+        store = VectorMemory(persist_dir=str(tmp_path / "chroma"))
+        store.update_turn_narrative("s", 1, "The dragon sleeps.")
+        assert store.query("s", "dragon")

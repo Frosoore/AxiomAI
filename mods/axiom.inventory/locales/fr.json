@@ -1,0 +1,6 @@
+{
+  "title": "Inventaire",
+  "description": "Ce que chacun porte, jusqu'au fond des sacs et des tiroirs.",
+  "option_axiom_inventory_world_objects": "Liste des objets du monde",
+  "option_axiom_inventory_world_objects_loses": "L'IA invente plus souvent des objets, au lieu de prendre ceux de l'univers."
+}

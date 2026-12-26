@@ -1,0 +1,25 @@
+[mod]
+id = "axiom.illustrations"
+version = "1.0.0"
+axiom_api = 1
+name = "Images de l'histoire"
+description = "Dessine les scènes avec un logiciel d'images installé sur votre ordinateur (Stable Diffusion ou ComfyUI)."
+author = "Vanilla"
+
+[dependencies]
+"axiom.turn" = ">=1.0.0"
+
+[ordering]
+provides = ["image_generation"]
+
+[contributes]
+hooks = [
+    "axiom.step:after_step"
+]
+slots = [
+    "axiom.turn:prompt_sections",
+    "axiom.ui.qt:settings_tab"
+]
+
+[storage]
+assets = { policy = "custom", rewind = "storage:rewind_assets", fork = "storage:fork_assets" }

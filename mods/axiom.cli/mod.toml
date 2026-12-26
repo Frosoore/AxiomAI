@@ -1,0 +1,18 @@
+[mod]
+id = "axiom.cli"
+version = "1.0.0"
+axiom_api = 1
+name = "Mode texte (terminal)"
+description = "Jouer dans une fenêtre de terminal, au clavier seulement."
+author = "Vanilla"
+# Loaded in safe mode (recovery: interface + minimal chat, nothing else).
+safe_mode = true
+
+[dependencies]
+"turn_pipeline" = ">=1.0.0"
+
+[ordering]
+provides = ["user_interface"]
+
+[contributes]
+services = ["cli_play"]

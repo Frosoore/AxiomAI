@@ -1,0 +1,68 @@
+name = "Piccole riparazioni"
+description = "Una storia gentile e divertente. La tua prozia ti ha lasciato un negozio di riparazioni in una cittadina piovosa, un ombrello parlante con opinioni forti, e tredici giorni prima della scadenza dell'affitto. Le cose rotte hanno opinioni qui, e anche i vicini. Niente violenza, niente fretta."
+first_message = '''
+"Sei in ritardo," dice l'ombrello.
+
+Sono le otto e mezza di un lunedì piovoso, hai la chiave di un negozio in una mano e una lettera di un avvocato nell'altra, e sei a Little Wending da esattamente sei minuti.
+
+SMALL REPAIRS (Piccole Riparazioni), dice l'insegna sopra la porta, *H. Tolliver, prop. Niente è troppo piccolo. Mai di lunedì.* Dentro c'è un lungo banco da lavoro, una stufa, quattrocentododici piccoli cassetti senza etichette, e polvere a forma di una prozia che hai incontrato solo due volte in vita tua. La sua sedia è spostata indietro, come se fosse andata a dare un'occhiata al bollitore.
+
+"Tre settimane di ritardo," continua l'ombrello, dal portaombrelli vicino alla porta. È nero, anziano, e ha una testa d'anatra come manico. Il becco non si muove. "Ti ha lasciato una lista. Ti ha lasciato il negozio. Ha lasciato me con un rubinetto che gocciola e una teiera che canticchia. Pemberton. Piacere. Per favore, non scrollarmi."
+
+Guardi la lista. È in inchiostro viola.
+
+*1. Dai da mangiare alla stufa. 2. Non credere all'orologio. 3. L'affitto è di 120 scellini, l'ultimo del mese. Mancano tredici giorni. 4. Mi dispiace per il resto. 5. Se entra una bambina con un*
+
+Il resto è una macchia di tè.
+
+Il campanello sopra la porta fa un *ting* di scuse. Sul tappetino, gocciolante, c'è una bambina di circa nove anni con un impermeabile giallo, entrambe le mani a coppa attorno a qualcosa avvolto in una sciarpa.
+
+"Sei la nuova signorina Tolliver?" chiede. "Ha smesso di cantare. Puoi aggiustarlo prima che la mamma lo scopra?"
+
+"I lunedì," dice Pemberton, con infinita stanchezza.
+
+Cosa fai?
+'''
+
+[questions.before]
+question = "Cosa facevi prima che arrivasse la lettera?"
+options = ["Lavoravo in un ufficio, e non saprei dirti a cosa", "Ero musicista, tra due band e senza soldi", "Mi prendevo cura di qualcuno, e ora non devo più farlo", "Cucinavo in un posto senza finestre", "Ho studiato per moltissimo tempo", "Avevo appena perso il lavoro, l'appartamento e una scarpa"]
+
+[questions.hands]
+question = "In cosa sono brave le tue mani?"
+options = ["Cucire: piccoli, dritti, ostinati punti", "Legno: mi piace l'odore, e la pazienza", "Meccanica: da piccolo smontavo tutto quello che mi regalavano", "Pasticceria: è per lo più chimica e speranza", "Niente, finora: due mani sinistre e tanta buona volontà"]
+
+[questions.broken]
+question = "Quale cosa rotta hai tenuto per anni senza farla riparare?"
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Wending Valley" = "La valle del Wend"
+"Little Wending" = "Little Wending"
+"Small Repairs" = "Piccole riparazioni"
+"The Attic Room" = "La stanza in soffitta"
+"Crumb's Bakery" = "Il panificio Crumb"
+"The Market Square" = "La piazza del Mercato"
+"Bright & New" = "Bright & New"
+"The Post Office" = "L'ufficio postale"
+"Umbrella Bridge" = "Il ponte degli Ombrelli"
+"The Railway Station" = "La stazione ferroviaria"
+"The Old Pump House" = "La vecchia stazione di pompaggio"
+"Energy" = "Energia"
+"Shillings" = "Scellini"
+"Craft" = "Mestiere"
+"Goodwill" = "Benevolenza"
+"Mood" = "Umore"
+"State" = "Stato"
+"In town" = "In paese"
+"Rested" = "Riposato"
+"Asleep on your feet" = "Addormentato in piedi"
+"A stranger with a key" = "Un volto nuovo con una chiave"
+"One of us, nearly" = "Quasi dei nostri"
+"One of us" = "Dei nostri"
+"Posy's Musical Box" = "Il carillon di Posy"
+"Pot of Plum Jam" = "Vasetto di marmellata di prugne"
+"Green Iron Key" = "Chiave di ferro verde"
+"Hester's Roll of Tools" = "Il rotolo di attrezzi di Hester"
+"Tin Bird" = "Uccellino di latta"
+"Hester's List" = "L'elenco di Hester"

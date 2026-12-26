@@ -14,9 +14,4 @@
    :members:
 ```
 
-## `axiom.image_generator`
-
-```{eval-rst}
-.. automodule:: axiom.image_generator
-   :members:
-```
+Image generation is the mod `axiom.illustrations` (`mods/axiom.illustrations/`).

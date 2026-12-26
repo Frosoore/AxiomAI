@@ -12,9 +12,35 @@ import os
 import shutil
 import sqlite3
 from pathlib import Path
+from typing import Any, Callable
 
+from axiom.backup import create_auto_backup
 from axiom.schema import get_connection
 from axiom.events import EventSourcer
+from axiom.logger import logger
+
+
+_REWIND_BACKUP: Callable[[str, str], Any] | None = create_auto_backup
+
+
+def set_rewind_backup_handler(handler: Callable[[str, str], Any] | None) -> None:
+    """Replace the backup made before every rewind: ``handler(db_path, reason)``.
+
+    Default: `axiom.backup.create_auto_backup`. With None, rewinds run without backup.
+    """
+    global _REWIND_BACKUP
+    _REWIND_BACKUP = handler
+
+
+def _auto_backup(db_path: str, reason: str) -> bool:
+    """False when the copy could not be made."""
+    handler = _REWIND_BACKUP
+    if handler is None:
+        return True
+    if handler(db_path, reason) is None:
+        logger.warning("Auto-backup failed before %s of %s; rewinding anyway.", reason, db_path)
+        return False
+    return True
 
 
 class CheckpointManager:
@@ -33,128 +59,73 @@ class CheckpointManager:
     # Public API
     # ------------------------------------------------------------------
 
-    def rewind(self, save_id: str, target_turn_id: int) -> dict[str, int]:
-        """Revert a save to its state at target_turn_id.
+    def rewind(self, save_id: str, target_turn_id: int, *, backup: bool = True) -> dict[str, int]:
+        """Revert a save to its state at target_turn_id — the engine's single rewind path.
 
-        Comprehensive and atomic: in a single transaction it removes everything
-        recorded after the target turn and rebuilds every derived view to its
-        turn-N state:
+        Every frontend goes through here (``Session.rewind`` for web/CLI, the Qt
+        ``RewindTask``), so the steps below happen exactly once, in this order:
 
-          1. Count the future events to delete (for the summary).
-          2. DELETE the future ``Event_Log`` rows, plus the ``Snapshots`` and
-             ``Timeline`` rows for later turns.
-          3. Roll back living-mode memory: future ``Facts`` are dropped, beliefs
-             are recomputed from their surviving sources
-             (:func:`axiom.observations.rollback_observations`) and mental models
-             created after the target are dropped / flagged stale
-             (:func:`axiom.mental_models.rollback_mental_models`).
-          4. Restore temporary modifiers (buffs/debuffs) to their turn-N state
-             from the per-turn snapshot
-             (:func:`axiom.modifiers.rollback_modifiers`) — they decay in minutes
-             and are not event-sourced, so they cannot be replayed.
-             Same for the nested inventory
-             (:func:`axiom.inventory.rollback_inventory`, TICKET-095) — left
-             untouched if the target turn predates inventory snapshots.
-          5. Un-fire scheduled events that fired after the target turn, so they
-             can trigger again when the clock re-crosses their minute.
-          6. Rebuild ``State_Cache`` from the surviving events.
-
-        Note: the semantic memory store is a separate concern, rolled back by the
-        caller via :meth:`axiom.memory.VectorMemory.rollback`.
+          1. Bump the save's epoch (:mod:`axiom.epoch`) so a background job that
+             captured the old epoch (living-memory distillation) discards its
+             writes. Bumping waits for an in-flight guarded write to finish; that
+             write is then removed by step 3 (TICKET-102).
+          2. Auto-backup of the database file before the destructive change,
+             through the handler the application installed with
+             :func:`set_rewind_backup_handler` (``backup=False`` skips it).
+          3. One SQL transaction through the storage registry
+             (:func:`axiom.storage_registry.execute_rewind`): future
+             ``Event_Log`` rows and every step-keyed table (Timeline, Snapshots,
+             Facts, Session_Lore, fired scheduled events…) cut after the target,
+             beliefs / mental models / modifiers / nested inventory restored to
+             their turn-N state, ``Saves.last_updated`` touched. Then commit.
+          4. Rebuild ``State_Cache`` from the surviving events (emptied by step 3, so a
+             process killed in between leaves it to be rebuilt at the next opening).
+          5. Only after the commit: the external stores registered by mods (the
+             semantic memory of ``axiom.rag``, the illustrations of
+             ``axiom.illustrations``) — :func:`axiom.storage_registry.execute_external_rewind`.
+             If the SQL part failed, they are left untouched (TICKET-100).
 
         Args:
             save_id:        The save to rewind.
             target_turn_id: The turn to revert to (inclusive).  All events
                             with turn_id strictly greater than this value are
                             permanently removed.
+            backup:         Create the auto-backup first (default True).
 
         Returns:
-            A summary dict: A dict with keys deleted_events and rebuilt_to_turn.
+            A summary dict with keys deleted_events, rebuilt_to_turn and
+            external_failures (number of external stores that failed to rewind;
+            their errors are logged), plus backup_failed = 1 when the copy of step 2
+            could not be made.
 
         Raises:
-            sqlite3.Error: On any database failure.
+            sqlite3.Error: On any database failure (nothing is committed then).
         """
+        from datetime import datetime, timezone
+
+        from axiom.epoch import get_session_epoch_manager
+        from axiom.storage_registry import execute_external_rewind, execute_rewind
+
+        get_session_epoch_manager(save_id).bump()
+
+        backup_failed = backup and not _auto_backup(self._db_path, f"rewind_to_turn_{target_turn_id}")
+
         with get_connection(self._db_path) as conn:
-            row = conn.execute(
-                """
-                SELECT COUNT(*) FROM Event_Log
-                WHERE save_id = ? AND turn_id > ?;
-                """,
-                (save_id, target_turn_id),
-            ).fetchone()
-            deleted_count: int = row[0]
-
+            summary = execute_rewind(conn, save_id, target_turn_id, external=False)
+            conn.execute("DELETE FROM State_Cache WHERE save_id = ?;", (save_id,))
             conn.execute(
-                """
-                DELETE FROM Event_Log
-                WHERE save_id = ? AND turn_id > ?;
-                """,
-                (save_id, target_turn_id),
+                "UPDATE Saves SET last_updated = ? WHERE save_id = ?;",
+                (datetime.now(timezone.utc).isoformat(), save_id),
             )
-            
-            # Clean up snapshots and timeline entries for future turns
-            conn.execute(
-                "DELETE FROM Snapshots WHERE save_id = ? AND turn_id > ?;",
-                (save_id, target_turn_id)
-            )
-            conn.execute(
-                "DELETE FROM Timeline WHERE save_id = ? AND turn_id > ?;",
-                (save_id, target_turn_id)
-            )
-
-            # Living-mode structured facts are turn-tagged → drop the future ones
-            # in this same transaction so events and derived facts roll back
-            # atomically. ensure_ first: older save DBs may predate the table.
-            from axiom.schema import ensure_facts_table
-            ensure_facts_table(conn)
-            conn.execute(
-                "DELETE FROM Facts WHERE save_id = ? AND turn_id > ?;",
-                (save_id, target_turn_id)
-            )
-
-            # Living-mode beliefs (Phase 3) derive from several turns, so they
-            # cannot just be deleted by turn_id: drop those created after the
-            # target and recompute the survivors from their sources at turns
-            # <= target — in this same transaction as the facts they build on.
-            from axiom.observations import rollback_observations
-            rollback_observations(conn, save_id, target_turn_id)
-
-            # Mental models (§7.8) are summaries distilled from beliefs: drop those
-            # created after the target and flag the survivors stale so the next
-            # refresh regenerates them from the rewound beliefs (same transaction).
-            from axiom.mental_models import rollback_mental_models
-            rollback_mental_models(conn, save_id, target_turn_id)
-
-            # Temporary modifiers (buffs/debuffs) decay in minutes and aren't
-            # event-sourced, so they can't be replayed: restore them from the
-            # per-turn snapshot captured at the target turn (TICKET-074).
-            from axiom.modifiers import rollback_modifiers
-            rollback_modifiers(conn, save_id, target_turn_id)
-
-            # Nested inventory isn't replayable from Event_Log (manual edits aren't
-            # logged, instance ids aren't stored): restore it from the per-turn
-            # snapshot of the target turn. No snapshot (turn played before
-            # TICKET-095) → inventory left as is.
-            from axiom.inventory import rollback_inventory
-            rollback_inventory(conn, save_id, target_turn_id)
-
-            # Scheduled events fired *after* the target turn must be un-fired so
-            # they can trigger again once the in-game clock re-crosses their
-            # minute (TICKET-075). Keyed by the turn they fired on; legacy rows
-            # (fired_turn_id default 0) stay fired. ensure_ first: older save DBs
-            # predate the column.
-            from axiom.schema import ensure_fired_event_turn_column
-            ensure_fired_event_turn_column(conn)
-            conn.execute(
-                "DELETE FROM Fired_Scheduled_Events WHERE save_id = ? AND fired_turn_id > ?;",
-                (save_id, target_turn_id),
-            )
-
             conn.commit()
 
         self._event_sourcer.rebuild_state_cache(save_id, up_to_turn_id=target_turn_id)
 
-        return {"deleted_events": deleted_count, "rebuilt_to_turn": target_turn_id}
+        failed = execute_external_rewind(save_id, target_turn_id)
+        summary["external_failures"] = len(failed)
+        if backup_failed:
+            summary["backup_failed"] = 1
+        return summary
 
     def list_checkpoints(self, save_id: str) -> list[int]:
         """Return the distinct turn IDs present in Event_Log for a save, ascending.
@@ -204,11 +175,45 @@ class CheckpointManager:
             # If the dir is missing, we still want to clean up the DB
             pass
 
-        # 1. Remove from database (cascades to Event_Log and State_Cache)
+        from axiom.epoch import get_session_epoch_manager
+        get_session_epoch_manager(save_id).bump()
+
+        # 1. Remove from database (cascades to Event_Log and State_Cache; also purge
+        # Mod_KV and any save-scoped mod runtime tables without ON DELETE CASCADE).
         # We do this FIRST because if the DB delete fails, we shouldn't delete files.
         with get_connection(self._db_path) as conn:
             conn.execute("DELETE FROM Saves WHERE save_id = ?;", (save_id,))
+            try:
+                from axiom.storage_registry import get_runtime_tables
+                for table in get_runtime_tables(conn):
+                    if table.lower() == "saves":
+                        continue
+                    try:
+                        conn.execute(f"DELETE FROM {table} WHERE save_id = ?;", (save_id,))
+                    except sqlite3.OperationalError:
+                        pass
+            except Exception:
+                try:
+                    conn.execute("DELETE FROM Mod_KV WHERE save_id = ?;", (save_id,))
+                except sqlite3.OperationalError:
+                    pass
             conn.commit()
+
+        try:
+            from axiom.savestore import delete_save_assets
+            delete_save_assets(save_id)
+        except Exception as exc:
+            logger.debug("Could not delete assets for save %s: %s", save_id, exc)
+
+        try:
+            from axiom.savestore import _evict_rag_save
+            _evict_rag_save(save_id)
+            from axiom import paths
+            vec_dir = paths.get_vector_dir() / save_id
+            if vec_dir.is_dir():
+                shutil.rmtree(vec_dir, ignore_errors=True)
+        except Exception as exc:
+            logger.debug("Could not delete vector dir for save %s: %s", save_id, exc)
 
         # 2. Irrevocably delete the filesystem directory
         if dir_path.exists():

@@ -1,0 +1,82 @@
+description = "Vapor, pólvora y magia prohibida en la ciudad portuaria de Highport. Los dioses han muerto, nadie lo recuerda, y una capitana con tiza en el abrigo anda escasa de manos. Aventura, intriga, exploración."
+first_message = '''
+El vapor silba de las válvulas de latón de las grúas del puerto mientras otro carguero entra en Highport, sus ruedas de palas batiendo el agua gris hasta volverla blanca. Sobre los tejados, un dirigible correo de la Coalición se desliza hacia las Terrazas Superiores, indiferente a las banderas de aduanas que restallan abajo.
+
+Estás en el Gilded Compass, una taberna del muelle encajada entre una tienda de efectos navales y un empeño, donde la ginebra es barata y nadie pregunta dos veces por un nombre. La clientela matutina es escasa: dos estibadores discutiendo por un vale de salario, un escribiente del Consejo aferrando una taza de té que se enfrió hace una hora, y una cazadora de búnkeres canosa junto a la ventana, su abrigo aún polvoriento de tiza de túneles, un contrato sellado sobre la mesa frente a ella.
+
+Tras la barra, Maela pule un vaso y observa la calle. El rumor en el puerto es el mismo que en todas partes estos días: los grandes cañones del Imperio están casi listos, el Consejo de Capitanes está nervioso, y el saber compra más que el oro.
+
+La bota de la cazadora de búnkeres engancha una silla vacía y la empuja hacia ti.
+
+—Tú. Has estado mirando esa puerta como alguien que no tiene nada mejor que hacer. Zarpo mañana hacia un agujero en la tierra, me falta un par de manos, y el último que dijo que sí no durmió en su cama anoche. —Golpea el sello de cera—. Siéntate y pregúntame por qué. O no lo hagas, y dime quién te sigue.
+
+En la mesa de al lado, el escribiente ha dejado de respirar para escuchar.
+
+¿Qué haces?
+
+---VARIANT---
+
+La lluvia tamborilea en las ventanas del Gilded Compass, y el puerto ha desaparecido tras ella. Entraste para secarte y para pensar.
+
+Pasaste las primeras horas del día en la sala de lectura pública, buscando un libro en concreto: las memorias de un mendigo que juraba haber jugado a los dados con un dios. El catálogo lo registra. El estante está vacío. —Vendido, quizá —dijo el bibliotecario auxiliar sin mirarte a los ojos—. Hay un traductor en la Calle del Engranaje que compra lotes extraños. Veyran. Calder Veyran.
+
+Fue solo de camino aquí que encontraste el papelito metido en el bolsillo de tu abrigo, escrito con letra apresurada: *Eres el tercero en preguntar por ese libro este mes. A los dos primeros les pidieron que volvieran. No vayas a la Calle del Engranaje por la entrada principal.*
+
+Tras la barra, Maela deja un vaso de algo caliente que no pediste. —Por cuenta de la casa —dice muy bajito—. El caballero bajo el toldo al otro lado de la calle ha estado contando mis ventanas desde que entraste. ¿Amigo tuyo?
+
+Afuera, un vendedor de periódicos grita sobre el usurpador en el Trono de Ceniza y los grandes cañones en las forjas. Bajo el toldo, un hombre con un buen abrigo gris pasa la página de un periódico que la lluvia ya ha arruinado.
+
+¿Qué haces?
+'''
+
+[questions.hook]
+question = "¿Qué te trajo a Highport y qué quieres aquí?"
+
+[questions.origin]
+question = "¿De dónde vienes?"
+options = ["La República de los Altos Puertos — naciste bajo lámparas de cristal", "El Imperio de Cenizas — creciste entre campanas de templo y silbatos de fábrica", "La Federación Aicamed — todos los que conocías sabían hacer magia", "Los Khanatos de la Estepa — te criaron en la silla de montar", "Los Reinos de la Ciénaga — el sur está mal, y es tu hogar", "Los Picos del Norte — el frío te hizo, como a todos los que amaste"]
+
+[questions.trade]
+question = "¿A qué te dedicas?"
+options = ["Cazador de búnkeres — bajas a la oscuridad antigua por dinero", "Erudito o traductor — el papel es poder, y tú lo lees", "Marinero o estibador — el puerto te alimenta, cuando le da la gana", "Mago callejero — tu núcleo arcano está entrenado, tu licencia menos", "Mensajero mercante — llevas cosas, y no las abres", "Médico — remiendas a quien paga, y a algunos que no pueden"]
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Aicamed Plains" = "Las llanuras de Aicamed"
+"Cinderhold" = "Cinderhold"
+"Cog Street" = "La calle de los Engranajes"
+"The Continental Heart" = "El corazón del continente"
+"The Eastern Steppe" = "La estepa oriental"
+"Foundry Row" = "La hilera de las Fundiciones"
+"The Gilded Compass" = "La Brújula Dorada"
+"The Bunker-Hunters' Guild Hall" = "La sede del gremio de Cazadores de búnkeres"
+"Highport" = "Highport"
+"Lowtown" = "Lowtown"
+"The Northern Peaks" = "Los Picos del Norte"
+"The Public Reading-House" = "La casa pública de lectura"
+"The Scholars' Quarter" = "El barrio de los Eruditos"
+"The Southern Marshes" = "Las marismas del Sur"
+"The Docks" = "Los muelles"
+"The Upper Terraces" = "Las Terrazas Altas"
+"The Lowtown Clinic" = "La clínica de Lowtown"
+"The Western Coasts" = "Las costas del Oeste"
+"Saltcombe" = "Saltcombe"
+"The Saltcombe Vault" = "La cámara de Saltcombe"
+"The Council Hall" = "La sala del Consejo"
+"Rook's Works" = "Los talleres Rook"
+"Arcane Focus" = "Foco arcano"
+"Coin" = "Dinero"
+"Health" = "Salud"
+"Notoriety" = "Notoriedad"
+"Demeanor" = "Actitud"
+"Influence" = "Influencia"
+"Stance" = "Postura"
+"Brass Spyglass" = "Catalejo de latón"
+"Folded Council Minutes" = "Acta del Consejo doblada"
+"Crystal Lantern" = "Farol de cristal"
+"The Diceplayer's Memoir" = "Las memorias del Jugador de dados"
+"Bunker-Hunter's Licence" = "Licencia de cazador de búnkeres"
+"Crystal Shard" = "Fragmento de cristal"
+"Marsh Tonic" = "Tónico de las marismas"
+"Percussion Pistol" = "Pistola de percusión"
+"Tunnel Chart Fragment" = "Fragmento de un plano de túneles"

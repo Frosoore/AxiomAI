@@ -1,0 +1,82 @@
+description = "Dampf, Schießpulver und verbotene Magie in der Hafenstadt Highport. Die Götter sind tot, niemand erinnert sich daran, und eine Kapitänin mit Kreide auf dem Mantel sucht ein Paar Hände. Abenteuer, Intrigen, Erkundung."
+first_message = '''
+Dampf zischt aus den Messingventilen der Hafenkräne, als ein weiterer Frachter in Highport einläuft, seine Schaufelräder das graue Wasser weiß schäumen lassen. Über den Dächern treibt ein Kurierluftschiff der Koalition auf die Oberen Terrassen zu, gleichgültig gegenüber den Zollflaggen, die unten knattern.
+
+Du bist im Goldenen Kompass, einer Hafenkneipe, eingezwängt zwischen einem Schiffsausrüster und einem Pfandleihhaus, wo der Gin billig ist und niemand zweimal nach einem Namen fragt. Die Morgengäste sind dünn gesät: zwei Hafenarbeiter, die sich um einen Lohnzettel streiten, ein Schreiberling des Rats, der eine Tasse Tee umklammert, die vor einer Stunde kalt geworden ist, und eine ergraute Bunkerjägerin am Fenster, ihr Mantel noch mit Tunnelkreide bestäubt, ein versiegelter Vertrag vor ihr auf dem Tisch.
+
+Hinter der Theke poliert Maela ein Glas und beobachtet die Straße. Die Nachricht im Hafen ist dieselbe wie überall dieser Tage: Die großen Geschütze des Imperiums sind fast fertig, der Rat der Kapitäne ist nervös, und Wissen kauft mehr als Gold.
+
+Der Stiefel der Bunkerjägerin hakt einen leeren Stuhl und schiebt ihn zu dir hin.
+
+„Sie. Sie starren diese Tür an wie jemand, der nichts Besseres zu tun hat. Ich laufe morgen aus, zu einem Loch im Boden, mir fehlt ein Paar Hände, und der letzte, der Ja sagte, hat letzte Nacht nicht in seinem Bett geschlafen.“ Sie tippt auf das Wachssiegel. „Setzen Sie sich und fragen Sie mich, warum. Oder lassen Sie es und sagen Sie mir, wer Ihnen folgt.“
+
+Am Nebentisch hat der Schreiberling aufgehört zu atmen, um zu lauschen.
+
+Was tust du?
+
+---VARIANT---
+
+Regen trommelt gegen die Fenster des Goldenen Kompass, und der Hafen ist dahinter verschwunden. Du bist hereingekommen, um dich zu trocknen und nachzudenken.
+
+Du hast die ersten Stunden des Tages im öffentlichen Lesehaus verbracht, auf der Suche nach einem bestimmten Buch: den Memoiren eines Bettlers, der geschworen hatte, er hätte mit einem Gott gewürfelt. Der Katalog führt es. Das Regal ist leer. „Vielleicht verkauft“, sagte die Hilfsbibliothekarin, ohne dir in die Augen zu sehen. „Es gibt einen Übersetzer in der Zahnradstraße, der Sonderposten kauft. Veyran. Calder Veyran.“
+
+Erst auf dem Weg hierher hast du den Zettel gefunden, der dir in die Manteltasche gesteckt worden war, in eiliger Handschrift: *Du bist die dritte Person, die diesen Monat nach dem Buch fragt. Die ersten beiden hat man noch einmal herbestellt. Geh nicht von vorne in die Zahnradstraße.*
+
+Hinter der Theke stellt Maela ein Glas mit etwas Heißem ab, das du nicht bestellt hast. „Geht aufs Haus“, sagt sie sehr leise. „Der Herr unter dem Vordach gegenüber zählt meine Fenster, seit du hereingekommen bist. Ein Bekannter von dir?“
+
+Draußen brüllt ein Zeitungsjunge über den Usurpator auf dem Aschthron und große Geschütze in den Schmieden. Unter dem Vordach blättert ein Mann in einem guten grauen Mantel die Seite einer Zeitung um, die der Regen bereits ruiniert hat.
+
+Was tust du?
+'''
+
+[questions.hook]
+question = "Was hat dich nach Highport gebracht, und was willst du hier?"
+
+[questions.origin]
+question = "Woher kommst du?"
+options = ["Die Republik der Hochhäfen — du wurdest unter Kristalllampen geboren", "Das Ascheimperium — du bist mit Tempelglocken und Fabriksirenen aufgewachsen", "Die Aicamed-Föderation — jeder, den du kanntest, konnte Magie wirken", "Die Khanate der Steppe — du bist im Sattel aufgewachsen", "Die Sumpfkönigreiche — der Süden ist falsch, und es ist Zuhause", "Die Nördlichen Gipfel — die Kälte hat dich gemacht, so wie alle, die du geliebt hast"]
+
+[questions.trade]
+question = "Womit verdienst du deinen Lebensunterhalt?"
+options = ["Bunkerjäger — du steigst für Geld ins alte Dunkel hinab", "Gelehrter oder Übersetzer — Papier ist Macht, und du liest es", "Matrose oder Hafenarbeiter — der Hafen ernährt dich, wenn er Lust hat", "Winkelmagier — dein arkaner Kern ist ausgebildet, deine Lizenz weniger", "Kaufmannskurier — du trägst Dinge und öffnest sie nicht", "Heilkundiger — du flickst zusammen, wer zahlt, und manche, die nicht zahlen können"]
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Aicamed Plains" = "Die Ebenen von Aicamed"
+"Cinderhold" = "Cinderhold"
+"Cog Street" = "Zahnradstraße"
+"The Continental Heart" = "Das Herz des Kontinents"
+"The Eastern Steppe" = "Die Oststeppe"
+"Foundry Row" = "Die Gießereizeile"
+"The Gilded Compass" = "Der Vergoldete Kompass"
+"The Bunker-Hunters' Guild Hall" = "Das Gildenhaus der Bunkerjäger"
+"Highport" = "Highport"
+"Lowtown" = "Lowtown"
+"The Northern Peaks" = "Die Nordgipfel"
+"The Public Reading-House" = "Das öffentliche Lesehaus"
+"The Scholars' Quarter" = "Das Gelehrtenviertel"
+"The Southern Marshes" = "Die Südsümpfe"
+"The Docks" = "Die Docks"
+"The Upper Terraces" = "Die Oberen Terrassen"
+"The Lowtown Clinic" = "Die Klinik von Lowtown"
+"The Western Coasts" = "Die Westküsten"
+"Saltcombe" = "Saltcombe"
+"The Saltcombe Vault" = "Das Gewölbe von Saltcombe"
+"The Council Hall" = "Die Ratshalle"
+"Rook's Works" = "Rooks Werkstätten"
+"Arcane Focus" = "Arkaner Fokus"
+"Coin" = "Geld"
+"Health" = "Gesundheit"
+"Notoriety" = "Bekanntheit"
+"Demeanor" = "Haltung"
+"Influence" = "Einfluss"
+"Stance" = "Position"
+"Brass Spyglass" = "Messingfernrohr"
+"Folded Council Minutes" = "Gefaltetes Ratsprotokoll"
+"Crystal Lantern" = "Kristalllaterne"
+"The Diceplayer's Memoir" = "Die Memoiren des Würfelspielers"
+"Bunker-Hunter's Licence" = "Lizenz eines Bunkerjägers"
+"Crystal Shard" = "Kristallsplitter"
+"Marsh Tonic" = "Sumpftonikum"
+"Percussion Pistol" = "Perkussionspistole"
+"Tunnel Chart Fragment" = "Fragment eines Tunnelplans"

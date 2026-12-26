@@ -18,69 +18,34 @@
 # ----------------------------------------------------------------- NEXT UP ----
 [[item]]
 status = "next"
-title = "Arbitrator reliability (story matches state)"
-desc = "Right now the deterministic firewall validates the game-state changes, not the prose around them, so the story can drift from the numbers. We're closing that gap: structured AI output, value bounds and legal moves, plus an optional resolve-then-narrate pass."
+title = "From beta to 1.0"
+desc = "Real computers, real players: Windows, phones, Ollama, LM Studio, and every online AI. Your reports decide the order."
 
 [[item]]
 status = "next"
-title = "Cost controls &amp; budget presets"
-desc = "Make every extra AI call toggleable, grouped under simple Thrifty / Balanced / Faithful presets, so you decide how much you spend per turn."
+title = "Lighter for small local AIs"
+desc = "Shorter instructions, so that the big worlds fit in a small model running on your own machine."
 
 [[item]]
 status = "next"
-title = "Rework the time system"
-desc = "Fix the confusion between the turn-based system and in-game time. This is the source of the “causal time” rough edges today."
+title = "A world you can hear"
+desc = "News and rumours from what happens far from you, and a finer setting for how eventful the world is."
 
 [[item]]
 status = "next"
-title = "Plugin system"
-desc = "Modify Axiom yourself. Add your own features and rules cleanly."
+title = "A more present companion"
+desc = "The second hero deserves more room on the screen, and a mind of their own."
 
 [[item]]
 status = "next"
-title = "NPC actor model"
-desc = "Per-NPC memory already shipped (beliefs &amp; profiles); next we give NPCs a proper actor architecture so they act on their own, off-screen."
-
-[[item]]
-status = "next"
-title = "Test-system rework"
-desc = "Plus a plugin-test feature, so new tests are trivial to add."
-
-[[item]]
-status = "next"
-title = "Rework the main-chat UI"
-desc = "The interface around the main chat feels weird right now. We're redesigning that area specifically."
-
-[[item]]
-status = "next"
-title = "UI / UX redesign"
-desc = "A broader pass over the whole desktop experience."
-
-[[item]]
-status = "next"
-title = "Jailbreak toolkit"
-desc = "A jailbreak library, auto-testing of which ones work, and bring-your-own jailbreaks."
-
-[[item]]
-status = "next"
-title = "Keep the library docs fresh"
-desc = "Regular updates to the Python engine documentation."
+title = "Sounds"
+desc = "The code that plays them is there. The sounds are not."
 
 # ---------------------------------------------------------------- FAR AWAY ----
 [[item]]
 status = "far"
-title = "Web UI for the engine"
-desc = "Play Axiom from the browser, on top of the headless engine."
-
-[[item]]
-status = "far"
-title = "Free plugin store"
-desc = "Search &amp; install plugins. Curated by us at first, then the community if it grows."
-
-[[item]]
-status = "far"
-title = "Auto plugin creator"
-desc = "Let your AI build a plugin for you from plain instructions."
+title = "Our own mod store"
+desc = "Anybody can already open one. Ours will come too, with mods we have tried."
 
 [[item]]
 status = "far"
@@ -93,6 +58,60 @@ title = "Our own database · <code>sQript</code>"
 desc = "Replace SQL with a purpose-built database language &amp; format. Under design."
 
 # ------------------------------------------------------------ RECENTLY DONE ---
+[[item]]
+status = "done"
+date = "2026-12"
+title = "Mod system"
+desc = "Nearly everything is a mod you can turn off, replace or write, with or without code, or ask your AI for."
+
+[[item]]
+status = "done"
+date = "2026-12"
+title = "Mod stores for everybody"
+desc = "Open one on any web site or GitHub project; players add it by its address."
+
+[[item]]
+status = "done"
+date = "2026-12"
+title = "The story matches the accounts"
+desc = "The accounts are asked again when forgotten, the story is read twice, and you see and correct what was counted."
+
+[[item]]
+status = "done"
+date = "2026-12"
+title = "Cost controls"
+desc = "Light, Balanced and Full profiles, and a switch for each extra request to the AI."
+
+[[item]]
+status = "done"
+date = "2026-12"
+title = "A clock that follows the story"
+desc = "A night told is a night passed. Travel takes time, and planned events happen."
+
+[[item]]
+status = "done"
+date = "2026-12"
+title = "Characters who act on their own"
+desc = "They have an opinion of you, and use it when you are not looking."
+
+[[item]]
+status = "done"
+date = "2026-12"
+title = "New interfaces"
+desc = "The desktop application and the web page, redone together."
+
+[[item]]
+status = "done"
+date = "2026-12"
+title = "A real manual"
+desc = "For players and creators, apart from the engine documentation, in English and French."
+
+[[item]]
+status = "done"
+date = "2026-08"
+title = "Web UI for the engine"
+desc = "Play Axiom from the browser, on top of the headless engine."
+
 [[item]]
 status = "done"
 date = "2026-06"

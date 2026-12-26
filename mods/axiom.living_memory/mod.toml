@@ -1,0 +1,32 @@
+[mod]
+id = "axiom.living_memory"
+version = "1.0.0"
+axiom_api = 1
+name = "Souvenirs de l'histoire"
+description = "Retient ce qui s'est passé, et ce que croient les personnages, bien après que l'IA l'aurait oublié."
+author = "Vanilla"
+
+[dependencies]
+"axiom.world" = ">=1.0.0"
+"axiom.turn" = ">=1.0.0"
+
+[ordering]
+after = ["axiom.world"]
+provides = ["living_memory"]
+
+[contributes]
+hooks = [
+    "axiom.step:after_step"
+]
+slots = [
+    "axiom.options:entries",
+    "axiom.turn:prompt_sections",
+    "axiom.ui.qt:settings_tab"
+]
+
+[storage]
+facts = { policy = "step_keyed_table", table = "Facts", create = "tables:ensure_facts_table", step_column = "turn_id", columns = ["fact_id", "save_id", "turn_id", "fact_type", "who", "what", "fact_when", "fact_where", "why", "entities", "statement"], id_column = "fact_id", id_autoincrement = true }
+story = { policy = "step_keyed_table", table = "Story_So_Far", create = "tables:ensure_story_table", step_column = "turn_id", columns = ["story_id", "save_id", "turn_id", "text"], id_column = "story_id", id_autoincrement = true }
+# Beliefs and mental models keep a history and source ids: custom rewind/fork.
+observations = { policy = "custom", table = "Observations", create = "tables:ensure_observations_table", rewind = "storage:rewind_observations", fork = "storage:fork_observations" }
+mental_models = { policy = "custom", table = "Mental_Models", create = "tables:ensure_mental_models_table", rewind = "storage:rewind_mental_models", fork = "storage:fork_mental_models" }

@@ -36,6 +36,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
+from axiom.logger import logger
+
 
 _MAX_LOCK_RETRIES: int = 3
 _LOCK_RETRY_DELAY: float = 0.2  # seconds between retries
@@ -95,7 +97,7 @@ class HardcoreWorker(QThread):
         self.status_update.emit("Sealing fate…")
 
         # Fail-safe: Create an auto-backup before permanent deletion
-        from database.backup_manager import create_auto_backup
+        from axiom.backup import create_auto_backup
         create_auto_backup(self._db_path, "hardcore_death")
 
         # Step 1 — Flush and truncate WAL files
@@ -106,7 +108,7 @@ class HardcoreWorker(QThread):
             self._flush_wal(self._db_path)
         except sqlite3.Error as exc:
             # WAL flush failure is non-fatal if sidecar files don't exist
-            self.status_update.emit(f"WAL flush warning (non-fatal): {exc}")
+            logger.warning("WAL flush failed (non-fatal): %s", exc)
 
         # Step 2 — Delete the save and its events from the database
         self.status_update.emit("Erasing save data…")
@@ -139,21 +141,23 @@ class HardcoreWorker(QThread):
         from axiom.savestore import delete_save_assets
         delete_save_assets(self._save_id)
 
-        # Step 5 — Delete the .db file if no other saves remain
+        # Step 5 — Delete the file of the save (never a universe that holds its saves)
+        from axiom.savestore import is_separated_save_db
         try:
             remaining = self._count_remaining_saves(self._db_path)
         except sqlite3.Error:
             remaining = 1  # Assume others exist if we can't check
+        if not is_separated_save_db(self._db_path):
+            remaining = 1
 
         if remaining == 0:
-            # Last save gone — delete the universe .db file entirely
             db = Path(self._db_path)
             if db.exists():
                 try:
                     db.unlink()
                 except OSError as exc:
                     self.deletion_failed.emit(
-                        f"Could not delete universe file: {exc}"
+                        f"Could not delete save file: {exc}"
                     )
                     return
 
@@ -196,25 +200,28 @@ class HardcoreWorker(QThread):
         Raises:
             sqlite3.Error: On any database failure.
         """
+        from axiom.storage_registry import get_runtime_tables
+        from axiom.savestore import delete_save_assets
         with closing(sqlite3.connect(db_path, timeout=2.0)) as conn:
             conn.execute("PRAGMA foreign_keys=ON;")
-            # Step A: Delete this save's modifiers (TICKET-024: scoping par save_id)
-            conn.execute(
-                "DELETE FROM Active_Modifiers WHERE save_id = ?;",
-                (save_id,),
-            )
-            # Step B: Delete events and cache
-            conn.execute(
-                "DELETE FROM Event_Log WHERE save_id = ?;", (save_id,)
-            )
-            conn.execute(
-                "DELETE FROM State_Cache WHERE save_id = ?;", (save_id,)
-            )
-            # Step C: Delete the save itself
-            conn.execute(
-                "DELETE FROM Saves WHERE save_id = ?;", (save_id,)
-            )
+            present = {
+                r[0].lower(): r[0]
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table';"
+                ).fetchall()
+            }
+            for table_name in get_runtime_tables():
+                actual = present.get(table_name.lower())
+                if actual is None:
+                    continue
+                cols = {r[1] for r in conn.execute(f"PRAGMA table_info({actual});").fetchall()}
+                if "save_id" in cols:
+                    conn.execute(f"DELETE FROM {actual} WHERE save_id = ?;", (save_id,))
             conn.commit()
+        try:
+            delete_save_assets(save_id)
+        except Exception:
+            pass
 
     def _find_locked_files(self, db_path: str) -> list[str]:
         """Probe for locked files associated with the database.

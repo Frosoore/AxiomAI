@@ -1,0 +1,6 @@
+item_id = "guild_licence"
+name = "Bunker-Hunter's Licence"
+description = "A stamped brass tag with a number, on a cord. It gives its bearer the right to go down, to be paid, and to be written on the guild's wall if they do not come back."
+category = "document"
+weight = 0.1
+rarity = "common"

@@ -1,0 +1,6 @@
+{
+  "title": "物品栏",
+  "description": "每个人携带的东西，直到包和抽屉的最底层。",
+  "option_axiom_inventory_world_objects": "世界物品列表",
+  "option_axiom_inventory_world_objects_loses": "AI 会更常自行编造物品，而不是使用宇宙中的物品。"
+}

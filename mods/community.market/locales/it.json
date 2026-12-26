@@ -1,0 +1,14 @@
+{
+  "title": "Mercato",
+  "description": "Prezzi che cambiano a ogni turno. Compra e vendi con i soldi del tuo personaggio, dal pannello del mod.",
+  "market_title": "Mercato",
+  "market_iron": "Ferro",
+  "market_silk": "Seta",
+  "market_spice": "Spezie",
+  "market_buy": "Compra: {good}",
+  "market_sell": "Vendi: {good}",
+  "market_none": "niente: mancano soldi o merci",
+  "market_no_money": "niente: il tuo personaggio non ha denaro in questo mondo",
+  "market_last": "Ultimi ordini: {told}",
+  "market_noted": "Ordine per il prossimo turno: {order}"
+}

@@ -1,0 +1,14 @@
+{
+  "title": "人間関係",
+  "description": "登場人物は、あなたをどう思うかとその理由を覚えています。助けたり、警戒したり、復讐したりします。",
+  "relation_title": "あなたへの気持ち",
+  "relation_hates": "憎んでいる",
+  "relation_resents": "恨んでいる",
+  "relation_wary": "警戒している",
+  "relation_neutral": "特に意見なし",
+  "relation_likes": "好意的",
+  "relation_trusts": "信頼している",
+  "relation_devoted": "心から慕っている",
+  "option_axiom_relations_behind": "味方も敵も見えない所で動く",
+  "option_axiom_relations_behind_loses": "あなたを憎む人も慕う人も、あなたがいない間は何もしません。"
+}

@@ -14,57 +14,16 @@ modules — never in ui/ files — to satisfy the MVC separation mandate.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 from axiom.logger import logger
 from axiom.schema import get_connection
-
-def apply_stat_preset(db_path: str, preset_name: str) -> int:
-    """Apply a stat preset to a universe database.
-
-    Args:
-        db_path: Path to the universe .db file.
-        preset_name: Key in STAT_PRESETS.
-
-    Returns:
-        Number of stats successfully added.
-    """
-    from axiom.presets import STAT_PRESETS, generate_stat_id
-    from axiom.schema import migrate_stat_definitions_table
-
-    if preset_name not in STAT_PRESETS:
-        return 0
-
-    migrate_stat_definitions_table(db_path)
-    stats_to_add = STAT_PRESETS[preset_name]
-    added_count = 0
-
-    with get_connection(db_path) as conn:
-        for s in stats_to_add:
-            try:
-                # Check if a stat with the same name already exists
-                existing = conn.execute(
-                    "SELECT 1 FROM Stat_Definitions WHERE name = ?;",
-                    (s["name"],)
-                ).fetchone()
-                if existing:
-                    continue
-
-                stat_id = generate_stat_id(s["name"])
-                conn.execute(
-                    "INSERT INTO Stat_Definitions (stat_id, name, description, value_type, parameters) "
-                    "VALUES (?, ?, ?, ?, ?);",
-                    (stat_id, s["name"], s["description"], s["value_type"], json.dumps(s["parameters"]))
-                )
-                added_count += 1
-            except sqlite3.Error:
-                continue
-        conn.commit()
-
-    return added_count
+from axiom.kernel.patcher import patchable
 
 def read_universe_card_metadata(db_path: str) -> tuple[str, str, str, str]:
     """Read display metadata for a universe card widget.
@@ -86,12 +45,14 @@ def read_universe_card_metadata(db_path: str) -> tuple[str, str, str, str]:
                 "SELECT value FROM Universe_Meta WHERE key = 'universe_name';"
             ).fetchone()
             if row:
-                name = str(row["value"]).strip()
+                from axiom.translations import translated_text
+                name = translated_text(conn, "name", str(row["value"]).strip())
             row = conn.execute(
                 "SELECT value FROM Universe_Meta WHERE key = 'universe_description';"
             ).fetchone()
             if row:
-                description = str(row["value"]).strip()
+                from axiom.translations import translated_text
+                description = translated_text(conn, "description", str(row["value"]).strip())
             row = conn.execute(
                 "SELECT player_name, difficulty, last_updated FROM Saves "
                 "ORDER BY last_updated DESC LIMIT 1;"
@@ -122,7 +83,7 @@ def provision_blank_universe(db_path: str, name: str) -> None:
         )
         conn.execute(
             "INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);",
-            ("World_Tension_Level", "0.3"),
+            ("world_tension_level", "0.3"),
         )
         conn.execute(
             "INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);",
@@ -151,9 +112,7 @@ def create_new_save(
     from axiom.schema import (
         migrate_saves_table,
         migrate_lore_book_table,
-        migrate_inventory_tables,
         migrate_saves_difficulty_constraint,
-        migrate_active_modifiers_table,
         migrate_indexes,
         migrate_schema,
     )
@@ -161,8 +120,6 @@ def create_new_save(
     migrate_saves_table(db_path)
     migrate_saves_difficulty_constraint(db_path)
     migrate_lore_book_table(db_path)
-    migrate_inventory_tables(db_path)
-    migrate_active_modifiers_table(db_path)
     migrate_indexes(db_path)
     migrate_schema(db_path)
     save_id = str(uuid.uuid4())
@@ -193,9 +150,7 @@ def load_saves(db_path: str) -> list[dict]:
     from axiom.schema import (
         migrate_saves_table,
         migrate_lore_book_table,
-        migrate_inventory_tables,
         migrate_saves_difficulty_constraint,
-        migrate_active_modifiers_table,
         migrate_indexes,
         migrate_schema,
     )
@@ -204,8 +159,6 @@ def load_saves(db_path: str) -> list[dict]:
         migrate_saves_table(db_path)
         migrate_saves_difficulty_constraint(db_path)
         migrate_lore_book_table(db_path)
-        migrate_inventory_tables(db_path)
-        migrate_active_modifiers_table(db_path)
         migrate_indexes(db_path)
     except sqlite3.Error:
         logger.exception("Pre-list save migrations failed for %s", db_path)
@@ -319,18 +272,51 @@ def load_definition_stats(db_path: str) -> dict[str, dict[str, str]]:
     """
     try:
         with get_connection(db_path) as conn:
-            rows = conn.execute(
-                "SELECT es.entity_id, es.stat_key, es.stat_value "
-                "FROM Entity_Stats es "
-                "JOIN Entities e ON e.entity_id = es.entity_id "
-                "WHERE e.is_active = 1;"
-            ).fetchall()
-        out: dict[str, dict[str, str]] = {}
-        for r in rows:
-            out.setdefault(r["entity_id"], {})[r["stat_key"]] = r["stat_value"]
-        return out
+            return definition_stats(conn)
     except (sqlite3.Error, FileNotFoundError):
         return {}
+
+
+def definition_stats(conn: sqlite3.Connection, entity_ids: Any = None) -> dict[str, dict[str, str]]:
+    """Initial stats of the active entities: `Entity_Stats`, completed by the ``start``
+    parameter of the stat definitions. ``entity_ids`` (lower case) limits the entities."""
+    wanted, args = "", ()
+    if entity_ids is not None:
+        args = tuple(entity_ids)
+        wanted = f" AND LOWER(entity_id) IN ({','.join('?' * len(args))})"
+    out: dict[str, dict[str, str]] = {}
+    try:
+        types = dict(conn.execute(f"SELECT entity_id, entity_type FROM Entities WHERE is_active = 1{wanted};", args).fetchall())
+    except sqlite3.OperationalError:  # minimal database: no Entities table
+        types = None
+    try:
+        rows = conn.execute(
+            f"SELECT entity_id, stat_key, stat_value FROM Entity_Stats WHERE 1 = 1{wanted};", args
+        ).fetchall()
+    except sqlite3.OperationalError:
+        rows = []
+    for entity_id, key, value in rows:
+        if types is None or entity_id in types:
+            out.setdefault(entity_id, {})[key] = str(value)
+    if types:
+        try:
+            for stat_id, name, params in conn.execute(
+                "SELECT stat_id, name, parameters FROM Stat_Definitions WHERE parameters LIKE '%\"start\"%';"
+            ).fetchall():
+                start = json.loads(params).get("start")
+                if start is None:
+                    continue
+                allowed = {r[0] for r in conn.execute(
+                    "SELECT type_id FROM Stat_Type_Links WHERE stat_id = ?;", (stat_id,)
+                )}
+                for entity_id, entity_type in types.items():
+                    stats = out.get(entity_id, {})
+                    if (allowed and entity_type not in allowed) or name.lower() in {k.lower() for k in stats}:
+                        continue
+                    out.setdefault(entity_id, {})[name] = str(start)
+        except (sqlite3.OperationalError, ValueError, AttributeError):
+            pass
+    return out
 
 
 def get_max_turn_id(db_path: str, save_id: str) -> int:
@@ -357,7 +343,7 @@ def get_max_turn_id(db_path: str, save_id: str) -> int:
 
 
 def get_current_time(db_path: str, save_id: str) -> int:
-    """Read the highest in_game_time from Timeline for a save.
+    """Read the highest in_game_time for a save via the registered storage provider.
 
     Args:
         db_path:  Path to the universe .db file.
@@ -366,91 +352,48 @@ def get_current_time(db_path: str, save_id: str) -> int:
     Returns:
         The maximum in_game_time in minutes, or 0 if no timeline exists.
     """
-    try:
-        with get_connection(db_path) as conn:
-            row = conn.execute(
-                "SELECT MAX(in_game_time) FROM Timeline WHERE save_id = ?",
-                (save_id,)
-            ).fetchone()
-            return row[0] if row and row[0] is not None else 0
-    except (sqlite3.Error, FileNotFoundError):
-        return 0
+    from axiom.storage_registry import get_current_time as _get_time
+    return _get_time(db_path, save_id)
 
 
-def get_time_of_day_context(total_minutes: int) -> str:
-    """Convert total minutes into a descriptive Day, Time, and Phase string.
+def _place_words(text: str) -> frozenset[str]:
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+    words = re.findall(r"[^\W_]+", plain.replace("'s", ""))
+    return frozenset(w for w in words if w not in {"the", "of", "a", "le", "la", "les", "l", "de", "du", "des", "d", "s"})
 
-    Args:
-        total_minutes: Cumulative in-game minutes.
 
-    Returns:
-        Formatted string: "Day X, HH:MM (Phase)"
-    """
-    days = (total_minutes // 1440) + 1
-    hours = (total_minutes % 1440) // 60
-    mins = total_minutes % 60
+# Words that name a part of a place, not another place.
+_PLACE_DETAILS = frozenset(
+    "street streets city town village inside interior entrance center centre area main rue rues ville centre interieur "
+    "entree quartier".split()
+)
 
-    # Determine Phase
-    if 5 <= hours < 8:
-        phase = "Dawn"
-    elif 8 <= hours < 12:
-        phase = "Morning"
-    elif 12 <= hours < 17:
-        phase = "Afternoon"
-    elif 17 <= hours < 21:
-        phase = "Dusk"
-    else:
-        phase = "Night"
 
-    return f"Day {days}, {hours:02d}:{mins:02d} ({phase})"
+def resolve_location_id(db_path: str, value: str) -> str:
+    """The id of the place that ``value`` names. An AI often writes the name of a place, or an
+    id made from it ("bunker_hunters_guild_hall" for "The Bunker-Hunters' Guild Hall").
+    An unknown or ambiguous place is returned as it is: the story may invent some."""
+    with get_connection(db_path) as conn:
+        places = [(str(r[0]), str(r[1])) for r in conn.execute("SELECT location_id, name FROM Locations;")]
+    if any(value == place_id for place_id, _name in places):
+        return value
+    words = _place_words(value)
+    if not words:
+        return value
+    tests = (
+        lambda place: words in place,
+        lambda place: any(words < known or (known and known < words and words - known <= _PLACE_DETAILS) for known in place),
+    )
+    for test in tests:
+        found = [place_id for place_id, name in places if test((_place_words(place_id), _place_words(name)))]
+        if len(found) == 1:
+            return found[0]
+        if found:
+            break
+    return value
 
-def get_inventory(db_path: str, save_id: str, entity_id: str) -> list[dict]:
-    """Fetch the inventory for a specific entity in a save (flat, on-person)."""
-    inventory = []
-    try:
-        from axiom.schema import get_connection
-        with get_connection(db_path) as conn:
-            has_inst = conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='Item_Instances';"
-            ).fetchone()
-            if has_inst:
-                rows = conn.execute(
-                    """
-                    SELECT i.item_id,
-                           COALESCE(d.name, i.item_id) AS name,
-                           COALESCE(d.description, '') AS description,
-                           COALESCE(d.category, 'misc') AS category,
-                           COALESCE(d.weight, 0) AS weight,
-                           COALESCE(d.rarity, 'common') AS rarity,
-                           i.quantity
-                    FROM Item_Instances i
-                    LEFT JOIN Item_Definitions d ON i.item_id = d.item_id
-                    WHERE i.save_id = ? AND i.holder_kind = 'entity' AND i.holder_id = ?;
-                    """,
-                    (save_id, entity_id),
-                ).fetchall()
-                if rows:
-                    return [dict(r) for r in rows]
-            rows = conn.execute(
-                """
-                SELECT i.item_id,
-                       COALESCE(d.name, i.item_id) AS name,
-                       COALESCE(d.description, '') AS description,
-                       COALESCE(d.category, 'misc') AS category,
-                       COALESCE(d.weight, 0) AS weight,
-                       COALESCE(d.rarity, 'common') AS rarity,
-                       i.quantity
-                FROM Items_Inventory i
-                LEFT JOIN Item_Definitions d ON i.item_id = d.item_id
-                WHERE i.save_id = ? AND i.entity_id = ?;
-                """,
-                (save_id, entity_id)
-            ).fetchall()
-            inventory = [dict(r) for r in rows]
-    except Exception as e:
-        logger.error(f"[DB_HELPERS] Error fetching inventory for {entity_id}: {e}")
-    return inventory
 
+@patchable("axiom.db_helpers:get_spatial_context")
 def get_spatial_context(db_path: str, location_id: str) -> dict:
     """Fetch the breadcrumb path and immediate neighbors for a location.
 
@@ -464,6 +407,7 @@ def get_spatial_context(db_path: str, location_id: str) -> dict:
     breadcrumb = []
     description = ""
     neighbors = []
+    known_places: list[dict] = []
 
     try:
         with get_connection(db_path) as conn:
@@ -497,15 +441,23 @@ def get_spatial_context(db_path: str, location_id: str) -> dict:
                 """,
                 (location_id,)
             ).fetchall()
-            neighbors = [dict(r) for r in n_rows]
+            from axiom.world_map import Roads
+            roads = Roads.read(conn).links.get(location_id, {})
+            neighbors = [{**dict(r), "minutes": roads[r["location_id"]][1]} for r in n_rows]
+            near = {location_id, *(n["location_id"] for n in neighbors)}
+            if location_id:  # the routes are rarely all drawn: the narrator must know every ID
+                known_places = [dict(r) for r in conn.execute(
+                    "SELECT location_id, name FROM Locations ORDER BY rowid LIMIT 40;"
+                ) if r["location_id"] not in near]
 
     except Exception as e:
         logger.error(f"[DB_HELPERS] Error fetching spatial context for {location_id}: {e}")
 
     return {
-        "breadcrumb": " > ".join(breadcrumb) if breadcrumb else "Unknown",
+        "breadcrumb": " > ".join(breadcrumb) if breadcrumb else str(location_id or "").replace("_", " ") or "Unknown",
         "description": description,
-        "neighbors": neighbors
+        "neighbors": neighbors,
+        "known_places": known_places,
     }
 
 
@@ -547,3 +499,213 @@ def create_player_entity(db_path: str, name: str, description: str = "") -> str:
             )
         conn.commit()
     return eid
+
+
+# ---------------------------------------------------------------------------
+# Entity / stat resolution shared by the turn and the mods (LLM aliases)
+# ---------------------------------------------------------------------------
+
+def load_entity_meta(db_path: str) -> dict[str, dict[str, str]]:
+    """entity_id -> {name, entity_type, entity_role} of the active entities."""
+    if not db_path:
+        return {}
+    try:
+        with get_connection(db_path) as conn:
+            cols = {c[1] for c in conn.execute("PRAGMA table_info(Entities);")}
+            role_sel = "entity_role" if "entity_role" in cols else "entity_type"
+            rows = conn.execute(
+                f"SELECT entity_id, name, entity_type, {role_sel} AS entity_role "
+                "FROM Entities WHERE is_active = 1;"
+            ).fetchall()
+    except sqlite3.Error:
+        return {}
+    return {
+        r["entity_id"]: {
+            "name": r["name"] or "",
+            "entity_type": r["entity_type"] or "",
+            "entity_role": r["entity_role"] or r["entity_type"] or "",
+        }
+        for r in rows
+    }
+
+
+def resolve_entity_id(
+    raw: str,
+    all_stats: dict[str, dict[str, str]],
+    meta: dict[str, dict[str, str]] | None = None,
+) -> str:
+    """Map an LLM alias (any case, the entity's name, 'player') onto the real entity_id."""
+    raw = str(raw or "").strip()
+    meta = meta or {}
+    if not raw:
+        return raw
+    if raw in all_stats or raw in meta:
+        return raw
+    lower = raw.lower()
+    for eid in list(all_stats) + [k for k in meta if k not in all_stats]:
+        if eid.lower() == lower:
+            return eid
+    for eid, info in meta.items():
+        if (info.get("name") or "").lower() == lower:
+            return eid
+    if lower == "player":
+        players = [
+            eid for eid, info in meta.items()
+            if info.get("entity_role") == "player" or info.get("entity_type") == "player"
+        ]
+        if len(players) == 1:
+            return players[0]
+        if "player" in all_stats or "player" in meta:
+            return "player"
+    # "docteur_voss" for "Doctor Sereth Voss": every word but the title is in one single name.
+    words = _place_words(raw) - _TITLES
+    named = [eid for eid, info in meta.items() if words and words <= _place_words(f"{eid} {info.get('name') or ''}")]
+    return named[0] if len(named) == 1 else raw
+
+
+_TITLES = frozenset(
+    "npc doctor docteur dr captain capitaine sir lord lady king queen roi reine emperor empereur mister mr mrs miss "
+    "monsieur madame mademoiselle maitre master sergeant sergent father mother pere mere".split()
+)
+
+
+def load_defined_stat_names(db_path: str) -> set[str]:
+    """Lowercased names and ids of the universe's stat definitions."""
+    if not db_path:
+        return set()
+    try:
+        with get_connection(db_path) as conn:
+            rows = conn.execute("SELECT name, stat_id FROM Stat_Definitions;").fetchall()
+    except sqlite3.Error:
+        return set()
+    return {str(r[0]).lower() for r in rows if r[0]} | {str(r[1]).lower() for r in rows if r[1]}
+
+
+def replace_map(conn: sqlite3.Connection, locations: list[dict], connections: list[dict]) -> None:
+    """Replace the universe map with what an editor sends, in any order.
+
+    Parents are written before their children; a location whose parent is gone (or which is
+    its own ancestor) becomes a root; connections to missing locations are dropped and a
+    repeated pair keeps its last distance.
+    """
+    conn.execute("DELETE FROM Location_Connections;")
+    conn.execute("DELETE FROM Locations;")
+    waiting = {str(loc["location_id"]): loc for loc in locations}
+    written: set[str] = set()
+    while waiting:
+        ready = [i for i, loc in waiting.items() if (loc.get("parent_id") or None) not in waiting]
+        for loc_id in ready or list(waiting)[:1]:
+            loc = waiting.pop(loc_id)
+            parent = loc.get("parent_id")
+            conn.execute(
+                "INSERT INTO Locations (location_id, name, scale, parent_id, description, x, y) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?);",
+                (loc_id, loc["name"], loc["scale"], parent if parent in written else None,
+                 loc.get("description") or "", loc.get("x") or 0, loc.get("y") or 0),
+            )
+            written.add(loc_id)
+    for link in connections:
+        if link["source_id"] in written and link["target_id"] in written:
+            conn.execute(
+                "INSERT OR REPLACE INTO Location_Connections (source_id, target_id, distance_km) "
+                "VALUES (?, ?, ?);",
+                (link["source_id"], link["target_id"], int(link.get("distance_km") or 0)),
+            )
+
+
+_TITLES = frozenset(
+    "the old young mr mrs miss ms dr sir lady lord captain doctor father mother brother sister uncle aunt king queen prince "
+    "princess big little le la les un une vieux vieille jeune monsieur madame der die das alte alter herr frau el los las viejo "
+    "vieja don doña il lo vecchio vecchia signor signora o a os as velho velha of de du des von van and et".split()
+)
+
+
+def name_words(name: str) -> set[str]:
+    """The words by which a text can name somebody: "Mr Ansel" and "Benedikt" are "Benedikt Ansel"."""
+    import re
+    words = re.findall(r"\w+", str(name or "").lower())
+    own = {w for w in words if len(w) > 2 and w not in _TITLES}
+    # No space between words in Japanese or Chinese: the whole name, found by the callers as it is.
+    return own or set(words)
+
+
+def people_met(db_path: str, save_id: str, stats: dict[str, dict], player_id: str = "player") -> set[str]:
+    """Who the player knows of: here now, or named in the story. The interfaces show nobody
+    else, nor where they are: it would tell the secrets of the world."""
+    import re
+
+    place = (stats.get(player_id) or {}).get("Location")
+    met = {player_id, "player", *(eid for eid, own in stats.items() if place and own.get("Location") == place)}
+    with get_connection(db_path) as conn:
+        told = " ".join(r[0] for r in conn.execute(
+            "SELECT payload FROM Event_Log WHERE save_id = ? AND event_type IN ('user_input', 'narrative_text');", (save_id,)))
+    told = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), told).replace("\\n", " ").lower()  # stored as JSON
+    words = set(re.findall(r"\w+", told))
+    everyone = load_active_entities(db_path)
+    few = len(everyone) <= 2  # a card about one character: the player came for them
+    for entity in everyone:
+        name = str(entity["name"] or "").lower()
+        if few or entity["entity_type"] in ("world", "faction", "player") or name_words(name) & words or (
+            not name.isascii() and name and name in told
+        ):
+            met.add(entity["entity_id"])
+    return met
+
+
+def is_gauge(db_path: str, stat_key: str) -> bool:
+    """True for a stat with a maximum (health, stamina): it stops at zero. Without one
+    (money, ammunition) it is something the character may not have enough of."""
+    try:
+        with get_connection(db_path) as conn:
+            row = conn.execute(
+                "SELECT parameters FROM Stat_Definitions WHERE LOWER(name) = LOWER(?) OR LOWER(stat_id) = LOWER(?);",
+                (stat_key, stat_key),
+            ).fetchone()
+        return bool(row and row[0]) and json.loads(row[0]).get("max") is not None
+    except (sqlite3.Error, ValueError, AttributeError):
+        return False
+
+
+def gains_first(changes: Any) -> list[Any]:
+    """The changes of a turn, what goes down last: the money of a sale pays for what is bought next,
+    whatever the order in which the narrator writes them."""
+    def goes_down(change: Any) -> bool:
+        return isinstance(change, dict) and str(change.get("delta") or "").strip().startswith("-")
+    return sorted(changes, key=goes_down)
+
+
+def unpaid_amounts(
+    db_path: str, changes: list[Any], all_stats: dict[str, dict[str, str]]
+) -> tuple[dict[str, list[tuple[str, float]]], set[str]]:
+    """Among the stat changes of a turn, what each character spends and does not have
+    ({entity_id: [(stat, amount)]}), and those who could pay something else."""
+    if not any(isinstance(c, dict) and str(c.get("delta") or "").strip().startswith("-") for c in changes):
+        return {}, set()
+    from axiom.events import resolve_stat_key, stat_key_aliases_from_definitions
+
+    with get_connection(db_path) as conn:
+        aliases = stat_key_aliases_from_definitions(conn)
+    meta = load_entity_meta(db_path)
+    left: dict[tuple[str, str], float] = {}
+    unpaid: dict[str, list[tuple[str, float]]] = {}
+    paid: set[str] = set()
+    for change in gains_first(changes):
+        if not isinstance(change, dict):
+            continue
+        who = resolve_entity_id(str(change.get("entity_id") or ""), all_stats, meta)
+        own = all_stats.get(who, {})
+        stat = resolve_stat_key(str(change.get("stat_key") or "").strip(), own, aliases).lower()
+        try:
+            delta = float(change.get("delta") or 0)
+            if (who, stat) not in left:
+                left[who, stat] = float(next((v for k, v in own.items() if k.lower() == stat), "x"))
+        except (TypeError, ValueError):
+            continue
+        if left[who, stat] >= 0 and left[who, stat] + delta < 0:
+            if not is_gauge(db_path, stat):
+                unpaid.setdefault(who, []).append((stat, -delta))
+            continue
+        left[who, stat] += delta
+        if delta < 0 and not is_gauge(db_path, stat):
+            paid.add(who)
+    return unpaid, paid

@@ -17,8 +17,8 @@ Usage
 
 What it checks (each → OK / WARN / FAIL, never crashes the whole report):
   * Python & OS, virtualenv.
-  * Versions of the heavy dependencies (torch, chromadb, PySide6, …).
-  * Whether torch's native libraries actually LOAD (on Windows a missing MS
+  * Versions of the heavy dependencies (onnxruntime, chromadb, PySide6, …).
+  * Whether the search model's native libraries actually LOAD (on Windows a missing MS
     Visual C++ Redistributable makes the import fail and disables memory).
   * Whether the embedding model is already cached (a cold first turn otherwise
     downloads it; on a broken-IPv6 host that stall is what makes the narrative
@@ -60,16 +60,14 @@ _GLYPH = {OK: "✅", WARN: "⚠️ ", FAIL: "❌"}
 _MIN_PYTHON = (3, 11)
 # Heavy deps worth reporting a version for (import name → friendly label).
 _REPORTED_PACKAGES: dict[str, str] = {
-    "torch": "torch",
+    "onnxruntime": "onnxruntime",
     "chromadb": "chromadb",
-    "sentence_transformers": "sentence-transformers",
     "PySide6": "PySide6",
     "httpx": "httpx",
     "google.genai": "google-genai",
     "requests": "requests",
 }
-# Embedding model repo (see axiom/memory.py::_EMBEDDING_MODEL).
-_EMBEDDING_REPO = "sentence-transformers/all-MiniLM-L6-v2"
+
 
 
 def _tr(key: str, **kwargs) -> str:
@@ -92,7 +90,7 @@ def _maybe_reexec_in_venv() -> None:
     """Re-launch this diagnostic inside the project's virtualenv when needed.
 
     The #1 reason ``python -m tools.diagnostic`` looks broken is that a tester
-    runs it with the *system* interpreter: the heavy deps (torch, chromadb,
+    runs it with the *system* interpreter: the heavy deps (chromadb,
     google-genai, …) live in the project's ``.venv`` (created by run.sh/run.bat),
     so every dependency check screams "not importable" even though the app runs
     fine. The app itself always runs from ``.venv``, so the diagnostic should
@@ -230,16 +228,14 @@ def _check_packages() -> Section:
 
 
 def _check_embedding_runtime() -> Section:
-    """Verify torch's native libraries actually LOAD (not just that it's installed).
+    """Verify that the native libraries of the search model LOAD (not just that they are installed).
 
-    On Windows, torch ships fine via pip but its DLLs (torch_python.dll & co.)
-    need the Microsoft Visual C++ Redistributable. Without it the import raises
-    OSError (WinError 126) — semantic memory then silently degrades to a no-op
-    (axiom/memory.py). This surfaces that as an actionable FAIL.
+    On Windows they need the Microsoft Visual C++ Redistributable: without it the import
+    raises OSError (WinError 126), and past turns are searched by keywords only.
     """
     sec = Section(_tr("diag_sec_embedding_runtime"))
     try:
-        import torch  # noqa: F401
+        import onnxruntime  # noqa: F401
         sec.add(_tr("diag_check_torch_native"), OK, _tr("diag_torch_loaded"))
     except ImportError as exc:
         sec.add(_tr("diag_check_torch_native"), WARN,
@@ -254,10 +250,8 @@ def _check_embedding_runtime() -> Section:
 def _check_embedding_cache() -> Section:
     sec = Section(_tr("diag_sec_embedding_model"))
     try:
-        from huggingface_hub import try_to_load_from_cache
-        # modules.json is small and always present in a complete snapshot.
-        hit = try_to_load_from_cache(_EMBEDDING_REPO, "modules.json")
-        if isinstance(hit, str) and Path(hit).exists():
+        from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2 as Model
+        if (Model.DOWNLOAD_PATH / Model.EXTRACTED_FOLDER_NAME / "model.onnx").exists():
             sec.add(_tr("diag_check_embedding_cached"), OK, _tr("diag_embed_offline"))
         else:
             sec.add(_tr("diag_check_embedding_cached"), WARN, _tr("diag_embed_not_cached"))
@@ -283,7 +277,7 @@ def _backend_model_and_keyfield(cfg) -> tuple[str, str]:
 def _check_config() -> Section:
     sec = Section(_tr("diag_sec_configuration"))
     try:
-        from axiom.config import load_config, uses_builtin_keys
+        from axiom.config import load_config
     except Exception as exc:  # noqa: BLE001
         sec.add(_tr("diag_check_load_settings"), FAIL,
                 _tr("diag_cfg_import_error", exc=exc))
@@ -299,17 +293,9 @@ def _check_config() -> Section:
     model, key_field = _backend_model_and_keyfield(cfg)
     sec.add(_tr("diag_check_model"), OK, model)
 
-    builtin = False
-    try:
-        builtin = uses_builtin_keys(cfg)
-    except Exception:
-        pass
-    if builtin:
-        sec.add(_tr("diag_check_api_key"), OK, _tr("diag_key_builtin"))
-    else:
-        has_key = bool(str(getattr(cfg, key_field, "")).strip())
-        sec.add(_tr("diag_check_api_key"), OK if has_key else WARN,
-                _tr("diag_key_personal") if has_key else _tr("diag_key_none"))
+    has_key = bool(str(getattr(cfg, key_field, "")).strip())
+    sec.add(_tr("diag_check_api_key"), OK if has_key else WARN,
+            _tr("diag_key_personal") if has_key else _tr("diag_key_none"))
     sec.add(_tr("diag_check_timekeeper"), OK,
             _tr("diag_timekeeper_enabled") if cfg.timekeeper_enabled
             else _tr("diag_timekeeper_disabled"))
@@ -325,7 +311,7 @@ def _check_data_dirs() -> Section:
                 _tr("diag_not_importable", exc=exc))
         return sec
     targets = {
-        "diag_dir_config": paths.get_app_config_dir,
+        "diag_dir_config": paths.get_config_dir,
         "diag_dir_saves": paths.get_saves_dir,
         "diag_dir_vector": paths.get_vector_dir,
         "diag_dir_assets": paths.get_assets_dir,
@@ -357,9 +343,10 @@ def _check_backend(offline: bool) -> Section:
         return sec
     try:
         ok = bool(llm.is_available())
+        problem = "" if ok else getattr(llm, "problem", lambda: "")()
         sec.add(_tr("diag_check_reachability"), OK if ok else FAIL,
                 _tr("diag_backend_responded", backend=cfg.llm_backend) if ok
-                else _tr("diag_backend_no_response", backend=cfg.llm_backend))
+                else problem.replace("\n\n", " ") or _tr("diag_backend_no_response", backend=cfg.llm_backend))
     except Exception as exc:  # noqa: BLE001
         sec.add(_tr("diag_check_reachability"), FAIL, f"{cfg.llm_backend}: {exc}")
     return sec
@@ -479,17 +466,6 @@ def _check_tests() -> Section:
 
 def run_diagnostics(*, run_tests: bool = False, offline: bool = False) -> list[Section]:
     """Run every health check and return the sections (GUI + CLI share this)."""
-    # Mirror the app's startup so the config/backend checks see the SAME runtime
-    # a real launch would: register the shared beta-key pool (a zero-config
-    # tester relies on it — without this the backend check would falsely fail on
-    # "no API key"). Never applies beta defaults: diagnostics must not mutate
-    # settings.
-    try:
-        from core.builtin_keys import register_builtin_providers
-        register_builtin_providers()
-    except Exception:  # noqa: BLE001 — engine-only context: just skip
-        pass
-
     sections = [
         _check_environment(),
         _check_packages(),
@@ -569,7 +545,7 @@ def _run_gui() -> int:
     """
     try:
         from PySide6.QtWidgets import QApplication
-        from ui.diagnostic_dialog import DiagnosticDialog
+        from mods.axiom.ui.qt.ui.diagnostic_dialog import DiagnosticDialog
     except Exception as exc:  # noqa: BLE001
         print(_tr("diag_gui_unavailable", exc=exc), file=sys.stderr)
         return 1

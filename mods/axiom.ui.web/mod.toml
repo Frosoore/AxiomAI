@@ -1,0 +1,21 @@
+[mod]
+id = "axiom.ui.web"
+version = "1.0.0"
+axiom_api = 1
+name = "Page web"
+description = "Jouer dans votre navigateur, sur cet ordinateur."
+author = "Vanilla"
+# Loaded in safe mode (recovery: interface + minimal chat, nothing else).
+safe_mode = true
+
+[dependencies]
+"turn_pipeline" = ">=1.0.0"
+
+[ordering]
+provides = ["user_interface"]
+
+[provides_slots]
+# Slots d'extension spécifiques à l'UI Web
+"axiom.ui.web:side_panel" = { rule = "collect" }
+"axiom.ui.web:settings_tab" = { rule = "collect" }
+"axiom.ui.web:action_button" = { rule = "collect" }

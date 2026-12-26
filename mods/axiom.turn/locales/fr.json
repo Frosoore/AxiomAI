@@ -1,0 +1,10 @@
+{
+  "title": "Le narrateur",
+  "description": "Raconte l'histoire et règle ce que change chacune de vos actions. Le jeu ne peut pas s'en passer.",
+  "option_axiom_turn_world": "Ce que l'IA sait du monde",
+  "option_axiom_turn_world_loses": "L'IA connaît moins bien ce qui est loin de la scène : l'histoire, les puissances lointaines, les personnages secondaires.",
+  "option_axiom_turn_history": "Tours passés relus par l'IA",
+  "option_axiom_turn_history_loses": "Les détails des tours plus anciens ne reviennent que par la mémoire.",
+  "option_axiom_turn_second_reading": "Seconde lecture du récit",
+  "option_axiom_turn_second_reading_loses": "Les objets, les paiements et les lieux sont plus souvent mal comptés (IA en ligne seulement)."
+}

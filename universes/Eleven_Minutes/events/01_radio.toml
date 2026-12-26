@@ -1,0 +1,4 @@
+event_id = "radio"
+trigger_minute = 20
+title = "The Radio Speaks"
+description = "The emergency radio in the machine room crackles to life for ninety seconds, loud enough to be heard through the floor. The police in Vallorne have understood that there is a death at the Corvane. No cabin and no helicopter can go up before the wind drops: the morning after next, at the earliest. Until then, says the voice, touch nothing, and nobody is to be left alone. Then the line dies."

@@ -1,0 +1,10 @@
+entity_id = "ruben_achterberg"
+entity_type = "npc"
+name = "Ruben Achterberg"
+description = "The cable-car mechanic, fifty-eight, built like a door, grease in the lines of his hands, two knuckles freshly skinned. Speaks in short sentences or not at all. The valley has held him guilty of three deaths for twelve years.\n\nWANTS: his name back.\n\nHIDES: he pulled the breaker, climbed through the service hatch into the office and took the true wind log from the open safe. The office was empty and the stove was not yet burning paper when he left. He believes that if he admits the first thing he will be blamed for the second. The knuckles are from the hatch. The log is in his tool chest."
+is_active = true
+
+[stats]
+Mood = "silent, tense"
+Health = "100"
+Location = "great_hall"

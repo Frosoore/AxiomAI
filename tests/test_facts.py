@@ -10,9 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from axiom import facts
-from axiom.config import AppConfig, memory_mode_is_living
-from axiom.facts import Fact
+from mods.axiom.living_memory import recall
+
+from mods.axiom.living_memory import facts
+from axiom.config import AppConfig, memory_mode_is_living, resolve_extraction_model
+from mods.axiom.living_memory.facts import Fact
 from axiom.schema import create_universe_db
 
 
@@ -133,7 +135,7 @@ class TestArbitratorFactInjection:
     """Item 5: living-mode fact selection for the Arbitrator prompt."""
 
     def _arb(self, db_path: str):
-        from axiom.arbitrator import ArbitratorEngine
+        from mods.axiom.turn.arbitrator import ArbitratorEngine
 
         return ArbitratorEngine(db_path, [])
 
@@ -142,8 +144,7 @@ class TestArbitratorFactInjection:
         facts.insert_facts(db_path, "s1", 4, [Fact(statement="A storm rolled in")])
         facts.insert_facts(db_path, "s1", 9, [Fact(statement="Mira leaves town", entities=["Mira"])])
 
-        out = self._arb(db_path)._fetch_relevant_facts(
-            "s1", max_turn_id=5, on_scene=["Mira"], limit=5
+        out = recall.relevant_facts(db_path, "s1", max_turn_id=5, on_scene=["Mira"], limit=5
         )
         assert out[0] == "Mira owns the inn"          # on-scene first
         assert "A storm rolled in" in out             # recent filler
@@ -153,28 +154,31 @@ class TestArbitratorFactInjection:
         facts.insert_facts(db_path, "s1", 1, [Fact(statement="Shared", entities=["Mira"])])
         facts.insert_facts(db_path, "s1", 2, [Fact(statement="Extra A")])
         facts.insert_facts(db_path, "s1", 3, [Fact(statement="Extra B")])
-        out = self._arb(db_path)._fetch_relevant_facts(
-            "s1", max_turn_id=3, on_scene=["Mira"], limit=2
+        out = recall.relevant_facts(db_path, "s1", max_turn_id=3, on_scene=["Mira"], limit=2
         )
         assert len(out) == 2
         assert out[0] == "Shared"          # on-scene, not duplicated by the recent pass
         assert out.count("Shared") == 1
 
     def test_empty_when_no_facts(self, db_path: str) -> None:
-        assert self._arb(db_path)._fetch_relevant_facts(
-            "s1", max_turn_id=10, on_scene=["Mira"], limit=5
+        assert recall.relevant_facts(db_path, "s1", max_turn_id=10, on_scene=["Mira"], limit=5
         ) == []
 
     def test_zero_limit_returns_empty(self, db_path: str) -> None:
         facts.insert_facts(db_path, "s1", 1, [Fact(statement="x")])
-        assert self._arb(db_path)._fetch_relevant_facts(
-            "s1", max_turn_id=10, on_scene=[], limit=0
+        assert recall.relevant_facts(db_path, "s1", max_turn_id=10, on_scene=[], limit=0
         ) == []
 
 
 class TestMemoryModeToggle:
-    def test_default_is_lite(self) -> None:
-        assert memory_mode_is_living(AppConfig()) is False
+    def test_the_default_follows_the_ai_in_use(self) -> None:
+        assert memory_mode_is_living(AppConfig()) is False  # a local server
+        assert memory_mode_is_living(AppConfig(universal_base_url="http://192.168.1.9:1234/v1")) is False
+        assert memory_mode_is_living(AppConfig(llm_backend="gemini")) is True
+        online = AppConfig(universal_base_url="https://openrouter.ai/api/v1", universal_model="m")
+        assert memory_mode_is_living(online) is True
+        assert resolve_extraction_model(online) == "m"  # not "llama3.1:8b", unknown there
+        assert memory_mode_is_living(AppConfig(llm_backend="gemini", memory_mode="lite")) is False
 
     def test_living_opt_in(self) -> None:
         assert memory_mode_is_living(AppConfig(memory_mode="living")) is True

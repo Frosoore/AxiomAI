@@ -1,0 +1,6 @@
+{
+  "title": "소지품",
+  "description": "누가 무엇을 지녔는지, 가방과 서랍 속까지.",
+  "option_axiom_inventory_world_objects": "세계의 물건 목록",
+  "option_axiom_inventory_world_objects_loses": "AI가 유니버스의 물건 대신 물건을 더 자주 지어냅니다."
+}

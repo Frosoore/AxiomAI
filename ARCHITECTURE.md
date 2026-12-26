@@ -1,104 +1,125 @@
-# ARCHITECTURE — Axiom AI
+# Architecture of Axiom AI
 
-> **À lire avant d'ajouter ou de modifier une feature** (humain ou assistant IA / Gemini CLI).
-> Ce document explique **où va le code**, **les règles à respecter** et **pourquoi**. Le respecter
-> évite que la logique de jeu se disperse dans l'UI et garde le moteur réutilisable.
+> **Read this before you add or change a feature**, whether you are a person or an AI assistant. It says **where the code
+> goes**, **which rules to follow** and **why**, so that the logic of the game does not spread into the interfaces and the
+> engine stays reusable.
 
----
+The long-term direction, "a minimal kernel and mods", and its safeguards are described in
+[`maintenance/Mods/DOC.md`](maintenance/Mods/DOC.md) (in French). This document describes the **current** state.
 
-> **Cap long terme (2026-09-26) : Axiom devient « noyau minimal + mods ».** La vision, les
-> garde-fous contre les dérives et l'ordre des travaux sont dans
-> [`maintenance/Mods/DOC.md`](maintenance/Mods/DOC.md). Ce document-ci décrit l'état **actuel** ;
-> toute refonte du tour, du rewind ou des saves doit aller dans le sens de cette vision.
+## The five golden rules
 
-## TL;DR (les 5 règles d'or)
+1. **The logic of the game lives in `axiom/` and in the game mods (`mods/`).** Not in `mods/axiom.ui.qt/ui/`, not in `workers/`.
+2. **`axiom/` is headless: it NEVER imports Qt (PySide6), `mods.`, `ui/` or `workers/`.**
+3. **Dependencies go one way: `mods/axiom.ui.qt/ui/` and `workers/` import `axiom/`, never the reverse.**
+4. **One source of truth per feature.** A Qt worker is a **thin shell** that runs the engine's logic in a thread and relays its
+   progress. It does not hold the logic itself.
+5. **To use a helper in the engine, MOVE it into `axiom/`** (no `from workers... import` in `axiom/`).
 
-1. **La logique de jeu vit dans `axiom/`** (le moteur). Pas dans `ui/`, pas dans `workers/`.
-2. **`axiom/` est headless : il ne doit JAMAIS importer Qt (PySide6) ni `ui/` ni `workers/`.**
-3. **La dépendance est à sens unique : `ui/` et `workers/` importent `axiom/`, jamais l'inverse.**
-4. **Une seule source de vérité par feature.** Un worker Qt est une **coquille fine** qui lance la
-   logique du moteur dans un thread et relaie sa progression — il ne contient pas la logique lui-même.
-5. **Pour utiliser un helper côté moteur, on le DÉPLACE dans `axiom/`** (on ne fait pas
-   `from workers... import` depuis `axiom/`).
+Check that nothing broke:
 
-Vérifier qu'on n'a rien cassé :
 ```bash
-.venv/bin/python -m pytest tests/test_engine_headless.py tests/test_cli_play.py -q
+bash test.sh
 .venv/bin/python debug/startup_check.py
 ```
 
----
-
-## Les couches
+## The layers
 
 ```
-axiom/        ← LE MOTEUR. Headless, zéro Qt. Toute la logique de jeu/LLM/DB.
-                Réutilisable par n'importe quel frontend (GUI, CLI, serveur, notebook).
-ui/           ← L'INTERFACE Qt. Widgets, dialogues, vues, style. Présentation uniquement.
-workers/      ← Le PONT threading Qt. QThread/QRunnable qui exécutent la logique du
-                moteur hors du thread principal et relaient la progression en signaux Qt.
-core/         ← Reliquat applicatif : st_parser.py (parsing carte SillyTavern),
-                multiplayer_queue.py (encore couplé Qt). NON-moteur.
-database/     ← backup_manager.py (sauvegardes auto). NON-moteur.
-main.py       ← Point d'entrée GUI.
+axiom/                ← THE ENGINE AND KERNEL. Headless: no Qt, no import of `mods.`.
+  ├── kernel/         ← Loads mods, orders them, keeps hooks/slots/services, ModContext,
+  │                     `@patchable` patches, per-mod storage (`Mod_KV`), stores, mod tester.
+  ├── storage_registry.py ← The one declarative registry of tables and outside storage
+  │                     (going back in time, copies, cleaning, export).
+  ├── session.py      ← A game in progress, `TurnWriteBatch`, session epochs.
+  ├── mod_data.py     ← Mods without code: lore, stats, rules and instructions of a `data/` folder.
+  ├── turn_contract.py ← The contract of a turn: `TurnStepContext` (given to the installed
+  │                     pipeline) and `TurnResult` (returned).
+  └── ...             ← AI backends, SQLite and event sourcing, Universe-as-Code, command line.
+mods/                 ← OFFICIAL AND THIRD-PARTY MODS (`.axmod` files or folders).
+  ├── axiom.world/          ← Rules (`RulesEngine`), characters, places and stats.
+  ├── axiom.turn/           ← The turn: `arbitrator.py`, `narrative_prompt.py`, `regenerate.py`
+  │                           (slots `prompt_sections`, `output_fields`, `llm_backend`).
+  ├── axiom.minimal_chat/   ← Minimal fallback pipeline (`--safe-mode`, or everything unticked).
+  ├── axiom.companion/      ← Companion mode: the AI hero decides what they do.
+  ├── core.stat_dynamics/   ← Temporary modifiers, stats that change with time.
+  ├── axiom.time/           ← Causal time, calendar, timeline, Chronicler.
+  ├── axiom.inventory/      ← Inventory and nested containers.
+  ├── axiom.relations/      ← What characters think of the player, and what they do about it.
+  ├── axiom.rag/            ← Search through the past (ChromaDB + BM25).
+  ├── axiom.living_memory/  ← Facts, observations, mental models, story so far.
+  ├── axiom.options/        ← Options of the mods and performance profiles.
+  ├── axiom.providers/      ← Connections to the AIs (local and online).
+  ├── axiom.illustrations/  ← Images of the scenes.
+  ├── axiom.ui.qt/ui/       ← Desktop interface, Qt6/PySide6.
+  ├── axiom.ui.web/         ← Web interface: `server.py` (local HTTP server, JSON API) and `static/` (pages).
+  ├── axiom.cli/            ← Bridge for `axiom play`.
+  ├── axiom.mod_creator/    ← Mods written by the AI (service `mod_creator`).
+  ├── axiom.help_system/    ← Tooltips, page explanations, tutorials.
+  ├── axiom.sillytavern/    ← Import of SillyTavern cards.
+  └── community.*/          ← Five example mods, off by default.
+workers/              ← THE QT THREADING BRIDGE. QThread/QRunnable that run the engine's logic
+                        outside the main thread and relay progress as Qt signals.
+core/                 ← Shared by the applications (texts in `core/locales/*.toml`, shipped worlds).
+                        NOT the engine.
+main_web.py           ← Launcher of the web interface (through `axiom.ui.web`).
+main.py               ← Launcher of the desktop interface (through `axiom.ui.qt`).
 ```
 
-Le moteur s'utilise **sans Qt** via l'API publique `Session` :
+The engine is used **without Qt** through the public class `Session`:
+
 ```bash
-python -m axiom.cli play <univers.axiom>     # text-adventure terminal
+python -m axiom.cli play <world.axiom>     # in the terminal
 ```
 ```python
 from axiom import Session, Universe
-from axiom.config import load_config, build_llm_from_config
-sess = Session("univers.axiom", save_id, llm=build_llm_from_config(load_config()))
-sess.take_turn("J'ouvre la porte.", on_token=print)   # streaming
+from axiom.config import load_config
+from axiom.session import resolve_llm_backend
+sess = Session("world.db", save_id, llm=resolve_llm_backend(load_config()))
+sess.take_turn("I open the door.", on_token=print)   # streaming
 ```
 
----
+## How a turn works
 
-## Comment marche un tour (le pipeline)
+`Session.take_turn(...)` is **the only machine that plays a turn**, shared by the desktop, the web server and the terminal:
 
-`Session.take_turn(...)` est **la seule « machine à jouer un tour »**, partagée par le GUI et le CLI :
+1. it rebuilds the history from `Event_Log`, the canonical source;
+2. it lets the mods add the action of the characters they play (hook `axiom.kernel:collect_intents`, for instance the hero of
+   `axiom.companion`);
+3. it hands over to the installed turn pipeline (`mods/axiom.turn/`, or `mods/axiom.minimal_chat/` as a fallback), which runs
+   `ArbitratorEngine`: context and memories, prompt sections of the mods, **streaming** from the AI, validation, rules and
+   modifiers, one transactional write (`TurnWriteBatch`), then the jobs that follow the write;
+4. it returns a `TurnResult`.
 
-1. reconstruit l'historique depuis l'`Event_Log` (source canonique) ;
-2. (mode Companion) décide l'action du héros ;
-3. `Arbitrator.process_turn` : interroge la mémoire vectorielle (RAG), construit le prompt,
-   **streame** la réponse du LLM, applique les règles + modifiers, écrit les events, embed la narration ;
-4. renvoie un `ArbitratorResult`.
+On the desktop, `workers/narrative_worker.py` (`NarrativeWorker`) **wraps** this call in a QThread. On the web,
+`mods/axiom.ui.web/server.py` calls it and streams to `static/app.js` over SSE. In the terminal, `axiom/cli/play.py` calls it
+directly. **Same engine code**, three interfaces.
 
-Côté GUI, `workers/narrative_worker.py` (`NarrativeWorker`) **enveloppe** cet appel dans un QThread.
-Côté CLI, `axiom/cli/play.py` l'appelle directement. **Même code moteur**, deux frontends.
+### Progress: callbacks, not Qt signals
 
-### Progression : callbacks, pas signaux Qt
+The engine knows nothing of Qt. It takes **callbacks** (`on_token`, `on_status`, `on_hero_decision`), and the worker **maps them
+to Qt signals**. Follow this pattern for anything long.
 
-Le moteur ne connaît pas Qt. Il expose des **callbacks** (`on_token`, `on_status`,
-`on_hero_decision`). C'est le worker qui les **mappe vers des signaux Qt**. C'est le patron à suivre
-pour toute logique longue.
+## Where does a new feature go?
 
----
+- **Logic of the game, simulation, call to an AI, access to the database?**
+  → In a mod if it can be turned off, else in `axiom/` (a method of `Session`, or a new module `axiom/xxx.py`).
+  → If it is long and called by the desktop, add a **thin worker** in `workers/` that runs it in a QThread and relays progress.
+  → Connect the interface in `mods/axiom.ui.qt/ui/` and `mods/axiom.ui.web/`.
+- **Only how it looks (widget, dialogue, style, layout)?**
+  → `mods/axiom.ui.qt/ui/` or `mods/axiom.ui.web/` only. No logic of the game there.
 
-## Où mettre une nouvelle feature ? (arbre de décision)
-
-- **Logique de jeu / simulation / appel LLM / accès DB ?**
-  → Implémente-la dans `axiom/` (méthode sur `Session`, ou nouveau module `axiom/xxx.py`).
-  → Si elle est longue/bloquante et appelée par le GUI, ajoute un **worker-coquille** dans `workers/`
-    qui la lance dans un QThread et relaie la progression (callbacks → signaux).
-  → Branche l'UI dans `ui/` (widgets + connexions de signaux).
-
-- **Pure présentation (widget, dialogue, style, layout) ?**
-  → `ui/` uniquement. Pas de logique de jeu dedans.
-
-### Exemple — le patron worker-coquille (à copier)
+### The thin worker, to copy
 
 ```python
-# axiom/  : la logique, headless, testable, callbacks de progression
+# axiom/  : the logic, headless, testable, with callbacks for progress
 class Session:
     def do_something(self, arg, *, on_status=None, on_token=None):
-        if on_status: on_status("Travail en cours…")
-        ...  # LLM / DB / règles
+        if on_status: on_status("Working…")
+        ...  # AI / database / rules
         return result
 
-# workers/  : coquille Qt fine — threade + relaie, AUCUNE logique métier
+# workers/  : thin Qt shell, threads and relays, NO game logic
 class SomethingWorker(QThread):
     status_update = Signal(str)
     token_received = Signal(str)
@@ -110,110 +131,80 @@ class SomethingWorker(QThread):
                                    on_token=self.token_received.emit)
         self.done.emit(res)
 ```
-Modèles existants à imiter : `workers/narrative_worker.py`, `workers/vector_worker.py`.
 
----
+Existing models: `workers/narrative_worker.py`, `workers/vector_worker.py`.
 
-## ⚠️ Code encore NON migré dans le moteur (à terme, à porter dans `axiom/`)
+## Code not yet moved into the engine
 
-Seul le **cœur de simulation + la boucle de tour** est dans `axiom/`. Ces features-là contiennent
-encore de la logique **côté app** (Qt). **Quand tu touches l'une d'elles, l'idéal est d'en porter la
-logique dans `axiom/`** (patron coquille ci-dessus) plutôt que d'en rajouter dans le worker :
+These features still hold logic on the application side. **When you touch one, move its logic into `axiom/`** rather than adding
+to the worker. **Keep this table up to date**: remove a line as soon as the feature has moved, add one if you add logic to the
+application meanwhile.
 
-> **🔴 IMPÉRATIF : cette table doit rester à jour.** C'est la source de vérité de ce qui reste à
-> migrer. **Dès que tu portes une feature dans `axiom/`, retire sa ligne ici** (et inversement, si tu
-> ajoutes une nouvelle logique côté app en attendant de la porter, ajoute-la). Une table périmée
-> envoie le prochain dev (ou Gemini CLI) porter du code déjà porté, ou ignorer du code à porter —
-> c'est exactement le désordre que ce document existe pour éviter. Mettre la table à jour fait partie
-> de la migration, ce n'est pas optionnel.
+| Feature | File | Where it should go |
+|---|---|---|
+| Full loading and saving of the workshop (`LoadFullUniverseTask`, `SaveFullUniverseTask`), fixing what happened in the world (`CanonizeStoryTask`) | `workers/db_tasks.py` | `axiom/db_helpers.py` / `axiom/canonize.py` |
+| SillyTavern import on the Qt side (`_run_import_st`) | `workers/import_export_worker.py` | `mods/axiom.sillytavern/` |
 
-| Feature (logique encore côté app)            | Fichier                              | Destination moteur visée |
-|----------------------------------------------|--------------------------------------|--------------------------|
-| *(vide — tout est porté au 2026-06-10, étape B4)* | | |
+The other tasks of `workers/db_tasks.py` only **read** the database through `axiom/db_helpers.py` and `axiom/events.py`: nothing
+to move. `axiom/multiplayer.py::ActionQueue` is a public API that the application no longer uses.
 
-Dernier lot porté (B4) : création entité joueur → `axiom/db_helpers.py::create_player_entity`,
-régénération de variante → `axiom/regenerate.py` (+ méthode `Session.regenerate_variant`),
-Mini-Dico → `axiom/mini_dico.py`, file multijoueur → `axiom/multiplayer.py::ActionQueue`.
-(Depuis `4d11fca`, le tour multijoueur de l'app passe par `Session.take_turn_multiplayer` —
-résolution simultanée ; `ActionQueue` reste une API moteur publique, plus utilisée par l'app.)
-`workers/chronicler_worker.py` (coquille morte, jamais instancié — le Chronicler tourne dans
-le moteur depuis le Pilier 5) a été **supprimé** le 2026-06-10 (feu vert utilisateur).
+## Where things went (old place → current place)
 
-(Les autres `*Task` de `workers/db_tasks.py` qui ne font que **lire** la DB s'appuient déjà sur
-`axiom/db_helpers.py` / `axiom/events.py` — ce ne sont pas de la logique à porter.)
+| You look for… | It is now… |
+|---|---|
+| `ui/*`                  | `mods/axiom.ui.qt/ui/*`                              |
+| `core.arbitrator`       | `mods/axiom.turn/arbitrator.py`                      |
+| `core.chronicler`       | `mods/axiom.time/chronicler.py`                      |
+| `core.rules_engine`     | `axiom/rules.py` (`RulesEngine`)                      |
+| `core.time_system`      | `mods/axiom.time/time_system.py`                     |
+| `core.config`           | `axiom.config`                                       |
+| `core.paths`            | `axiom.paths`                                        |
+| `core.logger`           | `axiom.logger`                                       |
+| `core.localization`     | `core.localization` (+ texts in `mods/*/locales`)|
+| `database.schema`       | `axiom.schema` + `axiom.storage_registry`            |
+| `database.event_sourcing` | `axiom.events`                                     |
+| `database.checkpoint`   | `axiom.checkpoint`                                   |
+| `database.modifier_processor` | `mods/core.stat_dynamics/modifiers.py`         |
+| `database.presets`      | `axiom.presets`                                      |
+| `llm_engine.base`       | `axiom.backends.base`                                |
+| `llm_engine.*_client`   | `axiom.backends.*` + `mods/axiom.providers`          |
+| `llm_engine.vector_memory` | `axiom.memory` + `mods/axiom.rag`                 |
+| `llm_engine.prompt_builder` | `axiom.prompts` + `mods/axiom.turn/narrative_prompt.py` |
+| `workers.db_helpers`    | `axiom.db_helpers`                                   |
 
----
+## Why all this?
 
-## Carte des emplacements (ancien → actuel)
+- **Reusable**: the engine runs on the desktop (`main.py`), on the web (`main_web.py`), in a terminal (`axiom play`) or in a Python
+  script. Same code, no Qt.
+- **Testable**: no `QApplication`, so the engine's tests are fast and deterministic.
+- **Cheap to change**: as long as the logic is not scattered in the interfaces, redoing a feature is easy.
+- **Distributable**: see below.
 
-Les anciens modules `core/`, `database/`, `llm_engine/` du moteur ont été **supprimés** : tout est
-sous `axiom/`. Si tu cherches un module moteur :
+## Packaging
 
-| Tu cherches…            | C'est maintenant…              |
-|-------------------------|--------------------------------|
-| `core.arbitrator`       | `axiom.arbitrator`             |
-| `core.chronicler`       | `axiom.chronicler`             |
-| `core.rules_engine`     | `axiom.rules`                  |
-| `core.time_system`      | `axiom.time_system`            |
-| `core.config`           | `axiom.config`                 |
-| `core.paths`            | `axiom.paths`                  |
-| `core.logger`           | `axiom.logger`                 |
-| `core.localization`     | `axiom.localization`           |
-| `database.schema`       | `axiom.schema`                 |
-| `database.event_sourcing` | `axiom.events`               |
-| `database.checkpoint`   | `axiom.checkpoint`             |
-| `database.modifier_processor` | `axiom.modifiers`        |
-| `database.presets`      | `axiom.presets`                |
-| `llm_engine.base`       | `axiom.backends.base`          |
-| `llm_engine.gemini_client` | `axiom.backends.gemini`     |
-| `llm_engine.ollama_client` | `axiom.backends.ollama`     |
-| `llm_engine.universal_client` | `axiom.backends.universal` |
-| `llm_engine.vector_memory` | `axiom.memory`              |
-| `llm_engine.prompt_builder` | `axiom.prompts`            |
-| `workers.db_helpers`    | `axiom.db_helpers`             |
+The engine is published on PyPI as **`axiomai-engine`** (the names `axiom`, `axiom-engine` and `axiomai` were taken or refused). It is
+**imported** as `axiom`. The repository is not split: the `pyproject.toml` at the root only packs `axiom/`. The Qt application is not
+distributed there. The export adds three basic mods in `axiom/bundled_mods/` (`axiom.minimal_chat`, `axiom.providers`, `axiom.cli`,
+without Qt screens) and the shipped worlds.
 
----
+| What | Where |
+|---|---|
+| Recipe of the package | `pyproject.toml` |
+| Version, the **only** source of truth | `axiom/__init__.py::__version__` |
+| Built-in guide for users of the library | `axiom.help` |
+| Export, version bump, build | `export_engine.py` |
+| Publication | `publish_engine.sh` |
+| Tests, including the guard against imports of the application | `tests/test_packaging.py` |
 
-## Pourquoi tout ça ?
+- A new third-party dependency in `axiom/` goes in **`pyproject.toml`** (the package) **AND** `requirements.txt` (the application).
+  Never Qt in the dependencies of the package.
+- **Never** edit `__version__` by hand: use `export_engine.py --bump` or `publish_engine.sh`.
 
-- **Réutilisable** : le moteur tourne en GUI, en CLI (`axiom play`), et demain en serveur/web ou en
-  notebook — même code, sans Qt.
-- **Testable** : pas de `QApplication`, les tests moteur sont rapides et déterministes.
-- **Cleanup pas cher** : tant que la logique reste dans `axiom/` (et pas éparpillée dans l'UI),
-  reprendre/refondre/déplacer une feature est trivial.
-- **Distribution (en place depuis le 2026-06-10)** : le moteur est publié sur PyPI sous le nom
-  **`axiomai-engine`** (`pip install axiomai-engine` → `import axiom`), **sans split** : on reste en
-  mono-repo, c'est le `pyproject.toml` à la racine qui n'emballe que `axiom/`. Voir la section
-  « Packaging & distribution » ci-dessous.
+## What NOT to do
 
-## Packaging & distribution (où sont les trucs)
-
-Le moteur `axiom/` est un **package pip-installable** publié sur PyPI : **`axiomai-engine`**
-(les noms `axiom`, `axiom-engine` et `axiomai` étaient pris/refusés). Le nom d'**import** reste
-`axiom`. L'app Qt n'est **pas** distribuée — elle vit ici comme vitrine du moteur.
-
-| Quoi | Où |
-|------|-----|
-| Recette du package (n'emballe QUE `axiom/`, deps moteur, commande console `axiom`) | `pyproject.toml` (racine) |
-| Version du package (source de vérité **unique**) | `axiom/__init__.py::__version__` |
-| Guide intégré pour les utilisateurs de la librairie | `axiom.help` (objet, défini dans `axiom/__init__.py`) |
-| Utilitaire de release : export PyPI-ready + bump de version + build | `export_engine.py` (racine) |
-| Tests du packaging (dont garde anti-import app) | `tests/test_packaging.py` |
-| Historique/décisions de l'étape | `maintenance/feature-packaging-pip/` |
-
-**Règles qui en découlent :**
-- Nouvelle dépendance tierce dans `axiom/` ⇒ l'ajouter dans **`pyproject.toml`** (le package)
-  **ET** `requirements.txt` (l'app). Jamais de Qt dans les deps du package.
-- Ne **jamais** modifier `__version__` à la main : passer par `export_engine.py --bump`.
-- Publier une release : `python export_engine.py --bump patch|minor|major --build`
-  puis `twine upload dist/axiomai-engine/dist/*` (compte PyPI côté mainteneur).
-
-## Ce qu'il NE faut PAS faire
-
-- ❌ Mettre de la logique LLM/DB/règles dans un worker ou un widget « parce que c'est plus rapide ».
-- ❌ `from workers... import` ou `from ui... import` depuis `axiom/` (casse le headless — un test le détecte).
-- ❌ Réimplémenter dans un worker une logique déjà dans le moteur (duplication = drift).
-- ❌ Importer Qt dans `axiom/`.
-- ❌ Recréer `core/arbitrator.py` & co : ils ont déménagé sous `axiom/` (cf. table).
-- ❌ Ajouter une dépendance tierce au moteur sans la déclarer dans `pyproject.toml`
-  (sinon le package PyPI casse à l'install chez les utilisateurs).
+- ❌ Put AI, database or rules logic in a worker or a widget "because it is quicker".
+- ❌ `from workers... import` or `from ui... import` in `axiom/` (a test catches it).
+- ❌ Write again in a worker what the engine already does.
+- ❌ Import Qt in `axiom/`.
+- ❌ Recreate `core/arbitrator.py` and the like: they moved, see the table above.
+- ❌ Add a third-party dependency to the engine without declaring it in `pyproject.toml`: the package would break for its users.

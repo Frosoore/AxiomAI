@@ -1,0 +1,14 @@
+{
+  "title": "시장",
+  "description": "차례마다 바뀌는 가격. 모드 패널에서 캐릭터의 돈으로 사고팔 수 있습니다.",
+  "market_title": "시장",
+  "market_iron": "철",
+  "market_silk": "비단",
+  "market_spice": "향신료",
+  "market_buy": "사기: {good}",
+  "market_sell": "팔기: {good}",
+  "market_none": "없음: 돈이나 물건이 부족합니다",
+  "market_no_money": "없음: 이 세계에서 캐릭터에게는 돈이 없습니다",
+  "market_last": "지난 주문: {told}",
+  "market_noted": "다음 차례 주문: {order}"
+}

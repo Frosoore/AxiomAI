@@ -28,7 +28,7 @@ from axiom.textfmt import fmt_num  # ré-export : formatage de nombres (langue-n
 __all__ = [
     "tr", "fmt_num", "SUPPORTED_LANGUAGES", "canonical_verbosity",
     "format_time", "get_translations_dict", "compute_coverage", "reload_translations",
-    "set_language",
+    "set_language", "set_kernel_registry",
 ]
 
 # Supported languages with their native names
@@ -56,6 +56,18 @@ _TRANSLATIONS_CACHE: dict[str, dict[str, str]] | None = None
 # mtime). La langue ne change qu'au save des réglages → `reload_translations()`
 # (appelé par MainWindow à ce moment) vide ce cache.
 _CURRENT_LANG: str | None = None
+_KERNEL_REGISTRY = None
+
+# A mod's locale file also describes the mod itself (read from its manifest):
+# merged here, it replaced the app's own "Description" column and field labels.
+_MOD_METADATA_KEYS = ("description",)
+
+
+def set_kernel_registry(registry) -> None:
+    """Set the kernel registry used for dynamic mod translations."""
+    global _KERNEL_REGISTRY
+    _KERNEL_REGISTRY = registry
+    reload_translations()
 
 
 def _load_translations() -> dict[str, dict[str, str]]:
@@ -78,6 +90,26 @@ def _load_translations() -> dict[str, dict[str, str]]:
                 logger.error(f"Locale file invalid ({lang}): {exc}")
                 data[lang] = {}
         _TRANSLATIONS_CACHE = data
+
+    # Merge contributions from active registry if available (ARBITRAGE.md & §9)
+    try:
+        from axiom.kernel.registry import get_active_registry
+        reg = _KERNEL_REGISTRY or get_active_registry()
+        if reg is not None and hasattr(reg, "get_slot_contributions"):
+            for contrib in reg.get_slot_contributions("axiom.kernel:locales"):
+                if isinstance(contrib, tuple) and len(contrib) == 2 and isinstance(contrib[0], str) and isinstance(contrib[1], dict):
+                    lang, d = contrib
+                    _TRANSLATIONS_CACHE.setdefault(lang, {}).update(
+                        {k: v for k, v in d.items() if k not in _MOD_METADATA_KEYS})
+                elif isinstance(contrib, dict):
+                    for k, v in contrib.items():
+                        if isinstance(v, dict):
+                            _TRANSLATIONS_CACHE.setdefault(k, {}).update(v)
+                        elif isinstance(v, str):
+                            _TRANSLATIONS_CACHE.setdefault("en", {})[k] = v
+    except Exception as exc:
+        logger.error("Failed to merge mod locale contributions: %s", exc)
+
     return _TRANSLATIONS_CACHE
 
 
@@ -117,9 +149,10 @@ def _current_language() -> str:
     return _CURRENT_LANG
 
 
-def tr(key: str, **kwargs) -> str:
+def tr(key: str, default: str | None = None, **kwargs) -> str:
     """Translate a key into the current language with optional formatting.
 
+    If key is missing and default is given, default is used.
     If any values in kwargs are numbers, they are formatted via fmt_num().
     """
     lang = _current_language()
@@ -130,8 +163,11 @@ def tr(key: str, **kwargs) -> str:
     if text is None:
         text = translations.get("en", {}).get(key)
         if text is None:
-            logger.warning(f"Localization key missing: '{key}' (lang: {lang})")
-            return key
+            if default is not None:
+                text = default
+            else:
+                logger.warning(f"Localization key missing: '{key}' (lang: {lang})")
+                return key
 
     if kwargs:
         formatted_kwargs = {k: (fmt_num(v) if isinstance(v, (int, float)) else v) for k, v in kwargs.items()}
@@ -143,6 +179,12 @@ def tr(key: str, **kwargs) -> str:
     return text
 
 
+def month_words(name: str) -> str:
+    """Le nom d'un mois ; ceux que l'auteur n'a pas nommés (« Month 3 ») sont dits dans la langue."""
+    word, _, number = name.partition(" ")
+    return tr("time_month_n", n=number) if word == "Month" and number.isdigit() else name
+
+
 def format_time(time_system, total_minutes: int) -> str:
     """Affichage du temps localisé à partir des données brutes du moteur.
 
@@ -152,7 +194,7 @@ def format_time(time_system, total_minutes: int) -> str:
     c = time_system.get_time_components(total_minutes)
     return tr(
         "time_fmt",
-        year=c.year, month=c.month_name, day=c.day,
+        year=c.year, month=month_words(c.month_name), day=c.day,
         hour=f"{c.hour:02d}", minute=f"{c.minute:02d}",
         phase=tr(c.phase_key),
     )

@@ -1,0 +1,28 @@
+# TODO — Audit Fixes Lot 5 (Phase 0, Données, Mémoire, Époques, Saves, Regenerate)
+
+- [x] `axiom/epoch.py`, `mods/axiom.turn/main.py`, `axiom/session.py`:
+  - [x] Lier `epoch_checker` au `SessionEpochManager` capturé (fin du contournement sur `Session.load()`) + corriger `_maybe_auto_canonize` (`epoch_manager.current` + `self.config`) + passer `epoch` et `epoch_checker` dans `start_living_memory_catchup`
+  - [x] `Session.load(save_id)` : réattacher `self._vector_memory` et `rag_svc.set_vector_memory` pour la nouvelle save
+  - [x] `Session.fork()` : utiliser `fork_save_separated` sur save séparée
+  - [x] `Session._resolve_time_llm()` : utiliser `self.config` avant `load_config()` ; `resolve_llm_backend()` vérifie `get_active_registry()` avant `get_kernel_registry()`
+  - [x] `Session.resolve_tick()` : restaurer `_turn_id`/`_intent_pool` aussi sur `BaseException` (`KeyboardInterrupt`)
+- [x] `mods/axiom.living_memory/main.py`, `living_memory.py`, `recall.py`, `axiom/session.py`:
+  - [x] Respecter `memory_fact_model` / `extraction_model` (`_llm_is_explicit` + `fallback_llm`)
+  - [x] Protéger `spawn_distillation` contre le deadlock permanent de `_busy` si `spawn_job` échoue + ignorer `_mod_ctx` nettoyé
+  - [x] Filtrer `not o.stale` dans `relevant_beliefs` (`recall.py`) pour empêcher les croyances anachroniques après rewind/fork
+- [x] `axiom/storage_registry.py`, `axiom/checkpoint.py`, `axiom/saves.py`, `axiom/savestore.py`, `axiom/package.py`:
+  - [x] Synchroniser `_ensure_mod_storage()` sous `_REGISTRY_LOCK` et réinitialiser sur erreur
+  - [x] Protéger `_unpack_v2` et `_import_v1` contre le Zip Slip (`package.py`) + purger `Mod_Schema_Versions`/`Save_Meta` dans `_runtime_free_cache_copy`
+  - [x] `savestore.py` & `saves.py` : dans `fork_save_separated`, exécuter `execute_external_fork` après `finalize_save_container` ; retirer le double `copy_save_assets` de `duplicate_save` ; nettoyer `Mod_KV`/epoch/ChromaDB dans `delete_save` (`checkpoint.py` & `savestore.py`)
+- [x] `mods/axiom.rag/main.py`, `mods/axiom.rag/storage.py`, `mods/axiom.illustrations/main.py`, `mods/axiom.illustrations/storage.py`:
+  - [x] Éliminer les singletons dupliqués (`_SERVICE_HOLDER` sur module canonique `storage.py`)
+  - [x] `RagService.rollback`/`fork` : ne pas initialiser ChromaDB/Torch ni créer de dossier vide si la save n'a pas de dossier vecteur sur disque
+  - [x] `axiom.illustrations` : ajouter une garde d'époque avant/après écriture d'image
+- [x] `axiom/turn_batch.py`, `axiom/events.py`, `axiom/schema.py`:
+  - [x] `_apply_events_to_state_cache` : `entity_id` insensible à la casse, alias `Stat_Definitions`, compatible tuples bruts & `sqlite3.Row`
+  - [x] `EventSourcer.update_state_cache` (seed `Entity_Stats`) et `validate_integrity` (`start_turn_id=-1` + base stats)
+  - [x] `apply_mod_migrations` : transactionalité réelle par `SAVEPOINT`
+- [x] `axiom/regenerate.py`:
+  - [x] Enrichir `_RegenCtx` (`user_input`, `intents`, `player_entity_id`, `mode`, `verbosity`, `vector_memory`, `all_stats`, `entities`)
+  - [x] Supporter `{"builder": fn}`, `after_lore` dédié, `hero_intent` dans `history_to_messages`, garde d'index `variants`, suppression live des fences JSON au streaming
+- [x] Vérifié en direct (12/12 scénarios Lot 5 passés en environnement isolé hors-ligne)

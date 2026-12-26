@@ -3,16 +3,24 @@ stat_id = "Arcane Focus"
 name = "Arcane Focus"
 description = "The stamina of the arcane core. Casting drains it; rest restores it. An exhausted core injures its bearer."
 value_type = "numeric"
+temporary = true
 
 [definitions.parameters]
 min = 0
 max = 100
+
+[definitions.dynamics]
+kind = "heal"
+resting = 100
+heal_minutes = 720
+basis = "Comes back like breath after an effort: a night of sleep restores most of it."
 
 [[definitions]]
 stat_id = "Coin"
 name = "Coin"
 description = "Spendable money, in Republic marks."
 value_type = "numeric"
+temporary = false
 
 [definitions.parameters]
 min = 0
@@ -20,19 +28,57 @@ min = 0
 [[definitions]]
 stat_id = "Health"
 name = "Health"
-description = "Physical condition. At 0, you are dying."
+description = "Physical condition. A brawl costs 5 to 15, a blade or a bullet 25 to 50. At 0, you are dying; when somebody dresses the wound or warms you in time, give back 5 to 15."
 value_type = "numeric"
+temporary = true
 
 [definitions.parameters]
 min = 0
 max = 100
+
+[definitions.dynamics]
+kind = "heal"
+resting = 100
+heal_minutes = 14400
+basis = "Wounds close over a week or two; care and marsh tonic are told in the story."
 
 [[definitions]]
 stat_id = "Notoriety"
 name = "Notoriety"
 description = "How widely your name and face are known in Highport — for good or ill. High notoriety opens doors and draws the wrong kind of attention."
 value_type = "numeric"
+temporary = false
 
 [definitions.parameters]
 min = 0
 max = 100
+
+[[definitions]]
+stat_id = "Demeanor"
+name = "Demeanor"
+description = "How the character behaves with others."
+value_type = "categorical"
+temporary = false
+
+[definitions.parameters]
+options = []
+
+[[definitions]]
+stat_id = "Influence"
+name = "Influence"
+description = "The weight of a faction in the world."
+value_type = "categorical"
+temporary = false
+
+[definitions.parameters]
+options = []
+
+[[definitions]]
+stat_id = "Stance"
+name = "Stance"
+description = "The current attitude of a faction toward the others."
+value_type = "categorical"
+temporary = false
+
+[definitions.parameters]
+options = []

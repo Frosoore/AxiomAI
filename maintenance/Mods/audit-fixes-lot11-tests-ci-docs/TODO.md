@@ -1,0 +1,8 @@
+# TODO — Audit Fixes Lot 11 (Tests cassés/tautologiques, CI & Documentation véridique)
+
+- [x] Réparer les 2 tests cassés restants : `tests/test_patching_system.py:312` (`"cannot be patched"`) et `tests/test_mod_store_and_packaging.py:338-365` (destination confinée 200 + hors racine 403).
+- [x] Corriger les tests tautologiques / fuites : `tests/test_audit_fixes_lot4_to_lot6.py` (vrai test symlink ZIP avec `ModManifest` + `ModLoadError` + `community.staged_ok`), `tests/test_audit_fixes_lot3.py` (vrai appel HTTP 422 sur `ThreadingHTTPServer` + fix `__main__`), `tests/test_memory_mods.py` (vrai test époque `living` avec LLM scripté + vraie vérif rollback RAG), `tests/test_web_and_mods_ui.py` (confinement `/tmp` 403 + `staged_mods` 422 + `finally: ACTIVE_SESSION = None`).
+- [x] Renforcer CI / isolation / `export_engine.py` : `tests/conftest.py` (`HOME`/`XDG_*` en préservant `HF_HOME` + surveillance `~/.cache/AxiomAI`), ajout de `tests/test_vector_threading.py` dans `QT_MULTIMEDIA_TESTS` (`.github/workflows/tests.yml` et `test.sh`), renforcement `_FORBIDDEN_IMPORT_RE` et note S5 dans `export_engine.py`.
+- [x] Ajouter la suite dédiée `tests/test_audit_fixes_lot8_to_lot10.py` (12/12, compatible pytest et exécutable directement) + correctifs bonus découverts en chemin (`main_web.py::_export_universe_file` & `_unpack_save_archive` confinement 403 ; `axiom/rules.py::RulesEngine` résolution insensible à la casse).
+- [x] Corriger la documentation : `README.md`, `docs/guides/mods{,.en,.fr}.md`, `ARCHITECTURE.md`, `maintenance/PENDING.md`, `ETAT_REEL.md`, `TODO.md`, `AXIOM_STATUS.md`, `maintenance/README.md`.
+- [x] Vérification finale globale (`py_compile`, `i18n_check.py`, `doc_check.py`, `export_engine.check_headless`, toutes les suites de tests d'audit).

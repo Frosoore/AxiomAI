@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 
 from axiom.backends.base import LLMResponse
-from axiom.consolidate import ConsolidationAction, _scope_existing, consolidate
-from axiom.facts import Fact
-from axiom import observations
-from axiom.observations import Observation, apply_consolidation
 from axiom.schema import create_universe_db, get_connection
+from mods.axiom.living_memory import observations
+from mods.axiom.living_memory.consolidate import ConsolidationAction, _scope_existing, consolidate
+from mods.axiom.living_memory.facts import Fact
+from mods.axiom.living_memory.observations import Observation, apply_consolidation
 
 
 class _FakeLLM:
@@ -182,4 +182,4 @@ def test_apply_then_rollback_acceptance(db_path: str):
     observations.rollback_observations_standalone(db_path, "s1", target_turn_id=5)
     o = observations.get_observations(db_path, "s1")[0]
     assert {s["turn_id"] for s in o.sources} == {3}   # turn-7 reinforcement undone
-    assert o.proof_count == 1 and o.stale is True
+    assert o.proof_count == 1 and o.statement == "Merchant wary" and o.stale is False

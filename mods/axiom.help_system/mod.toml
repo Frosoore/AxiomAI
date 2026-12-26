@@ -1,0 +1,15 @@
+[mod]
+id = "axiom.help_system"
+version = "1.0.0"
+axiom_api = 1
+name = "Aide"
+description = "Des explications au survol des boutons, des pages d'aide et une visite guidée."
+author = "Vanilla"
+
+[dependencies]
+
+[ordering]
+provides = ["help_system", "tooltips", "inapp_documentation"]
+
+[provides_slots]
+"axiom.help_system:contributions" = { rule = "collect" }

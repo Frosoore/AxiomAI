@@ -1,0 +1,22 @@
+# TODO — Audit Fixes Lot 7 (Documentation véridique & Renforcement des tests)
+
+- [x] **Harnais & Tests** :
+  - [x] `axiom/testing/golden_harness.py` : comparaison insensible à la casse des noms de tables dans `_canonicalize_tables`
+  - [x] `axiom/events.py` : correction bonus découverte par le test golden — `EventSourcer.state_at()` amorce désormais depuis `Entity_Stats` avec `stat_key_aliases_from_definitions` (sinon `take_snapshot` / `inspect_save` corrompaient les deltas)
+  - [x] `axiom/kernel/llm_creator.py` : correction bonus — `get_default_staged_mods_dir()` respecte désormais `AXIOM_DATA_DIR` / `paths.configure()` (hermétisme complet des tests & multi-OS)
+  - [x] `tests/conftest.py` : réinitialisation propre du safe-mode (`set_safe_mode(False)`) avant et après chaque test
+  - [x] `tests/test_golden_step.py` : peupler `Snapshots` et `Fired_Scheduled_Events`, muter à T9–T10 `Facts`, `Observations`, `Mental_Models`, `Mod_KV`, `Snapshots` et `Fired_Scheduled_Events` + contrôle positif sur le test d'époque
+  - [x] `tests/test_audit_fixes_lot3.py` : remplacer le grep statique HTTP 422 par un vrai appel HTTP sur `AxiomWebHandler`
+  - [x] `tests/test_audit_fixes_lot4_to_lot6.py` : suite de non-régression de 18 tests couvrant les Lots 4, 5 et 6 (compatible `pytest` et exécutable directement via `.venv/bin/python`)
+- [x] **Documentation publique & maintenance** :
+  - [x] `docs/guides/mods.md`, `docs/guides/mods.en.md`, `docs/guides/mods.fr.md` : corriger toutes les affirmations erronées (15 mods + 1 exemple, pas de sandbox, exemple `main.py` réel, `community.survival`, ordre `--safe-mode`, tests et PyPI honnêtes)
+  - [x] `README.md` : corriger le lien FR inversé vers `docs/guides/mods.fr.md`, retirer les mentions sandbox/`community.lockpicking`, remplacer `.venv/bin/pytest tests/` par `bash test.sh`, corriger l'exemple canonique `main.py`
+  - [x] `ARCHITECTURE.md` : aligner `ui/` -> `mods/axiom.ui.qt/ui/`, `build_llm_from_config` -> `resolve_llm_backend`, retirer « demain en serveur/web », mentionner le statut PyPI S5
+  - [x] `AXIOM_STATUS.md` : ajouter l'entrée de suivi pour les Lots 4–7
+  - [x] `maintenance/Mods/ETAT_REEL.md` & `maintenance/Mods/TODO.md` : supprimer les symboles hallucinés (`all_runtime_table_names`, `_TLS.freeze_depth`, `_fault_mod`, `DEFAULT_STORE_INDEX_URL`), corriger les contradictions internes, documenter honnêtement les Lots 4–7 et les éléments réellement différés
+  - [x] `maintenance/README.md` : référencer les Lots 4, 5, 6 et 7 dans le tableau d'avancement
+- [x] **Vérification finale globale** :
+  - [x] `py_compile` sur les 60 fichiers Python modifiés/ajoutés (60/60 OK)
+  - [x] `tools/i18n_check.py` (891/891 ×10 langues OK) et `tools/doc_check.py` (307/307 OK)
+  - [x] Exécution de `tests/test_audit_fixes_lot4_to_lot6.py` (18/18), `test_golden_step.py` (2/2 renforcés), `test_audit_fixes_lot3.py` (HTTP 422 + docs) — 100 % au vert en environnement isolé
+  - [x] Vérification qu'aucun fichier réel dans `~/.config/AxiomAI` ou `~/AxiomAI` n'a été touché

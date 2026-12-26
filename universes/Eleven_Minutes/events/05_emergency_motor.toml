@@ -1,0 +1,4 @@
+event_id = "emergency_motor"
+trigger_minute = 800
+title = "The Cable Moves"
+description = "In the late morning the whole hotel hears it: the emergency motor of the cable car, running for four minutes, then stopping. The cabin has moved thirty metres out over the void and hangs there, empty. Somebody wanted to know whether it could still be done."

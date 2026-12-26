@@ -1,0 +1,4 @@
+event_id = "grand_sale"
+trigger_minute = 10080
+title = "Everything New"
+description = "Bright & New holds its Grand Exchange: bring any old thing, broken or not, and leave with a new one for a shilling. By noon there is a queue, and behind the shop a skip filling up with teapots, clocks and chairs. Some of them are calling out, politely, to passers-by."

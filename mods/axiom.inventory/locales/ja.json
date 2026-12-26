@@ -1,0 +1,6 @@
+{
+  "title": "持ち物",
+  "description": "誰が何を持っているか、鞄や引き出しの底まで。",
+  "option_axiom_inventory_world_objects": "世界の物の一覧",
+  "option_axiom_inventory_world_objects_loses": "AI がユニバースの物を使わず、物を作り出すことが増えます。"
+}

@@ -12,7 +12,16 @@ from typing import TYPE_CHECKING
 
 # Source de vérité unique de la version du package `axiom-engine`
 # (lue par pyproject.toml et par export_engine.py — littéral obligatoire).
-__version__ = "0.2.0"
+__version__ = "1.0.0b1"
+
+
+def version_name() -> str:
+    """The version as people say it: "1.0 beta" for 1.0.0b1, "1.0 beta 2" for 1.0.0b2, "1.2.3"."""
+    number, beta, rank = __version__.partition("b")
+    if not beta:
+        return number
+    return number.removesuffix(".0") + " beta" + (f" {rank}" if rank != "1" else "")
+
 
 # `help` est volontairement hors de __all__ : un `from axiom import *`
 # ne doit pas masquer le help() natif de Python.
@@ -83,6 +92,13 @@ help = _Help()
 if TYPE_CHECKING:
     from axiom.session import Session
     from axiom.universe import Universe
+
+
+def check_mod_content(folder) -> None:
+    """Raise when the `data/` folder of a mod cannot be read. The kernel calls it without knowing what the
+    folder means: worlds, characters and rules are the engine's business (DOC K12)."""
+    from axiom.mod_data import read_folder
+    read_folder(folder)
 
 
 def __getattr__(name: str):

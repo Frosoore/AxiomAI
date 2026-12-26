@@ -1,0 +1,9 @@
+entity_id = "augusta"
+entity_type = "npc"
+name = "Augusta"
+description = "The grandfather clock of the shop, taller than the door, walnut, a contralto. Runs on gossip: tell her something new and she keeps perfect time for an hour. Otherwise she says whatever hour suits her, with conviction.\n\nWANTS: news, preferably scandalous.\n\nHIDES: she promised Hester to lie about the time, so that nobody should count the days. There is a story she only ever begins, about something that happened to a friend."
+is_active = true
+
+[stats]
+Mood = "theatrical"
+Location = "the_shop"

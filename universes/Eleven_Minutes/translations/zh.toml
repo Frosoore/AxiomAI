@@ -1,0 +1,66 @@
+name = "黑暗中的十一分钟"
+description = "封闭式谜案。山间旅馆，暴风雨，缆车停运。停电十一分钟；恢复供电时，店主已死，她的钥匙在你外套里。警察到来之前，你还有时间。真正的凶手，真正的线索，多种结局。"
+first_message = '''
+“所有人，翻口袋，”西奥·马尔凯蒂说。“外套也是。现在。”
+
+无人争辩。晚上九点四十分。窗外，暴风雨猛烈拍打着科瓦讷酒店的百叶窗；缆车一小时前已停运，要等风小了才会重新运行。十五分钟前，灯灭了。持续了十一分钟。恢复供电时，七十四岁的奥迪尔·马尔凯蒂——这家旅馆的主人，也是这山上脾气最坏的人——正像之前一样坐在壁炉边的扶手椅上，只是她已经死了。
+
+医生说得有点太快了：“心脏问题。”
+
+但奥迪尔脖子上的链子断了，上面挂着的万能钥匙不见了。
+
+于是，外套一件件从衣帽间取下，口袋里的东西倒在长桌上：手套、票根、一本平装书、一盒薄荷糖。年轻的夜班门房皮姆拿到了你的外套。这是最后一件；你坐最后一趟缆车上来的，到这里还不到一小时。他把左边口袋翻了出来。
+
+一个又小又重的东西砸在木桌上，转了几圈，静止不动。一把铜钥匙，连着六节断链。
+
+你这辈子从没见过它。
+
+六张脸转向你。壁炉边，旅馆的老狗抬起头，冲着你们所有人低吼，仿佛你们中的某个人气味不对。
+
+“那么，”西奥轻声说，“我想我们都很想听听你的解释。”
+
+你怎么办？
+'''
+
+[questions.reason]
+question = "你为什么今晚坐最后一趟缆车上山？"
+options = ["奥迪尔·马尔凯蒂写信让我来，没说原因", "我在逃避什么，而这里是路的尽头", "我以检查酒店为生，这里还没人知道", "我来是为了风景、宁静和著名的汤", "我爱过的人提起过这里，我想来看一次"]
+
+[questions.trade]
+question = "你以什么为生？"
+options = ["护士：我留意人们的呼吸", "锁匠：门会跟我说话", "教师：我知道谁没读过书", "退休警察：我本发誓再也不碰这些", "演员：我知道什么是表演", "小说家：我以前做过这种事，在纸上"]
+
+[questions.secret]
+question = "你希望别人不知道你什么？"
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Corvane Shelf" = "科尔万台地"
+"Hotel Corvane" = "科尔万酒店"
+"The Great Hall" = "大厅"
+"The Cloakroom" = "衣帽间"
+"Odile's Office" = "奥迪尔的办公室"
+"The Library" = "图书室"
+"The Kitchen" = "厨房"
+"The Bedroom Floor" = "客房楼层"
+"The Attic Archive" = "阁楼档案室"
+"The Machine Room" = "机房"
+"The Boarding Platform" = "缆车站台"
+"The Old Refuge Hut" = "旧避难小屋"
+"Health" = "生命"
+"Composure" = "镇定"
+"Trust" = "信任"
+"Proof" = "证据"
+"Warmth" = "体温"
+"Standing" = "处境"
+"Mood" = "心情"
+"To be locked up" = "应被关起来"
+"Under suspicion" = "受到怀疑"
+"Trusted" = "受信任"
+"Burnt Corner of a Letter" = "烧焦的信角"
+"Empty Vial" = "空药瓶"
+"Crampons and Rope" = "冰爪和绳索"
+"Odile's Master Key" = "奥迪尔的万能钥匙"
+"Rubber Tip" = "橡胶头"
+"Hand Torch" = "手电筒"
+"The Wind Log" = "风力记录簿"

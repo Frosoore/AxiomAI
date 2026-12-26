@@ -42,9 +42,8 @@ def _stage_source_change(universe_db: str, mutate: Callable[[str], Any]) -> dict
 
     stage_root = Path(tempfile.mkdtemp(prefix="axiom_stage_"))
     tmp_db = stage_root / "preview.db"
-    with closing(sqlite3.connect(universe_db)) as conn:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
-    shutil.copyfile(universe_db, tmp_db)
+    with closing(sqlite3.connect(universe_db)) as s_conn, closing(sqlite3.connect(str(tmp_db))) as d_conn:
+        s_conn.backup(d_conn)
 
     def _synced_copy(name: str) -> Path:
         tree = stage_root / name
@@ -112,14 +111,23 @@ def _insert_canon(db: str, entities: list, lore: list) -> dict:
     return inserted
 
 
-def _insert_session_canon(save_db: str, entities: list, lore: list) -> dict:
+def _insert_session_canon(
+    save_db: str,
+    entities: list,
+    lore: list,
+    *,
+    origin_turn: int = 0,
+    save_id: str | None = None,
+) -> dict:
     """Write canonize picks into the save only (Session_Lore + runtime entities)."""
     from axiom.populate import entity_id_for
     from axiom.schema import ensure_entity_type, migrate_schema
+    from axiom.storage_registry import CANON_ENTITY_EVENT
 
     migrate_schema(save_db)
     inserted = {"entities": 0, "lore": 0}
     with get_connection(save_db) as conn:
+        target_save_id = save_id or _first_save_id(conn)
         existing_ids = {str(r[0]).lower() for r in conn.execute("SELECT entity_id FROM Entities;")}
         for ent in entities or []:
             name = str(ent.get("name", "")).strip()
@@ -137,6 +145,11 @@ def _insert_session_canon(save_db: str, entities: list, lore: list) -> dict:
                 "VALUES (?, ?, ?, ?, 1, 'runtime');",
                 (eid, name, etype, str(ent.get("description", "")).strip()),
             )
+            conn.execute(
+                "INSERT INTO Event_Log (save_id, turn_id, event_type, target_entity, payload) "
+                "VALUES (?, ?, ?, ?, '{}');",
+                (target_save_id, int(origin_turn), CANON_ENTITY_EVENT, eid),
+            )
             existing_ids.add(eid)
             inserted["entities"] += 1
 
@@ -144,7 +157,10 @@ def _insert_session_canon(save_db: str, entities: list, lore: list) -> dict:
         try:
             existing_lore = {
                 str(r[0]).lower()
-                for r in conn.execute("SELECT name FROM Session_Lore;")
+                for r in conn.execute(
+                    "SELECT name FROM Session_Lore WHERE save_id = ?;",
+                    (target_save_id,),
+                )
             }
         except sqlite3.Error:
             existing_lore = set()
@@ -155,19 +171,23 @@ def _insert_session_canon(save_db: str, entities: list, lore: list) -> dict:
             conn.execute(
                 "INSERT INTO Session_Lore "
                 "(entry_id, save_id, category, name, keywords, content, origin_turn) "
-                "VALUES (?, ?, ?, ?, ?, ?, 0);",
+                "VALUES (?, ?, ?, ?, ?, ?, ?);",
                 (
                     str(uuid.uuid4()),
-                    _first_save_id(conn),
+                    target_save_id,
                     str(entry.get("category", "General")) or "General",
                     name,
                     str(entry.get("keywords", "")).strip(),
                     str(entry.get("content", "")).strip(),
+                    int(origin_turn),
                 ),
             )
             existing_lore.add(name.lower())
             inserted["lore"] += 1
         conn.commit()
+    from axiom.edits import notify_state_edited
+    parts = {"entities": inserted["entities"], "session_lore": inserted["lore"]}
+    notify_state_edited(save_db, target_save_id, int(origin_turn), [p for p, n in parts.items() if n])
     return inserted
 
 
@@ -196,13 +216,18 @@ def canonize_story(
     preview: bool = True,
     llm: LLMBackend | None = None,
     on_status: Callable[[str], None] | None = None,
+    epoch_guard: Callable[[], bool] | None = None,
+    guarded_write: Callable[[int], Any] | None = None,
+    expected_epoch: int | None = None,
+    origin_turn: int = 0,
+    save_id: str | None = None,
 ) -> dict:
     """Extract canon from recent narrative into the universe definition.
 
     preview=True stages a sandbox and returns diffs (nothing written).
     preview=False applies immediately and refreshes the save definition.
     """
-    from axiom.config import build_llm_from_config, load_config, resolve_extraction_model
+    from axiom.config import load_config, resolve_extraction_model
     from axiom.prompts import build_canonize_prompt
 
     def _status(msg: str) -> None:
@@ -214,7 +239,8 @@ def canonize_story(
     with get_connection(universe_db) as conn:
         existing_entities = [str(r[0]) for r in conn.execute(
             "SELECT name FROM Entities WHERE is_active = 1;")]
-        existing_lore = [str(r[0]) for r in conn.execute("SELECT name FROM Lore_Book;")]
+        existing_lore = [str(r[0]) for r in conn.execute(
+            "SELECT name FROM Lore_Book UNION ALL SELECT name FROM Locations;")]
         row = conn.execute(
             "SELECT value FROM Universe_Meta WHERE key = 'global_lore';").fetchone()
         global_lore = row[0] if row else ""
@@ -222,7 +248,8 @@ def canonize_story(
     _status("Canonizing recent story...")
     if llm is None:
         cfg = load_config()
-        llm = build_llm_from_config(cfg, model_override=resolve_extraction_model(cfg))
+        from axiom.session import resolve_llm_backend  # axiom.providers only (M8)
+        llm = resolve_llm_backend(cfg, model_override=resolve_extraction_model(cfg))
     prompt = build_canonize_prompt(
         narrative_text, existing_entities, existing_lore, global_lore)
     resp = llm.complete(prompt, response_format="json")
@@ -238,11 +265,40 @@ def canonize_story(
     info["entities"] = entities or []
     info["lore_entries"] = lore or []
 
-    if not preview:
-        # Auto-canonize stays save-scoped so a new game is not polluted.
-        counts = apply_canon_entries(db_path, entities or [], lore or [])
+    if epoch_guard is not None and not epoch_guard():
         discard_staged_source(info.get("staged_dir"))
         info["staged_dir"] = ""
+        info["applied"] = False
+        info["aborted"] = True
+        return info
+
+    if not preview:
+        # Auto-canonize stays save-scoped so a new game is not polluted.
+        try:
+            if guarded_write is not None and expected_epoch is not None:
+                with guarded_write(expected_epoch) as valid:
+                    if not valid:
+                        info["applied"] = False
+                        info["aborted"] = True
+                        return info
+                    counts = apply_canon_entries(
+                        db_path,
+                        entities or [],
+                        lore or [],
+                        origin_turn=origin_turn,
+                        save_id=save_id,
+                    )
+            else:
+                counts = apply_canon_entries(
+                    db_path,
+                    entities or [],
+                    lore or [],
+                    origin_turn=origin_turn,
+                    save_id=save_id,
+                )
+        finally:
+            discard_staged_source(info.get("staged_dir"))
+            info["staged_dir"] = ""
         info["counts"] = counts
         info["applied"] = True
         info["scope"] = "save"
@@ -260,12 +316,21 @@ def apply_canonize_preview(staged_dir: str, src_dir: str, universe_db: str,
         refresh_save_definition(save_db)
 
 
-def apply_canon_entries(target_db: str, entities: list, lore: list) -> dict:
+def apply_canon_entries(
+    target_db: str,
+    entities: list,
+    lore: list,
+    *,
+    origin_turn: int = 0,
+    save_id: str | None = None,
+) -> dict:
     """Insert selected canon entries into a database (save or universe)."""
     from axiom.savestore import is_separated_save_db
 
     if is_separated_save_db(target_db):
-        return _insert_session_canon(target_db, entities, lore)
+        return _insert_session_canon(
+            target_db, entities, lore, origin_turn=origin_turn, save_id=save_id
+        )
     return _insert_canon(target_db, entities, lore)
 
 
@@ -276,6 +341,8 @@ def apply_canonize_selection(
     entities: list,
     lore: list,
     scope: str = "save",
+    origin_turn: int = 0,
+    save_id: str | None = None,
 ) -> dict:
     """Apply the player-picked subset.
 
@@ -300,6 +367,8 @@ def apply_canonize_selection(
         counts["scope"] = "world"
         return counts
 
-    counts = _insert_session_canon(save_db, entities, lore)
+    counts = _insert_session_canon(
+        save_db, entities, lore, origin_turn=origin_turn, save_id=save_id
+    )
     counts["scope"] = "save"
     return counts

@@ -10,6 +10,11 @@ stat = "Notoriety"
 comparator = ">="
 value = 40
 
+[[conditions.clauses]]
+stat = "Notoriety"
+comparator = "<"
+value = 80
+
 [[actions]]
 type = "set_status"
 stat = "Reputation"

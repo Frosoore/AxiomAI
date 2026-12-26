@@ -1,0 +1,470 @@
+# French translations for Axiom Engine documentation.
+# Copyright (C) 2026, Pinpanicaille and Frosoore
+# This file is distributed under the same license as the Axiom Engine package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Axiom Engine 1.0.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-24 10:39+0000\n"
+"PO-Revision-Date: 2026-09-27 18:45+0200\n"
+"Last-Translator: Pinpanicaille and Frosoore\n"
+"Language: fr\n"
+"Language-Team: fr <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:1
+msgid "The Modding System (`.axmod`)"
+msgstr "Le système de mods (`.axmod`)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:3
+msgid "*[Lire ce guide en Français](https://github.com/Frosoore/AxiomAI/blob/main/docs/guides/mods.fr.md)*"
+msgstr "*[Lire ce guide sur GitHub](https://github.com/Frosoore/AxiomAI/blob/main/docs/guides/mods.fr.md)*"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:5
+msgid "Axiom AI uses an **extensible micro-kernel architecture**: most gameplay mechanics, narrative orchestration, cognitive memory, AI inference providers, help tooling, SillyTavern import, and user interfaces live in modular **mods** (folders or `.axmod` ZIP archives), while the core (`axiom/`) provides the kernel, SQLite persistence, event sourcing, transactional turns and the universe format."
+msgstr "Axiom AI repose sur une architecture de **micro-noyau extensible** : la majorité des mécaniques de jeu, de l'orchestration narrative, de la mémoire cognitive, des fournisseurs d'IA, de l'aide intégrée, de l'import SillyTavern et des interfaces utilisateur vivent dans des **mods** modulaires (dossiers ou archives ZIP `.axmod`), tandis que le noyau (`axiom/`) fournit le micro-noyau, la persistance SQLite, l'event sourcing, les tours transactionnels et le format des univers."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:7
+msgid "This guide documents the architecture, the **17 official mods + 1 bundled example** (`community.survival`), the authoring workflow, CLI commands, and current boundaries."
+msgstr "Ce guide présente l'architecture, les **17 mods officiels + 1 exemple fourni** (`community.survival`), le flux de création pour les moddeurs, les commandes CLI et les limites actuelles."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:11
+msgid "1. Fundamental Vision & Architectural Principles"
+msgstr "1. Vision et Principes Fondamentaux"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:13
+msgid "The modding system is built around three core principles:"
+msgstr "Le système de mods repose sur trois principes directeurs :"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:15
+msgid "**Modularity:** Gameplay subsystems (turn pipeline, world rules, time, inventory, RAG, living memory, illustrations, providers, interfaces, help, SillyTavern import) are packaged as toggleable mods under `mods/`."
+msgstr "**Modularité :** Les sous-systèmes de jeu (pipeline de tour, règles du monde, temps, inventaire, RAG, mémoire vivante, illustrations, fournisseurs LLM, interfaces, aide, import SillyTavern) sont découpés en mods activables/désactivables dans `mods/`. Le tour de jeu lui-même est un mod (`axiom.turn`)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:16
+msgid "**Authoring Workflow (Manual or LLM-Assisted):** Scaffolding (`scaffold`), static/unit validation (`tester`), live hot-reload (`dev`), and LLM-assisted generation (mod `axiom.mod_creator`) stage new mods in a preparation folder and show a human-readable diff before installation. **Note:** mods execute in-process as standard Python code — there is **no OS or Python sandbox**; always review the diff and code of third-party or generated mods before enabling them."
+msgstr "**Création assistée ou manuelle :** L'échafaudage (`scaffold`), la validation statique/unitaire (`tester`), le rechargement à chaud (`dev`) et la génération par LLM (mod `axiom.mod_creator`) préparent les mods dans un dossier de travail et affichent un diff lisible avant installation. **Attention :** les mods s'exécutent dans le processus Python principal sans **aucun bac à sable (sandbox) système ou Python** ; relisez toujours le diff et le code d'un mod tiers ou généré avant de l'activer."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:17
+msgid "**Reversibility:** Every registration passes through `ModContext`. Standard hooks, slots, services, and jobs can be enabled and disabled while the game runs; mods that use patches or declared raw code wait for the next launch."
+msgstr "**Réversibilité :** Tout enregistrement passe par `ModContext`. Les hooks, slots, services et tâches de fond standard s'activent et se désactivent à chaud ; les mods utilisant des patches ou du code brut déclaré attendent le prochain lancement."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:21
+msgid "2. Mod System Architecture Map"
+msgstr "2. Cartographie du Système Modulaire"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:59
+msgid "3. Directory of the 17 Official Mods (+ 1 Bundled Example)"
+msgstr "3. Répertoire des 17 Mods Officiels (+ 1 Exemple Fourni)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:61
+msgid "Mod ID"
+msgstr "Mod ID"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:61
+msgid "Role & Responsibility"
+msgstr "Rôle & Responsabilité"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:61
+msgid "Key Anchor Points"
+msgstr "Points d'ancrage clés"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:61
+msgid "Persistence Policy"
+msgstr "Politique de Persistance"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:63
+msgid "**`axiom.world`**"
+msgstr "**`axiom.world`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:63
+msgid "Entities, base stats, RulesEngine evaluation, and spatial location graph."
+msgstr "Entités, statistiques de base, évaluation RulesEngine et graphe de lieux."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:63
+msgid "Hooks `gather_context`, `arbitrate_mutations`; Slot `entity_types`."
+msgstr "Hooks `gather_context`, `arbitrate_mutations` ; Slot `entity_types`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:63
+msgid "`events` (`Event_Log` / `State_Cache`)"
+msgstr "`events` (`Event_Log` / `State_Cache`)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:64
+msgid "**`axiom.turn`**"
+msgstr "**`axiom.turn`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:64
+msgid "Full narrative pipeline, correction loop, canonization, and tool-call routing."
+msgstr "Pipeline narratif complet, boucle de correction, canonisation et routage des tool-calls."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:64
+msgid "Hooks `execute_step`, `regenerate_step`; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`."
+msgstr "Hooks `execute_step`, `regenerate_step` ; Slots `prompt_sections`, `output_fields`, `stream_filter`, `final_text_filter`, `llm_backend`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:64
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:80
+msgid "`events` (`Event_Log`)"
+msgstr "`events` (`Event_Log`)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:65
+msgid "**`axiom.minimal_chat`**"
+msgstr "**`axiom.minimal_chat`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:65
+msgid "Lightweight chat-only fallback pipeline (**disabled by default**, auto-promoted when `axiom.turn` is off or faults)."
+msgstr "Pipeline de secours chat léger (**désactivé par défaut**, promu automatiquement si `axiom.turn` est coupé ou en erreur)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:65
+msgid "Hooks `axiom.kernel:execute_step`, `axiom.kernel:regenerate_step`."
+msgstr "Hooks `axiom.kernel:execute_step`, `axiom.kernel:regenerate_step`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:65
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:66
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:67
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:75
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:76
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:77
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:78
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:79
+msgid "None"
+msgstr "Aucune"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:66
+msgid "**`axiom.companion`**"
+msgstr "**`axiom.companion`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:66
+msgid "Companion mode: a hero played by the AI decides its own action every turn."
+msgstr "Mode Compagnon : un héros joué par l'IA décide de son action à chaque tour."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:66
+msgid "Hook `axiom.kernel:collect_intents`."
+msgstr "Hook `axiom.kernel:collect_intents`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:67
+msgid "**`axiom.mod_creator`**"
+msgstr "**`axiom.mod_creator`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:67
+msgid "Writes a mod with AI from a request, then installs it once confirmed (desktop and web mods manager, `axiom mods generate`)."
+msgstr "Écrit un mod avec l'IA à partir d'une demande, puis l'installe après confirmation (gestionnaire de mods du bureau et du web, `axiom mods generate`)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:67
+msgid "Service `mod_creator`."
+msgstr "Service `mod_creator`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:68
+msgid "**`core.stat_dynamics`**"
+msgstr "**`core.stat_dynamics`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:68
+msgid "Temporary stat modifiers, temporal decay, and rest/fatigue dynamics."
+msgstr "Modificateurs temporaires de stats, décroissance temporelle et dynamique repos/fatigue."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:68
+msgid "Hooks `gather_context`, `arbitrate_stats`, `after_step`."
+msgstr "Hooks `gather_context`, `arbitrate_stats`, `after_step`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:68
+msgid "`step_keyed_table` (`Modifier_Snapshots`)"
+msgstr "`step_keyed_table` (`Modifier_Snapshots`)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:69
+msgid "**`axiom.time`**"
+msgstr "**`axiom.time`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:69
+msgid "Diegetic clock, Timekeeper, Timeline, scheduled events, and off-screen Chronicler."
+msgstr "Horloge diégétique, Timekeeper, Timeline, événements programmés et Chronicler hors-champ."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:69
+msgid "Hook `after_step`; Service `time`; Slot `output_fields` (`elapsed_minutes`)."
+msgstr "Hook `after_step` ; Service `time` ; Slot `output_fields` (`elapsed_minutes`)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:69
+msgid "`step_keyed_table` (`Timeline`, `Fired_Scheduled_Events`)"
+msgstr "`step_keyed_table` (`Timeline`, `Fired_Scheduled_Events`)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:70
+msgid "**`axiom.inventory`**"
+msgstr "**`axiom.inventory`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:70
+msgid "Nested item and container tree (maximum depth 5)."
+msgstr "Arborescence d'objets et conteneurs imbriqués (profondeur max 5)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:70
+msgid "Service `inventory`; Slot `output_fields` (`inventory_changes`)."
+msgstr "Service `inventory` ; Slot `output_fields` (`inventory_changes`)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:70
+msgid "`step_keyed_table` (`Inventory_Snapshots`)"
+msgstr "`step_keyed_table` (`Inventory_Snapshots`)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:71
+msgid "**`axiom.rag`**"
+msgstr "**`axiom.rag`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:71
+msgid "Local vector memory backed by ChromaDB and Sentence-Transformers."
+msgstr "Mémoire vectorielle locale via ChromaDB et Sentence-Transformers."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:71
+msgid "Hook `after_step`; Slot `prompt_sections`; Service `rag`."
+msgstr "Hook `after_step` ; Slot `prompt_sections` ; Service `rag`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:71
+msgid "`custom` (surgical vector rollback/fork)"
+msgstr "`custom` (rollback/fork vectoriel chirurgical)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:72
+msgid "**`axiom.living_memory`**"
+msgstr "**`axiom.living_memory`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:72
+msgid "Symbolic distillation of facts, beliefs (observations), and entity mental models."
+msgstr "Distillation symbolique de faits, croyances (observations) et modèles mentaux d'entités."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:72
+msgid "Hook `after_step` (epoch guard); Service `living_memory`."
+msgstr "Hook `after_step` (garde d'époque) ; Service `living_memory`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:72
+msgid "`step_keyed_table` (`Facts`, `Observations`, `Mental_Models`)"
+msgstr "`step_keyed_table` (`Facts`, `Observations`, `Mental_Models`)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:73
+msgid "**`axiom.providers`**"
+msgstr "**`axiom.providers`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:73
+msgid "Inference drivers (Gemini, Claude, OpenAI, Venice, Fireworks, OpenRouter, Ollama, OpenAI-compatible) & connectivity tests."
+msgstr "Pilotes d'inférence (Gemini, Claude, OpenAI, Venice, Fireworks, OpenRouter, Ollama, OpenAI-compatible) et tests de connexion."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:73
+msgid "Slot `axiom.turn:llm_backend`; Open slot `axiom.providers:drivers`."
+msgstr "Slot `axiom.turn:llm_backend` ; Slot ouvert `axiom.providers:drivers`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:73
+msgid "None (stateless)"
+msgstr "Aucune (stateless)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:74
+msgid "**`axiom.illustrations`**"
+msgstr "**`axiom.illustrations`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:74
+msgid "Per-turn visual generation (Stable Diffusion / ComfyUI / Gemini Image) with epoch guard."
+msgstr "Génération visuelle par tour (Stable Diffusion / ComfyUI / Gemini Image) avec garde d'époque."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:74
+msgid "Hook `after_step` (post-commit callback); Service `illustrations`."
+msgstr "Hook `after_step` (callback post-commit) ; Service `illustrations`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:74
+msgid "`custom` (PNG cleanup/copy on rewind/fork)"
+msgstr "`custom` (nettoyage/copie PNG au rewind/fork)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:75
+msgid "**`axiom.ui.web`**"
+msgstr "**`axiom.ui.web`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:75
+msgid "Local HTTP server and Tabletop / Studio SPA Web interface."
+msgstr "Serveur HTTP local et SPA Web Tabletop / Studio."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:75
+msgid "Service `web_ui`; Open slots `side_panel`, `settings_tab`, `action_button`."
+msgstr "Service `web_ui` ; Slots ouverts `side_panel`, `settings_tab`, `action_button`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:76
+msgid "**`axiom.ui.qt`**"
+msgstr "**`axiom.ui.qt`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:76
+msgid "Native PySide6 desktop GUI application."
+msgstr "Interface graphique desktop native PySide6."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:76
+msgid "Service `qt_ui`; Open slots `sidebar_widget`, `settings_tab`."
+msgstr "Service `qt_ui` ; Slots ouverts `sidebar_widget`, `settings_tab`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:77
+msgid "**`axiom.cli`**"
+msgstr "**`axiom.cli`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:77
+msgid "Interactive terminal-based text adventure (`axiom play`)."
+msgstr "Aventure textuelle interactive dans le terminal (`axiom play`)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:77
+msgid "Service `cli_play`."
+msgstr "Service `cli_play`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:78
+msgid "**`axiom.help_system`**"
+msgstr "**`axiom.help_system`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:78
+msgid "Integrated documentation dialogs, tooltips, and F1 help bridge (headless-safe)."
+msgstr "Fenêtres d'aide intégrée, infobulles et raccourci F1 (compatible headless sans PySide6)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:78
+msgid "Service `help_system`; Slot `axiom.help_system:contributions`."
+msgstr "Service `help_system` ; Slot `axiom.help_system:contributions`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:79
+msgid "**`axiom.sillytavern`**"
+msgstr "**`axiom.sillytavern`**"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:79
+msgid "SillyTavern character card (`.png` / `.json`) importer."
+msgstr "Importateur de fiches personnages SillyTavern (`.png` / `.json`)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:79
+msgid "Service `sillytavern`."
+msgstr "Service `sillytavern`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:80
+msgid "**`community.survival`** *(example, off by default)*"
+msgstr "**`community.survival`** *(exemple, désactivé par défaut)*"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:80
+msgid "Reference community hook mod adding survival guidelines and fatigue events."
+msgstr "Mod communautaire de référence ajoutant directives de survie et événements de fatigue."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:80
+msgid "Slot `axiom.turn:prompt_sections`; Hooks `gather_context`, `after_step`."
+msgstr "Slot `axiom.turn:prompt_sections` ; Hooks `gather_context`, `after_step`."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:84
+msgid "4. Mod Author Reference Guide"
+msgstr "4. Guide de Référence pour l'Auteur de Mod"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:86
+msgid "Mod authors have four complementary approaches to develop official or third-party mods:"
+msgstr "Pour concevoir un mod, l'auteur dispose de quatre méthodes complémentaires :"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:88
+msgid "A. Via LLM-assisted generation"
+msgstr "A. Génération assistée par LLM"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:92
+msgid "The engine stages the generated files in a preparation folder (`<cache>/staged_mods/`, or `<AXIOM_DATA_DIR>/staged_mods/` when `AXIOM_DATA_DIR` is set), validates the manifest, and prints a color-coded diff before asking for confirmation. When you apply the staged mod, `apply_generated_mod` runs `test_mod` (static validation + mod unit tests) before installing it into your user mods folder."
+msgstr "Le moteur prépare les fichiers dans un dossier temporaire (`<cache>/staged_mods/`, ou `<AXIOM_DATA_DIR>/staged_mods/` si `AXIOM_DATA_DIR` est défini), valide le manifeste et affiche le diff coloré avant confirmation. À l'application (`apply_generated_mod`), `test_mod` (validation statique, tests unitaires du mod, courte partie scriptée) est exécuté avant l'installation dans le dossier des mods utilisateur."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:94
+msgid "B. Without any code"
+msgstr "B. Sans aucun code"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:98
+msgid "creates a mod made of text files only, written like those of a universe (see `universe-format.md`):"
+msgstr "crée un mod fait uniquement de fichiers texte, écrits comme ceux d'un univers (voir `universe-format.md`) :"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:108
+msgid "The content is added to every game while the mod is on, whatever the universe; the files of the universe never change. On the same identifier, the universe wins, then the first mod of the order. When the mod is turned off its content is no longer used; its gauges come back with their value when it is turned on again. Any other file in `data/` is refused by `axiom mod test`. A mod with code may have a `data/` folder too. Items, characters and places are not supported yet."
+msgstr "Le contenu s'ajoute à toutes les parties tant que le mod est actif, quel que soit l'univers ; les fichiers de l'univers ne changent jamais. Sur le même identifiant, l'univers gagne, puis le premier mod de l'ordre. Quand le mod est éteint, son contenu n'est plus utilisé ; ses jauges reviennent avec leur valeur quand on le rallume. Tout autre fichier dans `data/` est refusé par `axiom mod test`. Un mod avec du code peut aussi avoir un dossier `data/`. Les objets, personnages et lieux ne sont pas encore pris en charge."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:110
+msgid "C. Via manual scaffolding & live development"
+msgstr "C. Échafaudage manuel & développement en direct"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:124
+msgid "D. Canonical `main.py` template"
+msgstr "D. Modèle canonique d'un fichier `main.py`"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:164
+msgid "E. Save data"
+msgstr "E. Données de sauvegarde"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:174
+msgid "Values and events follow rewinds and forks, with no code in the mod."
+msgstr "Valeurs et événements suivent les retours en arrière et les copies de partie, sans code dans le mod."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:176
+msgid "F. Follow changes made outside a turn"
+msgstr "F. Suivre ce qui change hors d'un tour"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:177
+msgid "The hook `axiom.session:on_narrative_edited` tells when a text already played is edited, regenerated or replaced by another variant; `axiom.session:on_state_edited` when a save is corrected or a story canonized."
+msgstr "Le hook `axiom.session:on_narrative_edited` prévient quand un texte déjà joué est modifié, régénéré ou remplacé par une autre variante ; `axiom.session:on_state_edited` quand une sauvegarde est corrigée ou une histoire canonisée."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:179
+msgid "G. Recommend mods for a universe"
+msgstr "G. Recommander des mods pour un univers"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:185
+msgid "The player is told at the start of a game when one is missing; nothing is imposed."
+msgstr "Le joueur est prévenu au début de la partie s'il en manque un ; rien n'est imposé."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:187
+msgid "Current limits"
+msgstr "Limites actuelles"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:188
+msgid "The AI mod creator is available in the web interface and the terminal, not in the desktop application."
+msgstr "Le créateur de mods par IA est disponible en web et en terminal, pas dans l'application de bureau."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:189
+msgid "Test games use a scripted fake AI: also try your mod with a real model."
+msgstr "Les parties de test utilisent une fausse IA scriptée : essayez aussi votre mod avec un vrai modèle."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:193
+msgid "5. Dependencies and Licensing Boundary"
+msgstr "5. Gestion des Dépendances et Licence"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:195
+msgid "**Lightweight Python Dependencies (`[python].requires`):** Mods declare required third-party Python packages in their `mod.toml`. The loader verifies them statically at boot time and gracefully disables the mod with an informative warning if requirements are unsatisfied (Rule D-7), without running hidden `pip` installs."
+msgstr "**Dépendances Python (`[python].requires`) :** Les mods déclarent leurs dépendances Python dans `mod.toml`. Le chargeur vérifie statiquement ces dépendances au démarrage et désactive gracieusement le mod avec un avertissement si des packages manquent (Règle D-7), sans lancer d'installation `pip` cachée."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:196
+msgid "**Fallback mods (`[ordering] fallback_for`):** a mod providing a role (`provides = [\"turn_pipeline\"]`) may add `fallback_for = [\"turn_pipeline\"]`: it is loaded as soon as no other mod provides that role, even if disabled by default, unless the user turned it off. With several fallbacks, the user's mod order decides."
+msgstr "**Mod de secours (`[ordering] fallback_for`) :** un mod qui fournit un rôle (`provides = [\"turn_pipeline\"]`) peut ajouter `fallback_for = [\"turn_pipeline\"]` : il est chargé dès qu'aucun autre mod ne fournit ce rôle, même s'il est désactivé par défaut, sauf si l'utilisateur l'a coupé lui-même. S'il y en a plusieurs, l'ordre de l'utilisateur décide."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:197
+msgid "**Mod license:** for now, every mod must be distributed under the AGPL-3.0-or-later, like the project."
+msgstr "**Licence des mods :** pour le moment, tout mod doit être distribué sous AGPL-3.0-or-later, comme le projet."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:201
+msgid "6. CLI Mod Management & Store Commands"
+msgstr "6. Commandes CLI pour le Store et la Gestion des Mods"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:229
+msgid "7. Testing & Current Status"
+msgstr "7. Tests et État Actuel"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:231
+msgid "**Automated Test Suite:** Run `bash test.sh` (which isolates Qt GUI tests that otherwise conflict in-process). Includes the Golden Step harness and audit regression suites."
+msgstr "**Suite de tests automatisés :** Exécuter `bash test.sh` (qui isole les tests d'interface Qt incompatibles en processus partagé). Inclut le harnais Golden Step et les suites de non-régression d'audit."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:232
+msgid "**Golden Step Harness:** 10 deterministic turns with `ScriptedLLMBackend`, followed by mid-campaign Fork, Rewind to T8, and `.axiomsave` Pack/Unpack — verified with a **strictly zero diff** across all registered save-scoped tables (`Event_Log`, `State_Cache`, `Snapshots`, `Timeline`, `Fired_Scheduled_Events`, `Active_Modifiers`, `Item_Instances`, `Facts`, `Observations`, `Mental_Models`, `Mod_KV`)."
+msgstr "**Harnais Golden Step :** 10 tours déterministes via `ScriptedLLMBackend`, suivis d'un Fork en cours de partie, d'un Rewind au tour 8 et d'un Export/Import `.axiomsave` — vérifiés avec un **diff strictement nul** sur toutes les tables runtime enregistrées (`Event_Log`, `State_Cache`, `Snapshots`, `Timeline`, `Fired_Scheduled_Events`, `Active_Modifiers`, `Item_Instances`, `Facts`, `Observations`, `Mental_Models`, `Mod_KV`)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:233
+msgid "**Headless Engine Packaging (`export_engine.py`):** the exported `axiomai-engine` package carries three basic mods and plays a simple game on its own."
+msgstr "**Empaquetage Headless (`export_engine.py`) :** le paquet `axiomai-engine` exporté embarque trois mods de base et joue une partie simple tout seul."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:234
+msgid "**Safe Mode:** Emergency startup via `axiom --safe-mode <command>` (or `--safe-mode` on `main.py` / `main_web.py`) is active across CLI, Qt, and Web, while preserving your persisted mod choices in `settings.json` for the next normal launch."
+msgstr "**Mode sans échec :** Le démarrage d'urgence via `axiom --safe-mode <commande>` (ou `--safe-mode` sur `main.py` / `main_web.py`) est opérationnel sur CLI, Qt et Web, tout en préservant vos préférences de mods dans `settings.json` pour le prochain démarrage normal."
+
+#: ../../guides/mods.md
+msgid "The engine stages the generated files in a preparation folder (`<cache>/staged_mods/`, or `<AXIOM_DATA_DIR>/staged_mods/` when `AXIOM_DATA_DIR` is set), validates the manifest, and prints a color-coded diff before asking for confirmation. When you apply the staged mod, `apply_generated_mod` runs `test_mod` (static validation + mod unit tests), then a short scripted game, before installing it into your user mods folder. When one of them fails, the AI can be shown the error and correct its mod (\"Ask the AI to correct it\" in the applications): the new version is shown again and waits for your confirmation."
+msgstr "Le moteur prépare les fichiers dans un dossier temporaire (`<cache>/staged_mods/`, ou `<AXIOM_DATA_DIR>/staged_mods/` si `AXIOM_DATA_DIR` est défini), valide le manifeste et affiche le diff coloré avant confirmation. À l'application (`apply_generated_mod`), `test_mod` (validation statique, tests unitaires du mod, courte partie scriptée) est exécuté avant l'installation dans le dossier des mods utilisateur. En cas d'échec, l'IA peut recevoir l'erreur et corriger son mod (« Demander à l'IA de corriger » dans les applications) : la nouvelle version est de nouveau montrée et attend votre accord."
+
+#: ../../guides/mods.md
+msgid "The AI writes mods without code when content is enough, and mods with code (gauges that move by themselves, dice, web panels…) otherwise. Read the code before accepting: it runs on your computer with your rights."
+msgstr "L'IA écrit un mod sans code quand du contenu suffit, et un mod avec code (jauges qui bougent seules, dés, panneaux web…) sinon. Lisez le code avant d'accepter : il s'exécute sur votre ordinateur avec vos droits."
+
+#: ../../guides/mods.md
+msgid "The content is added to every game while the mod is on, whatever the universe; the files of the universe never change. On the same identifier, the universe wins, then the first mod of the order. When the mod is turned off its content is no longer used; its gauges and characters come back as they were when it is turned on again, and an object that someone holds stays. Any other file in `data/` is refused by `axiom mod test`. A mod with code may have a `data/` folder too."
+msgstr "Le contenu s'ajoute à toutes les parties tant que le mod est actif, quel que soit l'univers ; les fichiers de l'univers ne changent jamais. Sur le même identifiant, l'univers gagne, puis le premier mod de l'ordre. Quand le mod est éteint, son contenu n'est plus utilisé ; ses jauges et ses personnages reviennent tels quels quand on le rallume, et un objet que quelqu'un possède reste. Tout autre fichier dans `data/` est refusé par `axiom mod test`. Un mod avec du code peut aussi avoir un dossier `data/`."
+
+#: ../../guides/mods.md
+msgid "A mod does not know the map of the universe it is played in: write `start` for \"the place where the player begins\", as an end of a connection, as `parent_id`, or as the `Location` of a character. Ways go in both directions. An event whose time has already passed when the mod is turned on happens on the next turn. A mod cannot bring a player character."
+msgstr "Un mod ne connaît pas la carte de l'univers où il est joué : écrivez `start` pour « l'endroit où commence le joueur », au bout d'un chemin, comme `parent_id`, ou comme `Location` d'un personnage. Les chemins vont dans les deux sens. Un événement dont l'heure est déjà passée quand on allume le mod a lieu au tour suivant. Un mod ne peut pas apporter de personnage joueur."

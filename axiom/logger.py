@@ -65,7 +65,8 @@ class _SessionLogHandler(logging.FileHandler):
 
 def _cleanup_session_log() -> None:
     global _errors_occurred, _session_log_path
-    if _session_log_path is not None and _session_log_path.exists() and not _errors_occurred:
+    if _session_log_path is not None and _session_log_path.exists() and not _errors_occurred \
+            and _session_log_path.stat().st_size == 0:  # else: the errors of an earlier session
         try:
             _session_log_path.unlink()
         except OSError:
@@ -121,6 +122,21 @@ def enable_debug_mode(name: str = "Axiom AI") -> None:
     for handler in logger.handlers:
         if isinstance(handler, logging.StreamHandler) and not isinstance(handler, logging.FileHandler):
             handler.setLevel(logging.DEBUG)
+
+
+class _NoTraceback(logging.Formatter):
+    """One line per problem: the Python details stay in the log file."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return f"{record.levelname}: {record.getMessage()}"
+
+
+def quiet_console(name: str = "Axiom AI") -> None:
+    """Only warnings and errors on the console: the terminal belongs to the story."""
+    for handler in logging.getLogger(name).handlers:
+        if isinstance(handler, logging.StreamHandler) and not isinstance(handler, logging.FileHandler):
+            handler.setLevel(logging.WARNING)
+            handler.setFormatter(_NoTraceback())
 
 
 def is_debug() -> bool:

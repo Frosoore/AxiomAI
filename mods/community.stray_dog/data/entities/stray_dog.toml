@@ -1,0 +1,7 @@
+entity_id = "stray_dog"
+entity_type = "npc"
+name = "Biscuit"
+description = "A scruffy three-legged stray dog with one ear up. He has decided the player is his. Steals food, smells trouble before anyone, cannot speak."
+
+[stats]
+Location = "start"

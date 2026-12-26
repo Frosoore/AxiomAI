@@ -63,8 +63,8 @@
                 <!-- Auto-stamped at build time (engine version + last commit). -->
                 <div class="du-meta-bar">
                     <!-- BUILD:meta -->
-                <span class="du-stat">Engine <b>v0.2.0</b></span>
-                <span class="du-stat">Last updated <b>2026-08-13 (4967506)</b></span>
+                <span class="du-stat">Engine <b>v1.0 beta</b></span>
+                <span class="du-stat">Last updated <b>2026-12-25 (e2a8d19)</b></span>
         <!-- /BUILD:meta -->
                 </div>
 
@@ -91,7 +91,7 @@
                         rel="noopener"
                         ><img
                             alt="PyPI version"
-                            src="https://img.shields.io/pypi/v/axiomai-engine?style=flat&amp;logo=pypi&amp;logoColor=white&amp;label=axiomai-engine&amp;color=a6e3a1"
+                            src="https://img.shields.io/pypi/v/axiomai-engine?include_prereleases&amp;style=flat&amp;logo=pypi&amp;logoColor=white&amp;label=axiomai-engine&amp;color=a6e3a1"
                     /></a>
                     <a
                         href="https://github.com/Frosoore/AxiomAI/issues"
@@ -122,25 +122,18 @@
         <h3>Next up</h3>
         <p class="sub">What we're actively working toward.</p>
         <ul class="road-list">
-          <li><span class="marker">▸</span><div><span class="rl-title">Arbitrator reliability (story matches state)</span><span class="rl-desc">Right now the deterministic firewall validates the game-state changes, not the prose around them, so the story can drift from the numbers. We're closing that gap: structured AI output, value bounds and legal moves, plus an optional resolve-then-narrate pass.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">Cost controls &amp; budget presets</span><span class="rl-desc">Make every extra AI call toggleable, grouped under simple Thrifty / Balanced / Faithful presets, so you decide how much you spend per turn.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">Rework the time system</span><span class="rl-desc">Fix the confusion between the turn-based system and in-game time. This is the source of the “causal time” rough edges today.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">Plugin system</span><span class="rl-desc">Modify Axiom yourself. Add your own features and rules cleanly.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">NPC actor model</span><span class="rl-desc">Per-NPC memory already shipped (beliefs &amp; profiles); next we give NPCs a proper actor architecture so they act on their own, off-screen.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">Test-system rework</span><span class="rl-desc">Plus a plugin-test feature, so new tests are trivial to add.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">Rework the main-chat UI</span><span class="rl-desc">The interface around the main chat feels weird right now. We're redesigning that area specifically.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">UI / UX redesign</span><span class="rl-desc">A broader pass over the whole desktop experience.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">Jailbreak toolkit</span><span class="rl-desc">A jailbreak library, auto-testing of which ones work, and bring-your-own jailbreaks.</span></div></li>
-          <li><span class="marker">▸</span><div><span class="rl-title">Keep the library docs fresh</span><span class="rl-desc">Regular updates to the Python engine documentation.</span></div></li>
+          <li><span class="marker">▸</span><div><span class="rl-title">From beta to 1.0</span><span class="rl-desc">Real computers, real players: Windows, phones, Ollama, LM Studio, and every online AI. Your reports decide the order.</span></div></li>
+          <li><span class="marker">▸</span><div><span class="rl-title">Lighter for small local AIs</span><span class="rl-desc">Shorter instructions, so that the big worlds fit in a small model running on your own machine.</span></div></li>
+          <li><span class="marker">▸</span><div><span class="rl-title">A world you can hear</span><span class="rl-desc">News and rumours from what happens far from you, and a finer setting for how eventful the world is.</span></div></li>
+          <li><span class="marker">▸</span><div><span class="rl-title">A more present companion</span><span class="rl-desc">The second hero deserves more room on the screen, and a mind of their own.</span></div></li>
+          <li><span class="marker">▸</span><div><span class="rl-title">Sounds</span><span class="rl-desc">The code that plays them is there. The sounds are not.</span></div></li>
         </ul>
       </div>
       <div class="road-col far">
         <h3>Far away</h3>
         <p class="sub">Bigger bets, further out.</p>
         <ul class="road-list">
-          <li><span class="marker">◇</span><div><span class="rl-title">Web UI for the engine</span><span class="rl-desc">Play Axiom from the browser, on top of the headless engine.</span></div></li>
-          <li><span class="marker">◇</span><div><span class="rl-title">Free plugin store</span><span class="rl-desc">Search &amp; install plugins. Curated by us at first, then the community if it grows.</span></div></li>
-          <li><span class="marker">◇</span><div><span class="rl-title">Auto plugin creator</span><span class="rl-desc">Let your AI build a plugin for you from plain instructions.</span></div></li>
+          <li><span class="marker">◇</span><div><span class="rl-title">Our own mod store</span><span class="rl-desc">Anybody can already open one. Ours will come too, with mods we have tried.</span></div></li>
           <li><span class="marker">◇</span><div><span class="rl-title">Decentralized multiplayer · <code>SHN</code></span><span class="rl-desc">Our own serverless P2P protocol: as long as the source exists, multiplayer always works. (Local shared-instance play already works today.)</span></div></li>
           <li><span class="marker">◇</span><div><span class="rl-title">Our own database · <code>sQript</code></span><span class="rl-desc">Replace SQL with a purpose-built database language &amp; format. Under design.</span></div></li>
         </ul>
@@ -149,6 +142,15 @@
         <h3>Recently done</h3>
         <p class="sub">Shipped — was on the roadmap, now live.</p>
         <ul class="road-list">
+          <li><span class="marker">✓</span><div><span class="rl-title">Mod system</span><span class="rl-desc">Nearly everything is a mod you can turn off, replace or write, with or without code, or ask your AI for. <span class="rl-date">(2026-12)</span></span></div></li>
+          <li><span class="marker">✓</span><div><span class="rl-title">Mod stores for everybody</span><span class="rl-desc">Open one on any web site or GitHub project; players add it by its address. <span class="rl-date">(2026-12)</span></span></div></li>
+          <li><span class="marker">✓</span><div><span class="rl-title">The story matches the accounts</span><span class="rl-desc">The accounts are asked again when forgotten, the story is read twice, and you see and correct what was counted. <span class="rl-date">(2026-12)</span></span></div></li>
+          <li><span class="marker">✓</span><div><span class="rl-title">Cost controls</span><span class="rl-desc">Light, Balanced and Full profiles, and a switch for each extra request to the AI. <span class="rl-date">(2026-12)</span></span></div></li>
+          <li><span class="marker">✓</span><div><span class="rl-title">A clock that follows the story</span><span class="rl-desc">A night told is a night passed. Travel takes time, and planned events happen. <span class="rl-date">(2026-12)</span></span></div></li>
+          <li><span class="marker">✓</span><div><span class="rl-title">Characters who act on their own</span><span class="rl-desc">They have an opinion of you, and use it when you are not looking. <span class="rl-date">(2026-12)</span></span></div></li>
+          <li><span class="marker">✓</span><div><span class="rl-title">New interfaces</span><span class="rl-desc">The desktop application and the web page, redone together. <span class="rl-date">(2026-12)</span></span></div></li>
+          <li><span class="marker">✓</span><div><span class="rl-title">A real manual</span><span class="rl-desc">For players and creators, apart from the engine documentation, in English and French. <span class="rl-date">(2026-12)</span></span></div></li>
+          <li><span class="marker">✓</span><div><span class="rl-title">Web UI for the engine</span><span class="rl-desc">Play Axiom from the browser, on top of the headless engine. <span class="rl-date">(2026-08)</span></span></div></li>
           <li><span class="marker">✓</span><div><span class="rl-title">Save &amp; universe system QC</span><span class="rl-desc">End-to-end quality pass on Universe-as-Code, separate saves and packaging; fixed a rewind bug and locked the save format against schema drift. <span class="rl-date">(2026-06)</span></span></div></li>
           <li><span class="marker">✓</span><div><span class="rl-title">Evolving NPC memory (beliefs &amp; mental models)</span><span class="rl-desc">Living-memory mode distils play into facts, evolving beliefs, and curated per-character profiles. <span class="rl-date">(2026-06)</span></span></div></li>
           <li><span class="marker">✓</span><div><span class="rl-title">Smarter lore retrieval</span><span class="rl-desc">Semantic (meaning-based) Lore Book search with link expansion, not just keyword matching. <span class="rl-date">(2026-06)</span></span></div></li>
@@ -252,6 +254,126 @@
         <script>
             // BUILD:updates-data
             const DEV_UPDATES = [
+            {
+                        "id": "2026-12",
+                        "label": "December 2026: the Christmas Update",
+                        "summary": "<b>Axiom 1.0 beta.</b> By far the biggest update so far: the mod system is merged and nearly everything runs on it, the AI keeps much better accounts, characters remember you, both interfaces were redone, and anybody can open a mod store. We call it a beta because it is complete but few people have tried it. Longer read on the <a href=\"blog/the-christmas-update.html\">blog</a>.",
+                        "sections": [
+                                    {
+                                                "title": "Mods",
+                                                "kind": "added",
+                                                "items": [
+                                                            "The turn, the inventory, the time, the memory, the AI connections and the interfaces are now mods: 19 official ones, each with a switch. Most react at once, without a restart.",
+                                                            "Mods without code: a tone, characters, places, objects, secrets, dated events, gauges and rules, all in text files.",
+                                                            "Ask the AI for a mod: it writes it, tests it, corrects its own mistakes, and shows you everything before anything is installed.",
+                                                            "<b>Mod stores</b>: any web site or GitHub project can be one. Add it by its address, browse, install. <code>axiom mods store build</code> writes the list for those who open one.",
+                                                            "Five examples, off by default: survival, market, dice duels, film noir narrator, three-legged dog.",
+                                                            "A mod that crashes is turned off with its reason, and the game goes on. A game opens even when one of its mods is missing."
+                                                ]
+                                    },
+                                    {
+                                                "title": "Playing",
+                                                "kind": "added",
+                                                "items": [
+                                                            "Under each answer, what the turn counted (money, objects, time, places), and one click to undo a line.",
+                                                            "Characters keep an opinion of you, with its reasons. Friends and enemies act behind your back while you are elsewhere.",
+                                                            "A map that shows only what your character knows, with travel times, and journeys in one click.",
+                                                            "Risky actions can fail: Easy, Normal or Hard, decided by the engine and not by the AI.",
+                                                            "“Go on”, “Until this evening”, “Until the next morning” and “End the story” when you do not know what to write.",
+                                                            "Three new worlds next to a richer Myria: <i>Eleven Minutes in the Dark</i>, <i>Kettle Station</i> and <i>Small Repairs</i>.",
+                                                            "Seven short tutorials in the application, and everything on screen in ten languages."
+                                                ]
+                                    },
+                                    {
+                                                "title": "Memory and reliability",
+                                                "kind": "changed",
+                                                "items": [
+                                                            "The AI is reminded of its accounts and the story is read a second time: a turn whose accounts are forgotten went from one out of two to about one out of ten in long games.",
+                                                            "Long memory, on by default with an online AI: a running summary, notes on people and facts, and a search through the whole story. On a 200-turn game, 20 right answers out of 24 and none wrong (9 right and 10 wrong before).",
+                                                            "The search by meaning no longer needs PyTorch: about 140 MB of memory instead of 800.",
+                                                            "Performance profiles (Automatic, Light, Balanced, Full). Light sends about half as many requests to the AI.",
+                                                            "The narrator writes in the language of the player, and errors from the AI services are explained in plain words."
+                                                ]
+                                    },
+                                    {
+                                                "title": "Creating",
+                                                "kind": "changed",
+                                                "items": [
+                                                            "Create a world from five questions, and play it right away.",
+                                                            "The workshop has one page per subject, and “Check my world” lists what is unfinished or contradictory.",
+                                                            "Worlds filled by the AI are now really playable: characters are placed, the player has stats, rules can be applied."
+                                                ]
+                                    },
+                                    {
+                                                "title": "Interfaces and documentation",
+                                                "kind": "changed",
+                                                "items": [
+                                                            "The desktop application and the web page were redone, with the same words and the same features. The web page works on a phone.",
+                                                            "The documentation is split in two: <a href=\"https://frosoore.github.io/AxiomAI/app/en/\">the application</a> (play, create, make mods) and <a href=\"https://frosoore.github.io/AxiomAI/en/\">the engine</a> (Python, commands, reference). Both in English and French.",
+                                                            "The Python engine jumps from 0.2 to <b>1.0 beta</b>. It carries three basic mods and the four worlds, and plays on its own in a terminal."
+                                                ]
+                                    },
+                                    {
+                                                "title": "Fixed",
+                                                "kind": "fixed",
+                                                "items": [
+                                                            "Going back in time puts everything back: objects, temporary effects, memories, the data of the mods.",
+                                                            "The long memory works again on a new install (a library released in December had broken it).",
+                                                            "Many ways to lose something are gone: a failed edit, a second tab, an interrupted rewrite, a damaged archive.",
+                                                            "The window opens on a Linux without sound libraries.",
+                                                            "Companion mode: the second hero remembers the story. Hardcore: death works on the desktop.",
+                                                            "The shared test keys, expired since June, are gone: connect your own AI, on your computer or online."
+                                                ]
+                                    },
+                                    {
+                                                "title": "Known rough edges",
+                                                "kind": "known",
+                                                "items": [
+                                                            "Not tried yet since these changes: <b>Windows</b>, macOS, Safari, Firefox, and Claude, OpenAI or Gemini keys. Tell us how it goes.",
+                                                            "Myria is still too big for a local AI limited to 8,192 tokens. The smaller worlds suit them better.",
+                                                            "An old memory is hard to find when you use none of the words of the story.",
+                                                            "A move told in the text, without the map, still depends on the AI noticing it.",
+                                                            "No sound comes with the application yet, and multiplayer is on hold.",
+                                                            "Mods are shared under the AGPL for now, like Axiom. Nobody checks what stores offer: install from people you trust."
+                                                ]
+                                    }
+                        ]
+            },
+            {
+                        "id": "2026-09",
+                        "label": "September 2026",
+                        "summary": "Two things this month: a bug-fixing pass on everything that landed over the summer, and the start of the biggest change Axiom has seen so far, a mod system. The mods work lives on a separate <code>mods</code> branch and is not merged yet: it is an early alpha that we are still reviewing and fixing.",
+                        "sections": [
+                                    {
+                                                "title": "Added",
+                                                "kind": "added",
+                                                "items": [
+                                                            "Mod system design: Axiom becomes a small kernel plus mods (<code>.axmod</code> files you can tick on and off, with dependencies, load order and versions). Vision, critique and arbitration are written down in <code>maintenance/Mods/</code>.",
+                                                            "First implementation on the <code>mods</code> branch (not merged): kernel loader, mod manifests, slots and hooks, <code>axiom mods</code> CLI, safe mode, patches, a mod creator driven by an LLM, and the existing features (time, inventory, memory, images, providers, UIs) repackaged as mods you can disable one by one.",
+                                                            "Engine clean-up done ahead of the mods: one storage registry for rewind, fork and export, a turn that is written in a single transaction, and a golden test harness."
+                                                ]
+                                    },
+                                    {
+                                                "title": "Fixed",
+                                                "kind": "fixed",
+                                                "items": [
+                                                            "The desktop window no longer hangs forever at startup.",
+                                                            "A fresh install compiles the bundled Myria universe again (no more <code>FOREIGN KEY constraint failed</code>).",
+                                                            "Rewinding a game now rewinds the inventory too.",
+                                                            "Security pass on the web version; i18n check fixed in CI.",
+                                                            "A failed or cancelled turn no longer leaves an orphan player message behind (mods branch)."
+                                                ]
+                                    },
+                                    {
+                                                "title": "Known rough edges",
+                                                "kind": "known",
+                                                "items": [
+                                                            "The mods branch is not ready: the turn engine still lives in the kernel instead of its own mod, some promises are not kept yet (stored data for mods, mod list saved in the save file), and a review on Oct 3 found regressions that are being fixed. Full status in <code>maintenance/Mods/ETAT_REEL.md</code>.",
+                                                            "No license decision yet for third-party mods: until then, everything stays under the project's AGPL-3.0-or-later."
+                                                ]
+                                    }
+                        ]
+            },
             {
                         "id": "2026-08",
                         "label": "August 2026",
@@ -390,7 +512,7 @@
                 (u.sections || []).forEach((s) => {
                     html += `<h3 class="${s.kind || ""}">${s.title}</h3><ul>`;
                     (s.items || []).forEach((it) => {
-                        html += `<li>${esc(it)}</li>`;
+                        html += `<li><span>${esc(it)}</span></li>`;
                     });
                     html += `</ul>`;
                 });

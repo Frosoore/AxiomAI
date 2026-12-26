@@ -1,0 +1,33 @@
+# CHANGELOG — Audit Fixes Lot 2 (Noyau, Patcher, Tour, Providers, RAG, Regenerate)
+
+## 2026-11-22
+- **`axiom/kernel/resolver.py`** :
+  - Vérification de `version_satisfies` sur les dépendances `optional = true` lorsqu'un fournisseur est actif (K4).
+  - Propagation des causes racines (`why_unavailable`) pour les identifiants virtuels `provides` via `unavailable_manifests` (K2).
+- **`axiom/kernel/registry.py`**, **`axiom/kernel/context.py`**, **`axiom/kernel/importer.py`** :
+  - Séparation de `set_exclusive_order()` (priorité utilisateur pour les emplacements `EXCLUSIVE`) et `set_mod_order()` (ordre topologique sous contraintes pour hooks, chaînes et collectes, DOC §8 / K3).
+  - Garde `_still_in_slot` dans `apply_slot_chain` empêchant un dépendant désactivé en cascade de s'exécuter (K6).
+  - Ajout de `ModContext.is_mod_active(mod_id)` (K11/M5), garde `spawn_job` après `cleanup()`, support des registres autonomes (`load_state is None`) dans `KernelRegistry.is_mod_active`, et `unregister_mod_root(mod_id)` dans `importer.py`.
+- **`axiom/kernel/loader.py`**, **`axiom/cli/mods_cmd.py`**, **`axiom/kernel/store.py`**, **`axiom/kernel/llm_creator.py`**, **`main_web.py`** :
+  - Cascade récursive BFS de `STATE_NEXT_LAUNCH` dans `ModLoadState.disable` (K7).
+  - Promotion immédiate d'`axiom.minimal_chat` dès qu'un fournisseur `turn_pipeline` échoue `init()` pendant la boucle de bootstrap (permettant aux mods UI dépendants de démarrer), respect de la désactivation explicite utilisateur, et suppression de l'auto-rechargement lors de `disable("axiom.minimal_chat")` (K2/K7).
+  - Cause racine virtuelle (`provides`) propagée lors des échecs runtime dans `bootstrap_all_mods`.
+  - Fix `user_order=[]`, purge `mods.<id>.*` + `_ROOTS` sur échec de chargement (K5), ajout `"time_provider"` dans `declare_mod_storage`, inclusion de `STATE_NEXT_LAUNCH` dans `get_active_modpack` (K10), et helper `set_mod_enabled()` nettoyant `cfg.disabled_mods` sur réactivation.
+  - `llm_creator.apply_generated_mod(..., run_tests=False)` rejette désormais aussi `static.errors`.
+- **`axiom/kernel/patcher.py`** :
+  - `_install_fallback` retourne la cible canonique `@patchable` (`module:func`) même lorsque le patch utilise la syntaxe pointée (`module.func`), éliminant les patches morts silencieux (P1).
+  - Vidage de `_SUSPENDED_MODS` dans `unlock_patching()` quand `_freeze_depth == 0` (P4).
+- **`mods/axiom.minimal_chat/main.py`** :
+  - Prise en charge de `step_context.auto_commit` (commit atomique de `TurnWriteBatch`, M3), attribution `target_entity` depuis `step_context.intents`, et transmission de `min_p`/`dry_multiplier`.
+- **`mods/axiom.turn/main.py`** :
+  - `build_dynamic_tool_call_schema` isole les contributions fautives (`report_fault`), corrige la déduplication `extra_rules`, et conditionne réellement `state_changes`/`session_lore` via `mod_ctx.is_mod_active("axiom.world")` (M5).
+  - `_apply_prompt_sections` insère `after_lore` avant le premier bloc post-lore (`CHARACTER BACKGROUND`/`CURRENT STATE`…) et conserve l'ordre des sections `pre_history` multiples (M6).
+- **`mods/axiom.providers/main.py`** & **`axiom/session.py`** :
+  - `ProvidersService.test_connection` retourne `False` pour un driver inconnu et appelle `is_available()` au lieu de renvoyer `True` inconditionnellement (M8).
+  - `make_cloud_driver` utilise `dataclasses.replace(cfg, llm_backend=...)` au lieu de muter `cfg` en place.
+  - `resolve_llm_backend(cfg)` transmet `cfg` au slot `axiom.turn:llm_backend` et gère les listes quand `axiom.turn` n'est pas chargé (ex. `minimal_chat` / `--safe-mode`).
+- **`mods/axiom.rag/main.py`** :
+  - Désactivation de l'injection `RELEVANT MEMORIES (RAG):` en mode `living` lorsque le service `living_memory` est actif (fin de la double injection).
+- **`axiom/regenerate.py`** & **`axiom/session.py`** :
+  - Import de `Any`, paramètre `registry` transmis par `Session.regenerate_variant`, `_RegenCtx` complet (`db_path`, `history`, etc.), isolation par section de prompt (`report_fault`), ciblage du vrai message `user` (plus `CRITICAL REMINDER`), et insertion des sections avant le remplacement de schéma (TICKET-104).
+- **Tests** : création de `tests/test_audit_fixes_lot1_and_lot2.py` (17/17 passés en exécution isolée) et mise à jour de `tests/test_mods_decoupling_and_effectivity.py::test_m5_structured_output_dynamic_fields` (PASS).

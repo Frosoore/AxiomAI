@@ -67,13 +67,15 @@ def test_populate_stats_idempotent(db):
     assert pop.populate_stats(db, llm=llm) == 0  # déjà connue
     rows = _rows(db, "SELECT stat_id, name, parameters FROM Stat_Definitions;")
     assert len(rows) == 1
-    assert rows[0][0] == "sant"  # id ascii-safe
+    assert rows[0][0] == "sante"  # id ascii-safe
     assert json.loads(rows[0][2]) == {"min": 0, "max": 100}
 
 
 def test_populate_rules_idempotent(db):
+    assert pop.populate_stats(db, llm=_FakeLLM({"stats": [{"name": "Santé", "parameters": {"min": 0, "max": 100}}]})) == 1
     llm = _FakeLLM({"rules": [
-        {"rule_id": "r1", "priority": 5, "conditions": {"a": 1}, "actions": [{"x": 2}]},
+        {"rule_id": "r1", "priority": 5, "conditions": [{"stat": "santé", "comparator": "<=", "value": "20"}],
+         "actions": [{"type": "stat_change", "stat": "Santé", "delta": 1}]},
     ]})
     assert pop.populate_rules(db, llm=llm) == 1
     assert pop.populate_rules(db, llm=llm) == 0
@@ -86,7 +88,7 @@ def test_populate_events_insere(db):
     ]})
     assert pop.populate_events(db, llm=llm) == 1
     rows = _rows(db, "SELECT event_id, trigger_minute FROM Scheduled_Events;")
-    assert rows == [("l_clipse", 1440)]
+    assert rows == [("l_eclipse", 1440)]
 
 
 def test_populate_events_collision_id_sautee(db):
@@ -185,7 +187,7 @@ def test_cli_populate(db, monkeypatch, capsys):
     from axiom.cli.main import main
 
     llm = _FakeLLM({"lore_entries": [{"category": "General", "name": "X", "content": "y"}]})
-    monkeypatch.setattr(config_mod, "build_llm_from_config", lambda *a, **k: llm)
+    monkeypatch.setattr("axiom.session.resolve_llm_backend", lambda *a, **k: llm)  # via axiom.providers
 
     assert main(["populate", db, "-t", "lore"]) == 0
     assert "lore : 1" in capsys.readouterr().out

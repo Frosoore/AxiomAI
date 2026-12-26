@@ -42,6 +42,7 @@ Notes
 -----
 - Rules are evaluated in ascending priority order (0 = highest priority).
 - A rule with target_entity == '*' is evaluated for every entity.
+- A condition on a stat the entity does not have is not met.
 - A rule with a specific target_entity is only evaluated when entity_id matches.
 - apply_actions() is a pure function: it does NOT write to the database.
   The caller (Arbitrator, Phase 2) is responsible for persisting changes via
@@ -49,6 +50,8 @@ Notes
 """
 
 from typing import Any, Union
+
+from axiom.logger import logger
 
 
 # ---------------------------------------------------------------------------
@@ -108,6 +111,17 @@ class RulesEngine:
 
         return triggered_actions
 
+    @staticmethod
+    def _resolve_key(stat_key: str, stats: Stats) -> str:
+        """Match an existing stat key case-insensitively so 'hp' hits 'HP'."""
+        if stat_key in stats:
+            return stat_key
+        low = stat_key.lower()
+        for existing in stats:
+            if existing.lower() == low:
+                return existing
+        return stat_key
+
     def apply_actions(self, actions: list[Action], stats: Stats) -> Stats:
         """Apply a list of actions to a stats snapshot and return the updated copy.
 
@@ -134,7 +148,7 @@ class RulesEngine:
             action_type: str = action.get("type", "")
 
             if action_type == "stat_change":
-                stat_key: str = action["stat"]
+                stat_key: str = self._resolve_key(action["stat"], result)
                 delta: float = float(action["delta"])
                 current_raw = result.get(stat_key, "0")
                 try:
@@ -148,7 +162,7 @@ class RulesEngine:
                     result[stat_key] = str(new_val)
 
             elif action_type in ("stat_set", "set_status"):
-                stat_key = action["stat"]
+                stat_key = self._resolve_key(action["stat"], result)
                 result[stat_key] = str(action["value"])
 
             # trigger_event: caller responsibility — no stat mutation here
@@ -194,12 +208,18 @@ class RulesEngine:
                 raise ValueError(f"Unknown logical operator: '{operator}'. Expected 'AND' or 'OR'.")
 
         # Leaf clause
-        stat_key = conditions["stat"]
+        stat_key = self._resolve_key(conditions["stat"], stats)
         comparator: str = conditions["comparator"]
         threshold: Union[str, int, float] = conditions["value"]
-        current_raw: str = stats.get(stat_key, "0")
+        if stat_key not in stats:
+            return False  # a rule says nothing about a character without the stat
+        current_raw: str = stats[stat_key]
 
-        return self._compare(current_raw, comparator, threshold)
+        try:
+            return self._compare(current_raw, comparator, threshold)
+        except ValueError as exc:  # "wounded" <= 0: neither above nor below, the turn goes on
+            logger.warning("Rule condition ignored: %s", exc)
+            return False
 
     @staticmethod
     def _compare(

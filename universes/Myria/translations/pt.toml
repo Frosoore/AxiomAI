@@ -1,0 +1,82 @@
+description = "Vapor, pólvora e magia proibida na cidade portuária de Highport. Os deuses estão mortos, ninguém se lembra disso, e uma capitã com giz no casaco está com falta de um par de mãos. Aventura, intriga, exploração."
+first_message = '''
+O vapor sibila das válvulas de latão dos guindastes do porto enquanto outro cargueiro adentra Highport, suas rodas de pás agitando a água cinzenta até ficar branca. Acima dos telhados, um dirigível mensageiro da Coalizão deriva em direção aos Terraços Superiores, indiferente às bandeiras alfandegárias que estalam lá embaixo.
+
+Você está no Gilded Compass, uma taverna à beira do cais encravada entre uma loja de artigos náuticos e uma casa de penhores, onde o gim é barato e ninguém pergunta duas vezes sobre um nome. A multidão matinal é escassa: dois estivadores discutindo sobre um comprovante de salário, um funcionário do Conselho segurando uma xícara de chá que esfriou há uma hora, e uma caçadora de bunkers grisalha perto da janela, seu casaco ainda coberto de giz de túnel, um contrato lacrado sobre a mesa à sua frente.
+
+Atrás do balcão, Maela lustra um copo e observa a rua. O boato no porto é o mesmo de todos os lugares hoje em dia: os grandes canhões do Império estão quase prontos, o Conselho de Capitães está nervoso, e o conhecimento compra mais que ouro.
+
+A bota da caçadora de bunkers engancha uma cadeira vazia e a empurra na sua direção.
+
+"Você. Você está olhando para aquela porta como alguém que não tem lugar melhor para estar. Eu zarpo para um buraco no chão amanhã, estou com falta de um par de mãos, e o último homem que disse sim não dormiu na cama dele ontem à noite." Ela bate no selo de cera. "Sente-se e me pergunte por que. Ou não, e me diga quem está te seguindo."
+
+Na mesa ao lado, o funcionário parou de respirar para ouvir.
+
+O que você faz?
+
+---VARIANT---
+
+A chuva tamborila nas janelas do Gilded Compass, e o porto desapareceu atrás dela. Você entrou para se secar e para pensar.
+
+Você passou as primeiras horas do dia na casa de leitura pública, procurando um livro em particular: as memórias de um mendigo que jurou ter jogado dados com um deus. Consta no catálogo. A estante está vazia. "Vendido, talvez," disse o bibliotecário assistente, sem encontrar seus olhos. "Há um tradutor na Rua das Engrenagens que compra lotes avulsos. Veyran. Calder Veyran."
+
+Foi só a caminho daqui que você encontrou o pedaço de papel enfiado no bolso do seu casaco, em uma caligrafia apressada: *Você é o terceiro a perguntar por esse livro este mês. Os dois primeiros foram convidados a voltar. Não vá para a Rua das Engrenagens pela frente.*
+
+Atrás do balcão, Maela coloca um copo de algo quente que você não pediu. "Por conta da casa," ela diz, muito baixinho. "O cavalheiro sob o toldo do outro lado da rua está contando minhas janelas desde que você entrou. Amigo seu?"
+
+Lá fora, um jornaleiro grita sobre o usurpador no Trono de Cinzas e grandes canhões nas forjas. Sob o toldo, um homem em um bom casaco cinza vira a página de um jornal que a chuva já arruinou.
+
+O que você faz?
+'''
+
+[questions.hook]
+question = "O que te trouxe a Highport, e o que você quer aqui?"
+
+[questions.origin]
+question = "De onde você vem?"
+options = ["A República dos Altos-Portos — você nasceu sob lampiões de cristal", "O Império das Cinzas — você cresceu com sinos de templo e apitos de fábrica", "A Federação Aicamed — todos que você conhecia podiam fazer magia", "Os Canatos da Estepe — você cresceu na sela", "Os Reinos do Pântano — o sul é errado, e é o lar", "Os Picos do Norte — o frio te fez, como a todos que você amou"]
+
+[questions.trade]
+question = "O que você faz para viver?"
+options = ["Caçador de bunkers — você desce ao escuro antigo por dinheiro", "Acadêmico ou tradutor — papel é poder, e você o lê", "Marinheiro ou estivador — o porto te alimenta, quando lhe apetece", "Mago marginal — seu núcleo arcano é treinado, sua licença nem tanto", "Mensageiro mercante — você carrega coisas, e não as abre", "Médico — você remenda quem paga, e alguns que não podem"]
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Aicamed Plains" = "As planícies de Aicamed"
+"Cinderhold" = "Cinderhold"
+"Cog Street" = "Rua das Engrenagens"
+"The Continental Heart" = "O coração do continente"
+"The Eastern Steppe" = "A estepe oriental"
+"Foundry Row" = "A viela das Fundições"
+"The Gilded Compass" = "A Bússola Dourada"
+"The Bunker-Hunters' Guild Hall" = "A sede da guilda dos Caçadores de bunkers"
+"Highport" = "Highport"
+"Lowtown" = "Lowtown"
+"The Northern Peaks" = "Os Picos do Norte"
+"The Public Reading-House" = "A casa pública de leitura"
+"The Scholars' Quarter" = "O bairro dos Eruditos"
+"The Southern Marshes" = "Os pântanos do Sul"
+"The Docks" = "As docas"
+"The Upper Terraces" = "Os Terraços Altos"
+"The Lowtown Clinic" = "A clínica de Lowtown"
+"The Western Coasts" = "As costas do Oeste"
+"Saltcombe" = "Saltcombe"
+"The Saltcombe Vault" = "O cofre de Saltcombe"
+"The Council Hall" = "O salão do Conselho"
+"Rook's Works" = "As oficinas Rook"
+"Arcane Focus" = "Foco arcano"
+"Coin" = "Dinheiro"
+"Health" = "Saúde"
+"Notoriety" = "Notoriedade"
+"Demeanor" = "Atitude"
+"Influence" = "Influência"
+"Stance" = "Posição"
+"Brass Spyglass" = "Luneta de latão"
+"Folded Council Minutes" = "Ata do Conselho dobrada"
+"Crystal Lantern" = "Lanterna de cristal"
+"The Diceplayer's Memoir" = "As memórias do Jogador de dados"
+"Bunker-Hunter's Licence" = "Licença de caçador de bunkers"
+"Crystal Shard" = "Estilhaço de cristal"
+"Marsh Tonic" = "Tônico do pântano"
+"Percussion Pistol" = "Pistola de percussão"
+"Tunnel Chart Fragment" = "Fragmento de mapa dos túneis"

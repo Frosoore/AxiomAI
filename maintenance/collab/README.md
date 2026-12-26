@@ -7,12 +7,15 @@ l'autre) **voient ce que l'autre est en train de faire** et **ne se marchent pas
 Ce n'est **pas** une hiérarchie : `main` appartient aux deux à parts égales. C'est juste un point
 de rendez-vous d'information + quelques règles.
 
-## Répartition actuelle des chantiers
+## Répartition actuelle des chantiers (2026-12-25)
 
-| Dev          | Agent        | Chantier                                   | Doc       |
-|--------------|--------------|--------------------------------------------|-----------|
-| Utilisateur  | Claude Code  | **Pilier 2 — Universe-as-Code**            | §7 + C.1  |
-| Pote         | Gemini CLI   | **Pilier 5 — Le Temps comme substrat causal** | §6 + C.2  |
+| Qui      | Chantiers | Sa page |
+|----------|-----------|---------|
+| Compte 1 | Moteur : mémoire, comptes du tour, options et mode Léger ; fusion des deux branches | `claude/EN_COURS.md` |
+| Compte 2 | Mods tarabiscotés, modpacks, refonte du bureau et de la carte | `compte2/EN_COURS.md`, `compte2/rapports/`, consignes dans `compte2/PROMPT.md` |
+
+La répartition des fichiers est dans `claude/EN_COURS.md` et `compte2/PROMPT.md`. L'ancien partage (Universe-as-Code et
+temps causal, avec Gemini) est terminé ; les règles ci-dessous restent valables.
 
 ---
 
@@ -70,7 +73,7 @@ on la définira seulement si le besoin s'en fait sentir.)
 
 ### 5. Fichiers-index partagés = une ligne par item
 `maintenance/README.md` (table d'étapes), `ARCHITECTURE.md` (table « code non migré »),
-`Changelog.md`, `maintenance/PENDING.md`, `maintenance/DONE.md` : structurés **une ligne par entrée**,
+`maintenance/PENDING.md`, `maintenance/DONE.md` : structurés **une ligne par entrée**,
 chacun n'édite que **sa** ligne → conflits triviaux.
 
 ### 6. Qui résout un conflit de merge ?

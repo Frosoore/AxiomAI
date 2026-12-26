@@ -1,10 +1,10 @@
-# Build & deploy the Axiom AI landing page (landing/) and the axiomai-engine
-# documentation site (docs/) to GitHub Pages.
+# Build & deploy the landing page (landing/) and the two documentations, the one of
+# the application (docs/app/) and the one of the engine (docs/), to GitHub Pages.
 #
 # Publishes:
 #   https://<owner>.github.io/AxiomAI/        -> landing page (landing/)
-#   https://<owner>.github.io/AxiomAI/en/     English documentation
-#   https://<owner>.github.io/AxiomAI/fr/     French documentation
+#   https://<owner>.github.io/AxiomAI/app/en/ and /app/fr/   the application
+#   https://<owner>.github.io/AxiomAI/en/     and /fr/       the engine
 #
 # One-time setup: in the repo Settings -> Pages, set "Source" to
 # "GitHub Actions". Nothing else to do; every push to main redeploys.
@@ -47,11 +47,16 @@ jobs:
         # (it ships with myst-parser, but we pin it explicitly to be safe).
         run: pip install sphinx furo myst-parser markdown-it-py
 
-      - name: Build English site
+      - name: Build the documentation of the engine, English
         run: sphinx-build -b html -W docs site/en
 
-      - name: Build French site
+      - name: Build the documentation of the engine, French
         run: sphinx-build -b html -W -D language=fr docs site/fr
+
+      - name: Build the documentation of the application
+        run: |
+          sphinx-build -b html -W docs/app site/app/en
+          sphinx-build -b html -W -D language=fr docs/app site/app/fr
 
       # Regenerate the data-driven parts of the landing site (roadmap + dev log
       # from landing/content/*.toml, plus the build-stamped version/date) so the

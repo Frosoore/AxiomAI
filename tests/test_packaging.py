@@ -4,7 +4,9 @@ Couvre : `axiom.__version__` + `axiom.help`, le pyproject racine (n'emballe que
 axiom/), et l'utilitaire export_engine.py (bump, export, garde headless).
 """
 
+import os
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -13,6 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+import pytest
+
 import axiom
 import export_engine
 
@@ -20,7 +24,13 @@ import export_engine
 # ---------------------------------------------------------------- axiom.help
 
 def test_version_is_semver_literal():
-    assert re.fullmatch(r"\d+\.\d+\.\d+", axiom.__version__)
+    assert re.fullmatch(r"\d+\.\d+\.\d+((a|b|rc)\d+)?", axiom.__version__)
+
+
+def test_the_version_as_people_say_it(monkeypatch):
+    for version, said in (("1.0.0b1", "1.0 beta"), ("1.0.0b2", "1.0 beta 2"), ("1.2.3", "1.2.3")):
+        monkeypatch.setattr(axiom, "__version__", version)
+        assert axiom.version_name() == said
 
 
 def test_help_repr_is_the_guide():
@@ -63,13 +73,20 @@ def test_pyproject_version_is_dynamic_from_init():
 # ------------------------------------------------------------ export_engine
 
 def test_bump_version_parts():
-    assert export_engine.bump_version((1, 2, 3), "patch") == (1, 2, 4)
-    assert export_engine.bump_version((1, 2, 3), "minor") == (1, 3, 0)
-    assert export_engine.bump_version((1, 2, 3), "major") == (2, 0, 0)
+    assert export_engine.bump_version("1.2.3", "patch") == "1.2.4"
+    assert export_engine.bump_version("1.2.3", "minor") == "1.3.0"
+    assert export_engine.bump_version("1.2.3", "major") == "2.0.0"
+
+
+def test_bump_version_of_a_beta():
+    assert export_engine.bump_version("1.0.0b1", "beta") == "1.0.0b2"
+    assert export_engine.bump_version("1.0.0b2", "major") == "1.0.0"
+    with pytest.raises(SystemExit):
+        export_engine.bump_version("1.0.0", "beta")
 
 
 def test_read_version_matches_package():
-    assert ".".join(map(str, export_engine.read_version())) == axiom.__version__
+    assert export_engine.read_version() == axiom.__version__
 
 
 def test_write_version_preserves_surrounding_lines(tmp_path, monkeypatch):
@@ -78,7 +95,7 @@ def test_write_version_preserves_surrounding_lines(tmp_path, monkeypatch):
     fake_init.write_text(original, encoding="utf-8")
     monkeypatch.setattr(export_engine, "INIT_FILE", fake_init)
 
-    assert export_engine.write_version((1, 0, 1)) == "1.0.1"
+    assert export_engine.write_version("1.0.1") == "1.0.1"
     # Seule la version change — la ligne vide et le commentaire restent intacts.
     assert fake_init.read_text(encoding="utf-8") == original.replace("1.0.0", "1.0.1")
 
@@ -111,6 +128,48 @@ def test_export_produces_standalone_package(tmp_path):
     assert not (dest / "ui").exists()
     assert not list(dest.rglob("__pycache__"))
     assert not list(dest.rglob("*.pyc"))
+
+
+_PLAY = """
+import sys
+import axiom
+from axiom.backends.base import LLMBackend, LLMResponse
+from axiom.config import load_config
+from axiom.db_helpers import create_new_save
+from axiom.kernel.loader import get_kernel_registry, get_load_state
+from axiom.schema import create_universe_db
+from axiom.session import resolve_llm_backend
+
+class Fake(LLMBackend):
+    def complete(self, messages, **kw):
+        return LLMResponse(narrative_text="The door opens.", tool_call=None, finish_reason="stop")
+    def stream_tokens(self, messages, **kw):
+        yield "The door opens."
+    def is_available(self):
+        return True
+
+create_universe_db("u.db")
+session = axiom.Session("u.db", create_new_save("u.db", "Alice", "Normal"), llm=Fake())
+print("TEXT", session.take_turn("I push the door.").narrative_text)
+print("LLM", type(resolve_llm_backend(load_config())).__name__)
+print("MODS", *sorted(m for m, s in get_load_state(get_kernel_registry()).statuses.items() if s.is_loaded))
+print("QT", any(m.startswith("PySide6") for m in sys.modules), axiom.__file__)
+"""
+
+
+def test_the_exported_package_plays_a_turn_alone(tmp_path):
+    dest = tmp_path / "pkg"
+    export_engine.export(dest, axiom.__version__, force=False)
+    assert not list((dest / "axiom" / "bundled_mods").rglob("ui"))  # Qt screens
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("AXIOM_", "XDG_"))}
+    env.update(PYTHONPATH=str(dest), HOME=str(tmp_path), PYTHONDONTWRITEBYTECODE="1")
+    done = subprocess.run([sys.executable, "-c", _PLAY], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    lines = dict(line.split(" ", 1) for line in done.stdout.splitlines() if " " in line)
+    assert lines["TEXT"] == "The door opens."
+    assert lines["LLM"].endswith("Client")
+    assert lines["MODS"].split() == sorted(export_engine.BUNDLED_MODS)
+    assert lines["QT"] == f"False {dest / 'axiom' / '__init__.py'}"
 
 
 def test_export_refuses_existing_dir_without_force(tmp_path):

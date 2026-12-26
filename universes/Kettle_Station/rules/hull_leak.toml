@@ -1,0 +1,16 @@
+rule_id = "hull_leak"
+priority = 5
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Hull"
+comparator = "=="
+value = "Leaking"
+
+[[actions]]
+type = "stat_change"
+stat = "Air"
+delta = -2

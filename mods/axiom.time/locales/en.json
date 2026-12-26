@@ -1,0 +1,6 @@
+{
+  "title": "Time and calendar",
+  "description": "Hours and days go by, planned events happen, and the world lives away from you.",
+  "option_axiom_time_chronicler": "The world lives away from the player",
+  "option_axiom_time_chronicler_loses": "Nothing happens any more where the player is not, except the planned events."
+}

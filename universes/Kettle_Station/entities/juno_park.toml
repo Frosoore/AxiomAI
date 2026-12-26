@@ -1,0 +1,10 @@
+entity_id = "juno_park"
+entity_type = "npc"
+name = "Juno Park"
+description = "Trainee, nineteen, in charge of the greenhouse and of the lemon tree, Gerald. Fast, funny, fearless in the way of people who have not been hurt yet. Looks up to the player and would rather die than say so.\n\nWANTS: to be useful; to see the Patience from inside; to hear the knocking again.\n\nHIDES: she put her hand on the thing in the soil before anyone came. It was warm. It knocked in the rhythm of her pulse. The cut on her palm has closed, and she has not told anyone because she does not want it taken away."
+is_active = true
+
+[stats]
+Mood = "brave, dazzled"
+Health = "80"
+Location = "greenhouse"

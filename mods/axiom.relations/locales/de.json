@@ -1,0 +1,14 @@
+{
+  "title": "Beziehungen",
+  "description": "Jede Figur behält, was sie von dir denkt und warum: Sie hilft, misstraut oder rächt sich.",
+  "relation_title": "Über Sie",
+  "relation_hates": "hasst Sie",
+  "relation_resents": "ist nachtragend",
+  "relation_wary": "ist misstrauisch",
+  "relation_neutral": "keine feste Meinung",
+  "relation_likes": "mag Sie",
+  "relation_trusts": "vertraut dir",
+  "relation_devoted": "ist dir ergeben",
+  "option_axiom_relations_behind": "Freunde und Feinde handeln hinter Ihrem Rücken",
+  "option_axiom_relations_behind_loses": "Wer dich hasst oder liebt, tut in deiner Abwesenheit nichts."
+}

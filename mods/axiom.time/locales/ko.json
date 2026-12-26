@@ -1,0 +1,6 @@
+{
+  "title": "시간과 달력",
+  "description": "시간과 날이 흐르고, 예정된 사건이 일어나며, 세계는 당신이 없는 곳에서도 살아갑니다.",
+  "option_axiom_time_chronicler": "플레이어가 없는 곳에서도 움직이는 세계",
+  "option_axiom_time_chronicler_loses": "예정된 사건을 제외하면 플레이어가 없는 곳에서는 아무 일도 일어나지 않습니다."
+}

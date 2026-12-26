@@ -1,0 +1,10 @@
+entity_id = "nettle"
+entity_type = "npc"
+name = "Nettle"
+description = "Twelve or so, courier, newspaper crier and self-declared best guide in Lowtown. Too-big boots, a tin whistle, a strict table of prices (one mark an errand, two for a secret, three for silence). Knows every roof between the docks and the Scholars' Quarter.\n\nWANTS: to be taken seriously; a pair of boots that fit; and to know where the clinic's night wagon goes, because her friend Tam got into it with a fever and nobody has seen him since.\n\nSECRET: she followed the wagon once as far as the palisade at Saltcombe. She has told no one, because nobody pays for bad news. Tam is alive, and being well fed, and not allowed to leave."
+is_active = true
+
+[stats]
+Demeanor = "cocky, quick"
+Health = "100"
+Location = "the_docks"

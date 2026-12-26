@@ -1,0 +1,6 @@
+{
+  "title": "Инвентарь",
+  "description": "Что у кого при себе, вплоть до дна сумок и ящиков.",
+  "option_axiom_inventory_world_objects": "Список предметов мира",
+  "option_axiom_inventory_world_objects_loses": "ИИ чаще придумывает предметы, вместо того чтобы брать те, что есть во вселенной."
+}

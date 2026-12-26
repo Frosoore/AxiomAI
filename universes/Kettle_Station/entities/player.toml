@@ -1,0 +1,15 @@
+entity_id = "player"
+entity_type = "player"
+description = "A member of the crew of Kettle Station, eleven months aboard. Name, trade and reasons are chosen when the game starts. The Air, Power, Morale and Hull carried here are those of the whole station."
+is_active = true
+
+[stats]
+Health = "100"
+Stamina = "80"
+Air = "78"
+Power = "55"
+Morale = "60"
+Atmosphere = "Breathable"
+Crew = "Holding together"
+Hull = "Leaking"
+Location = "ring_one_quarters"

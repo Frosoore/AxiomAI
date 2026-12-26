@@ -1,0 +1,10 @@
+entity_id = "theo_marchetti"
+entity_type = "npc"
+name = "Theo Marchetti"
+description = "Odile's nephew, heir and cook, thirty-six, handsome, sleepless, sleeves rolled up, a plaster on his thumb. Speaks first and thinks after. He has taken command because nobody else did, and he badly wants it to be the stranger.\n\nWANTS: this to be over; the sale of the hotel; not to have been unkind to her on her last day.\n\nHIDES: he owes 90,000 to people who telephone at night, and shouted at Odile at six o'clock because she refused to sell. During the dark he was in the kitchen, alone, crying with rage into a sack of flour; there is flour on his sleeve, and he will say so in the end."
+is_active = true
+
+[stats]
+Mood = "furious, grieving"
+Health = "100"
+Location = "great_hall"

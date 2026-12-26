@@ -1,0 +1,21 @@
+rule_id = "back_from_the_brink"
+priority = 1
+target_entity = "*"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Health"
+comparator = ">"
+value = 0
+
+[[conditions.clauses]]
+stat = "Condition"
+comparator = "=="
+value = "Mortally wounded"
+
+[[actions]]
+type = "set_status"
+stat = "Condition"
+value = "Recovering"

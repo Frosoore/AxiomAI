@@ -117,19 +117,22 @@ def check_system_dependencies():
         print("SUCCESS: System GUI libraries verified.")
     return True
 
-def check_imports():
+def check_imports(desktop: bool = True):
     """Verify core imports aren't broken."""
     print("[4/4] Verifying core imports...")
     core_modules = [
         ('PySide6.QtWidgets', 'pyside6'),
         ('google.genai', 'google-genai'),
         ('PIL', 'pillow'),
-        ('axiom.arbitrator', 'axiom'),
+        ('axiom.session', 'axiom'),
         ('axiom.schema', 'axiom'),
         ('axiom.backends.base', 'axiom'),
-        ('ui.main_window', 'ui')
+        ('mods.axiom.ui.qt.ui.main_window', 'axiom.ui.qt')
     ]
     
+    if not desktop:
+        core_modules = [m for m in core_modules if m[1] not in ('pyside6', 'axiom.ui.qt')]
+
     all_ok = True
     for mod_name, pkg_name in core_modules:
         try:
@@ -138,7 +141,7 @@ def check_imports():
         except ImportError as e:
             print(f"  FAILED: Could not import '{mod_name}' (package: {pkg_name})")
             print(f"  Error: {e}")
-            if pkg_name in ['pyside6', 'chromadb', 'sentence-transformers']:
+            if pkg_name in ['pyside6', 'chromadb']:
                 print(f"  HINT: Try running 'pip install {pkg_name}' manually in the .venv")
             all_ok = False
         except Exception as e:
@@ -149,9 +152,17 @@ def check_imports():
         print("SUCCESS: Core imports verified.")
     return all_ok
 
-def run_checks():
-    """Main entry point for startup validation, called by main.py."""
+def run_checks(desktop: bool = True):
+    """Main entry point for startup validation, called by main.py.
+
+    `desktop` False: played in the browser or the terminal, which need no window library."""
     print("--- Axiom AI Startup Validation ---")
+    if not desktop:
+        if not check_schema() or not check_imports(desktop=False):
+            print("\nTry recreating the virtual environment: delete the folder .venv, then start again.")
+            sys.exit(1)
+        print("--- Startup Validation Passed ---\n")
+        return
     
     if not check_db_worker():
         sys.exit(1)
@@ -178,4 +189,4 @@ def run_checks():
     print("--- Startup Validation Passed ---\n")
 
 if __name__ == "__main__":
-    run_checks()
+    run_checks(desktop=not {"--web", "--cli"} & set(sys.argv[1:]))

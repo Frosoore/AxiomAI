@@ -1,0 +1,6 @@
+item_id = "torch"
+name = "Hand Torch"
+description = "A heavy rubber torch from the porter's desk. The batteries are good for a few hours."
+category = "tool"
+weight = 0.4
+rarity = "common"

@@ -1,0 +1,6 @@
+{
+  "title": "故事的记忆",
+  "description": "在 AI 早已忘记之后，仍记得发生过的事和角色相信的事。",
+  "option_axiom_living_memory_facts": "由 AI 维护的长期记忆",
+  "option_axiom_living_memory_facts_loses": "不再有故事摘要和角色笔记：旧事更难被想起（在线 AI，记忆为自动）。"
+}

@@ -1,0 +1,26 @@
+[mod]
+id = "axiom.rag"
+version = "1.0.0"
+axiom_api = 1
+name = "Recherche dans le passé"
+description = "Retrouve les passages de l'histoire utiles maintenant, même vieux de cent tours."
+author = "Vanilla"
+
+[dependencies]
+"axiom.turn" = ">=1.0.0"
+
+[ordering]
+provides = ["vector_memory"]
+
+[contributes]
+hooks = [
+    "axiom.step:after_step",
+    "axiom.session:on_narrative_edited"
+]
+slots = [
+    "axiom.options:entries",
+    "axiom.turn:prompt_sections"
+]
+
+[storage]
+vector_store = { policy = "custom", rewind = "storage:rewind_rag", fork = "storage:fork_rag" }

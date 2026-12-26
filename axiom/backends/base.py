@@ -34,6 +34,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Iterator, TypedDict, NotRequired
 
+from axiom.errors import StepCancelled
+
 
 # ---------------------------------------------------------------------------
 # Shared types
@@ -52,6 +54,15 @@ class LLMMessage(TypedDict):
     name: NotRequired[str]
 
 
+# End of a sentence, with what may close it: quotes, brackets, *action* or _emphasis_ marks.
+_SENTENCE_END = re.compile(r"[.!?…。！？]+[\"'”’»›」』）\]\)*_\s]*")
+
+
+def ends_with_sentence(text: str) -> bool:
+    text = text.strip()
+    return any(m.end() == len(text) for m in _SENTENCE_END.finditer(text))
+
+
 @dataclass
 class LLMResponse:
     """Parsed response from any LLM backend.
@@ -63,9 +74,29 @@ class LLMResponse:
                         or None if the LLM produced no tool call.
         finish_reason:  One of "stop", "length", or "error".
     """
-    narrative_text: str
-    tool_call: dict | list | None
-    finish_reason: str
+    narrative_text: str = ""
+    tool_call: dict | list | None = None
+    finish_reason: str = "stop"
+
+    def __init__(
+        self,
+        narrative_text: str = "",
+        tool_call: dict | list | None = None,
+        finish_reason: str = "stop",
+        *,
+        content: str | None = None,
+    ) -> None:
+        self.narrative_text = content if content is not None else narrative_text
+        self.tool_call = tool_call
+        self.finish_reason = finish_reason
+
+    @property
+    def content(self) -> str:
+        return self.narrative_text
+
+    @content.setter
+    def content(self, val: str) -> None:
+        self.narrative_text = val
 
     @staticmethod
     def _trim_incomplete_sentence(text: str) -> str:
@@ -75,11 +106,10 @@ class LLMResponse:
 
         # Check if the text already ends with a sentence terminator (complete sentence)
         # We allow trailing quotes, parentheses, brackets, or whitespace after the terminator.
-        if re.search(r'[.!?。！？]+["\'”»\s\)]*$', text):
+        if ends_with_sentence(text):
             return text
 
-        pattern = re.compile(r'([.!?。！？]+["\'”»\s\)]*)')
-        matches = list(pattern.finditer(text))
+        matches = list(_SENTENCE_END.finditer(text))
         if not matches:
             return text
         last_match = matches[-1]
@@ -109,7 +139,7 @@ class LLMParseError(Exception):
     """
 
 
-class GenerationCancelled(Exception):
+class GenerationCancelled(StepCancelled):
     """Voluntary cancellation of a generation (TICKET-033).
 
     Raised when `LLMBackend.cancel_event` is set during a wait (429 retry,
@@ -132,6 +162,12 @@ _FENCE_PATTERNS: list[re.Pattern[str]] = [
 
 # Fallback: find anything that looks like a JSON object at the end of the string
 _JSON_OBJECT_PATTERN: re.Pattern[str] = re.compile(r"(\{.*\})", re.DOTALL)
+
+
+def default_max_tokens(response_format: str | None) -> int:
+    """Length allowed when the caller gives none. An answer in JSON (a whole list of
+    characters, places...) is useless when it is cut; only what is written is billed."""
+    return 8000 if response_format == "json" else 1024
 
 
 # ---------------------------------------------------------------------------
@@ -175,6 +211,9 @@ class LLMBackend(ABC):
         response_format: str | None = None,
         stop_sequences: list[str] | None = None,
         max_tokens: int | None = None,
+        min_p: float | None = None,
+        dry_multiplier: float | None = None,
+        **kwargs: Any,
     ) -> LLMResponse:
         """Send a list of messages and return a fully assembled LLMResponse.
 
@@ -188,6 +227,8 @@ class LLMBackend(ABC):
             response_format: Optional format constraint (e.g. "json").
             stop_sequences:  Optional list of strings that trigger generation stop.
             max_tokens:      Optional limit on the number of tokens to generate.
+            min_p:           Optional Min-P sampling threshold.
+            dry_multiplier:  Optional DRY anti-repetition penalty multiplier.
 
         Returns:
             Parsed LLMResponse with narrative_text, optional tool_call, and
@@ -207,6 +248,9 @@ class LLMBackend(ABC):
         response_format: str | None = None,
         stop_sequences: list[str] | None = None,
         max_tokens: int | None = None,
+        min_p: float | None = None,
+        dry_multiplier: float | None = None,
+        **kwargs: Any,
     ) -> Iterator[str]:
         """Yield individual tokens as they arrive from the LLM backend.
 
@@ -238,6 +282,21 @@ class LLMBackend(ABC):
         Returns:
             True if the backend is reachable and ready, False otherwise.
         """
+
+    def problem(self) -> str:
+        """Why this AI cannot be used now, in plain words for the player; "" when it can.
+
+        Asks it a tiny question: a wrong key or model only shows then. Never raises."""
+        from axiom.backends.failures import text
+        if not self.is_available():
+            return text("ai_no_network")
+        try:
+            self.complete([{"role": "user", "content": "ping"}], max_tokens=16)
+            return ""
+        except LLMConnectionError as exc:
+            return "" if getattr(exc, "reason", "") == "ai_empty" else str(exc)
+        except Exception as exc:
+            return str(exc)
 
     # ------------------------------------------------------------------
     # Shared parsing logic (concrete, inherited by all subclasses)
@@ -282,13 +341,19 @@ class LLMBackend(ABC):
                 pass
             return None
 
-        # A. Try closed fenced blocks first (prioritize ~~~json as per spec)
+        def is_call(data: Any) -> bool:
+            return (isinstance(data, dict) and bool(data)) or (
+                isinstance(data, list) and any(isinstance(item, dict) for item in data)
+            )
+
+        # A. Try closed fenced blocks first (prioritize ~~~json as per spec). An unlabelled
+        # block that holds no JSON is prose (a letter, a sign): it stays in the text.
         for pattern in _FENCE_PATTERNS:
-            match = pattern.search(raw_response)
-            if match:
-                json_str = match.group(1).strip()
-                narrative = pattern.sub("", raw_response).strip()
-                data = try_repair_and_parse(json_str)
+            for match in pattern.finditer(raw_response):
+                data = try_repair_and_parse(match.group(1).strip())
+                if data is None and "json" not in pattern.pattern:
+                    continue
+                narrative = (raw_response[:match.start()] + raw_response[match.end():]).strip()
                 return narrative, data
 
         # B. Try finding an unclosed/malformed fence opener
@@ -302,7 +367,9 @@ class LLMBackend(ABC):
                 last_opener_idx = idx
                 opener_len = len(opener)
 
-        if last_opener_idx != -1:
+        if last_opener_idx != -1 and re.match(
+            r"(~~~|```)(json|\s*[{\[])", raw_response[last_opener_idx:]
+        ):
             narrative = raw_response[:last_opener_idx].strip()
             json_str = raw_response[last_opener_idx + opener_len:].strip()
             # If the json_str ends with closer, strip it (though if closed, pattern above should have matched)
@@ -312,28 +379,22 @@ class LLMBackend(ABC):
             data = try_repair_and_parse(json_str)
             return narrative, data
 
-        # C. Try heuristic search for closed JSON structures (object or array)
-        json_pattern = re.compile(r"([\{\[].*[\}\]])", re.DOTALL)
-        match = json_pattern.search(raw_response)
-        if match:
-            json_str = match.group(1).strip()
-            start_idx = raw_response.find(json_str)
-            end_idx = start_idx + len(json_str)
-            narrative = (raw_response[:start_idx] + raw_response[end_idx:]).strip()
-            # Clean up trailing fence remnants if any
-            narrative = re.sub(r'[\s\*]*(?:~~+json|~~~|```json|```)[\s\*~`]*$', '', narrative).strip()
-            data = try_repair_and_parse(json_str)
-            return narrative, data
+        # C. A bare JSON structure in the text. Brackets of the prose ("[He bows]", "{sic}")
+        # are not JSON, and a bare list of words or numbers is prose too.
+        decoder = json.JSONDecoder()
+        for match in re.finditer(r"[{\[]", raw_response):
+            try:
+                data, end = decoder.raw_decode(raw_response, match.start())
+            except json.JSONDecodeError:
+                continue
+            if is_call(data):
+                narrative = (raw_response[:match.start()] + raw_response[end:]).strip()
+                return narrative, cls._normalize_json(data)
 
-        # D. Try finding an unclosed/malformed JSON object starting with `{` at the end
-        last_brace_idx = raw_response.rfind("{")
-        if last_brace_idx != -1:
-            text_after = raw_response[last_brace_idx:]
-            if re.search(r'"[^"]*"\s*:', text_after):
-                narrative = raw_response[:last_brace_idx].strip()
-                json_str = text_after.strip()
-                data = try_repair_and_parse(json_str)
-                return narrative, data
+        # D. A malformed or unclosed one, up to the end of the text
+        match = re.search(r'[{\[]\s*(?:{\s*)?"[^"\n]*"\s*:', raw_response)
+        if match:
+            return raw_response[:match.start()].strip(), try_repair_and_parse(raw_response[match.start():])
 
         return raw_response.strip(), None
 

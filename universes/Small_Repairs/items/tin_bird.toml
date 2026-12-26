@@ -1,0 +1,6 @@
+item_id = "tin_bird"
+name = "Tin Bird"
+description = "A small painted bird with a key under one wing, its spring broken long ago. It has been polished by a thumb, on the same spot, for thirty years."
+category = "curio"
+weight = 0.2
+rarity = "unique"

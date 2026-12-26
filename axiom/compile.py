@@ -24,7 +24,8 @@ from typing import Any
 
 from axiom.fsutil import replace_with_retry, unlink_with_retry
 from axiom.schema import create_universe_db
-from axiom.time_system import CalendarConfig
+from axiom.universe_format import calendar_to_meta, fold_stat_parameters
+from axiom.world_map import META_MAP, map_rules_from_toml
 
 # ---------------------------------------------------------------------------
 # Constantes
@@ -48,6 +49,8 @@ _META_WORLD_TENSION = "world_tension_level"
 _META_CALENDAR = "calendar_config"
 _META_COMPANION_ENABLED = "companion_mode_enabled"
 _META_COMPANION_HERO = "companion_hero_id"
+# Mods the universe recommends: JSON {mod id: version spec} (DOC §14, D-9).
+META_RECOMMENDED_MODS = "recommended_mods"
 
 _STRUCTURED_META_KEYS = frozenset({
     _META_NAME,
@@ -59,6 +62,8 @@ _STRUCTURED_META_KEYS = frozenset({
     _META_CALENDAR,
     _META_COMPANION_ENABLED,
     _META_COMPANION_HERO,
+    META_RECOMMENDED_MODS,
+    META_MAP,
 })
 
 
@@ -100,9 +105,9 @@ def hash_directory(src_dir: Path) -> str:
 def _load_toml(path: Path) -> dict[str, Any]:
     """Charge un fichier TOML. Lève CompileError si malformé."""
     try:
-        with path.open("rb") as fh:
-            return tomllib.load(fh)
-    except (tomllib.TOMLDecodeError, OSError) as exc:
+        # utf-8-sig: Windows editors often add a mark at the start of the file.
+        return tomllib.loads(path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as exc:
         raise CompileError(f"Invalid TOML: {path} — {exc}") from exc
 
 
@@ -117,12 +122,15 @@ def _resolve_text(src_dir: Path, data: dict, inline_key: str, file_key: str) -> 
     """Résout un texte fourni soit inline (`inline_key`) soit via fichier (`file_key`)."""
     if data.get(file_key):
         target = src_dir / str(data[file_key])
+        # A shared universe must not show the content of another file of the disk.
+        if not target.resolve().is_relative_to(src_dir.resolve()):
+            raise CompileError(f"universe.toml: '{file_key}' must stay in the universe folder: {data[file_key]}")
         try:
             # newline="" : pas de traduction de fin de ligne (fidélité LF).
             # Via open() et non read_text(newline=) : ce dernier exige Python 3.13+ (TICKET-049).
-            with target.open("r", encoding="utf-8", newline="") as fh:
+            with target.open("r", encoding="utf-8-sig", newline="") as fh:
                 return fh.read()
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             raise CompileError(f"Referenced file not found: {target} — {exc}") from exc
     return str(data.get(inline_key, ""))
 
@@ -140,6 +148,21 @@ def _toml_files(directory: Path):
 # ---------------------------------------------------------------------------
 # Parsers (chacun tolérant à l'absence du fichier/dossier)
 # ---------------------------------------------------------------------------
+
+def _parse_recommended_mods(section: Any) -> dict[str, str]:
+    from axiom.kernel.api import validate_version_spec
+
+    if not isinstance(section, dict):
+        raise CompileError("universe.toml: [mods] must be a table of \"mod.id\" = \"version\".")
+    for mod_id, spec in section.items():
+        try:
+            if not isinstance(spec, str):
+                raise ValueError("expected a version string such as \">=1.0\" or \"*\"; quote the mod id")
+            validate_version_spec(spec)
+        except ValueError as err:
+            raise CompileError(f"universe.toml: [mods] '{mod_id}': {err}") from err
+    return dict(section)
+
 
 def _parse_universe(src_dir: Path) -> tuple[dict[str, str], set[str]]:
     """Parse universe.toml → dict {clé Universe_Meta: valeur str}.
@@ -181,16 +204,7 @@ def _parse_universe(src_dir: Path) -> tuple[dict[str, str], set[str]]:
 
     calendar = data.get("calendar")
     if calendar:
-        cfg = CalendarConfig(
-            minutes_per_hour=int(calendar.get("minutes_per_hour", 60)),
-            hours_per_day=int(calendar.get("hours_per_day", 24)),
-            days_per_month=list(calendar.get("days_per_month", [30] * 12)),
-            month_names=list(calendar.get("month_names", [f"Month {i + 1}" for i in range(12)])),
-            start_day=int(calendar.get("start_day", 1)),
-            start_hour=int(calendar.get("start_hour", 0)),
-            start_minute=int(calendar.get("start_minute", 0)),
-        )
-        meta[_META_CALENDAR] = cfg.to_json()
+        meta[_META_CALENDAR] = calendar_to_meta(calendar)
 
     companion = data.get("companion")
     if companion is not None:
@@ -200,6 +214,10 @@ def _parse_universe(src_dir: Path) -> tuple[dict[str, str], set[str]]:
             meta[_META_COMPANION_ENABLED] = "1" if companion["enabled"] else "0"
         if "hero_id" in companion:
             meta[_META_COMPANION_HERO] = str(companion["hero_id"])
+
+    mods = data.get("mods")
+    if mods is not None:
+        meta[META_RECOMMENDED_MODS] = json.dumps(_parse_recommended_mods(mods), sort_keys=True)
 
     # Passthrough verbatim des clés inconnues (lossless).
     for key, value in data.get("extra", {}).items():
@@ -213,13 +231,11 @@ def _parse_stat_definitions(src_dir: Path) -> tuple[list[tuple], list[tuple]]:
     path = src_dir / "stats" / "definitions.toml"
     if not path.exists():
         return [], []
-    from axiom.stat_dynamics import fold_into_parameters
-
     data = _load_toml(path)
     rows: list[tuple] = []
     links: list[tuple] = []
     for entry in data.get("definitions", []):
-        params = fold_into_parameters(entry)
+        params = fold_stat_parameters(entry)
         stat_id = _require(entry, "stat_id", path.name)
         rows.append((
             stat_id,
@@ -319,6 +335,13 @@ def _parse_locations(src_dir: Path) -> tuple[list[tuple], list[tuple]]:
     return locations, connections
 
 
+def _parse_map_rules(src_dir: Path) -> dict[str, str]:
+    """locations/map.toml → Universe_Meta: durations and encounters (axiom.world_map)."""
+    path = src_dir / "locations" / "map.toml"
+    rules = map_rules_from_toml(_load_toml(path)) if path.exists() else {}
+    return {META_MAP: json.dumps(rules, ensure_ascii=False, sort_keys=True)} if rules else {}
+
+
 def _parse_lore(src_dir: Path, referenced: set[str]) -> list[tuple]:
     """lore/**/*.md → lignes Lore_Book.
 
@@ -335,8 +358,11 @@ def _parse_lore(src_dir: Path, referenced: set[str]) -> list[tuple]:
         if path.resolve() in referenced_paths:
             continue
         # open(newline="") et non read_text(newline=) : ce dernier exige Python 3.13+ (TICKET-049).
-        with path.open("r", encoding="utf-8", newline="") as fh:
-            front, body = _split_frontmatter(fh.read())
+        with path.open("r", encoding="utf-8-sig", newline="") as fh:
+            try:
+                front, body = _split_frontmatter(fh.read())
+            except (CompileError, UnicodeDecodeError) as err:
+                raise CompileError(f"{path.name}: {err}") from err
         default_id = path.relative_to(lore_dir).with_suffix("").as_posix().replace("/", "_")
         rows.append((
             str(front.get("entry_id", default_id)),
@@ -409,6 +435,20 @@ def _parse_setup(src_dir: Path) -> list[tuple]:
             int(q.get("priority", 0)),
         ))
     return rows
+
+
+def _parse_translations(src_dir: Path, meta: dict[str, str], setup: list[tuple]) -> dict[str, str]:
+    """translations/<language>.toml → Universe_Meta entries (texts read before the first turn)."""
+    from axiom.translations import META_PREFIX, pack_translation
+
+    originals = {"first_message": meta.get(_META_FIRST_MESSAGE, ""),
+                 "description": meta.get(_META_DESCRIPTION, ""),
+                 "name": meta.get("universe_name", "")}
+    questions = {row[0]: (row[1], json.loads(row[3]) if row[3] else []) for row in setup}
+    return {
+        f"{META_PREFIX}{path.stem.lower()}": pack_translation(_load_toml(path), originals, questions)
+        for path in _toml_files(src_dir / "translations")
+    }
 
 
 def _parse_items(src_dir: Path) -> list[tuple]:
@@ -519,22 +559,34 @@ def _populate(conn: sqlite3.Connection, parsed: dict[str, Any]) -> None:
 
 def _parse_tree(src_dir: Path) -> dict[str, Any]:
     """Parse l'arborescence source complète en structures Python prêtes pour la DB."""
-    meta, referenced = _parse_universe(src_dir)
-    locations, connections = _parse_locations(src_dir)
-    stat_defs, stat_links = _parse_stat_definitions(src_dir)
+    def part(where: str, parse, *args):
+        """A value of the wrong kind is told with the place to look at, not as a crash."""
+        try:
+            return parse(src_dir, *args)
+        except CompileError:
+            raise
+        except (AttributeError, TypeError, ValueError, KeyError) as exc:
+            raise CompileError(f"Invalid content in {where}: {exc}") from exc
+
+    meta, referenced = part("universe.toml", _parse_universe)
+    locations, connections = part("locations/", _parse_locations)
+    meta.update(part("locations/map.toml", _parse_map_rules))
+    setup = part("setup/", _parse_setup)
+    meta.update(part("translations/", _parse_translations, meta, setup))
+    stat_defs, stat_links = part("stats/definitions.toml", _parse_stat_definitions)
     return {
         "meta": meta,
         "stat_definitions": stat_defs,
         "stat_type_links": stat_links,
-        "entity_types": _parse_entity_types(src_dir),
-        "entities": _parse_entities(src_dir),
-        "rules": _parse_rules(src_dir),
+        "entity_types": part("entities/", _parse_entity_types),
+        "entities": part("entities/", _parse_entities),
+        "rules": part("rules/", _parse_rules),
         "locations": locations,
         "connections": connections,
-        "lore": _parse_lore(src_dir, referenced),
-        "events": _parse_events(src_dir),
-        "setup": _parse_setup(src_dir),
-        "items": _parse_items(src_dir),
+        "lore": part("lore/", _parse_lore, referenced),
+        "events": part("events/", _parse_events),
+        "setup": setup,
+        "items": part("items/", _parse_items),
     }
 
 
@@ -546,6 +598,7 @@ def compile_universe(
     src_dir: str | Path,
     output_db: str | Path | None = None,
     force: bool = False,
+    kernel_registry: Any | None = None,
 ) -> Path:
     """Compile a source tree into a runtime SQLite database.
 
@@ -554,6 +607,7 @@ def compile_universe(
         output_db: Path of the `.db` to produce. Defaults to
                    `<src_dir>/.axiom-cache/universe.db`.
         force:     Recompile even if the source hash is unchanged.
+        kernel_registry: Optional KernelRegistry to invoke mod compile hooks.
 
     Returns:
         The path of the compiled `.db`.
@@ -562,14 +616,16 @@ def compile_universe(
     if not src_dir.is_dir():
         raise CompileError(f"Source folder not found: {src_dir}")
 
+    default_cache_db = src_dir / CACHE_DIRNAME / CACHE_DB_NAME
     if output_db is None:
-        output_db = src_dir / CACHE_DIRNAME / CACHE_DB_NAME
+        output_db = default_cache_db
     output_db = Path(output_db)
+    is_default_cache = output_db.resolve() == default_cache_db.resolve()
 
     src_hash = hash_directory(src_dir)
     hash_file = src_dir / CACHE_DIRNAME / CACHE_HASH_NAME
 
-    if not force and output_db.exists() and hash_file.exists():
+    if not force and is_default_cache and output_db.exists() and hash_file.exists():
         if hash_file.read_text(encoding="utf-8").strip() == src_hash:
             return output_db  # cache à jour
 
@@ -584,6 +640,29 @@ def compile_universe(
     conn = sqlite3.connect(str(tmp_db))
     try:
         _populate(conn, parsed)
+        if kernel_registry is None:
+            from axiom.kernel.registry import get_active_registry
+            kernel_registry = get_active_registry()
+        if kernel_registry is not None:
+            uni_toml_path = src_dir / "universe.toml"
+            universe_toml: dict[str, Any] = {}
+            if uni_toml_path.is_file():
+                try:
+                    with open(uni_toml_path, "rb") as f:
+                        universe_toml = tomllib.load(f)
+                except Exception:
+                    pass
+            compile_context = {
+                "src_tree": src_dir,
+                "target_dir": src_dir,
+                "conn": conn,
+                "db_conn": conn,
+                "universe_toml": universe_toml,
+            }
+            _invoke_universe_hook_isolated(
+                kernel_registry, "axiom.universe:compile", conn, compile_context
+            )
+            conn.commit()
         # Vide le WAL dans le fichier principal avant la bascule (sinon le .db
         # déplacé serait incomplet et les sidecars -wal/-shm seraient orphelins).
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
@@ -593,16 +672,60 @@ def compile_universe(
         conn.close()
         _remove_db_files(tmp_db)
         raise CompileError(f"{src_dir.name}: invalid reference in source ({exc})") from exc
-    finally:
+    except BaseException:
         conn.close()
+        _remove_db_files(tmp_db)
+        raise
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
-    _remove_db_files(output_db)
+    _remove_db_files(output_db, keep_main=True)
     replace_with_retry(tmp_db, output_db)  # bascule atomique, retry anti-lock Windows
     _remove_db_files(tmp_db, keep_main=True)  # nettoie les sidecars -wal/-shm résiduels
 
-    hash_file.parent.mkdir(parents=True, exist_ok=True)
-    hash_file.write_text(src_hash, encoding="utf-8")
+    if is_default_cache:
+        hash_file.parent.mkdir(parents=True, exist_ok=True)
+        hash_file.write_text(src_hash, encoding="utf-8")
     return output_db
+
+
+def _invoke_universe_hook_isolated(
+    registry: Any,
+    hook_name: str,
+    conn: sqlite3.Connection,
+    context: dict[str, Any],
+) -> None:
+    """Invoke each registered callback of a universe hook inside its own SQLite SAVEPOINT."""
+    entries = getattr(registry, "_hooks", None)
+    if not isinstance(entries, dict):
+        registry.execute_hook(hook_name, context)
+        return
+    # Snapshot ordered entries using the registry's internal ordering helper if available.
+    ordered = (
+        registry._ordered_entries(entries.get(hook_name, []))
+        if hasattr(registry, "_ordered_entries")
+        else list(entries.get(hook_name, []))
+    )
+    disabled = getattr(registry, "_disabled_mods", ())
+    for idx, (mod_id, cb) in enumerate(ordered):
+        if mod_id in disabled:
+            continue
+        sp = f"sp_uni_hook_{idx}"
+        conn.execute(f"SAVEPOINT {sp};")
+        try:
+            cb(context)
+            conn.execute(f"RELEASE SAVEPOINT {sp};")
+        except Exception as err:
+            try:
+                conn.execute(f"ROLLBACK TO SAVEPOINT {sp};")
+                conn.execute(f"RELEASE SAVEPOINT {sp};")
+            except sqlite3.Error:
+                pass
+            if hasattr(registry, "report_fault"):
+                registry.report_fault(mod_id, f"hook '{hook_name}'", err)
 
 
 def _remove_db_files(db: Path, keep_main: bool = False) -> None:

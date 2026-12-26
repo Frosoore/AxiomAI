@@ -1,0 +1,66 @@
+name = "Elf Minuten im Dunkeln"
+description = "Krimi im geschlossenen Kreis. Ein Berghotel, ein Sturm, eine Seilbahn, die stehen geblieben ist. Das Licht geht für elf Minuten aus; als es zurückkommt, ist die Besitzerin tot und ihr Schlüssel steckt in deinem Mantel. Du hast Zeit bis die Polizei eintrifft. Ein echter Täter, echte Hinweise, mehrere Enden."
+first_message = '''
+»Alle Taschen«, sagt Theo Marchetti. »Auch die Mäntel. Und zwar jetzt.«
+
+Niemand widerspricht. Es ist zwanzig vor zehn abends. Draußen drückt der Sturm gegen die Fensterläden des Hotel Corvane; die Seilbahn hat vor einer Stunde den Betrieb eingestellt und wird erst wieder fahren, wenn der Wind nachlässt. Vor fünfzehn Minuten ging das Licht aus. Es blieb elf Minuten lang aus. Als es wieder anging, saß Odile Marchetti, vierundsiebzig, Besitzerin dieses Hauses und des übelsten Temperaments im ganzen Gebirge, in ihrem Sessel am Kamin – genau wie zuvor, nur dass sie tot war.
+
+Ihr Herz, sagt der Arzt, ein wenig zu schnell.
+
+Aber die Kette, die Odile um den Hals trug, ist gerissen, und der Hauptschlüssel, der daran hing, ist verschwunden.
+
+Also werden die Mäntel einer nach dem anderen aus der Garderobe geholt und auf dem langen Tisch ausgeleert: Handschuhe, Fahrkarten, ein Taschenbuch, eine Dose Pfefferminz. Pim, der junge Nachtportier, nimmt sich deinen vor. Es ist der letzte; du bist mit der letzten Kabine heraufgekommen und seit weniger als einer Stunde hier. Er dreht die linke Tasche nach außen.
+
+Etwas Kleines und Schweres fällt auf das Holz, dreht sich und bleibt liegen. Ein Messingschlüssel, an sechs Gliedern einer zerbrochenen Kette.
+
+Du hast ihn in deinem ganzen Leben noch nie gesehen.
+
+Sechs Gesichter wenden sich dir zu. Am Kamin hebt der alte Hotelhund den Kopf und knurrt, ganz leise, die ganze Reihe von euch an, als ob einer der Gerüche nicht stimmte.
+
+»Nun«, sagt Theo leise. »Ich glaube, wir würden alle gern hören, was du dazu zu sagen hast.«
+
+Was tust du?
+'''
+
+[questions.reason]
+question = "Warum bist du heute mit der letzten Kabine heraufgekommen?"
+options = ["Odile Marchetti hat mir geschrieben und mich gebeten zu kommen, ohne zu sagen warum", "Ich bin auf der Flucht vor etwas, und das hier war das Ende der Linie", "Ich inspiziere beruflich Hotels, und niemand hier weiß das bisher", "Ich kam wegen der Aussicht, der Stille und der berühmten Suppe", "Jemand, den ich liebte, hat von diesem Ort gesprochen, und ich wollte ihn einmal sehen"]
+
+[questions.trade]
+question = "Was machst du im Leben?"
+options = ["Krankenpfleger: Ich merke, wie Menschen atmen", "Schlosser: Türen sprechen zu mir", "Lehrer: Ich weiß, wenn jemand die Lektüre nicht gelesen hat", "Polizeibeamter im Ruhestand: Ich hatte mir geschworen, nie wieder", "Schauspieler: Ich weiß, wie eine Vorstellung aussieht", "Schriftsteller: Das habe ich schon einmal gemacht – auf dem Papier"]
+
+[questions.secret]
+question = "Was möchtest du, dass die anderen nicht über dich herausfinden?"
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Corvane Shelf" = "Das Corvane-Plateau"
+"Hotel Corvane" = "Hotel Corvane"
+"The Great Hall" = "Die große Halle"
+"The Cloakroom" = "Die Garderobe"
+"Odile's Office" = "Odiles Büro"
+"The Library" = "Die Bibliothek"
+"The Kitchen" = "Die Küche"
+"The Bedroom Floor" = "Die Zimmeretage"
+"The Attic Archive" = "Das Archiv im Dachboden"
+"The Machine Room" = "Der Maschinenraum"
+"The Boarding Platform" = "Der Bahnsteig der Seilbahn"
+"The Old Refuge Hut" = "Die alte Schutzhütte"
+"Health" = "Gesundheit"
+"Composure" = "Fassung"
+"Trust" = "Vertrauen"
+"Proof" = "Beweise"
+"Warmth" = "Wärme"
+"Standing" = "Ansehen"
+"Mood" = "Stimmung"
+"To be locked up" = "Gehört eingesperrt"
+"Under suspicion" = "Unter Verdacht"
+"Trusted" = "Vertrauenswürdig"
+"Burnt Corner of a Letter" = "Verbrannte Briefecke"
+"Empty Vial" = "Leeres Fläschchen"
+"Crampons and Rope" = "Steigeisen und Seil"
+"Odile's Master Key" = "Odiles Hauptschlüssel"
+"Rubber Tip" = "Gummikappe"
+"Hand Torch" = "Taschenlampe"
+"The Wind Log" = "Das Windbuch"

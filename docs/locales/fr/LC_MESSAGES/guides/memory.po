@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Axiom Engine 0.1.6\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-06-19 23:58+0200\n"
+"POT-Creation-Date: 2026-12-25 18:23+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr\n"
@@ -18,13 +18,13 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: ../../guides/memory.md:1
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:1
 msgid "Narrative memory"
 msgstr "Mémoire narrative"
 
-#: ../../guides/memory.md:3
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:3
 msgid ""
 "Axiom remembers the story so the world stays coherent across hundreds of "
 "turns. Memory has a search layer and a cognitive layer, and a mode toggle"
@@ -35,7 +35,7 @@ msgstr ""
 "couche cognitive, ainsi qu'un sélecteur de mode qui décide de la part "
 "utilisée."
 
-#: ../../guides/memory.md:7
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:7
 msgid ""
 "A **search layer** (always on, fully offline and deterministic) that "
 "recalls the most relevant past narrative for the current turn."
@@ -44,7 +44,7 @@ msgstr ""
 "déterministe) qui rappelle le passé narratif le plus pertinent pour le "
 "tour courant."
 
-#: ../../guides/memory.md:9
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:9
 msgid ""
 "A **cognitive layer** (opt-in *living* mode) that distils the narrative "
 "into structured **facts** and, optionally, into evolving **beliefs** the "
@@ -54,7 +54,7 @@ msgstr ""
 "narration en **faits** structurés et, optionnellement, en **croyances** "
 "évolutives que les personnages du monde retiennent et révisent."
 
-#: ../../guides/memory.md:13
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:13
 msgid ""
 "The design is adapted from the [Hindsight](https://github.com/vectorize-"
 "io/hindsight) memory system, reimplemented on Axiom's offline stack "
@@ -69,11 +69,57 @@ msgstr ""
 "`turn_id`, de sorte qu'un rembobinage fait reculer toute la mémoire en "
 "phase avec les événements."
 
-#: ../../guides/memory.md:19
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:19
+msgid "Editing memory in the app"
+msgstr "Corriger la mémoire dans l'application"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:21
+msgid ""
+"Wrong or outdated living-mode entries can be fixed without a database "
+"tool: press the **Memory** button during a game, on the desktop or in the"
+" browser."
+msgstr ""
+"Une entrée fausse ou périmée du mode living se corrige sans outil de base"
+" de données : appuyez sur le bouton **Mémoire** pendant une partie, sur "
+"le bureau ou dans le navigateur."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:24
+msgid ""
+"You can **edit** or **delete** facts, beliefs, and mental models, and "
+"**add** a fact manually. Changes live in the save's SQLite tables and "
+"affect the next turn's structured recall. This does **not** edit the "
+"Chroma vector log of raw narrative chunks, and it is **not** Canonize "
+"(universe definition)."
+msgstr ""
+"Vous pouvez **modifier** ou **supprimer** les faits, les croyances et les"
+" modèles mentaux, et **ajouter** un fait à la main. Les changements sont "
+"écrits dans les tables SQLite de la partie et comptent dès le rappel "
+"structuré du tour suivant. Cela ne modifie **pas** le journal vectoriel "
+"Chroma des passages bruts, et ce n'est **pas** une canonisation "
+"(définition de l'univers)."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:29
+msgid ""
+"**Lore books** are a separate recall path. World entries (`lore/**/*.md` "
+"→ `Lore_Book`) are copied into each save at create. Play-promoted entries"
+" (Canonize → this save, or the save editor's Session lore tab) live in "
+"`Session_Lore` and do **not** pollute a new game. After a turn the screen"
+" lists **What the AI looked up this turn**. Empty keywords on an entry "
+"weaken the keyword fallback."
+msgstr ""
+"Le **Lore Book** suit un chemin de rappel séparé. Les entrées du monde "
+"(`lore/**/*.md` → `Lore_Book`) sont copiées dans chaque partie à sa "
+"création. Celles nées du jeu (canoniser → cette partie, ou l'onglet « Ce "
+"qui est vrai ici » de l'éditeur) vivent dans `Session_Lore` et ne "
+"débordent **pas** sur une nouvelle partie. Après un tour, l'écran liste "
+"**Ce que l'IA a consulté ce tour-ci**. Une entrée sans mots-clés "
+"affaiblit la recherche de secours par mots-clés."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:35
 msgid "The two modes"
 msgstr "Les deux modes"
 
-#: ../../guides/memory.md:21
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:37
 #, python-brace-format
 msgid ""
 "The mode is a per-save preference, read from "
@@ -82,125 +128,141 @@ msgstr ""
 "Le mode est une préférence par partie, lue depuis "
 "{py:attr}`axiom.config.AppConfig.memory_mode` :"
 
-#: ../../guides/memory.md
-msgid "**lite** (default)"
-msgstr "**lite** (défaut)"
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:40
+msgid "**lite**"
+msgstr "**lite**"
 
-#: ../../guides/memory.md
-msgid "**living** (opt-in)"
-msgstr "**living** (opt-in)"
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:40
+msgid "**living**"
+msgstr "**living**"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:42
 msgid "Hybrid search"
 msgstr "Recherche hybride"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:42
 msgid "yes"
 msgstr "oui"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:43
 msgid "LLM fact extraction"
 msgstr "Extraction de faits par LLM"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:43
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:44
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:45
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:46
 msgid "no"
 msgstr "non"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:43
 msgid "yes (background)"
 msgstr "oui (arrière-plan)"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:44
 msgid "Evolving beliefs"
 msgstr "Croyances évolutives"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:44
 #, python-brace-format
 msgid "optional ({py:attr}`~axiom.config.AppConfig.memory_beliefs_enabled`)"
 msgstr "optionnel ({py:attr}`~axiom.config.AppConfig.memory_beliefs_enabled`)"
 
-#: ../../guides/memory.md ../../guides/memory.md:192
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:45
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:222
 msgid "Mental models"
 msgstr "Modèles mentaux"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:45
 #, python-brace-format
 msgid "optional ({py:attr}`~axiom.config.AppConfig.memory_mental_models_enabled`)"
-msgstr "optionnel ({py:attr}`~axiom.config.AppConfig.memory_mental_models_enabled`)"
+msgstr ""
+"optionnel "
+"({py:attr}`~axiom.config.AppConfig.memory_mental_models_enabled`)"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:46
 msgid "Network required"
 msgstr "Réseau requis"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:46
 msgid "yes (LLM)"
 msgstr "oui (LLM)"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:47
 msgid "Determinism"
 msgstr "Déterminisme"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:47
 msgid "total"
 msgstr "total"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:47
 msgid "tested with a mocked LLM"
 msgstr "testé avec un LLM simulé"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:48
 msgid "Cost"
 msgstr "Coût"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:48
 msgid "none"
 msgstr "aucun"
 
-#: ../../guides/memory.md
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:48
 msgid "bounded (every *N* turns)"
 msgstr "borné (tous les *N* tours)"
 
-#: ../../guides/memory.md:34
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:50
 #, python-brace-format
 msgid ""
-"`lite` is the safe default: it never touches an LLM or the network, so "
-"the game loop runs anywhere and the test-suite stays deterministic. Use "
-"{py:func}`axiom.config.memory_mode_is_living` to branch on the mode (any "
-"value other than the explicit `\"living\"` opt-in resolves to `lite`)."
+"The default is `auto`: `living` with an online AI, `lite` with a local "
+"one (which serves one request at a time). `lite` never touches an LLM or "
+"the network. Use {py:func}`axiom.config.memory_mode_is_living` to branch "
+"on the mode (an unknown value resolves to `lite`)."
 msgstr ""
-"`lite` est le défaut sûr : il ne touche jamais un LLM ni le réseau, donc "
-"la boucle de jeu tourne partout et la suite de tests reste déterministe. "
-"Utilisez {py:func}`axiom.config.memory_mode_is_living` pour brancher "
-"selon le mode (toute valeur autre que l'opt-in explicite `\"living\"` est"
-" ramenée à `lite`)."
+"La valeur par défaut est `auto` : `living` avec une IA en ligne, `lite` "
+"avec une IA locale (qui ne traite qu'une demande à la fois). `lite` ne "
+"touche jamais ni un LLM ni le réseau. Utilisez "
+"{py:func}`axiom.config.memory_mode_is_living` pour tester le mode (une "
+"valeur inconnue vaut `lite`)."
 
-#: ../../guides/memory.md:39
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:55
 msgid "Search layer (both modes)"
 msgstr "Couche de recherche (les deux modes)"
 
-#: ../../guides/memory.md:41
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:57
 msgid ""
 "Long-term narrative is embedded into a local "
 "[ChromaDB](https://www.trychroma.com/) store, one collection per save, "
-"with the offline `all-MiniLM-L6-v2` model. Each chunk is tagged with the "
-"`turn_id` that produced it, which makes rollback surgical: rewinding to "
-"turn *N* deletes every chunk from a later turn."
+"cut into passages of about 500 characters: the model does not read "
+"further. The model is `all-MiniLM-L6-v2` in its ONNX form (no PyTorch): "
+"about 80 MB, downloaded in the background the first time you play, then "
+"offline. Until it is there, when it cannot load, or when the option "
+"\"search memories by meaning\" is off, the same store is searched by "
+"keywords alone (about 150 MB of memory less). Each chunk is tagged with "
+"the `turn_id` that produced it, which makes rollback surgical: rewinding "
+"to turn *N* deletes every chunk from a later turn."
 msgstr ""
-"La narration de long terme est vectorisée dans un store "
-"[ChromaDB](https://www.trychroma.com/) local, une collection par partie, "
-"avec le modèle hors-ligne `all-MiniLM-L6-v2`. Chaque fragment est "
-"étiqueté avec le `turn_id` qui l'a produit, ce qui rend le rollback "
-"chirurgical : rembobiner au tour *N* supprime tout fragment d'un tour "
-"ultérieur."
+"Le récit à long terme est vectorisé dans une base locale "
+"[ChromaDB](https://www.trychroma.com/), une collection par partie, "
+"découpé en passages d'environ 500 caractères : le modèle ne lit pas au-"
+"delà. Le modèle est `all-MiniLM-L6-v2` sous sa forme ONNX (sans PyTorch) "
+": environ 80 Mo, téléchargés en arrière-plan à la première partie, puis "
+"hors ligne. Tant qu'il n'est pas là, quand il ne peut pas se charger, ou "
+"quand l'option « chercher les souvenirs par le sens » est éteinte, la "
+"même base est interrogée par mots-clés seulement (environ 150 Mo de "
+"mémoire en moins). Chaque passage porte le `turn_id` qui l'a produit, ce "
+"qui rend le retour en arrière chirurgical : revenir au tour *N* supprime "
+"tous les passages des tours suivants."
 
-#: ../../guides/memory.md:47
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:67
 #, python-brace-format
 msgid "{py:meth}`axiom.memory.VectorMemory.query` runs a **hybrid search**:"
 msgstr ""
 "{py:meth}`axiom.memory.VectorMemory.query` effectue une **recherche "
 "hybride** :"
 
-#: ../../guides/memory.md:49
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:69
 msgid ""
 "**Semantic arm** — ChromaDB approximate-nearest-neighbour over the "
 "embeddings (meaning-based recall)."
@@ -208,36 +270,42 @@ msgstr ""
 "**Bras sémantique** — recherche approximative des plus proches voisins de"
 " ChromaDB sur les embeddings (rappel fondé sur le sens)."
 
-#: ../../guides/memory.md:51
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:71
 msgid ""
 "**Lexical arm** — BM25 over the save's chunks "
 "([`rank_bm25`](https://pypi.org/project/rank-bm25/)), which rescues an "
 "*exact* token the embeddings miss (a proper noun, an item). The BM25 "
 "index is cached and only rebuilt when the corpus actually changes (keyed "
 "by the chunk id-set), so a stable subset like the lore is not re-indexed "
-"every turn."
+"every turn. Accents are ignored, and Chinese and Japanese are read by "
+"pairs of characters."
 msgstr ""
-"**Bras lexical** — BM25 sur les fragments de la partie "
-"([`rank_bm25`](https://pypi.org/project/rank-bm25/)), qui rattrape un "
-"token *exact* que les embeddings manquent (un nom propre, un objet). "
-"L'index BM25 est mis en cache et n'est reconstruit que lorsque le corpus "
-"change réellement (clé = l'ensemble des identifiants de fragments), si "
-"bien qu'un sous-ensemble stable comme le lore n'est pas réindexé à chaque"
-" tour."
+"**Voie lexicale** — BM25 sur les passages de la partie "
+"([`rank_bm25`](https://pypi.org/project/rank-bm25/)), qui rattrape un mot"
+" *exact* manqué par les vecteurs (un nom propre, un objet). L'index BM25 "
+"est mis en cache et n'est reconstruit que lorsque le corpus change "
+"vraiment (clé : l'ensemble des identifiants de passages), si bien qu'une "
+"partie stable comme le lore n'est pas réindexée à chaque tour. Les "
+"accents sont ignorés, et le chinois et le japonais sont lus par paires de"
+" caractères."
 
-#: ../../guides/memory.md:56
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:77
 #, python-brace-format
 msgid ""
 "**Rank fusion** — the two ranked lists are merged with Reciprocal Rank "
 "Fusion ({py:func}`axiom.retrieval.fusion.reciprocal_rank_fusion`); the "
-"normalised RRF score is the base relevance."
+"normalised RRF score is the base relevance. The first answer of each arm "
+"always has its place in the result, and one turn gives two passages at "
+"most."
 msgstr ""
-"**Fusion de rangs** — les deux listes classées sont fusionnées par "
+"**Fusion des rangs** — les deux listes classées sont réunies par "
 "Reciprocal Rank Fusion "
 "({py:func}`axiom.retrieval.fusion.reciprocal_rank_fusion`) ; le score RRF"
-" normalisé est la pertinence de base."
+" normalisé est la pertinence de base. La première réponse de chaque voie "
+"a toujours sa place dans le résultat, et un même tour donne deux passages"
+" au plus."
 
-#: ../../guides/memory.md:59
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:81
 msgid ""
 "**Recency modulation** — turn-age nudges the score by a small factor "
 "(±10%) so a relevant-but-old memory is ranked down, never crushed."
@@ -246,7 +314,7 @@ msgstr ""
 "facteur (±10 %) afin qu'un souvenir pertinent mais ancien soit "
 "rétrogradé, jamais écrasé."
 
-#: ../../guides/memory.md:61
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:83
 msgid ""
 "**Focus boost** — chunks that mention the current scene get a flat "
 "additive bump via the `focus_terms` argument: the player's current "
@@ -258,25 +326,26 @@ msgstr ""
 "courant du joueur *et* les noms des personnages qui le partagent, pour "
 "que les souvenirs sur qui et où vous êtes remontent plus facilement."
 
-#: ../../guides/memory.md:65
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:87
 #, python-brace-format
 msgid ""
 "**Optional reranker** — when "
 "{py:attr}`axiom.config.AppConfig.memory_reranker_enabled` is set, a "
 "cross-encoder ({py:class}`axiom.retrieval.reranker.CrossEncoderReranker`)"
 " re-scores the fused candidates jointly against the query for the most "
-"precise ordering. It is **off by default** (it needs a ~90 MB torch "
-"model) and degrades to a no-op when its runtime is unavailable."
+"precise ordering. It is **off by default** (it needs PyTorch: `pip "
+"install \"axiomai-engine[rerank]\"`, and a ~90 MB model) and degrades to "
+"a no-op when its runtime is unavailable."
 msgstr ""
-"**Reranker optionnel** — quand "
-"{py:attr}`axiom.config.AppConfig.memory_reranker_enabled` est activé, un "
+"**Reclassement facultatif** — quand "
+"{py:attr}`axiom.config.AppConfig.memory_reranker_enabled` est actif, un "
 "cross-encoder ({py:class}`axiom.retrieval.reranker.CrossEncoderReranker`)"
-" re-score conjointement les candidats fusionnés face à la requête pour "
-"l'ordre le plus précis. Il est **désactivé par défaut** (il requiert un "
-"modèle torch d'environ 90 Mo) et se réduit à un no-op quand son runtime "
-"est indisponible."
+" note de nouveau les candidats fusionnés en les lisant avec la demande, "
+"pour l'ordre le plus précis. Il est **éteint par défaut** (il demande "
+"PyTorch : `pip install \"axiomai-engine[rerank]\"`, et un modèle "
+"d'environ 90 Mo) et ne fait rien quand il n'est pas disponible."
 
-#: ../../guides/memory.md:72
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:94
 msgid ""
 "Every step is offline and deterministic; the reranker is the only "
 "optional dependency and it always has a safe fallback."
@@ -284,11 +353,11 @@ msgstr ""
 "Chaque étape est hors-ligne et déterministe ; le reranker est la seule "
 "dépendance optionnelle et dispose toujours d'un repli sûr."
 
-#: ../../guides/memory.md:75
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:97
 msgid "Lore Book retrieval"
 msgstr "Récupération du Lore Book"
 
-#: ../../guides/memory.md:77
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:99
 msgid ""
 "A universe's **Lore Book** is static, authored world knowledge (factions,"
 " places, history) — separate from the per-turn narrative. Each turn the "
@@ -299,7 +368,7 @@ msgstr ""
 "chaque tour, le moteur fait remonter les entrées pertinentes pour "
 "l'entrée du joueur, en deux étapes :"
 
-#: ../../guides/memory.md:81
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:103
 msgid ""
 "**Semantic match** — the Lore Book is embedded into the same per-save "
 "store (tagged `chunk_type=\"lore\"`, at turn 0 so it survives any rewind)"
@@ -314,7 +383,7 @@ msgstr ""
 "exact. L'embedding est rafraîchi une fois par session (et après un hot "
 "reload)."
 
-#: ../../guides/memory.md:85
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:107
 msgid ""
 "**Link expansion** — the semantic hits are then expanded with a few "
 "*related* entries (same category, or shared keywords), an idea adapted "
@@ -328,22 +397,21 @@ msgstr ""
 "petite table de lore (sans graphe pré-calculé), donnant au narrateur un "
 "contexte associatif, pas seulement les hits directs."
 
-#: ../../guides/memory.md:90
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:112
 msgid ""
-"When the embedding runtime is unavailable (e.g. Windows without the torch"
-" runtime), retrieval falls back to a deterministic keyword overlap on the"
-" structured table, so the lore never disappears."
+"When the embedding runtime is unavailable (e.g. Windows without the "
+"Visual C++ runtime), retrieval falls back to a deterministic keyword "
+"overlap on the structured table, so the lore never disappears."
 msgstr ""
-"Quand le runtime d'embedding est indisponible (par ex. Windows sans le "
-"runtime torch), la récupération se rabat sur un recouvrement de mots-clés"
-" déterministe sur la table structurée, pour que le lore ne disparaisse "
-"jamais."
+"Quand la vectorisation n'est pas disponible (par exemple Windows sans le "
+"runtime Visual C++), la recherche se rabat sur une comparaison de mots-"
+"clés déterministe dans la table structurée : le lore ne disparaît jamais."
 
-#: ../../guides/memory.md:94
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:116
 msgid "Cognitive layer (living mode)"
 msgstr "Couche cognitive (mode vivant)"
 
-#: ../../guides/memory.md:96
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:118
 msgid ""
 "In `living` mode the engine additionally distils the narrative into "
 "atomic **facts** — a who/what/when/where/why model adapted from the "
@@ -353,24 +421,25 @@ msgstr ""
 "atomiques — un modèle qui/quoi/quand/où/pourquoi adapté du système de "
 "mémoire [Hindsight](https://github.com/vectorize-io/hindsight)."
 
-#: ../../guides/memory.md:100
-#, python-brace-format
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:122
 msgid ""
-"A fact ({py:class}`axiom.facts.Fact`) carries a canonical `statement`, a "
-"`fact_type` (`world` / `experience` / `assistant`), the structured "
-"fields, and a list of `entities`. Facts are produced by "
-"{py:func}`axiom.factextract.extract_facts` (an LLM call, run off the turn"
-" loop) and stored with {py:func}`axiom.facts.insert_facts`, tagged with "
-"their `turn_id`."
+"A fact (`mods.axiom.living_memory.facts.Fact`) carries a canonical "
+"`statement`, a `fact_type` (`world` / `experience` / `assistant`), the "
+"structured fields, and a list of `entities`. Facts are produced by "
+"`mods.axiom.living_memory.factextract.extract_facts` (an LLM call, run "
+"off the turn loop) and stored with "
+"`mods.axiom.living_memory.facts.insert_facts`, tagged with their "
+"`turn_id`."
 msgstr ""
-"Un fait ({py:class}`axiom.facts.Fact`) porte un `statement` canonique, un"
-" `fact_type` (`world` / `experience` / `assistant`), les champs "
-"structurés et une liste d'`entities`. Les faits sont produits par "
-"{py:func}`axiom.factextract.extract_facts` (un appel LLM, exécuté hors de"
-" la boucle de tour) et stockés via {py:func}`axiom.facts.insert_facts`, "
-"étiquetés avec leur `turn_id`."
+"Un fait (`mods.axiom.living_memory.facts.Fact`) porte un `statement` "
+"canonique, un `fact_type` (`world` / `experience` / `assistant`), les "
+"champs structurés et une liste d'`entities`. Les faits sont produits par "
+"`mods.axiom.living_memory.factextract.extract_facts` (un appel au LLM, "
+"hors de la boucle du tour) et enregistrés avec "
+"`mods.axiom.living_memory.facts.insert_facts`, étiquetés avec leur "
+"`turn_id`."
 
-#: ../../guides/memory.md:113
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:135
 #, python-brace-format
 msgid ""
 "Because facts are turn-tagged, rollback stays trivial: a rewind drops "
@@ -386,7 +455,7 @@ msgstr ""
 "**fire and forget** — tout échec (LLM hors-ligne, sortie invalide) ne "
 "produit aucun fait et n'interrompt jamais le jeu."
 
-#: ../../guides/memory.md:119
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:141
 msgid ""
 "At prompt-building time the Arbitrator surfaces the most relevant facts "
 "(those about the on-scene characters, then the most recent) as additional"
@@ -398,11 +467,11 @@ msgstr ""
 "plus récents) comme lignes de mémoire supplémentaires, pour que le "
 "narrateur reste cohérent avec ce que le monde a appris."
 
-#: ../../guides/memory.md:123
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:145
 msgid "Cost control"
 msgstr "Maîtrise du coût"
 
-#: ../../guides/memory.md:125
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:147
 #, python-brace-format
 msgid ""
 "Fact extraction is batched: "
@@ -420,11 +489,32 @@ msgstr ""
 "configuré), pour qu'un modèle moins cher et plus rapide fasse "
 "l'extraction."
 
-#: ../../guides/memory.md:131
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:153
+msgid "The story so far (living mode)"
+msgstr "L'histoire jusqu'ici (mode living)"
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:155
+msgid ""
+"The narrator only sees the last turns word for word. Every few turns one "
+"more LLM call rewrites a single text: what happened, who counts, what was"
+" hidden or promised, what is still open. It goes in every narrator "
+"prompt, next to the facts closest to what the player just said. Each pass"
+" is a row of `Story_So_Far` stamped with its last turn, so a rewind finds"
+" the text as it was."
+msgstr ""
+"Le narrateur ne voit mot pour mot que les derniers tours. Tous les "
+"quelques tours, un appel de plus au LLM réécrit un texte unique : ce qui "
+"s'est passé, qui compte, ce qui a été caché ou promis, ce qui reste "
+"ouvert. Il va dans chaque demande au narrateur, à côté des faits les plus"
+" proches de ce que le joueur vient de dire. Chaque passage est une ligne "
+"de `Story_So_Far` marquée de son dernier tour : un retour en arrière "
+"retrouve donc le texte tel qu'il était."
+
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:161
 msgid "Beliefs (living mode, opt-in)"
 msgstr "Croyances (mode vivant, opt-in)"
 
-#: ../../guides/memory.md:133
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:163
 #, python-brace-format
 msgid ""
 "Facts are immutable observations of single moments. On top of them, Axiom"
@@ -443,25 +533,25 @@ msgstr ""
 "cela requiert le mode vivant *et* l'opt-in). C'est ce qui permet à un PNJ"
 " de garder rancune des centaines de tours après que vous l'avez lésé."
 
-#: ../../guides/memory.md:140
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:170
 #, python-brace-format
 msgid ""
-"A belief ({py:class}`axiom.observations.Observation`) carries a canonical"
-" `statement`, the `subject` it is about, a `proof_count`, and — crucially"
-" — its `sources`: the facts that back it, as `{fact_id, turn_id}` pairs."
+"A belief (`mods.axiom.living_memory.observations.Observation`) carries a "
+"canonical `statement`, the `subject` it is about, a `proof_count`, and — "
+"crucially — its `sources`: the facts that back it, as `{fact_id, "
+"turn_id}` pairs."
 msgstr ""
-"Une croyance ({py:class}`axiom.observations.Observation`) porte un "
-"`statement` canonique, le `subject` dont elle parle, un `proof_count` et "
-"— surtout — ses `sources` : les faits qui l'étayent, sous forme de paires"
-" `{fact_id, turn_id}`."
+"Une croyance (`mods.axiom.living_memory.observations.Observation`) porte "
+"un `statement` canonique, le `subject` dont elle parle, un `proof_count` "
+"et, surtout, ses `sources` : les faits qui la soutiennent, sous forme de "
+"paires `{fact_id, turn_id}`."
 
-#: ../../guides/memory.md:144
-#, python-brace-format
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:174
 msgid ""
 "After a batch of facts is stored, "
-"{py:func}`axiom.consolidate.consolidate` asks the LLM how the beliefs "
-"should change and returns CREATE / UPDATE / DELETE actions; "
-"{py:func}`axiom.observations.apply_consolidation` applies them "
+"`mods.axiom.living_memory.consolidate.consolidate` asks the LLM how the "
+"beliefs should change and returns CREATE / UPDATE / DELETE actions; "
+"`mods.axiom.living_memory.observations.apply_consolidation` applies them "
 "deterministically (a new belief, a reinforced one with merged sources, or"
 " a contradicted one removed). Like extraction, consolidation is "
 "background and fire-and-forget. To keep the prompt (and its cost) bounded"
@@ -470,20 +560,20 @@ msgid ""
 "new facts mention, topped up with the most recent — capped by "
 "`consolidate`'s `max_existing` argument."
 msgstr ""
-"Après le stockage d'un lot de faits, "
-"{py:func}`axiom.consolidate.consolidate` demande au LLM comment les "
-"croyances doivent évoluer et renvoie des actions CREATE / UPDATE / DELETE"
-" ; {py:func}`axiom.observations.apply_consolidation` les applique de "
-"façon déterministe (une nouvelle croyance, une croyance renforcée aux "
-"sources fusionnées, ou une croyance contredite supprimée). Comme "
-"l'extraction, la consolidation est en arrière-plan et fire-and-forget. "
-"Pour garder le prompt (et son coût) borné à mesure que les croyances "
-"s'accumulent sur une longue campagne, on ne montre au consolidateur que "
-"les croyances pertinentes pour le lot — celles concernant les personnages"
-" cités par les nouveaux faits, complétées par les plus récentes — "
-"plafonnées par l'argument `max_existing` de `consolidate`."
+"Une fois un lot de faits enregistré, "
+"`mods.axiom.living_memory.consolidate.consolidate` demande au LLM comment"
+" les croyances doivent changer et renvoie des actions CREATE / UPDATE / "
+"DELETE ; `mods.axiom.living_memory.observations.apply_consolidation` les "
+"applique de façon déterministe (une nouvelle croyance, une croyance "
+"renforcée dont les sources sont réunies, ou une croyance contredite et "
+"retirée). Comme l'extraction, la consolidation tourne en arrière-plan "
+"sans qu'on l'attende. Pour que la demande (et son coût) reste bornée "
+"quand les croyances s'accumulent dans une longue campagne, on ne montre "
+"au LLM que celles qui concernent le lot, celles des personnages cités par"
+" les nouveaux faits, complétées par les plus récentes, dans la limite de "
+"l'argument `max_existing` de `consolidate`."
 
-#: ../../guides/memory.md:154
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:184
 msgid ""
 "At prompt-building time the Arbitrator surfaces memory as a "
 "**hierarchy**, most synthetic first: relevant *mental models* (when "
@@ -497,37 +587,38 @@ msgstr ""
 "*faits*, puis les fragments narratifs bruts — ainsi le narrateur commence"
 " par ce que le monde a conclu, étayé par les détails."
 
-#: ../../guides/memory.md:159
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:189
 msgid "Belief rollback"
 msgstr "Rollback des croyances"
 
-#: ../../guides/memory.md:161
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:191
 #, python-brace-format
 msgid ""
 "Beliefs derive from several turns, so they cannot be dropped by a single "
 "`turn_id`. The `sources` turn ids are the rollback key "
-"({py:func}`axiom.observations.rollback_observations`, run inside "
-"{py:meth}`axiom.checkpoint.CheckpointManager.rewind`'s transaction): "
-"rewinding to turn *N* deletes every belief *created* after *N* and, for "
-"the survivors, keeps only the sources at turns `<= N`, recomputing "
-"`proof_count`. Beliefs thus roll back atomically with the facts and "
-"events they were built from."
+"(`mods.axiom.living_memory.observations.rollback_observations`, run "
+"inside {py:meth}`axiom.checkpoint.CheckpointManager.rewind`'s "
+"transaction): rewinding to turn *N* deletes every belief *created* after "
+"*N* and, for the survivors, keeps only the sources at turns `<= N`, "
+"recomputing `proof_count`. Beliefs thus roll back atomically with the "
+"facts and events they were built from."
 msgstr ""
-"Les croyances dérivent de plusieurs tours, donc on ne peut pas les "
-"supprimer par un seul `turn_id`. Les `turn_id` des `sources` sont la clé "
-"de rollback ({py:func}`axiom.observations.rollback_observations`, exécuté"
-" dans la transaction de "
-"{py:meth}`axiom.checkpoint.CheckpointManager.rewind`) : rembobiner au "
-"tour *N* supprime toute croyance *créée* après *N* et, pour les "
-"survivantes, ne garde que les sources aux tours `<= N`, en recalculant "
-"`proof_count`. Les croyances reculent ainsi de façon atomique avec les "
-"faits et événements dont elles sont issues."
+"Une croyance vient de plusieurs tours : un seul `turn_id` ne suffit pas "
+"pour la supprimer. Les `turn_id` de ses `sources` servent de clé au "
+"retour en arrière "
+"(`mods.axiom.living_memory.observations.rollback_observations`, exécuté "
+"dans la transaction de "
+"{py:meth}`axiom.checkpoint.CheckpointManager.rewind`) : revenir au tour "
+"*N* supprime toute croyance *créée* après *N* et, pour les autres, ne "
+"garde que les sources des tours `<= N`, en recalculant `proof_count`. Les"
+" croyances reviennent donc en arrière en même temps que les faits et les "
+"événements dont elles sont issues."
 
-#: ../../guides/memory.md:169
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:199
 msgid "Belief trends"
 msgstr "Tendances des croyances"
 
-#: ../../guides/memory.md:171
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:201
 msgid ""
 "A belief also has a *direction*: is it gaining ground, fading, or going "
 "stale? That signal can be read for free from the turn distribution of its"
@@ -542,42 +633,41 @@ msgstr ""
 "vers l'axe natif `turn_id` d'Axiom (elle reste donc correcte à travers "
 "les rembobinages)."
 
-#: ../../guides/memory.md:176
-#, python-brace-format
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:206
 msgid ""
-"{py:func}`axiom.observations.compute_trend` (and the convenience "
-"{py:meth}`axiom.observations.Observation.trend`) classifies a belief at "
-"the current turn as one of:"
+"`mods.axiom.living_memory.observations.compute_trend` (and the "
+"convenience `mods.axiom.living_memory.observations.Observation.trend`) "
+"classifies a belief at the current turn as one of:"
 msgstr ""
-"{py:func}`axiom.observations.compute_trend` (et la méthode pratique "
-"{py:meth}`axiom.observations.Observation.trend`) classe une croyance au "
-"tour courant parmi :"
+"`mods.axiom.living_memory.observations.compute_trend` (et son raccourci "
+"`mods.axiom.living_memory.observations.Observation.trend`) classe une "
+"croyance, au tour courant, dans l'une de ces catégories :"
 
-#: ../../guides/memory.md:180
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:210
 msgid "`new` — all its evidence is recent;"
 msgstr "`new` — toutes ses preuves sont récentes ;"
 
-#: ../../guides/memory.md:181
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:211
 msgid "`strengthening` — denser recent evidence than older;"
 msgstr "`strengthening` — preuves récentes plus denses que les anciennes ;"
 
-#: ../../guides/memory.md:182
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:212
 msgid "`weakening` — sparser recent evidence than older;"
 msgstr "`weakening` — preuves récentes plus rares que les anciennes ;"
 
-#: ../../guides/memory.md:183
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:213
 msgid "`stale` — no evidence in the recent window (it may be outdated);"
 msgstr ""
 "`stale` — aucune preuve dans la fenêtre récente (elle est peut-être "
 "obsolète) ;"
 
-#: ../../guides/memory.md:184
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:214
 msgid "`stable` — steady, or no signal (no sources / unknown current turn)."
 msgstr ""
 "`stable` — stable, ou aucun signal (pas de sources / tour courant "
 "inconnu)."
 
-#: ../../guides/memory.md:186
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:216
 msgid ""
 "At prompt-building time the Arbitrator annotates only the *directional* "
 "trends (`strengthening` / `weakening` / `stale`) onto the belief line — "
@@ -592,7 +682,7 @@ msgstr ""
 " que le narrateur distingue une rancune qui s'intensifie d'une rancune "
 "qui s'estompe sans alourdir le prompt."
 
-#: ../../guides/memory.md:194
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:224
 #, python-brace-format
 msgid ""
 "One layer above beliefs sit **mental models** — a single curated, living "
@@ -608,81 +698,78 @@ msgid ""
 "enough."
 msgstr ""
 "Une couche au-dessus des croyances se trouvent les **modèles mentaux** — "
-"un unique *profil* vivant et curé par sujet (un personnage, ou `\"\"` pour"
-" le monde), activé avec "
+"un unique *profil* vivant et curé par sujet (un personnage, ou `\"\"` "
+"pour le monde), activé avec "
 "{py:attr}`axiom.config.AppConfig.memory_mental_models_enabled` (utilisez "
 "{py:func}`axiom.config.memory_mental_models_active` ; il exige que les "
 "croyances soient actives, puisqu'un modèle est distillé *à partir* des "
 "croyances). Là où une croyance est un énoncé durable, un modèle est un "
-"court paragraphe qui répond à « qui est-ce maintenant ? », si bien que la "
-"mémoire d'une longue partie parvient au narrateur comme une note de "
-"personnage cohérente plutôt qu'un tas d'énoncés. L'idée est adaptée de la "
-"couche `reflect/` de Hindsight, sans le lourd agent à appels d'outils : "
+"court paragraphe qui répond à « qui est-ce maintenant ? », si bien que la"
+" mémoire d'une longue partie parvient au narrateur comme une note de "
+"personnage cohérente plutôt qu'un tas d'énoncés. L'idée est adaptée de la"
+" couche `reflect/` de Hindsight, sans le lourd agent à appels d'outils : "
 "pour un jeu solo, un paragraphe régénéré par sujet suffit."
 
-#: ../../guides/memory.md:205
-#, python-brace-format
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:235
 msgid ""
-"A model ({py:class}`axiom.mental_models.MentalModel`) is written by "
-"{py:func}`axiom.reflect.reflect` from the subject's beliefs and stored — "
-"one row per `(save_id, subject)` — via "
-"{py:func}`axiom.mental_models.upsert_mental_model`. After consolidation, "
-"the background job refreshes the models of the subjects whose beliefs "
-"just changed (plus any left stale by a rewind), capped per pass to bound "
-"LLM cost; subjects with fewer than a few beliefs are skipped (a model "
-"only earns its keep once memory accumulates)."
+"A model (`mods.axiom.living_memory.mental_models.MentalModel`) is written"
+" by `mods.axiom.living_memory.reflect.reflect` from the subject's beliefs"
+" and stored — one row per `(save_id, subject)` — via "
+"`mods.axiom.living_memory.mental_models.upsert_mental_model`. After "
+"consolidation, the background job refreshes the models of the subjects "
+"whose beliefs just changed (plus any left stale by a rewind), capped per "
+"pass to bound LLM cost; subjects with fewer than a few beliefs are "
+"skipped (a model only earns its keep once memory accumulates)."
 msgstr ""
-"Un modèle ({py:class}`axiom.mental_models.MentalModel`) est écrit par "
-"{py:func}`axiom.reflect.reflect` à partir des croyances du sujet et stocké"
-" — une ligne par `(save_id, subject)` — via "
-"{py:func}`axiom.mental_models.upsert_mental_model`. Après la "
-"consolidation, le job de fond rafraîchit les modèles des sujets dont les "
-"croyances viennent de changer (plus ceux laissés périmés par un "
-"rembobinage), plafonné par passe pour borner le coût LLM ; les sujets "
-"ayant moins de quelques croyances sont ignorés (un modèle ne se justifie "
-"qu'une fois la mémoire accumulée)."
+"Un modèle (`mods.axiom.living_memory.mental_models.MentalModel`) est "
+"écrit par `mods.axiom.living_memory.reflect.reflect` à partir des "
+"croyances du sujet, puis enregistré, une ligne par `(save_id, subject)`, "
+"avec `mods.axiom.living_memory.mental_models.upsert_mental_model`. Après "
+"la consolidation, le travail d'arrière-plan rafraîchit les modèles des "
+"sujets dont les croyances viennent de changer (et ceux qu'un retour en "
+"arrière a périmés), avec une limite par passage pour borner le coût ; un "
+"sujet qui a trop peu de croyances est ignoré (un modèle n'est utile "
+"qu'une fois la mémoire remplie)."
 
-#: ../../guides/memory.md:213
-#, python-brace-format
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:243
 msgid ""
 "**Rollback.** A model is fully reconstructible from its beliefs, so "
-"{py:func}`axiom.mental_models.rollback_mental_models` (run inside the "
-"rewind transaction) just drops models *created* after the target turn and"
-" flags the survivors `stale`, so the next refresh regenerates them from "
-"the rewound beliefs."
+"`mods.axiom.living_memory.mental_models.rollback_mental_models` (run "
+"inside the rewind transaction) just drops models *created* after the "
+"target turn and flags the survivors `stale`, so the next refresh "
+"regenerates them from the rewound beliefs."
 msgstr ""
-"**Rollback.** Un modèle est entièrement reconstructible à partir de ses "
-"croyances : {py:func}`axiom.mental_models.rollback_mental_models` (exécuté"
-" dans la transaction de rembobinage) se contente de supprimer les modèles "
-"*créés* après le tour cible et de marquer les survivants `stale`, de sorte"
-" que le prochain rafraîchissement les régénère à partir des croyances "
-"rembobinées."
+"**Retour en arrière.** Un modèle se reconstruit entièrement à partir de "
+"ses croyances : "
+"`mods.axiom.living_memory.mental_models.rollback_mental_models` (exécuté "
+"dans la transaction du retour) supprime donc simplement les modèles "
+"*créés* après le tour visé et marque les autres `stale` ; le "
+"rafraîchissement suivant les réécrit depuis les croyances restaurées."
 
-#: ../../guides/memory.md:218
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:248
 msgid "Per-character memory styles"
 msgstr "Styles de mémoire par personnage"
 
-#: ../../guides/memory.md:220
-#, python-brace-format
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:250
 msgid ""
 "Different characters remember differently: a rancorous NPC dwells on "
 "betrayals, a merchant on debts. A **belief mission** biases what the "
 "consolidator records about each subject. Missions live in `Universe_Meta`"
 " (so they round-trip with the Universe-as-Code source and travel with "
-"saves) and are read by {py:mod}`axiom.missions`:"
+"saves) and are read by `mods.axiom.living_memory.missions`:"
 msgstr ""
-"Les personnages ne se souviennent pas de la même façon : un PNJ rancunier"
-" rumine les trahisons, un marchand les dettes. Une **mission de "
-"croyance** biaise ce que le consolidateur retient à propos de chaque "
-"sujet. Les missions vivent dans `Universe_Meta` (elles font donc l'aller-"
-"retour avec la source Universe-as-Code et voyagent avec les parties) et "
-"sont lues par {py:mod}`axiom.missions` :"
+"Chacun se souvient à sa façon : un PNJ rancunier ressasse les trahisons, "
+"un marchand les dettes. Une **mission de croyance** oriente ce que la "
+"consolidation retient sur chaque sujet. Les missions sont dans "
+"`Universe_Meta` (elles suivent donc le code source de l'univers et "
+"voyagent avec les parties) et sont lues par "
+"`mods.axiom.living_memory.missions` :"
 
-#: ../../guides/memory.md:226
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:256
 msgid "`belief_mission` — the universe-wide default;"
 msgstr "`belief_mission` — le défaut à l'échelle de l'univers ;"
 
-#: ../../guides/memory.md:227
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:257
 #, python-brace-format
 msgid ""
 "`belief_missions` — a JSON `{entity_name: mission}` of per-character "
@@ -693,7 +780,7 @@ msgstr ""
 "personnage, éditable dans l'onglet *Metadata* du Creator Studio sous "
 "forme de lignes `Name: ce dont il se souvient`."
 
-#: ../../guides/memory.md:231
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:261
 msgid ""
 "The consolidator includes the styles of the characters in play, so each "
 "forms beliefs in character."
@@ -701,11 +788,11 @@ msgstr ""
 "Le consolidateur inclut les styles des personnages en jeu, pour que "
 "chacun forme ses croyances dans son caractère."
 
-#: ../../guides/memory.md:234
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:264
 msgid "Prompt caching"
 msgstr "Cache de prompt"
 
-#: ../../guides/memory.md:236
+#: ../../../../../../home/user/AxiomAI/docs/guides/memory.md:266
 #, python-brace-format
 msgid ""
 "For the background living-mode calls on the Gemini backend, optional "

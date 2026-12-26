@@ -1,0 +1,23 @@
+[[questions]]
+setup_id = "reason"
+question = "Why did you take the last cabin up tonight?"
+type = "single_choice"
+options = ["Odile Marchetti wrote to me and asked me to come, without saying why", "I am walking away from something, and this was the end of the line", "I inspect hotels for a living, and nobody here knows it yet", "I came for the view, the silence and the famous soup", "Someone I loved spoke of this place, and I wanted to see it once"]
+max_selections = 1
+priority = 0
+
+[[questions]]
+setup_id = "trade"
+question = "What do you do in life?"
+type = "single_choice"
+options = ["Nurse: I notice how people breathe", "Locksmith: doors talk to me", "Teacher: I know when someone has not done the reading", "Retired police officer: I had promised myself never again", "Actor: I know what a performance looks like", "Novelist: I have done this before, on paper"]
+max_selections = 1
+priority = 1
+
+[[questions]]
+setup_id = "secret"
+question = "What would you rather the others did not find out about you?"
+type = "text"
+options = []
+max_selections = 1
+priority = 2

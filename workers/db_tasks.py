@@ -23,6 +23,48 @@ from axiom.checkpoint import CheckpointManager
 from axiom.schema import get_connection
 
 
+
+def _service(name: str) -> Any:
+    """A service of the process modpack (None when its mod is off)."""
+    from axiom.kernel.loader import get_kernel_registry
+    return get_kernel_registry().get_service(name)
+
+
+def _entity_items(db_path: str, save_id: str, entity_id: str) -> list[dict]:
+    """Items of an entity, from the axiom.inventory mod (none when it is off)."""
+    inventory = _service("inventory")
+    if inventory is None:
+        return []
+    items: list[dict] = []
+    from axiom.translations import translated_names
+    words = translated_names(db_path)
+
+    def add(nodes: list[dict], depth: int) -> None:  # what is in a bag is listed under it
+        for node in nodes:
+            items.append({**node, "name": "\u2003" * depth + words.get(str(node.get("name")), str(node.get("name") or node.get("item_id")))})
+            add(node.get("contents") or [], depth + 1)
+
+    for holder in inventory.load_tree(db_path, save_id):
+        if holder.get("holder_kind") == "entity" and holder.get("holder_id") == entity_id:
+            add(holder.get("contents") or [], 0)
+    return items
+
+
+def _timeline(db_path: str, save_id: str) -> list[dict]:
+    """Timeline rows, from the axiom.time mod (none when it is off)."""
+    time_service = _service("time")
+    if time_service is None:
+        return []
+    from core.localization import format_time
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT value FROM Universe_Meta WHERE key = 'calendar_config';").fetchone()
+    calendar = time_service.time_system_from_meta(row[0] if row and row[0] else "{}")
+    return [
+        {**event, "when": format_time(calendar, int(event.get("in_game_time") or 0))}
+        for event in time_service.timeline(db_path, save_id)
+    ]
+
+
 class TaskSignals(QObject):
     """Signals for QRunnable tasks."""
     result = Signal(object)
@@ -114,6 +156,23 @@ class BaseDbTask(QRunnable):
 # Task Implementations
 # ---------------------------------------------------------------------------
 
+def _only_met(db_path: str, save_id: str, snapshots: list[dict]) -> list[dict]:
+    """The characters that the story has shown or named, without the place of the absent."""
+    from axiom.db_helpers import people_met
+
+    player = next((s["entity_id"] for s in snapshots if s["entity_type"] == "player"), "player")
+    stats = {s["entity_id"]: s["stats"] for s in snapshots}
+    met, here = people_met(db_path, save_id, stats, player), stats.get(player, {}).get("Location")
+    for one in snapshots:
+        if one["entity_id"] != player and one["entity_type"] != "player" and one["stats"].get("Location") != here:
+            one["stats"] = {k: v for k, v in one["stats"].items() if k != "Location"}
+    from axiom.character_notes import character_notes
+    notes = character_notes(db_path, save_id, player)
+    for one in snapshots:
+        one["notes"] = notes.get(one["entity_id"], [])
+    return [s for s in snapshots if s["entity_id"] in met]
+
+
 class LoadStatsTask(BaseDbTask):
     def __init__(self, db_path: str, save_id: str):
         super().__init__(db_path)
@@ -141,6 +200,53 @@ class LoadStatsTask(BaseDbTask):
         return snapshots
 
 
+class LoadSceneTask(BaseDbTask):
+    """The map known to the player and what the last turn counted."""
+
+    def __init__(self, db_path: str, save_id: str, player_id: str, place: str):
+        super().__init__(db_path)
+        self.save_id, self.player_id, self.place = save_id, player_id, place
+
+    def execute(self) -> dict:
+        from axiom.player_map import known_map
+        from axiom.translations import translated_names
+        from core.localization import tr
+        from axiom.turn_changes import turn_changes
+
+        words = translated_names(self.db_path)
+        with get_connection(self.db_path) as conn:
+            places = {r[0]: words.get(r[1], r[1]) for r in conn.execute("SELECT location_id, name FROM Locations;")}
+        changes = turn_changes(self.db_path, self.save_id, None, self.player_id)
+        for change in changes:  # ids and names of the author, in the words of the player
+            for key in ("before", "after"):
+                if key in change:
+                    value = change[key]
+                    change[key] = places.get(value, words.get(value, value)) if change.get("stat") == "Location" else words.get(value, value)
+            for key in ("entity_name", "item_name", "from_name", "to_name", "stat"):
+                if change.get(key):
+                    change[key] = words.get(change[key], change[key])
+            if change.get("stat") == "Location":
+                change["stat"] = tr("stat_location")
+        return {"map": known_map(self.db_path, self.save_id, self.player_id, self.place), "changes": changes}
+
+
+class SetChangeCountedTask(BaseDbTask):
+    """Count a change of the last turn, or not. Result: "" or the reason it is refused."""
+
+    def __init__(self, db_path: str, save_id: str, change_id: int, counted: bool):
+        super().__init__(db_path)
+        self.save_id, self.change_id, self.counted = save_id, change_id, counted
+
+    def execute(self) -> str:
+        from axiom.turn_changes import ChangeError, set_change_counted
+
+        try:
+            set_change_counted(self.db_path, self.save_id, self.change_id, self.counted)
+        except ChangeError as err:
+            return err.code
+        return ""
+
+
 class LoadCheckpointsTask(BaseDbTask):
     def __init__(self, db_path: str, save_id: str):
         super().__init__(db_path)
@@ -153,6 +259,11 @@ class LoadCheckpointsTask(BaseDbTask):
 
 
 class RewindTask(BaseDbTask):
+    """Qt rewind = the engine's single rewind path (`CheckpointManager.rewind`,
+    the same one `Session.rewind` uses): epoch bump, auto-backup, SQL rewind,
+    then the external stores (semantic memory, illustrations) after the commit.
+    Nothing is rolled back on the Qt side (R2-B-2 / TICKET-102)."""
+
     def __init__(self, db_path: str, save_id: str, target_turn_id: int):
         super().__init__(db_path)
         self.save_id = save_id
@@ -160,23 +271,8 @@ class RewindTask(BaseDbTask):
 
     def execute(self) -> dict:
         self.signals.status.emit(f"Rewinding to turn {self.target_turn_id}...")
-        
-        # Fail-safe: Create an auto-backup before destructive rewind
-        from database.backup_manager import create_auto_backup
-        create_auto_backup(self.db_path, f"rewind_to_turn_{self.target_turn_id}")
-        
-        # Truncate assets (illustrations) for rolled back turns (TICKET-048)
-        try:
-            from axiom import paths
-            from axiom.savestore import truncate_assets_in
-            assets_dir = paths.get_assets_dir() / self.save_id
-            truncate_assets_in(assets_dir, self.target_turn_id)
-        except Exception:
-            pass
-
         cm = CheckpointManager(self.db_path)
         return cm.rewind(self.save_id, self.target_turn_id)
-
 
 
 class AppendEventTask(BaseDbTask):
@@ -244,22 +340,16 @@ class UpdateVariantTask(BaseDbTask):
             
             if not row:
                 raise ValueError("Event not found for variant update.")
-            
-            payload_data = json.loads(row[0])
-            if not isinstance(payload_data, dict) or "variants" not in payload_data:
-                text = payload_data.get("text", "") if isinstance(payload_data, dict) else str(payload_data)
-                payload_data = {"active": 0, "variants": [text]}
-            
-            payload_data["active"] = self.index
-            new_text = payload_data["variants"][self.index]
-            
-            conn.execute(
-                "UPDATE Event_Log SET payload = ? "
-                "WHERE save_id = ? AND turn_id = ? AND event_type = 'narrative_text';",
-                (json.dumps(payload_data), self.save_id, self.turn_id)
-            )
-            
-            conn.commit()
+
+        payload_data = json.loads(row[0])
+        if not isinstance(payload_data, dict) or "variants" not in payload_data:
+            text = payload_data.get("text", "") if isinstance(payload_data, dict) else str(payload_data)
+            payload_data = {"active": 0, "variants": [text]}
+        payload_data["active"] = self.index
+        new_text = payload_data["variants"][self.index]
+        EventSourcer(self.db_path).update_event_payload(
+            self.save_id, self.turn_id, "narrative_text", payload_data
+        )
         return new_text
 
 
@@ -441,7 +531,8 @@ class EditSaveStateTask(BaseDbTask):
 
     def execute(self) -> int:
         import tomllib
-        from axiom.saves import SaveError, apply_correction, diff_save_states
+        from axiom.saves import NotANumberError, SaveError, apply_correction, diff_save_states
+        from core.localization import tr
         from axiom.savestore import resolve_save_db
 
         self.signals.status.emit("Applying save edit...")
@@ -455,7 +546,10 @@ class EditSaveStateTask(BaseDbTask):
         if not any(patch.values()):
             return -1
         db = resolve_save_db(self.db_path, self.save_id) or self.db_path
-        return apply_correction(db, self.save_id, patch)
+        try:
+            return apply_correction(db, self.save_id, patch)
+        except NotANumberError as err:
+            raise SaveError(tr("save_edit_not_number", stat=err.stat, value=err.value)) from err
 
 
 # ---------------------------------------------------------------------------
@@ -553,11 +647,44 @@ def discard_staged_source(staged_dir: str) -> None:
         shutil.rmtree(Path(staged_dir).parent, ignore_errors=True)
 
 
+def _run_targets(task: "BaseDbTask", db_path: str) -> dict:
+    """The task's targets one after the other, in the order each one needs."""
+    from axiom.populate import POPULATE_TARGETS, ordered_targets
+
+    counts: dict[str, object] = {}
+    for target in ordered_targets(task.targets):
+        if task.cancel_event.is_set():
+            raise GenerationCancelled("Populate annulé.")
+        fn = POPULATE_TARGETS.get(target)
+        if fn is None:
+            continue
+        counts[target] = fn(db_path, task.mode, task.custom_text,
+                            on_status=task.signals.status.emit,
+                            cancel=task.cancel_event)
+    return counts
+
+
+class RunPopulateTask(BaseDbTask):
+    """Several populate targets in one task, written straight into the universe."""
+
+    cancellable = True
+
+    def __init__(self, db_path: str, targets: list[str], mode: str = "auto",
+                 custom_text: str | None = None):
+        super().__init__(db_path)
+        self.targets = targets
+        self.mode = mode
+        self.custom_text = custom_text
+
+    def execute(self) -> dict:
+        return _run_targets(self, self.db_path)
+
+
 class PreviewPopulateTask(BaseDbTask):
     """Populate ciblé en sandbox : génère sur une COPIE et renvoie le diff texte.
 
     db_path = cache de l'univers-dossier. `targets` ⊆ {meta, stats, entities,
-    rules, events, lore}. Le résultat porte `diffs` + `staged_dir` (à appliquer
+    rules, events, lore, map}. Le résultat porte `diffs` + `staged_dir` (à appliquer
     via ApplyStagedSourceTask après validation utilisateur).
     """
 
@@ -571,22 +698,7 @@ class PreviewPopulateTask(BaseDbTask):
         self.custom_text = custom_text
 
     def execute(self) -> dict:
-        from axiom.populate import POPULATE_TARGETS
-
-        def mutate(tmp_db: str) -> dict:
-            counts: dict[str, object] = {}
-            for target in self.targets:
-                if self.cancel_event.is_set():
-                    raise GenerationCancelled("Populate preview annulé.")
-                fn = POPULATE_TARGETS.get(target)
-                if fn is None:
-                    continue
-                counts[target] = fn(tmp_db, self.mode, self.custom_text,
-                                    on_status=self.signals.status.emit,
-                                    cancel=self.cancel_event)
-            return counts
-
-        info = _stage_source_change(self.db_path, mutate)
+        info = _stage_source_change(self.db_path, lambda tmp_db: _run_targets(self, tmp_db))
         info["counts"] = info.pop("result")
         return info
 
@@ -693,8 +805,9 @@ class CanonizeStoryTask(BaseDbTask):
         raise ValueError(tr("uac_folder_required"))
 
     def execute(self) -> dict:
-        from axiom.config import build_llm_from_config, load_config, resolve_extraction_model
+        from axiom.config import load_config, resolve_extraction_model
         from axiom.prompts import build_canonize_prompt
+        from axiom.session import resolve_llm_backend  # axiom.providers only (M8)
         from axiom.savestore import refresh_save_definition
 
         universe_db = self._resolve_universe_db()
@@ -710,7 +823,7 @@ class CanonizeStoryTask(BaseDbTask):
 
         self.signals.status.emit("Canonizing recent story...")
         cfg = load_config()
-        llm = build_llm_from_config(cfg, model_override=resolve_extraction_model(cfg))
+        llm = resolve_llm_backend(cfg, model_override=resolve_extraction_model(cfg))
         # TICKET-033 : compte à rebours de retry visible + annulation.
         llm.on_status = self.signals.status.emit
         llm.cancel_event = self.cancel_event
@@ -744,9 +857,8 @@ class TickModifiersTask(BaseDbTask):
         self.elapsed_minutes = elapsed_minutes
 
     def execute(self) -> list[str]:
-        from axiom.modifiers import ModifierProcessor
-        mp = ModifierProcessor(self.db_path)
-        return mp.tick_modifiers(self.save_id, self.elapsed_minutes)
+        stats_svc = _service("stat_dynamics")
+        return stats_svc.tick(self.db_path, self.save_id, self.elapsed_minutes) if stats_svc else []
 
 
 # ---------------------------------------------------------------------------
@@ -841,7 +953,6 @@ class LoadInventoryTask(BaseDbTask):
         self.save_id = save_id
 
     def execute(self) -> dict:
-        from axiom.db_helpers import get_inventory
         with get_connection(self.db_path) as conn:
             rows = conn.execute(
                 "SELECT entity_id FROM Entities WHERE is_active = 1;"
@@ -850,7 +961,7 @@ class LoadInventoryTask(BaseDbTask):
         inventory_map = {}
         for row in rows:
             eid = row[0]
-            inv = get_inventory(self.db_path, self.save_id, eid)
+            inv = _entity_items(self.db_path, self.save_id, eid)
             if inv:
                 inventory_map[eid] = inv
         return inventory_map
@@ -863,12 +974,7 @@ class LoadTimelineTask(BaseDbTask):
         self.save_id = save_id
 
     def execute(self) -> list[dict]:
-        with get_connection(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT turn_id, in_game_time, description FROM Timeline WHERE save_id = ? ORDER BY turn_id DESC;",
-                (self.save_id,)
-            ).fetchall()
-            return [dict(r) for r in rows]
+        return _timeline(self.db_path, self.save_id)
 
 
 class DeleteEntityTask(BaseDbTask):
@@ -887,6 +993,41 @@ class DeleteEntityTask(BaseDbTask):
         self.signals.status.emit(f"Entity {self.entity_id} deleted.")
         return True
 
+def _add_gauges(db_path: str, snapshots: list[dict]) -> None:
+    """(min, max) of the stats that have a maximum, so they can be drawn as gauges."""
+    limits: dict[str, tuple[float, float]] = {}
+    try:
+        with get_connection(db_path) as conn:
+            rows = conn.execute("SELECT name, parameters FROM Stat_Definitions WHERE value_type = 'numeric';")
+            for name, parameters in rows:
+                try:
+                    params = json.loads(parameters)
+                    limits[name] = (float(params.get("min") or 0), float(params["max"]))
+                except (ValueError, TypeError, KeyError, AttributeError):
+                    continue
+    except sqlite3.Error:
+        return
+    for snap in snapshots:
+        snap["gauges"] = {key: limits[key] for key in (snap.get("stats") or {}) if key in limits}
+
+
+def _add_location_names(db_path: str, snapshots: list[dict]) -> None:
+    """The place's name beside its id: the player reads "Docks", not "lower_docks"."""
+    try:
+        with get_connection(db_path) as conn:
+            names = {r[0]: r[1] for r in conn.execute("SELECT location_id, name FROM Locations;")}
+    except sqlite3.Error:
+        return
+    from axiom.translations import translated_names
+    words = translated_names(db_path)
+    names = {place: words.get(name, name) for place, name in names.items()}
+    for snap in snapshots:
+        snap["words"] = words
+        name = names.get((snap.get("stats") or {}).get("Location"))
+        if name:
+            snap["location_name"] = name
+
+
 class LoadStatsAndInventoryTask(BaseDbTask):
     """Fetch both stats and inventory for all active entities."""
     def __init__(self, db_path: str, save_id: str):
@@ -894,11 +1035,6 @@ class LoadStatsAndInventoryTask(BaseDbTask):
         self.save_id = save_id
 
     def execute(self) -> tuple[list[dict], dict]:
-        from axiom.db_helpers import get_inventory
-        from axiom.modifiers import ModifierProcessor
-        from axiom.events import EventSourcer
-        from axiom.schema import get_connection
-
         # 1. Load Stats (with modifiers)
         with get_connection(self.db_path) as conn:
             rows = conn.execute(
@@ -907,7 +1043,7 @@ class LoadStatsAndInventoryTask(BaseDbTask):
         
         entities = [dict(r) for r in rows]
         sourcer = EventSourcer(self.db_path)
-        processor = ModifierProcessor(self.db_path)
+        stats_svc = _service("stat_dynamics")  # active modifiers overlay (None when off)
         
         stats_list = []
         inventory_map = {}
@@ -915,7 +1051,10 @@ class LoadStatsAndInventoryTask(BaseDbTask):
         for ent in entities:
             eid = ent["entity_id"]
             base_stats = sourcer.get_current_stats(self.save_id, eid)
-            effective = processor.apply_modifiers(self.save_id, eid, base_stats)
+            effective = (
+                stats_svc.apply_modifiers(self.db_path, self.save_id, eid, base_stats)
+                if stats_svc else base_stats
+            )
             
             stats_list.append({
                 "entity_id": eid,
@@ -925,10 +1064,14 @@ class LoadStatsAndInventoryTask(BaseDbTask):
             })
             
             # 2. Load Inventory
-            inv = get_inventory(self.db_path, self.save_id, eid)
+            inv = _entity_items(self.db_path, self.save_id, eid)
             if inv:
                 inventory_map[eid] = inv
         
+        stats_list = _only_met(self.db_path, self.save_id, stats_list)
+        _add_location_names(self.db_path, stats_list)
+        
+        _add_gauges(self.db_path, stats_list)
         return stats_list, inventory_map
 
 
@@ -950,11 +1093,6 @@ class LoadFullGameStateTask(BaseDbTask):
         self.save_id = save_id
 
     def execute(self) -> tuple[list[dict], dict, list[dict]]:
-        from axiom.db_helpers import get_inventory
-        from axiom.modifiers import ModifierProcessor
-        from axiom.events import EventSourcer
-        from axiom.schema import get_connection
-
         # 1. Load Entities and Stats
         with get_connection(self.db_path) as conn:
             rows = conn.execute(
@@ -963,7 +1101,7 @@ class LoadFullGameStateTask(BaseDbTask):
         
         entities = [dict(r) for r in rows]
         sourcer = EventSourcer(self.db_path)
-        processor = ModifierProcessor(self.db_path)
+        stats_svc = _service("stat_dynamics")  # active modifiers overlay (None when off)
         
         stats_list = []
         inventory_map = {}
@@ -971,7 +1109,10 @@ class LoadFullGameStateTask(BaseDbTask):
         for ent in entities:
             eid = ent["entity_id"]
             base_stats = sourcer.get_current_stats(self.save_id, eid)
-            effective = processor.apply_modifiers(self.save_id, eid, base_stats)
+            effective = (
+                stats_svc.apply_modifiers(self.db_path, self.save_id, eid, base_stats)
+                if stats_svc else base_stats
+            )
             
             stats_list.append({
                 "entity_id": eid,
@@ -980,18 +1121,17 @@ class LoadFullGameStateTask(BaseDbTask):
                 "stats": effective
             })
             
-            inv = get_inventory(self.db_path, self.save_id, eid)
+            inv = _entity_items(self.db_path, self.save_id, eid)
             if inv:
                 inventory_map[eid] = inv
         
+        stats_list = _only_met(self.db_path, self.save_id, stats_list)
+        _add_location_names(self.db_path, stats_list)
+        
+        _add_gauges(self.db_path, stats_list)
+
         # 2. Load Timeline
-        timeline_list = []
-        with get_connection(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT turn_id, in_game_time, description FROM Timeline WHERE save_id = ? ORDER BY turn_id DESC;",
-                (self.save_id,)
-            ).fetchall()
-            timeline_list = [dict(r) for r in rows]
+        timeline_list = _timeline(self.db_path, self.save_id)
 
         return stats_list, inventory_map, timeline_list
 
@@ -1126,37 +1266,86 @@ class SaveFullUniverseTask(BaseDbTask):
         ensure_universe_migrations(self.db_path)
         with closing(sqlite3.connect(self.db_path)) as conn:
             conn.execute("PRAGMA foreign_keys=ON;")
-            conn.execute("DELETE FROM Entity_Stats;")
-            conn.execute("DELETE FROM Entities;")
+            # The editor only shows the active entities: the others stay as they are.
+            conn.execute(
+                "DELETE FROM Entity_Stats WHERE entity_id IN (SELECT entity_id FROM Entities WHERE is_active = 1);"
+            )
+            conn.execute("DELETE FROM Entities WHERE is_active = 1;")
             for e in self.entities:
                 eid = e.get("entity_id", "").strip()
                 if not eid:
                     continue
-                conn.execute("INSERT INTO Entities (entity_id, entity_type, name, description, is_active) VALUES (?, ?, ?, ?, 1);",
+                conn.execute("INSERT OR REPLACE INTO Entities (entity_id, entity_type, name, description, is_active) VALUES (?, ?, ?, ?, 1);",
                            (eid, e.get("entity_type", "npc"), e.get("name", ""), e.get("description", "")))
                 for sk, sv in e.get("stats", {}).items():
-                    conn.execute("INSERT INTO Entity_Stats (entity_id, stat_key, stat_value) VALUES (?, ?, ?);", (eid, str(sk), str(sv)))
+                    conn.execute("INSERT OR REPLACE INTO Entity_Stats (entity_id, stat_key, stat_value) VALUES (?, ?, ?);", (eid, str(sk), str(sv)))
 
             conn.execute("DELETE FROM Rules;")
             for r in self.rules:
                 conn.execute("INSERT INTO Rules (rule_id, priority, conditions, actions, target_entity) VALUES (?, ?, ?, ?, ?);",
                            (r["rule_id"], int(r.get("priority", 0)), json.dumps(r.get("conditions", {})), json.dumps(r.get("actions", [])), r.get("target_entity", "*")))
 
+            # Preserve Stat_Type_Links across Stat_Definitions replacement
+            # (Stat_Type_Links has FOREIGN KEY ON DELETE CASCADE on stat_id).
+            preserved_stat_links: list[tuple[str, str]] = []
+            try:
+                preserved_stat_links = [
+                    (str(r[0]), str(r[1]))
+                    for r in conn.execute("SELECT stat_id, type_id FROM Stat_Type_Links;").fetchall()
+                ]
+            except sqlite3.OperationalError:
+                preserved_stat_links = []
+
             conn.execute("DELETE FROM Stat_Definitions;")
+            saved_stat_ids: set[str] = set()
             if self.stat_definitions:
                 for s in self.stat_definitions:
+                    sid = str(s["stat_id"])
+                    saved_stat_ids.add(sid)
                     conn.execute("INSERT INTO Stat_Definitions (stat_id, name, description, value_type, parameters) VALUES (?, ?, ?, ?, ?);",
-                               (s["stat_id"], s["name"], s.get("description", ""), s["value_type"], json.dumps(s.get("parameters", {}))))
+                               (sid, s["name"], s.get("description", ""), s["value_type"], json.dumps(s.get("parameters", {}))))
+
+            if preserved_stat_links and saved_stat_ids:
+                try:
+                    valid_types = {
+                        str(r[0]) for r in conn.execute("SELECT type_id FROM Entity_Types;").fetchall()
+                    }
+                    links_to_restore = [
+                        (sid, tid)
+                        for sid, tid in preserved_stat_links
+                        if sid in saved_stat_ids and tid in valid_types
+                    ]
+                    if links_to_restore:
+                        conn.executemany(
+                            "INSERT OR IGNORE INTO Stat_Type_Links (stat_id, type_id) VALUES (?, ?);",
+                            links_to_restore,
+                        )
+                except sqlite3.OperationalError:
+                    pass
 
             for k, v in self.meta.items():
                 conn.execute("INSERT OR REPLACE INTO Universe_Meta (key, value) VALUES (?, ?);", (k, str(v)))
 
+            # Preserve existing Lore_Book.keywords when callers don't pass them.
+            existing_keywords: dict[str, str] = {}
+            try:
+                for r in conn.execute("SELECT entry_id, keywords FROM Lore_Book;").fetchall():
+                    existing_keywords[str(r[0])] = str(r[1] or "")
+            except sqlite3.OperationalError:
+                existing_keywords = {}
+
             conn.execute("DELETE FROM Lore_Book;")
             for l in self.lore_book:
-                conn.execute("INSERT INTO Lore_Book (entry_id, category, name, content) VALUES (?, ?, ?, ?);", (l["entry_id"], l.get("category", ""), l.get("name", ""), l.get("content", "")))
+                eid = l["entry_id"]
+                kw = l["keywords"] if "keywords" in l and l["keywords"] is not None else existing_keywords.get(str(eid), "")
+                conn.execute(
+                    "INSERT INTO Lore_Book (entry_id, category, name, keywords, content) VALUES (?, ?, ?, ?, ?);",
+                    (eid, l.get("category", ""), l.get("name", ""), str(kw), l.get("content", "")),
+                )
 
-            conn.execute("DELETE FROM Scheduled_Events;")
-            if self.scheduled_events:
+            # None = not edited (the editor is the axiom.time mod's): leave them as they are.
+            if self.scheduled_events is not None:
+                conn.execute("DELETE FROM Scheduled_Events;")
                 for ev in self.scheduled_events:
                     conn.execute("INSERT INTO Scheduled_Events (event_id, trigger_minute, title, description) VALUES (?, ?, ?, ?);",
                                (ev["event_id"], int(ev["trigger_minute"]), ev["title"], ev["description"]))
@@ -1169,20 +1358,8 @@ class SaveFullUniverseTask(BaseDbTask):
                         (ss["setup_id"], ss["question"], ss["type"], json.dumps(ss.get("options", [])), ss.get("max_selections", 1), ss.get("priority", 0))
                     )
 
-            conn.execute("DELETE FROM Location_Connections;")
-            conn.execute("DELETE FROM Locations;")
-            if self.locations:
-                for l in self.locations:
-                    conn.execute(
-                        "INSERT INTO Locations (location_id, name, scale, parent_id, description, x, y) VALUES (?, ?, ?, ?, ?, ?, ?);",
-                        (l["location_id"], l["name"], l["scale"], l.get("parent_id"), l.get("description", ""), l.get("x", 0), l.get("y", 0))
-                    )
-            if self.connections:
-                for c in self.connections:
-                    conn.execute(
-                        "INSERT INTO Location_Connections (source_id, target_id, distance_km) VALUES (?, ?, ?);",
-                        (c["source_id"], c["target_id"], int(c["distance_km"]))
-                    )
+            from axiom.db_helpers import replace_map
+            replace_map(conn, self.locations or [], self.connections or [])
             conn.commit()
         # TICKET-027 : univers-dossier → l'arbo texte reste la vérité.
         self._sync_definition_source()
@@ -1198,15 +1375,29 @@ class LoadLibraryTask(BaseDbTask):
 
     def execute(self) -> list:
         from axiom.library import discover_universes
-        return discover_universes(self.library_dir)
+        from axiom.db_helpers import get_max_turn_id
+        from axiom.savestore import list_saves
+        universes = discover_universes(self.library_dir)
+        for universe in universes:
+            try:
+                universe["saves"] = list_saves(universe["db_path"])
+                for save in universe["saves"]:
+                    save["turn_id"] = get_max_turn_id(save["db_path"], save["save_id"])
+            except Exception:  # an unreadable world is still shown
+                universe.setdefault("saves", [])
+        return universes
 
 
 class LoadSavesTask(BaseDbTask):
     """List a universe's saves (§7.6 : separate saves + legacy embedded)."""
 
     def execute(self) -> list:
+        from axiom.db_helpers import get_max_turn_id
         from axiom.savestore import list_saves
-        return list_saves(self.db_path)
+        saves = list_saves(self.db_path)
+        for save in saves:
+            save["turn_id"] = get_max_turn_id(save["db_path"], save["save_id"])
+        return saves
 
 
 class LoadFullUniverseTask(BaseDbTask):
@@ -1246,8 +1437,17 @@ class LoadFullUniverseTask(BaseDbTask):
                 })
 
             # 3. Lore
-            lb_rows = conn.execute("SELECT entry_id, category, name, content FROM Lore_Book;").fetchall()
-            lore = [{"entry_id": r["entry_id"], "category": r["category"], "name": r["name"], "content": r["content"]} for r in lb_rows]
+            lb_rows = conn.execute("SELECT entry_id, category, name, keywords, content FROM Lore_Book;").fetchall()
+            lore = [
+                {
+                    "entry_id": r["entry_id"],
+                    "category": r["category"],
+                    "name": r["name"],
+                    "keywords": r["keywords"] or "",
+                    "content": r["content"],
+                }
+                for r in lb_rows
+            ]
 
             # 4. Meta
             m_rows = conn.execute("SELECT key, value FROM Universe_Meta;").fetchall()

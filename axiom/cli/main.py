@@ -7,6 +7,7 @@ le point d'entrée du futur console_script `axiom` (entry point `axiom.cli:main`
 from __future__ import annotations
 
 import argparse
+import sys
 
 from axiom.cli.compile_cmd import (
     add_compile_arguments,
@@ -23,6 +24,8 @@ from axiom.cli.compile_cmd import (
 from axiom.cli.play import add_play_arguments, run_play
 from axiom.cli.populate_cmd import add_populate_arguments, run_populate
 from axiom.cli.saves_cmd import (
+    add_save_list_arguments,
+    run_save_list,
     add_save_edit_arguments,
     add_save_export_arguments,
     add_save_fork_arguments,
@@ -38,6 +41,9 @@ from axiom.cli.saves_cmd import (
     run_save_show,
     run_save_unpack,
 )
+from axiom.cli.mods_cmd import add_mod_arguments
+from axiom.cli.setup_cmd import run_setup
+from axiom.cli.test import add_test_arguments, run_test
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -52,11 +58,20 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Enable debug mode (verbose console output, full log verbosity).",
     )
+    parser.add_argument(
+        "--safe-mode",
+        action="store_true",
+        default=False,
+        help="Start in recovery mode (only essential official UI, providers, and minimal chat loaded).",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     play = sub.add_parser("play", help="Play a universe in the terminal.")
     add_play_arguments(play)
     play.set_defaults(func=run_play)
+
+    setup = sub.add_parser("setup", help="Choose the AI that tells the story, and its key.")
+    setup.set_defaults(func=run_setup)
 
     compile_p = sub.add_parser(
         "compile", help="Compile a universe source tree into a .db cache."
@@ -94,6 +109,10 @@ def build_parser() -> argparse.ArgumentParser:
     add_populate_arguments(populate_p)
     populate_p.set_defaults(func=run_populate)
 
+    save_list = sub.add_parser("save-list", help="List the games of a universe, with their identifiers.")
+    add_save_list_arguments(save_list)
+    save_list.set_defaults(func=run_save_list)
+
     save_show = sub.add_parser("save-show", help="Show a save's state at a given point.")
     add_save_show_arguments(save_show)
     save_show.set_defaults(func=run_save_show)
@@ -122,15 +141,52 @@ def build_parser() -> argparse.ArgumentParser:
     add_save_unpack_arguments(save_unpack)
     save_unpack.set_defaults(func=run_save_unpack)
 
+    test_cmd = sub.add_parser("test", help="Test harness and golden step runner.")
+    add_test_arguments(test_cmd)
+    test_cmd.set_defaults(func=run_test)
+
+    mod_cmd = sub.add_parser("mod", help="Mod management commands (list, enable, disable, pack).")
+    add_mod_arguments(mod_cmd)
+
+    mods_cmd = sub.add_parser("mods", help="Mod management commands (alias).")
+    add_mod_arguments(mods_cmd)
+
     return parser
+
+
+def _play_by_default(argv: list[str], parser: argparse.ArgumentParser) -> list[str]:
+    """`axiom` alone, or followed by a universe (`axiom Myria`), plays."""
+    commands = next(a.choices for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    at = next((i for i, word in enumerate(argv) if word not in ("--debug", "--safe-mode")), len(argv))
+    if at < len(argv) and (argv[at] in commands or argv[at] in ("-h", "--help")):
+        return argv
+    return [*argv[:at], "play", *argv[at:]]
 
 
 def main(argv: list[str] | None = None) -> int:
     """Point d'entrée du CLI. Retourne un code de sortie process."""
-    from axiom.logger import enable_debug_mode
+    from axiom.logger import enable_debug_mode, quiet_console
 
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_play_by_default(sys.argv[1:] if argv is None else argv, parser))
     if args.debug:
         enable_debug_mode()
-    return args.func(args)
+    else:
+        quiet_console()
+    if getattr(args, "safe_mode", False):
+        from axiom.kernel.loader import set_safe_mode
+        set_safe_mode(True)
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        print()
+        return 130
+    except Exception as exc:
+        if args.debug:
+            raise
+        print(f"Error: {exc}\n(For the technical details: axiom --debug ...)", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

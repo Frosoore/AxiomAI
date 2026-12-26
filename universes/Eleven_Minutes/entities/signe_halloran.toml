@@ -1,0 +1,10 @@
+entity_id = "signe_halloran"
+entity_type = "npc"
+name = "Signe Halloran"
+description = "Forty-four, lawyer for Altiora Resorts, immaculate, amused, always charging a telephone that has no signal. She has come three times to buy the Corvane and been shown the door three times.\n\nWANTS: a signature, now from the heir; and not to be here when the police write down names.\n\nHIDES: during the dark she was in Odile's bedroom with a torch, photographing building plans. From the landing she heard someone below walk from the great hall towards the office, unhurried, with a soft third step between the other two. She will trade that for something, or give it for free if she is frightened."
+is_active = true
+
+[stats]
+Mood = "cool, calculating"
+Health = "100"
+Location = "great_hall"

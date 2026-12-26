@@ -1,0 +1,68 @@
+name = "Petites réparations"
+description = "Un conte doux et drôle. Votre grand-tante vous laisse un atelier de réparation dans une petite ville pluvieuse, un parapluie qui parle et qui a des principes, et treize jours avant le loyer. Ici les choses cassées ont des opinions, et les voisins aussi. Aucune violence, rien ne presse."
+first_message = '''
+« Vous êtes en retard », dit le parapluie.
+
+Il est huit heures et demie, c'est un lundi mouillé, vous avez la clé d'une boutique dans une main et la lettre d'un notaire dans l'autre, et vous êtes à Little Wending depuis exactement six minutes.
+
+SMALL REPAIRS, dit l'enseigne au-dessus de la porte : petites réparations. *H. Tolliver, prop. Rien n'est trop petit. Fermé le lundi.* À l'intérieur, un long établi, un poêle, quatre cent douze petits tiroirs sans étiquette, et de la poussière en forme de grand-tante, que vous avez vue deux fois dans votre vie. Sa chaise est repoussée comme si elle venait de se lever pour surveiller la bouilloire.
+
+« De trois semaines », poursuit le parapluie, depuis le porte-parapluies près de l'entrée. Il est noir, d'un certain âge, et son manche est une tête de canard. Le bec ne bouge pas. « Elle vous a laissé une liste. Elle vous a laissé la boutique. Moi, elle m'a laissé avec un robinet qui goutte et une théière qui fredonne. Pemberton. Enchanté. Ayez l'obligeance de ne pas me secouer. »
+
+Vous regardez la liste. Elle est à l'encre violette.
+
+*1. Nourrir le poêle. 2. Ne pas croire l'horloge. 3. Le loyer est de 120 shillings, le dernier jour du mois. C'est dans treize jours. 4. Pardon pour le reste. 5. Si une petite fille arrive avec un*
+
+La suite est une tache de thé.
+
+La clochette de la porte émet un *ting* d'excuse. Sur le paillasson, ruisselante, se tient une fillette d'environ neuf ans en ciré jaune, les deux mains refermées autour de quelque chose d'enveloppé dans une écharpe.
+
+« C'est vous qui remplacez Mademoiselle Tolliver ? » demande-t-elle. « Elle ne chante plus. Vous pouvez la réparer avant que Maman s'en aperçoive ? »
+
+« Les lundis », dit Pemberton avec une lassitude infinie.
+
+Que faites-vous ?
+'''
+
+[questions.before]
+question = "Que faisiez-vous avant de recevoir la lettre ?"
+options = ["Je travaillais dans un bureau, et je ne saurais pas vous dire à quoi", "Je jouais de la musique, entre deux groupes et sans argent", "Je m'occupais de quelqu'un, et ce n'est plus nécessaire", "Je cuisinais dans un endroit sans fenêtres", "J'ai fait de très longues études", "Je venais de perdre mon emploi, mon logement et une chaussure"]
+
+[questions.hands]
+question = "À quoi vos mains sont-elles bonnes ?"
+options = ["La couture : des points petits, droits et têtus", "Le bois : j'aime l'odeur, et la patience", "L'horlogerie : enfant, j'ai démonté tout ce qu'on m'offrait", "La pâtisserie : c'est surtout de la chimie et de l'espoir", "À rien pour l'instant : deux mains gauches et de la bonne volonté"]
+
+[questions.broken]
+question = "Quel objet cassé gardez-vous depuis des années sans jamais l'avoir fait réparer ?"
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Wending Valley" = "La vallée de la Wend"
+"Little Wending" = "Little Wending"
+"Small Repairs" = "Petites réparations"
+"The Attic Room" = "La chambre sous les combles"
+"Crumb's Bakery" = "La boulangerie Crumb"
+"The Market Square" = "La place du Marché"
+"Bright & New" = "Bright & New"
+"The Post Office" = "La poste"
+"Umbrella Bridge" = "Le pont aux Parapluies"
+"The Railway Station" = "La gare"
+"The Old Pump House" = "L'ancienne station de pompage"
+"Energy" = "Énergie"
+"Shillings" = "Shillings"
+"Craft" = "Savoir-faire"
+"Goodwill" = "Sympathie du bourg"
+"Mood" = "Humeur"
+"State" = "État"
+"In town" = "En ville"
+"Rested" = "En forme"
+"Asleep on your feet" = "Vous dormez debout"
+"A stranger with a key" = "Une clé et un visage inconnu"
+"One of us, nearly" = "Presque des nôtres"
+"One of us" = "Des nôtres"
+"Posy's Musical Box" = "La boîte à musique de Posy"
+"Pot of Plum Jam" = "Pot de confiture de prunes"
+"Green Iron Key" = "Clé en fer vert"
+"Hester's Roll of Tools" = "La trousse à outils de Hester"
+"Tin Bird" = "Oiseau de fer-blanc"
+"Hester's List" = "La liste de Hester"

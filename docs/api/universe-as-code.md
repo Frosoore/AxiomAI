@@ -28,6 +28,20 @@
    :members:
 ```
 
+## `axiom.bundles`
+
+```{eval-rst}
+.. automodule:: axiom.bundles
+   :members:
+```
+
+## `axiom.translations`
+
+```{eval-rst}
+.. automodule:: axiom.translations
+   :members:
+```
+
 ## `axiom.dev`
 
 ```{eval-rst}

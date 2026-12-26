@@ -1,0 +1,6 @@
+{
+  "title": "Inventory",
+  "description": "What everyone carries, down to the bottom of bags and drawers.",
+  "option_axiom_inventory_world_objects": "List of the objects of the world",
+  "option_axiom_inventory_world_objects_loses": "The AI invents objects more often, instead of using those of the universe."
+}

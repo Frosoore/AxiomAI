@@ -54,7 +54,7 @@ class TestLexicalArm:
         assert lexical.is_available() is True  # rank_bm25 is a declared dependency
 
     def test_tokenize_is_lowercase_and_unicode(self) -> None:
-        assert lexical.tokenize("Kaël, the Half-Elf!") == ["kaël", "the", "half", "elf"]
+        assert lexical.tokenize("Kaël, the Half-Elf!") == ["kael", "the", "half", "elf"]
 
     def test_exact_name_match_ranks_first(self) -> None:
         ids = ["c1", "c2", "c3"]

@@ -26,6 +26,7 @@ from axiom.compile import (
     _META_CALENDAR,
     _META_COMPANION_ENABLED,
     _META_COMPANION_HERO,
+    META_RECOMMENDED_MODS,
     _META_DESCRIPTION,
     _META_FIRST_MESSAGE,
     _META_GLOBAL_LORE,
@@ -35,7 +36,8 @@ from axiom.compile import (
     _STRUCTURED_META_KEYS,
 )
 from axiom.schema import get_connection
-from axiom.time_system import CalendarConfig
+from axiom.universe_format import calendar_from_meta
+from axiom.world_map import META_MAP
 
 _GLOBAL_LORE_FILE = "lore/_global_lore.md"
 _FIRST_MESSAGE_FILE = "lore/_first_message.md"
@@ -76,10 +78,20 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
         }
 
         entities = []
-        for row in conn.execute(
-            "SELECT entity_id, entity_type, name, description, is_active "
-            "FROM Entities ORDER BY entity_id;"
-        ):
+        # Export definition-origin entities only (TICKET-089: never leak runtime player
+        # entities or auto-canonized NPCs into definition-only .axiom archives).
+        try:
+            ent_rows = conn.execute(
+                "SELECT entity_id, entity_type, name, description, is_active "
+                "FROM Entities WHERE COALESCE(origin, 'definition') = 'definition' "
+                "ORDER BY entity_id;"
+            ).fetchall()
+        except sqlite3.OperationalError:
+            ent_rows = conn.execute(
+                "SELECT entity_id, entity_type, name, description, is_active "
+                "FROM Entities ORDER BY entity_id;"
+            ).fetchall()
+        for row in ent_rows:
             stats = {
                 r["stat_key"]: r["stat_value"]
                 for r in conn.execute(
@@ -107,7 +119,7 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
             }
             for r in conn.execute(
                 "SELECT rule_id, priority, conditions, actions, target_entity "
-                "FROM Rules ORDER BY rule_id;"
+                "FROM Rules WHERE rule_id NOT LIKE 'mod:%' ORDER BY rule_id;"
             )
         ]
 
@@ -131,7 +143,7 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
             }
             for r in conn.execute(
                 "SELECT stat_id, name, description, value_type, parameters "
-                "FROM Stat_Definitions ORDER BY stat_id;"
+                "FROM Stat_Definitions WHERE stat_id NOT LIKE 'mod:%' ORDER BY stat_id;"
             )
         ]
 
@@ -153,29 +165,33 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
         except sqlite3.Error:
             entity_types = []
 
+        from axiom.mod_data import ids_from_mods
+        mod_places, mod_items = (set(ids_from_mods(conn, kind)) for kind in ("places", "items"))
         locations = [
             dict(r) for r in conn.execute(
                 "SELECT location_id, name, scale, parent_id, description, x, y "
                 "FROM Locations ORDER BY location_id;"
             )
+            if r["location_id"] not in mod_places
         ]
         connections = [
             dict(r) for r in conn.execute(
                 "SELECT source_id, target_id, distance_km FROM Location_Connections "
                 "ORDER BY source_id, target_id;"
             )
+            if not mod_places & {r["source_id"], r["target_id"]}
         ]
 
         lore = [
             dict(r) for r in conn.execute(
                 "SELECT entry_id, category, name, keywords, content FROM Lore_Book "
-                "ORDER BY entry_id;"
+                "WHERE entry_id NOT LIKE 'mod:%' ORDER BY entry_id;"
             )
         ]
         events = [
             dict(r) for r in conn.execute(
                 "SELECT event_id, trigger_minute, title, description "
-                "FROM Scheduled_Events ORDER BY event_id;"
+                "FROM Scheduled_Events WHERE event_id NOT LIKE 'mod:%' ORDER BY event_id;"
             )
         ]
         setup = [
@@ -192,12 +208,21 @@ def read_definition(db_path: str | Path) -> dict[str, Any]:
                 "FROM Story_Setup ORDER BY setup_id;"
             )
         ]
-        items = [
-            dict(r) for r in conn.execute(
-                "SELECT item_id, name, description, category, weight, rarity "
-                "FROM Item_Definitions ORDER BY item_id;"
-            )
-        ]
+        try:
+            items = [
+                dict(r) for r in conn.execute(
+                    "SELECT item_id, name, description, category, weight, rarity, is_container, capacity "
+                    "FROM Item_Definitions ORDER BY item_id;"
+                )
+            ]
+        except sqlite3.OperationalError:
+            items = [
+                dict(r) for r in conn.execute(
+                    "SELECT item_id, name, description, category, weight, rarity "
+                    "FROM Item_Definitions ORDER BY item_id;"
+                )
+            ]
+        items = [item for item in items if item["item_id"] not in mod_items]
 
     return {
         "meta": meta,
@@ -249,15 +274,9 @@ def _build_universe_toml(meta: dict[str, str], src_dir: Path) -> None:
         doc["narrative"] = narrative
 
     if meta.get(_META_CALENDAR):
-        cfg = CalendarConfig.from_json(meta[_META_CALENDAR])
         cal = tomlkit.table()
-        cal["minutes_per_hour"] = cfg.minutes_per_hour
-        cal["hours_per_day"] = cfg.hours_per_day
-        cal["days_per_month"] = cfg.days_per_month
-        cal["month_names"] = cfg.month_names
-        cal["start_day"] = cfg.start_day
-        cal["start_hour"] = cfg.start_hour
-        cal["start_minute"] = cfg.start_minute
+        for key, value in calendar_from_meta(meta[_META_CALENDAR]).items():
+            cal[key] = value
         doc["calendar"] = cal
 
     if _META_COMPANION_ENABLED in meta or _META_COMPANION_HERO in meta:
@@ -268,7 +287,19 @@ def _build_universe_toml(meta: dict[str, str], src_dir: Path) -> None:
             comp["hero_id"] = meta[_META_COMPANION_HERO]
         doc["companion"] = comp
 
+    from axiom.universe_format import recommended_mods_from_meta
+    mods = recommended_mods_from_meta(meta.get(META_RECOMMENDED_MODS))
+    if mods:
+        mods_tbl = tomlkit.table()
+        for mod_id, spec in mods.items():
+            mods_tbl[mod_id] = spec
+        doc["mods"] = mods_tbl
+
+    from axiom.translations import META_PREFIX
     extra = {k: v for k, v in meta.items() if k not in _STRUCTURED_META_KEYS}
+    for key in [k for k in extra if k.startswith(META_PREFIX)]:
+        text = extra.pop(key)
+        _write_toml(src_dir / "translations" / f"{_safe_filename(key[len(META_PREFIX):])}.toml", json.loads(text))
     if extra:
         extra_tbl = tomlkit.table()
         for key, value in sorted(extra.items()):
@@ -301,6 +332,8 @@ def _write_lore_entry(path: Path, entry: dict) -> None:
 def _safe_filename(raw: str) -> str:
     """Nom de fichier sûr dérivé d'un id (sans toucher au contenu stocké)."""
     cleaned = "".join(c if c.isalnum() or c in "-_" else "_" for c in raw)
+    # File systems limit a name to 255 bytes: an accented or CJK letter takes several.
+    cleaned = cleaned.encode("utf-8")[:120].decode("utf-8", errors="ignore")
     return cleaned or "unnamed"
 
 
@@ -320,10 +353,11 @@ class _UniqueNames:
         name = _safe_filename(raw_id)
         candidate = name
         counter = 2
-        while candidate in self._used:
+        # Windows and macOS see "Bob" and "bob" as one file.
+        while candidate.lower() in self._used:
             candidate = f"{name}_{counter}"
             counter += 1
-        self._used.add(candidate)
+        self._used.add(candidate.lower())
         return candidate
 
 
@@ -331,12 +365,17 @@ class _UniqueNames:
 # API publique
 # ---------------------------------------------------------------------------
 
-def decompile_universe(db_path: str | Path, output_dir: str | Path) -> Path:
+def decompile_universe(
+    db_path: str | Path,
+    output_dir: str | Path,
+    kernel_registry: Any | None = None,
+) -> Path:
     """Decompile a `.db` universe into a text source tree.
 
     Args:
         db_path:    Path of the universe `.db` to read.
         output_dir: Destination folder (created if missing).
+        kernel_registry: Optional KernelRegistry to invoke mod decompile hooks.
 
     Returns:
         The path of the generated source folder.
@@ -360,7 +399,7 @@ def decompile_universe(db_path: str | Path, output_dir: str | Path) -> Path:
             t["name"] = d["name"]
             t["description"] = d["description"]
             t["value_type"] = d["value_type"]
-            params = dict(d.get("parameters") or {})
+            params = {k: v for k, v in (d.get("parameters") or {}).items() if v is not None}  # TOML has no null
             dyn = params.pop("dynamics", None)
             temporary = params.pop("temporary", None)
             if temporary is not None:
@@ -413,8 +452,15 @@ def decompile_universe(db_path: str | Path, output_dir: str | Path) -> Path:
         doc["actions"] = rule["actions"]
         _write_toml(out / "rules" / f"{rule_names.claim(rule['rule_id'])}.toml", doc)
 
-    if data["locations"] or data["connections"]:
+    try:
+        map_rules = json.loads(data["meta"].get(META_MAP) or "{}")
+    except ValueError:
+        map_rules = {}
+    if data["locations"] or data["connections"] or map_rules:
         doc = tomlkit.document()
+        if map_rules.get("travel"):
+            doc["travel"] = map_rules["travel"]
+        own_minutes = {(a, b): m for a, b, m in map_rules.get("minutes") or []}
         locs = tomlkit.aot()
         for loc in data["locations"]:
             t = tomlkit.table()
@@ -435,9 +481,13 @@ def decompile_universe(db_path: str | Path, output_dir: str | Path) -> Path:
             t["source_id"] = c["source_id"]
             t["target_id"] = c["target_id"]
             t["distance_km"] = c["distance_km"]
+            if (c["source_id"], c["target_id"]) in own_minutes:
+                t["minutes"] = own_minutes[c["source_id"], c["target_id"]]
             conns.append(t)
         if data["connections"]:
             doc["connections"] = conns
+        if map_rules.get("encounters"):
+            doc["encounters"] = map_rules["encounters"]
         _write_toml(out / "locations" / "map.toml", doc)
 
     lore_names = _UniqueNames()
@@ -477,8 +527,27 @@ def decompile_universe(db_path: str | Path, output_dir: str | Path) -> Path:
         doc["category"] = it["category"]
         doc["weight"] = it["weight"]
         doc["rarity"] = it["rarity"]
+        if it.get("is_container"):
+            doc["is_container"] = True
+        if it.get("capacity") is not None:
+            doc["capacity"] = it["capacity"]
         _write_toml(out / "items" / f"{item_names.claim(it['item_id'])}.toml", doc)
 
     # .gitignore : le cache compilé n'est jamais versionné.
     (out / ".gitignore").write_text(f"{CACHE_DIRNAME}/\n", encoding="utf-8")
+
+    if kernel_registry is None:
+        from axiom.kernel.registry import get_active_registry
+        kernel_registry = get_active_registry()
+    if kernel_registry is not None:
+        from contextlib import closing
+        with closing(sqlite3.connect(str(db_path))) as db_conn:
+            decompile_context = {
+                "db_conn": db_conn,
+                "conn": db_conn,
+                "target_dir": out,
+                "src_tree": out,
+            }
+            kernel_registry.execute_hook("axiom.universe:decompile", decompile_context)
+
     return out

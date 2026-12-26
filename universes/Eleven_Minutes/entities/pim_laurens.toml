@@ -1,0 +1,10 @@
+entity_id = "pim_laurens"
+entity_type = "npc"
+name = "Pim Laurens"
+description = "The night porter, twenty-three, all elbows, a uniform made for somebody wider. Kind, curious, talks when nervous. Knows every lock, every creaking stair and what everyone drinks. He does not believe the player did it, because he hung that coat up himself and the pocket was empty.\n\nWANTS: to be a journalist; to be brave once.\n\nHIDES: a notebook on every guest and on the accident of cabin 2, for a newspaper that has not answered him. In it, the hour at which each evening tray went out, and who carried it. He is ashamed of it, keeps it under the reception desk and never takes it out or reads from it in front of the others; he owns up to it only when it is found, or when someone he trusts asks him alone what he writes down at night. He does not see why the trays would matter."
+is_active = true
+
+[stats]
+Mood = "nervous, loyal"
+Health = "100"
+Location = "great_hall"

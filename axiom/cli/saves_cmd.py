@@ -31,11 +31,32 @@ def _resolve_save(universe: str, save_id: str) -> tuple[str | None, str | None]:
     return universe_db, resolve_save_db(universe_db, save_id)
 
 
+# --- save-list -------------------------------------------------------------
+
+def add_save_list_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("universe", help="Universe (name in the library, .db, source folder or .axiom).")
+
+
+def run_save_list(args: argparse.Namespace) -> int:
+    from axiom.savestore import list_saves
+
+    db = _resolve_db(args.universe)
+    if db is None:
+        print(f"Universe not found: {args.universe}", file=sys.stderr)
+        return 2
+    saves = list_saves(db)
+    if not saves:
+        print("No game saved in this universe yet.")
+    for save in saves:
+        print(f"{save['save_id']}  {save['player_name']} ({save['difficulty']}), last played {save['last_updated']}")
+    return 0
+
+
 # --- save-show -------------------------------------------------------------
 
 def add_save_show_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("universe", help="Universe (.db / source folder / .axiom).")
-    parser.add_argument("save_id", help="Save identifier.")
+    parser.add_argument("save_id", help="Save identifier (see save-list).")
     _point_args(parser)
 
 
@@ -63,10 +84,14 @@ def run_save_show(args: argparse.Namespace) -> int:
         print(f"  {eid}:")
         for k, v in stats.items():
             print(f"    {k} = {v}")
-    if state["inventory"]:
-        print("  Inventory:")
-        for it in state["inventory"]:
-            print(f"    {it['entity_id']} × {it['quantity']} {it['item_id']}")
+    # The mods' sections (inventory, modifiers...), as their storage code gives them.
+    kernel_keys = {"save", "point", "entities", "entity_meta", "session_lore", "historical"}
+    for name, rows in state.items():
+        if name in kernel_keys or not isinstance(rows, list) or not rows:
+            continue
+        print(f"  {name.replace('_', ' ').capitalize()}:")
+        for row in rows:
+            print("    " + ", ".join(f"{k}={v}" for k, v in row.items() if v not in (None, "", False)))
     return 0
 
 
@@ -74,7 +99,7 @@ def run_save_show(args: argparse.Namespace) -> int:
 
 def add_save_export_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("universe", help="Universe (.db / source folder / .axiom).")
-    parser.add_argument("save_id", help="Save identifier.")
+    parser.add_argument("save_id", help="Save identifier (see save-list).")
     parser.add_argument("output", help="Path of the save_state.toml to write.")
     _point_args(parser)
 
@@ -221,7 +246,8 @@ def add_save_fork_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def run_save_fork(args: argparse.Namespace) -> int:
-    from axiom.saves import fork_save, SaveError
+    from axiom.saves import SaveError
+    from axiom.savestore import fork_save_separated
 
     universe_db, db = _resolve_save(args.universe, args.save_id)
     if universe_db is None:
@@ -231,8 +257,11 @@ def run_save_fork(args: argparse.Namespace) -> int:
         print(f"Save {args.save_id} not found in this universe.", file=sys.stderr)
         return 2
     try:
-        save_id = fork_save(db, args.save_id, at_turn=args.turn,
-                            at_minute=args.minute, player_name=args.name)
+        fork_info = fork_save_separated(
+            db, args.save_id, at_turn=args.turn,
+            at_minute=args.minute, player_name=args.name,
+        )
+        save_id = fork_info["save_id"]
     except SaveError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

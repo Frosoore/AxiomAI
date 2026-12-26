@@ -13,6 +13,7 @@ by workers and backend code safely.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -56,7 +57,7 @@ class AppConfig:
         gemini_api_key:      Google Gemini API key (may be empty).
         gemini_model:        Gemini model identifier.
         anthropic_api_key:   Anthropic API key for the "claude" backend.
-        anthropic_model:     Claude model identifier (e.g. claude-opus-4-8).
+        anthropic_model:     Claude model identifier (e.g. claude-opus-5-6).
         venice_api_key:      Venice AI API key for the "venice" backend.
         venice_model:        Venice AI model identifier.
         fireworks_api_key:   Fireworks AI API key for the "fireworks" backend.
@@ -103,6 +104,7 @@ class AppConfig:
         image_cfg_scale:     Classifier Free Guidance scale.
         image_comfyui_workflow: Optional path to a ComfyUI workflow JSON file or a serialized workflow JSON string.
         image_gemini_model:  Gemini image model used by the "gemini" image backend.
+        image_venice_model:  Image model used by the "venice" image backend.
         image_timeout:       Max seconds to wait for a local image backend
                              (SD WebUI request / ComfyUI polling) per image.
     """
@@ -111,20 +113,34 @@ class AppConfig:
     universal_base_url: str = "http://localhost:11434/v1"
     universal_api_key: str = ""
     universal_model: str = "llama3.2"
+    llm_temperature: float = 1.12
+    llm_top_p: float = 1.0
+    llm_min_p: float = 0.1
+    llm_dry_multiplier: float = 0.8
+    universal_min_p: float = 0.1
+    universal_temperature: float = 1.12
+    universal_dry_multiplier: float = 0.8
+    universal_dry_base: float = 1.75
+    universal_dry_allowed_length: int = 2
+    universal_dry_sequence_breakers: list[str] = field(default_factory=lambda: ["\n", ":", '"', "*"])
+    universal_trim_stop: bool = True
+    # Ollama only: tokens the model reads at once. 0 = automatic (see axiom/backends/local.py).
+    local_context_size: int = 0
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash"
+    # The aliases of Google follow its newest model: a dated one is removed after a year or two.
+    gemini_model: str = "gemini-flash-latest"
     anthropic_api_key: str = ""
-    anthropic_model: str = "claude-opus-4-8"
+    anthropic_model: str = "claude-opus-5-6"
     venice_api_key: str = ""
-    venice_model: str = "zai-org-glm-4.7"
+    venice_model: str = "deepseek-v4-flash"
     fireworks_api_key: str = ""
     # NB: Fireworks retires serverless models aggressively — an unknown model
     # = 404 on /chat/completions while /models still answers 200. deepseek-v3p1
-    # (previous default) died that way; gpt-oss-120b verified live 2026-06-12,
-    # and cheap enough for the built-in beta keys (TICKET-062).
-    fireworks_model: str = "accounts/fireworks/models/gpt-oss-120b"
+    # (previous default) died that way; so did gpt-oss-120b (404 on 2026-12-24).
+    # deepseek-v4p1-flash verified live 2026-12-24.
+    fireworks_model: str = "accounts/fireworks/models/deepseek-v4p1-flash"
     openai_api_key: str = ""
-    openai_model: str = "gpt-4.1-mini"
+    openai_model: str = "gpt-5.4-mini"
     openrouter_api_key: str = ""
     openrouter_model: str = "openrouter/auto"
     extraction_model: str = "llama3.1:8b"
@@ -138,10 +154,11 @@ class AppConfig:
     enable_audio: bool = True
     doc_tooltips_enabled: bool = True
     rag_chunk_count: int = 5
-    # Memory mode. "lite" (default, safe): hybrid search only, fully offline and
-    # deterministic, no LLM touched by memory. "living": additionally distils each
-    # turn into structured facts via the LLM (background job). Per-save choice.
-    memory_mode: str = "lite"
+    # Memory mode. "lite": hybrid search only, fully offline, no LLM touched by memory.
+    # "living": the LLM also keeps facts and the story so far (background job).
+    # "auto" (default): living with an online AI, lite with a local one, which has
+    # one request at a time and would slow the game down.
+    memory_mode: str = "auto"
     # Living mode: extract facts every N turns (batched to bound LLM cost). 0
     # disables periodic extraction (manual "extract now" button only). The button
     # runs extraction on demand and resets the turn counter.
@@ -174,6 +191,8 @@ class AppConfig:
     # Global default for narrator length. Factory value matches
     # axiom.prompts.DEFAULT_VERBOSITY_LEVEL; users override in Settings.
     default_verbosity: str = "balanced"
+    # How often risky actions fail: "easy", "normal" or "hard".
+    challenge: str = "normal"
     llm_requests_per_minute: int = 0
     gemini_fallback_model: str = ""
     trim_sentences: bool = True
@@ -191,7 +210,30 @@ class AppConfig:
     image_cfg_scale: float = 7.0
     image_comfyui_workflow: str = ""
     image_gemini_model: str = "gemini-2.5-flash-image"
+    image_venice_model: str = "venice-sd35"
     image_timeout: int = 180
+
+    # Mod configuration settings: open mapping of mod_id -> settings dict
+    mod_settings: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Mod stores the user added: [{"address", "name"}] (see axiom/kernel/stores.py)
+    mod_stores: list[dict[str, str]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        # Keep global sampling parameters and universal_* in sync
+        if self.universal_temperature != 1.12 and self.llm_temperature == 1.12:
+            self.llm_temperature = self.universal_temperature
+        elif self.llm_temperature != 1.12 and self.universal_temperature == 1.12:
+            self.universal_temperature = self.llm_temperature
+
+        if self.universal_min_p != 0.1 and self.llm_min_p == 0.1:
+            self.llm_min_p = self.universal_min_p
+        elif self.llm_min_p != 0.1 and self.universal_min_p == 0.1:
+            self.universal_min_p = self.llm_min_p
+
+        if self.universal_dry_multiplier != 0.8 and self.llm_dry_multiplier == 0.8:
+            self.llm_dry_multiplier = self.universal_dry_multiplier
+        elif self.llm_dry_multiplier != 0.8 and self.universal_dry_multiplier == 0.8:
+            self.universal_dry_multiplier = self.llm_dry_multiplier
 
 
 # OpenAI-compatible cloud text providers selectable in the Cloud settings tab.
@@ -211,50 +253,6 @@ OPENAI_COMPAT_PROVIDERS: dict[str, tuple[str, str, str, int | None]] = {
 
 # Every cloud backend (the Cloud tab of the settings dialog).
 CLOUD_BACKENDS: tuple[str, ...] = ("gemini", *OPENAI_COMPAT_PROVIDERS)
-
-
-# ---------------------------------------------------------------------------
-# Built-in key pools (TICKET-062)
-#
-# The published engine ships with NO key. An embedding application (the Axiom
-# AI GUI during the public beta) can register a pool of shared keys for a
-# provider; they are used — with automatic rotation on auth/quota errors —
-# whenever the user has not entered their own key for that provider.
-# Bearer-auth providers only (rotation swaps the Authorization header).
-# ---------------------------------------------------------------------------
-
-_BUILTIN_KEYS: dict[str, list[str]] = {}
-
-
-def register_builtin_keys(provider: str, keys: list[str]) -> None:
-    """Register shared fallback keys for an OpenAI-compatible provider.
-
-    Args:
-        provider: One of OPENAI_COMPAT_PROVIDERS (e.g. "fireworks").
-        keys:     Ordered key pool; empty entries are dropped. An empty list
-                  unregisters the provider.
-    """
-    cleaned = [k.strip() for k in keys if k and k.strip()]
-    if cleaned:
-        _BUILTIN_KEYS[provider] = cleaned
-    else:
-        _BUILTIN_KEYS.pop(provider, None)
-
-
-def get_builtin_keys(provider: str) -> list[str]:
-    """Return the registered key pool for a provider ([] when none)."""
-    return list(_BUILTIN_KEYS.get(provider, []))
-
-
-def uses_builtin_keys(config: AppConfig) -> bool:
-    """True when the active backend will run on the registered shared keys
-    (provider with a registered pool and no user key configured)."""
-    backend = config.llm_backend.lower().strip()
-    return (
-        backend in OPENAI_COMPAT_PROVIDERS
-        and not getattr(config, OPENAI_COMPAT_PROVIDERS[backend][1]).strip()
-        and bool(_BUILTIN_KEYS.get(backend))
-    )
 
 
 # Cache de load_config (QA-042.1) : tr() et les chemins chauds rechargent la
@@ -298,10 +296,11 @@ def load_config() -> AppConfig:
         mtime = -1
     cached = _CONFIG_CACHE.get(str(config_file))
     if cached is not None and cached[0] == mtime:
-        return cached[1]
+        import copy
+        return copy.deepcopy(cached[1])
 
     try:
-        raw = json.loads(config_file.read_text(encoding="utf-8"))
+        raw = json.loads(config_file.read_text(encoding="utf-8-sig"))
         # Migrate old ollama settings if universal is missing
         if "ollama_base_url" in raw and "universal_base_url" not in raw:
             old_url = raw.pop("ollama_base_url")
@@ -316,14 +315,44 @@ def load_config() -> AppConfig:
         if raw.get("llm_backend") == "ollama":
             raw["llm_backend"] = "universal"
 
+        # Migrate sampling params if one is present and the other is not
+        if "universal_temperature" in raw and "llm_temperature" not in raw:
+            raw["llm_temperature"] = raw["universal_temperature"]
+        elif "llm_temperature" in raw and "universal_temperature" not in raw:
+            raw["universal_temperature"] = raw["llm_temperature"]
+        if "universal_min_p" in raw and "llm_min_p" not in raw:
+            raw["llm_min_p"] = raw["universal_min_p"]
+        elif "llm_min_p" in raw and "universal_min_p" not in raw:
+            raw["universal_min_p"] = raw["llm_min_p"]
+        if "universal_dry_multiplier" in raw and "llm_dry_multiplier" not in raw:
+            raw["llm_dry_multiplier"] = raw["universal_dry_multiplier"]
+        elif "llm_dry_multiplier" in raw and "universal_dry_multiplier" not in raw:
+            raw["universal_dry_multiplier"] = raw["llm_dry_multiplier"]
+
+        # Preserve mod_settings (or legacy/alias 'mods' section)
+        if "mods" in raw and "mod_settings" not in raw:
+            raw["mod_settings"] = raw["mods"]
+        if not isinstance(raw.get("mod_settings"), dict):
+            raw.pop("mod_settings", None)
+        if not isinstance(raw.get("mod_stores"), list):
+            raw.pop("mod_stores", None)
+
         # Only accept known keys — ignore unknown keys gracefully
         known = {f for f in AppConfig.__dataclass_fields__}
         filtered = {k: v for k, v in raw.items() if k in known}
         config = AppConfig(**filtered)
         config.default_verbosity = _normalize_verbosity(config.default_verbosity)
-        _CONFIG_CACHE[str(config_file)] = (mtime, config)
+        import copy
+        _CONFIG_CACHE[str(config_file)] = (mtime, copy.deepcopy(config))
         return config
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to load config from %s (%s); using defaults.", config_file, exc)
+        # The next save will overwrite the file: keep what the user wrote (keys included).
+        try:
+            import shutil
+            shutil.copyfile(config_file, config_file.with_name(config_file.name + ".unreadable"))
+        except OSError:
+            logger.warning("Could not keep a copy of %s.", config_file)
         return AppConfig()
 
 
@@ -360,19 +389,24 @@ def save_config(config: AppConfig) -> None:
         OSError: If the file cannot be written (propagated to the caller).
     """
     _resolve_config_dir().mkdir(parents=True, exist_ok=True)
-    _resolve_config_file().write_text(
-        json.dumps(asdict(config), indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    cfg_file = _resolve_config_file()
+    from axiom.fsutil import replace_with_retry
+    tmp = cfg_file.with_name(f"{cfg_file.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(asdict(config), indent=2, ensure_ascii=False), encoding="utf-8")
+    replace_with_retry(tmp, cfg_file)
+    _CONFIG_CACHE.pop(str(cfg_file), None)
 
 
 def _cloud_main_model(config: AppConfig) -> str | None:
-    """Main model of the active cloud backend, or None on universal/local."""
+    """Main model of the active online backend, or None on a local server."""
     backend = config.llm_backend.lower().strip()
     if backend == "gemini":
         return config.gemini_model
     if backend in OPENAI_COMPAT_PROVIDERS:
         return getattr(config, OPENAI_COMPAT_PROVIDERS[backend][2])
+    from axiom.backends.transport import is_local_server
+    if backend == "universal" and not is_local_server(config.universal_base_url or "localhost"):
+        return config.universal_model
     return None
 
 
@@ -419,14 +453,22 @@ def resolve_time_model(config: AppConfig) -> str:
     return _cloud_main_model(config) or config.time_model
 
 
+def uses_online_ai(config: AppConfig) -> bool:
+    """True with an online AI: it answers a second request without making the player wait."""
+    return _cloud_main_model(config) is not None
+
+
 def memory_mode_is_living(config: AppConfig) -> bool:
     """True when living memory (LLM fact extraction) is enabled for this config.
 
-    Defensive: any value other than the explicit "living" opt-in (typos, legacy
-    blanks, unknown strings) resolves to the safe offline "lite" mode, so the LLM
-    is never engaged by accident.
+    "auto" follows the AI in use: living with an online one. Any unknown value
+    resolves to the offline "lite" mode.
     """
-    return str(getattr(config, "memory_mode", "lite")).strip().lower() == "living"
+    mode = str(getattr(config, "memory_mode", "lite")).strip().lower()
+    if mode != "auto":
+        return mode == "living"
+    from axiom.options import option_value
+    return uses_online_ai(config) and bool(option_value("axiom.living_memory:facts", True))
 
 
 def memory_beliefs_active(config: AppConfig) -> bool:
@@ -449,6 +491,20 @@ def memory_mental_models_active(config: AppConfig) -> bool:
     return memory_beliefs_active(config) and bool(
         getattr(config, "memory_mental_models_enabled", False)
     )
+
+
+SERVICE_NAMES: dict[str, str] = {
+    "gemini": "Google Gemini", "claude": "Anthropic Claude", "venice": "Venice AI",
+    "fireworks": "Fireworks AI", "openai": "OpenAI", "openrouter": "OpenRouter",
+}
+
+
+class MissingKeyError(ValueError):
+    """The online service in use has no key yet."""
+
+    def __init__(self, backend: str) -> None:
+        from axiom.backends.failures import text
+        super().__init__(text("ai_no_key", service=SERVICE_NAMES.get(backend, backend)))
 
 
 def build_llm_from_config(config: AppConfig, model_override: str | None = None) -> LLMBackend:
@@ -477,23 +533,24 @@ def build_llm_from_config(config: AppConfig, model_override: str | None = None) 
             base_url=config.universal_base_url,
             api_key=config.universal_api_key,
             model_name=model_override if model_override else config.universal_model,
+            min_p=getattr(config, "llm_min_p", getattr(config, "universal_min_p", 0.1)),
+            temperature=getattr(config, "llm_temperature", getattr(config, "universal_temperature", 1.12)),
+            top_p=getattr(config, "llm_top_p", 1.0),
+            dry_multiplier=getattr(config, "llm_dry_multiplier", getattr(config, "universal_dry_multiplier", 0.8)),
+            dry_base=getattr(config, "universal_dry_base", 1.75),
+            dry_allowed_length=getattr(config, "universal_dry_allowed_length", 2),
+            dry_sequence_breakers=getattr(config, "universal_dry_sequence_breakers", ["\n", ":", '"', "*"]),
+            trim_stop=getattr(config, "universal_trim_stop", True),
+            # The models of the small tasks are rarely all installed.
+            spare_model=config.universal_model if model_override else "",
+            context_size=getattr(config, "local_context_size", 0) or 0,
         )
 
     if backend in OPENAI_COMPAT_PROVIDERS:
         base_url, key_field, model_field, max_stops = OPENAI_COMPAT_PROVIDERS[backend]
         api_key = getattr(config, key_field).strip()
-        fallback_keys: list[str] = []
         if not api_key:
-            # No user key: fall back to the registered shared pool, with the
-            # remaining keys as rotation spares (TICKET-062).
-            builtin = get_builtin_keys(backend)
-            if builtin:
-                api_key, fallback_keys = builtin[0], builtin[1:]
-            else:
-                raise ValueError(
-                    f"'{backend}' backend selected but no API key is configured. "
-                    "Add your key in File → Settings → Cloud."
-                )
+            raise MissingKeyError(backend)
         extra_headers = None
         if backend == "claude":
             # Anthropic's OpenAI-compat layer accepts the native x-api-key on
@@ -511,17 +568,18 @@ def build_llm_from_config(config: AppConfig, model_override: str | None = None) 
             model_name=model_override if model_override else getattr(config, model_field),
             extra_headers=extra_headers,
             max_stop_sequences=max_stops,
-            fallback_api_keys=fallback_keys,
+            temperature=getattr(config, "llm_temperature", getattr(config, "universal_temperature", 1.12)),
+            top_p=getattr(config, "llm_top_p", 1.0),
+            allow_local_samplers=False,
+            service=backend,
         )
 
     if backend == "gemini":
-        if not config.gemini_api_key:
-            raise ValueError(
-                "Gemini backend selected but no API key is configured. "
-                "Add your key in File → Settings → Cloud."
-            )
+        gem_key = (config.gemini_api_key or "").strip()
+        if not gem_key:
+            raise MissingKeyError("gemini")
         return GeminiClient(
-            api_key=config.gemini_api_key,
+            api_key=gem_key,
             model_name=model_override if model_override else config.gemini_model,
             requests_per_minute=config.llm_requests_per_minute,
             fallback_model=config.gemini_fallback_model,

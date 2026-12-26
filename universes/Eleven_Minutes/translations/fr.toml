@@ -1,0 +1,66 @@
+name = "Onze minutes dans le noir"
+description = "Enquête en huis clos. Un hôtel de montagne, une tempête, un téléphérique à l'arrêt. La lumière s'éteint onze minutes ; quand elle revient, la propriétaire est morte et sa clé est dans votre manteau. Vous avez jusqu'à l'arrivée de la police. Un vrai coupable, de vrais indices, plusieurs fins."
+first_message = '''
+« Les poches de tout le monde », dit Theo Marchetti. « Les manteaux aussi. Maintenant. »
+
+Personne ne discute. Il est dix heures moins vingt du soir. Dehors, la tempête pèse sur les volets de l'hôtel Corvane ; le téléphérique s'est arrêté il y a une heure et ne repartira pas avant que le vent tombe. Il y a un quart d'heure encore, la maison était dans le noir. La panne a duré onze minutes. Quand la lumière est revenue, Odile Marchetti, soixante-quatorze ans, propriétaire de ces murs et du plus mauvais caractère de la montagne, était assise dans son fauteuil près du feu exactement comme avant, sauf qu'elle était morte.
+
+Le cœur, dit la doctoresse, un peu trop vite.
+
+Mais la chaîne qu'Odile portait au cou est cassée, et le passe-partout qui y pendait a disparu.
+
+Alors, un par un, on descend les manteaux du vestiaire et on les vide sur la longue table : des gants, des billets, un livre de poche, une boîte de pastilles. Pim, le jeune portier de nuit, arrive au vôtre. C'est le dernier ; vous êtes monté avec la dernière cabine, vous n'êtes pas ici depuis une heure. Il retourne la poche gauche.
+
+Quelque chose de petit et de lourd heurte le bois, tournoie, et s'immobilise. Une clé de laiton, au bout de six maillons de chaîne brisée.
+
+Vous ne l'avez jamais vue de votre vie.
+
+Six visages se tournent vers vous. Près de l'âtre, le vieux chien de l'hôtel lève la tête et gronde, très bas, vers toute votre rangée, comme si l'une des odeurs qui s'y trouvent n'était pas la bonne.
+
+« Eh bien », dit doucement Theo. « Je crois que nous aimerions tous entendre ça. »
+
+Que faites-vous ?
+'''
+
+[questions.reason]
+question = "Pourquoi avez-vous pris la dernière cabine ce soir ?"
+options = ["Odile Marchetti m'a écrit et m'a demandé de venir, sans dire pourquoi", "Je m'éloigne de quelque chose, et c'était le bout de la ligne", "J'inspecte des hôtels, c'est mon métier, et personne ici ne le sait encore", "Je suis là pour la vue, le silence et la fameuse soupe", "Quelqu'un que j'aimais parlait de cet endroit, et je voulais le voir une fois"]
+
+[questions.trade]
+question = "Que faites-vous dans la vie ?"
+options = ["Soins infirmiers : je remarque comment les gens respirent", "Serrurerie : les portes me parlent", "Enseignement : je vois tout de suite qui n'a pas appris sa leçon", "Police, à la retraite : je m'étais juré que c'était fini", "Théâtre : je sais reconnaître quelqu'un qui joue", "Romans policiers : j'ai déjà fait ça, sur le papier"]
+
+[questions.secret]
+question = "Qu'aimeriez-vous que les autres n'apprennent pas sur vous ?"
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Corvane Shelf" = "Le plateau du Corvane"
+"Hotel Corvane" = "L'hôtel Corvane"
+"The Great Hall" = "La grande salle"
+"The Cloakroom" = "Le vestiaire"
+"Odile's Office" = "Le bureau d'Odile"
+"The Library" = "La bibliothèque"
+"The Kitchen" = "La cuisine"
+"The Bedroom Floor" = "L'étage des chambres"
+"The Attic Archive" = "Les archives du grenier"
+"The Machine Room" = "La salle des machines"
+"The Boarding Platform" = "Le quai du téléphérique"
+"The Old Refuge Hut" = "Le vieux refuge"
+"Health" = "Santé"
+"Composure" = "Sang-froid"
+"Trust" = "Confiance"
+"Proof" = "Preuves"
+"Warmth" = "Chaleur"
+"Standing" = "Réputation"
+"Mood" = "Humeur"
+"To be locked up" = "À enfermer"
+"Under suspicion" = "Sous soupçon"
+"Trusted" = "De confiance"
+"Burnt Corner of a Letter" = "Coin de lettre brûlé"
+"Empty Vial" = "Fiole vide"
+"Crampons and Rope" = "Crampons et corde"
+"Odile's Master Key" = "Le passe d'Odile"
+"Rubber Tip" = "Embout de caoutchouc"
+"Hand Torch" = "Lampe torche"
+"The Wind Log" = "Le registre du vent"

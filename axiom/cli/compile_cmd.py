@@ -29,9 +29,17 @@ def add_compile_arguments(parser: argparse.ArgumentParser) -> None:
 def run_compile(args: argparse.Namespace) -> int:
     """Compile une arborescence source en cache .db."""
     from axiom.compile import compile_universe, CompileError
+    from axiom.dev import ensure_compiled, refresh_definition  # keep the games stored in the cache
+    from axiom.kernel.loader import get_kernel_registry
 
     try:
-        out = compile_universe(args.src_dir, args.output, force=args.force)
+        reg = get_kernel_registry()
+        if args.output is None and not args.force:
+            out = ensure_compiled(args.src_dir)
+        elif args.output is None:
+            out = refresh_definition(args.src_dir, kernel_registry=reg)
+        else:
+            out = compile_universe(args.src_dir, args.output, force=args.force, kernel_registry=reg)
     except CompileError as exc:
         print(f"Compilation failed: {exc}", file=sys.stderr)
         return 1
@@ -83,7 +91,7 @@ def run_import(args: argparse.Namespace) -> int:
     dest_root = args.dest_root
     if dest_root is None:
         from axiom import paths
-        dest_root = paths.UNIVERSES_DIR
+        dest_root = paths.get_universes_dir()
 
     try:
         out = unpack_universe(args.axiom_file, dest_root)
@@ -116,6 +124,8 @@ def run_dev(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from axiom.dev import watch_universe
+    from axiom.kernel.loader import get_kernel_registry
+    get_kernel_registry()
 
     if not (Path(args.src_dir) / "universe.toml").exists():
         print(
@@ -148,9 +158,11 @@ def add_decompile_arguments(parser: argparse.ArgumentParser) -> None:
 def run_decompile(args: argparse.Namespace) -> int:
     """Décompile un .db en arborescence source texte."""
     from axiom.decompile import decompile_universe, DecompileError
+    from axiom.kernel.loader import get_kernel_registry
 
     try:
-        out = decompile_universe(args.db_path, args.output_dir)
+        reg = get_kernel_registry()
+        out = decompile_universe(args.db_path, args.output_dir, kernel_registry=reg)
     except DecompileError as exc:
         print(f"Decompilation failed: {exc}", file=sys.stderr)
         return 1

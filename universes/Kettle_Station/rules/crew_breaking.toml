@@ -1,0 +1,21 @@
+rule_id = "crew_breaking"
+priority = 20
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Morale"
+comparator = "<"
+value = 25
+
+[[conditions.clauses]]
+stat = "Crew"
+comparator = "!="
+value = "Every one for themselves"
+
+[[actions]]
+type = "set_status"
+stat = "Crew"
+value = "Every one for themselves"

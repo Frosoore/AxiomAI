@@ -1,0 +1,6 @@
+{
+  "title": "Memories of the story",
+  "description": "Remembers what happened, and what the characters believe, long after the AI would have forgotten it.",
+  "option_axiom_living_memory_facts": "Long memory kept by the AI",
+  "option_axiom_living_memory_facts_loses": "No summary of the story nor notes on the characters: old events come back less well (online AI, memory on automatic)."
+}

@@ -1,0 +1,10 @@
+entity_id = "tomasz_wren"
+entity_type = "npc"
+name = "Tomasz Wren"
+description = "Engineer, thirty-nine, sarcastic, brilliant with anything that has a motor and hopeless with anything that has feelings. Sings while he works, always the same three songs.\n\nWANTS: to go home to a daughter, Ada, who turns seven in twelve days.\n\nHIDES: he skipped the bulkhead door test this month to record her a birthday message. It is why the door jammed. If nobody finds out he will volunteer for every dangerous job until one kills him. He has also quietly worked out who weighs least, for the pods, and hates himself for it."
+is_active = true
+
+[stats]
+Mood = "sarcastic, guilty"
+Health = "100"
+Location = "workshop"

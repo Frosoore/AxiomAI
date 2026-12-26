@@ -2,7 +2,7 @@
 # (`axiom-engine`/`axiom` déjà pris sur PyPI, `axiomai` refusé « trop proche de axiom-ai »
 #  par la règle anti-typosquatting — choix utilisateur 2026-06-10.
 #  Le nom d'IMPORT reste `axiom` : pip install axiomai-engine → import axiom.)
-# L'app Qt (ui/, workers/, core/, main.py) n'est PAS distribuée : elle vit dans
+# L'app Qt (mods/axiom.ui.qt/ui/, workers/, core/, main.py) n'est PAS distribuée : elle vit dans
 # ce repo comme vitrine/consommatrice du moteur (mono-repo, cf. TICKET-009).
 # Install moteur seul :  pip install .   (ou  pip install git+<url-du-repo>)
 # Export PyPI-ready   :  python export_engine.py --help
@@ -22,7 +22,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Axiom AI" }]
 keywords = ["llm", "game-engine", "narrative", "interactive-fiction", "headless"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
@@ -34,13 +34,18 @@ classifiers = [
 # Dépendances du MOTEUR seul — jamais de Qt ici (contrat headless, testé).
 dependencies = [
     "chromadb>=1.0.0",
-    "sentence-transformers>=2.2.0",
+    "tokenizers<1",  # chromadb does not work with 1.0 yet
     "rank-bm25>=0.2.2",
     "httpx>=0.24.0",
     "google-genai>=1.0.0",
     "tomlkit>=0.13.0",
     "requests>=2.31.0",
+    "packaging>=23.0",
 ]
+
+# Le tri fin des souvenirs (réglage `memory_reranker_enabled`) : tire PyTorch, 1 à 5 Go.
+[project.optional-dependencies]
+rerank = ["sentence-transformers>=2.2.0"]
 
 # Liens affichés dans la barre latérale de la page PyPI — sans eux, impossible
 # de retrouver le repo (l'app GUI vit dans le même mono-repo que le moteur).
@@ -55,8 +60,12 @@ axiom = "axiom.cli.main:main"
 
 [tool.setuptools]
 # Liste d'inclusion EXPLICITE : seul axiom/ part dans le package.
-# (Sans elle, setuptools verrait ui/, workers/, core/… et refuserait de construire.)
+# (Sans elle, setuptools verrait mods/, workers/, core/… et refuserait de construire.)
 packages = { find = { include = ["axiom*"] } }
+
+[tool.setuptools.package-data]
+# Mods de base et univers fournis, copiés dans le package par export_engine.py (absents du repo).
+axiom = ["bundled_mods/**/*", "bundled_universes/**/*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "axiom.__version__" }

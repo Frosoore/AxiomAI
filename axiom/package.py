@@ -14,15 +14,18 @@ thin shell calling these functions.
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 from axiom.compile import (
     CACHE_DB_NAME,
     CACHE_DIRNAME,
     CACHE_HASH_NAME,
+    CompileError,
     compile_universe,
     hash_directory,
 )
@@ -64,7 +67,8 @@ def pack_universe(src_dir: str | Path, output_path: str | Path) -> Path:
     if not (src_dir / _V2_MARKER).exists():
         raise PackageError(f"Invalid source tree (no universe.toml): {src_dir}")
 
-    compile_universe(src_dir)  # garantit un cache à jour à embarquer
+    from axiom.dev import ensure_compiled
+    ensure_compiled(src_dir)  # garantit un cache à jour à embarquer, sans perdre ses parties
     cache_rel = f"{CACHE_DIRNAME}/{CACHE_DB_NAME}"
 
     output_path = Path(output_path)
@@ -78,6 +82,8 @@ def pack_universe(src_dir: str | Path, output_path: str | Path) -> Path:
                 if not path.is_file():
                     continue
                 rel = path.relative_to(src_dir).as_posix()
+                if path.resolve() == output_path.resolve() or path.suffix.lower() == ".axiom":
+                    continue
                 if rel.split("/", 1)[0] == ".git":
                     continue
                 if rel.endswith(("-wal", "-shm")):
@@ -85,24 +91,10 @@ def pack_universe(src_dir: str | Path, output_path: str | Path) -> Path:
                 if rel == cache_rel:
                     zf.write(clean_db, rel)
                     continue
+                if rel.startswith(f"{CACHE_DIRNAME}/") and path.name != CACHE_HASH_NAME:
+                    continue  # safety copies of the cache: private play history
                 zf.write(path, rel)
     return output_path
-
-
-# Tables runtime purgées du cache embarqué dans une archive (l'ordre respecte
-# les FK : enfants d'abord, Saves en dernier).
-_RUNTIME_TABLES = (
-    "Fired_Scheduled_Events",
-    "Active_Modifiers",
-    "Items_Inventory",
-    "Timeline",
-    "Snapshots",
-    "Modifier_Snapshots",
-    "Inventory_Snapshots",
-    "State_Cache",
-    "Event_Log",
-    "Saves",
-)
 
 
 def _runtime_free_cache_copy(cache_db: Path, tmp_dir: Path) -> Path:
@@ -113,6 +105,7 @@ def _runtime_free_cache_copy(cache_db: Path, tmp_dir: Path) -> Path:
     """
     import shutil
     from contextlib import closing
+    from axiom.storage_registry import get_runtime_tables
 
     clean = tmp_dir / CACHE_DB_NAME
     shutil.copyfile(cache_db, clean)
@@ -122,12 +115,31 @@ def _runtime_free_cache_copy(cache_db: Path, tmp_dir: Path) -> Path:
 
     with closing(sqlite3.connect(str(clean))) as conn:
         conn.execute("PRAGMA foreign_keys=OFF;")
-        for table in _RUNTIME_TABLES:
+        tables_to_purge = get_runtime_tables(conn) + ["Mod_Schema_Versions", "Save_Meta"]
+        seen_lower: set[str] = set()
+        for table in tables_to_purge:
+            if table.lower() in seen_lower:
+                continue
+            seen_lower.add(table.lower())
             row = conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?;", (table,)
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE;", (table,)
             ).fetchone()
             if row:
                 conn.execute(f"DELETE FROM {table};")
+        # Also strip runtime-created entities (player / emergent NPCs) and their stats
+        # from the definition-only universe cache (TICKET-089).
+        try:
+            ent_cols = {
+                r[1].lower()
+                for r in conn.execute("PRAGMA table_info(Entities);").fetchall()
+            }
+            if "origin" in ent_cols:
+                conn.execute("DELETE FROM Entities WHERE origin = 'runtime';")
+                conn.execute(
+                    "DELETE FROM Entity_Stats WHERE entity_id NOT IN (SELECT entity_id FROM Entities);"
+                )
+        except sqlite3.OperationalError:
+            pass
         conn.commit()
         conn.execute("VACUUM;")
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
@@ -173,7 +185,7 @@ def detect_format(axiom_path: str | Path) -> str:
     try:
         with zipfile.ZipFile(str(axiom_path), "r") as zf:
             names = set(zf.namelist())
-    except (zipfile.BadZipFile, OSError) as exc:
+    except Exception as exc:
         raise PackageError(f"Unreadable .axiom archive: {exc}") from exc
     if _V2_MARKER in names:
         return "v2"
@@ -206,9 +218,33 @@ def unpack_universe(axiom_path: str | Path, dest_root: str | Path) -> Path:
     base = _archive_universe_name(axiom_path, fmt) or axiom_path.stem
     name = _unique_name(dest_root, base)
 
-    if fmt == "v2":
-        return _unpack_v2(axiom_path, dest_root, name)
-    return _import_v1(axiom_path, dest_root, name)
+    try:
+        if fmt == "v2":
+            return _unpack_v2(axiom_path, dest_root, name)
+        return _import_v1(axiom_path, dest_root, name)
+    except BaseException as exc:
+        shutil.rmtree(dest_root / name, ignore_errors=True)  # the name was free: only our copy
+        # A damaged zip fails in many ways (zlib, unknown compression, wrong types...).
+        if isinstance(exc, Exception) and not isinstance(exc, (PackageError, CompileError, OSError)):
+            raise PackageError(f"Unreadable .axiom archive: {exc}") from exc
+        raise
+
+
+def installed_copy(axiom_path: str | Path, dest_root: str | Path) -> Path | None:
+    """The folder where this very archive is already installed, unchanged; None otherwise."""
+    axiom_path, dest_root = Path(axiom_path), Path(dest_root)
+    try:
+        if detect_format(axiom_path) != "v2":
+            return None
+        with zipfile.ZipFile(str(axiom_path), "r") as zf:
+            wanted = zf.read(f"{CACHE_DIRNAME}/{CACHE_HASH_NAME}").decode("utf-8").strip()
+    except (KeyError, OSError, PackageError, UnicodeDecodeError, zipfile.BadZipFile):
+        return None
+    base = _archive_universe_name(axiom_path, "v2") or axiom_path.stem
+    for folder in sorted(dest_root.glob(f"{base}*")) if dest_root.is_dir() else []:
+        if (folder / _V2_MARKER).is_file() and hash_directory(folder) == wanted:
+            return folder
+    return None
 
 
 def _archive_universe_name(axiom_path: Path, fmt: str) -> str | None:
@@ -225,10 +261,12 @@ def _archive_universe_name(axiom_path: Path, fmt: str) -> str | None:
                 meta = json.loads(zf.read("universe_meta.json").decode("utf-8"))
                 raw = meta.get("universe_name", "")
     except (KeyError, OSError, zipfile.BadZipFile, json.JSONDecodeError,
-            tomllib.TOMLDecodeError, UnicodeDecodeError):
+            tomllib.TOMLDecodeError, UnicodeDecodeError, zlib.error,
+            NotImplementedError, RuntimeError, AttributeError, TypeError, ValueError):
         return None
     safe = "".join(c if c.isalnum() or c in "_ -" else "_" for c in str(raw)).strip()
     safe = safe.replace(" ", "_")
+    safe = safe.encode("utf-8")[:120].decode("utf-8", errors="ignore")  # longest folder name
     return safe or None
 
 
@@ -240,17 +278,40 @@ def _unique_name(dest_root: Path, stem: str) -> str:
     """
     name = stem
     counter = 1
-    while (dest_root / name).exists():
+    from axiom.library import universe_name_taken
+    while universe_name_taken(dest_root, name):
         name = f"{stem}_{counter}"
         counter += 1
     return name
 
 
+def _safe_extract_axiom_zip(axiom_path: Path, dest: Path) -> None:
+    """Extract a .axiom ZIP archive into dest while rejecting Zip Slip & symlinks."""
+    dest_resolved = dest.resolve()
+    dest_resolved.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(str(axiom_path), "r") as zf:
+        for info in zf.infolist():
+            member = info.filename
+            norm = member.replace("\\", "/")
+            if "\x00" in norm or norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":"):
+                raise PackageError(f"Unsafe path in .axiom archive: {member!r}")
+            if any(part == ".." for part in Path(norm).parts):
+                raise PackageError(f"Path traversal ('..') in .axiom archive: {member!r}")
+            unix_mode = (info.external_attr >> 16) & 0o170000
+            if unix_mode == 0o120000:
+                raise PackageError(f"Symlink entry refused in .axiom archive: {member!r}")
+            target = (dest_resolved / norm).resolve()
+            try:
+                target.relative_to(dest_resolved)
+            except ValueError as err:
+                raise PackageError(f"Archive member escapes destination: {member!r}") from err
+        zf.extractall(dest_resolved)
+
+
 def _unpack_v2(axiom_path: Path, dest_root: Path, name: str) -> Path:
     dest = dest_root / name
     dest.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(str(axiom_path), "r") as zf:
-        zf.extractall(dest)
+    _safe_extract_axiom_zip(axiom_path, dest)
 
     cache_db = dest / CACHE_DIRNAME / CACHE_DB_NAME
     cache_hash = dest / CACHE_DIRNAME / CACHE_HASH_NAME
@@ -268,8 +329,7 @@ def _import_v1(axiom_path: Path, dest_root: Path, name: str) -> Path:
     """Convertit un `.axiom` v1 (JSON) en arborescence v2."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
         tmp = Path(tmp_dir)
-        with zipfile.ZipFile(str(axiom_path), "r") as zf:
-            zf.extractall(tmp)
+        _safe_extract_axiom_zip(axiom_path, tmp)
 
         try:
             meta = json.loads((tmp / "universe_meta.json").read_text(encoding="utf-8"))

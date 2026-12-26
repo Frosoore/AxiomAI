@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QThread, Signal
 
-from axiom.memory import VectorMemory
+from axiom.memory import VectorMemory, open_vector_memory
 
 
 class VectorInitWorker(QThread):
@@ -40,7 +40,7 @@ class VectorInitWorker(QThread):
             self.status_update.emit("Checking model cache...")
             Path(self._vector_dir).mkdir(parents=True, exist_ok=True)
             self.status_update.emit("Loading AI embedding model (this may take time at first launch)...")
-            vm = VectorMemory(persist_dir=self._vector_dir)
+            vm = open_vector_memory(self._vector_dir)
             self.status_update.emit("VectorMemory ready.")
             self.ready.emit(vm)
         except Exception as exc:
@@ -82,7 +82,7 @@ class VectorWorker(QThread):
             self.status_update.emit("Erasing future memories...")
             count = self._vector_memory.rollback(self._save_id, self._target_turn_id)
             self.rollback_complete.emit(count)
-            self.status_update.emit(f"Memory rolled back ({count} chunks removed).")
+            self.status_update.emit("VectorMemory ready.")
         except Exception as exc:
             self.error_occurred.emit(f"VectorMemory rollback failed: {exc}")
 
@@ -119,47 +119,11 @@ class VectorEmbedWorker(QThread):
 
     def run(self) -> None:
         try:
-            self.status_update.emit(f"Updating memory for turn {self._turn_id}...")
+            self.status_update.emit("Updating memory...")
             doc_id = self._vector_memory.embed_chunk(
                 self._save_id, self._turn_id, self._text, self._chunk_type
             )
             self.embed_complete.emit(doc_id)
-            self.status_update.emit(f"Turn {self._turn_id} memory updated.")
+            self.status_update.emit("VectorMemory ready.")
         except Exception as exc:
             self.error_occurred.emit(f"VectorMemory embed failed: {exc}")
-
-
-class VectorUpdateWorker(QThread):
-    """Updates the vector memory for a given turn and chunk type off the main thread.
-    """
-    update_complete = Signal()
-    error_occurred = Signal(str)
-    status_update = Signal(str)
-
-    def __init__(
-        self,
-        vector_memory: VectorMemory,
-        save_id: str,
-        turn_id: int,
-        text: str,
-        chunk_type: str = "narrative",
-    ) -> None:
-        super().__init__()
-        self._vector_memory = vector_memory
-        self._save_id = save_id
-        self._turn_id = turn_id
-        self._text = text
-        self._chunk_type = chunk_type
-
-    def run(self) -> None:
-        try:
-            self.status_update.emit(f"Updating memory for turn {self._turn_id}...")
-            self._vector_memory.update_turn_narrative(
-                self._save_id, self._turn_id, self._text, self._chunk_type
-            )
-            self.update_complete.emit()
-            self.status_update.emit(f"Turn {self._turn_id} memory updated.")
-        except Exception as exc:
-            self.error_occurred.emit(f"VectorMemory update failed: {exc}")
-
-

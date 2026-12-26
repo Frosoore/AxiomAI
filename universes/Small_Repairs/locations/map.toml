@@ -1,0 +1,237 @@
+[[locations]]
+location_id = "wending_valley"
+name = "The Wending Valley"
+scale = "zone"
+description = "Green, wet, folded like a blanket. Sheep, mostly thinking."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "little_wending"
+name = "Little Wending"
+scale = "city"
+parent_id = "wending_valley"
+description = "Nine hundred people, eleven bridges, a clock that has been wrong for forty years."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "the_shop"
+name = "Small Repairs"
+scale = "poi"
+parent_id = "little_wending"
+description = "A long workbench, a stove, four hundred and twelve unlabelled drawers, one of which will not open. It smells of glue, tea and rain."
+x = 50
+y = 50
+
+[[locations]]
+location_id = "shop_attic"
+name = "The Attic Room"
+scale = "poi"
+parent_id = "little_wending"
+description = "Your bedroom now: a sloping roof, a patchwork quilt that hogs the bed, a window over the whole street, and boxes of letters."
+x = 50
+y = 51
+
+[[locations]]
+location_id = "crumb_bakery"
+name = "Crumb's Bakery"
+scale = "poi"
+parent_id = "little_wending"
+description = "Next door and always warm. The queue is where the town decides what it thinks."
+x = 51
+y = 50
+
+[[locations]]
+location_id = "market_square"
+name = "The Market Square"
+scale = "poi"
+parent_id = "little_wending"
+description = "Cobbles, a fountain, the great clock stopped at ten to eleven. Market on Thursdays, fair on the last evening of the month."
+x = 52
+y = 50
+
+[[locations]]
+location_id = "bright_and_new"
+name = "Bright & New"
+scale = "poi"
+parent_id = "little_wending"
+description = "Plate glass, white light, music without a tune. Everything costs three shillings and lasts until Friday."
+x = 53
+y = 50
+
+[[locations]]
+location_id = "post_office"
+name = "The Post Office"
+scale = "poi"
+parent_id = "little_wending"
+description = "A brass counter, a cat on the parcels scale, and a rack of letters that are waiting to be sure."
+x = 52
+y = 51
+
+[[locations]]
+location_id = "wend_bridge"
+name = "Umbrella Bridge"
+scale = "poi"
+parent_id = "little_wending"
+description = "The smallest of the eleven bridges, where people come to think. The river is lower than it ought to be, with all this rain."
+x = 49
+y = 49
+
+[[locations]]
+location_id = "the_station"
+name = "The Railway Station"
+scale = "poi"
+parent_id = "little_wending"
+description = "One platform, one bench, one geranium. The noon train to the sea."
+x = 54
+y = 48
+
+[[locations]]
+location_id = "pump_house"
+name = "The Old Pump House"
+scale = "poi"
+parent_id = "wending_valley"
+description = "A little brick tower above the reservoir, at the end of a muddy path. Shut for years."
+x = 47
+y = 55
+
+[[connections]]
+source_id = "the_shop"
+target_id = "shop_attic"
+distance_km = 0
+
+[[connections]]
+source_id = "shop_attic"
+target_id = "the_shop"
+distance_km = 0
+
+[[connections]]
+source_id = "the_shop"
+target_id = "crumb_bakery"
+distance_km = 0
+
+[[connections]]
+source_id = "crumb_bakery"
+target_id = "the_shop"
+distance_km = 0
+
+[[connections]]
+source_id = "the_shop"
+target_id = "market_square"
+distance_km = 0
+
+[[connections]]
+source_id = "market_square"
+target_id = "the_shop"
+distance_km = 0
+
+[[connections]]
+source_id = "crumb_bakery"
+target_id = "market_square"
+distance_km = 0
+
+[[connections]]
+source_id = "market_square"
+target_id = "crumb_bakery"
+distance_km = 0
+
+[[connections]]
+source_id = "market_square"
+target_id = "bright_and_new"
+distance_km = 0
+
+[[connections]]
+source_id = "bright_and_new"
+target_id = "market_square"
+distance_km = 0
+
+[[connections]]
+source_id = "market_square"
+target_id = "post_office"
+distance_km = 0
+
+[[connections]]
+source_id = "post_office"
+target_id = "market_square"
+distance_km = 0
+
+[[connections]]
+source_id = "market_square"
+target_id = "the_station"
+distance_km = 1
+
+[[connections]]
+source_id = "the_station"
+target_id = "market_square"
+distance_km = 1
+
+[[connections]]
+source_id = "the_shop"
+target_id = "wend_bridge"
+distance_km = 0
+
+[[connections]]
+source_id = "wend_bridge"
+target_id = "the_shop"
+distance_km = 0
+
+[[connections]]
+source_id = "wend_bridge"
+target_id = "pump_house"
+distance_km = 2
+
+[[connections]]
+source_id = "pump_house"
+target_id = "wend_bridge"
+distance_km = 2
+
+[[connections]]
+source_id = "wend_bridge"
+target_id = "post_office"
+distance_km = 0
+
+[[connections]]
+source_id = "post_office"
+target_id = "wend_bridge"
+distance_km = 0
+
+[[connections]]
+source_id = "little_wending"
+target_id = "pump_house"
+distance_km = 2
+
+[[connections]]
+source_id = "pump_house"
+target_id = "little_wending"
+distance_km = 2
+
+[[connections]]
+source_id = "little_wending"
+target_id = "the_shop"
+distance_km = 0
+
+[[connections]]
+source_id = "the_shop"
+target_id = "little_wending"
+distance_km = 0
+
+[[connections]]
+source_id = "wending_valley"
+target_id = "pump_house"
+distance_km = 1
+
+[[connections]]
+source_id = "pump_house"
+target_id = "wending_valley"
+distance_km = 1
+
+[[connections]]
+source_id = "wending_valley"
+target_id = "little_wending"
+distance_km = 1
+
+[[connections]]
+source_id = "little_wending"
+target_id = "wending_valley"
+distance_km = 1

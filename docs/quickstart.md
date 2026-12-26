@@ -4,7 +4,7 @@ This page takes you from `pip install` to your first narrated game turn.
 
 ## Requirements
 
-- **Python 3.11 or newer.**
+- **Python 3.11, 3.12, 3.13 or 3.14** (not 3.15 yet).
 - An LLM you can call: either a **Google Gemini API key** (free tier works) or
   any **OpenAI-compatible endpoint** — a local [Ollama](https://ollama.com)
   server, LM Studio, llama.cpp, vLLM…
@@ -12,7 +12,7 @@ This page takes you from `pip install` to your first narrated game turn.
 ## Install
 
 ```console
-$ pip install axiomai-engine
+$ pip install "axiomai-engine>=1.0.0b1"
 ```
 
 This installs the `axiom` Python package and the `axiom` command-line tool.
@@ -27,14 +27,20 @@ $ python -c "import axiom; axiom.help()"
 
 ## Configure an LLM backend
 
-The engine reads its configuration from `~/.config/AxiomAI/settings.json`
-(created on first use). The two essential keys:
+The simplest way is to answer the questions of this command, which also checks
+that the AI replies:
+
+```console
+$ axiom setup
+```
+
+It writes `~/.config/AxiomAI/settings.json`, which you can also edit by hand:
 
 ```json
 {
   "llm_backend": "gemini",
   "gemini_api_key": "YOUR_API_KEY",
-  "gemini_model": "gemini-2.5-flash-lite"
+  "gemini_model": "gemini-flash-latest"
 }
 ```
 
@@ -67,10 +73,10 @@ to get one:
    compile it (see [Universe-as-Code](guides/universe-format.md)):
 
    ```console
-   $ axiom compile path/to/my-world/
+   $ axiom compile path/to/my-world/ -o MyWorld.db
    ```
 
-3. **Generate one with an LLM** from a one-line idea (see
+3. **Let an LLM fill one** — an existing universe, even almost empty (see
    [Populating a universe](guides/populate.md)):
 
    ```console
@@ -80,12 +86,19 @@ to get one:
 ## Play in the terminal
 
 ```console
+$ axiom play                        # lists the universes of your library
+$ axiom play Myria --name Alice     # one of the four shipped with Axiom
 $ axiom play MyWorld.db --name Alice
 ```
 
-The `play` command looks for the universe file where you point it, and also in
-`~/AxiomAI/universes/`. Use `--save SAVE_ID` to resume, `--new` to force a new
-game, and `--difficulty Normal|Hardcore|Companion` to pick a mode.
+The `play` command looks for the universe where you point it, and also in
+`~/AxiomAI/universes/`; without a universe, it shows that library. It goes on with
+your last game: use `--save SAVE_ID` for another one (`axiom save-list` gives the
+identifiers), `--new` for a new game, and `--difficulty Normal|Hardcore|Companion` to pick a mode.
+
+While playing, `/continue`, `/evening`, `/morning` and `/ending` move the story on without
+having to write anything (the graphical interfaces have buttons for them). How often risky
+actions fail (easy, normal, hard) is chosen when a game is created.
 
 ## Play from Python
 
@@ -128,6 +141,7 @@ environment variables — handy for tests and sandboxes.
 
 - [The Universe-as-Code format](guides/universe-format.md) — define worlds as
   versionable text.
-- [The `axiom` command line](guides/cli.md) — every subcommand.
+- [The `axiom` command line](guides/cli.md) — universes and saves. The `axiom mods`
+  and `axiom mod` commands are in the [Modding guide](guides/mods.md).
 - [Saves, rewind and sharing](guides/saves.md) — event sourcing in practice.
 - [API reference](api/index.md).

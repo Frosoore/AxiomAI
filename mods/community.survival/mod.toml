@@ -1,0 +1,31 @@
+[mod]
+id = "community.survival"
+version = "1.0.1"
+axiom_api = 1
+name = "Survival"
+description = "Hunger, thirst and fatigue: meals, drinks and nights count, and you are told when your body complains."
+author = "Axiom Community"
+# Example mod: off until the user enables it (it changes every narrator prompt).
+enabled_by_default = false
+
+[dependencies]
+"axiom.turn" = ">=1.0.0"
+
+[ordering]
+# After axiom.time, which settles how long the turn lasted.
+after = ["axiom.turn", "axiom.time"]
+
+[contributes]
+hooks = [
+    "axiom.step:response_parsed"
+]
+slots = [
+    "axiom.turn:prompt_sections",
+    "axiom.turn:output_fields",
+    "axiom.turn:final_text_filter",
+    "axiom.ui.web:side_panel"
+]
+
+[storage]
+# The clocks of the body: typed events of this mod in the kernel journal (rewound/forked with the turn).
+body = { policy = "events" }

@@ -1,0 +1,6 @@
+item_id = "breathing_mask"
+name = "Emergency Mask"
+description = "A yellow hood with a bottle: ten minutes of air, eight if you talk."
+category = "tool"
+weight = 0.8
+rarity = "common"

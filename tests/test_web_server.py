@@ -2,11 +2,14 @@ import sys
 import threading
 import time
 import socket
+import urllib.error
 import urllib.request
 import urllib.parse
 import json
 from pathlib import Path
 import pytest
+
+from axiom.config import AppConfig
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +28,7 @@ def web_server():
     port = get_free_port()
     
     # Import handlers
-    from main_web import ThreadingHTTPServer, AxiomWebHandler
+    from mods.axiom.ui.web.server import ThreadingHTTPServer, AxiomWebHandler
     
     # Create server instance
     server = ThreadingHTTPServer(("127.0.0.1", port), AxiomWebHandler)
@@ -76,12 +79,12 @@ class _TimeStub:
         return True
 
 def test_no_qt_imports():
-    """Verify that main_web.py does not leak any Qt/PySide6 dependency,
+    """Verify that the web interface does not leak any Qt/PySide6 dependency,
     maintaining the engine's strict headless mandate.
     """
     # Verify main_web is loadable without PySide6
     # Let's inspect the file content
-    main_web_path = PROJECT_ROOT / "main_web.py"
+    main_web_path = PROJECT_ROOT / "mods" / "axiom.ui.web" / "server.py"
     content = main_web_path.read_text(encoding="utf-8")
     assert "PySide6" not in content
     assert "PyQt" not in content
@@ -155,8 +158,9 @@ def test_api_saves_export_and_edit(web_server):
     import tempfile
     
     # Create a temporary universe DB
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_saves.db"
     if db_file.exists():
         db_file.unlink()
@@ -227,10 +231,11 @@ def test_universes_delete_removes_flat_db(web_server):
     main_web.py defined no such handler (unconditional 404).
     """
     from axiom.db_helpers import provision_blank_universe
+    from axiom.paths import get_universes_dir
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    tmp_dir = get_universes_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_delete_universe.db"
     if db_file.exists():
         db_file.unlink()
@@ -275,8 +280,9 @@ def test_session_lifecycle_start_turn_rewind(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_session_lifecycle.db"
     if db_file.exists():
         db_file.unlink()
@@ -310,6 +316,7 @@ def test_session_lifecycle_start_turn_rewind(web_server):
         # Session._resolve_time_llm's internal call -- short-circuit the
         # latter directly so the Timekeeper never makes a real network call.
         with patch("axiom.config.build_llm_from_config", return_value=narrative_stub), \
+             patch("axiom.session.resolve_llm_backend", return_value=narrative_stub), \
              patch("axiom.session.Session._resolve_time_llm", return_value=time_stub):
 
             # 2. Start session -> opening narrative must be present in history.
@@ -366,8 +373,9 @@ def test_saves_fork_preserves_modifiers_and_fired_events(web_server):
     from axiom.schema import create_universe_db, get_connection
     from axiom.events import EventSourcer
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_saves_fork.db"
     if db_file.exists():
         db_file.unlink()
@@ -437,8 +445,9 @@ def test_session_inventory_endpoint(web_server):
     from axiom.db_helpers import provision_blank_universe, create_new_save
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_inventory.db"
     if db_file.exists():
         db_file.unlink()
@@ -458,12 +467,13 @@ def test_session_inventory_endpoint(web_server):
                 "VALUES ('sword1', 'Rusty Sword', 'An old blade.', 'weapon', 2.5, 'rare');"
             )
             conn.execute(
-                "INSERT INTO Items_Inventory (save_id, entity_id, item_id, quantity) "
-                "VALUES (?, 'player', 'sword1', 1);", (save_id,)
+                "INSERT INTO Item_Instances (instance_id, save_id, item_id, quantity, holder_kind, holder_id) "
+                "VALUES ('i1', ?, 'sword1', 1, 'entity', 'player');", (save_id,)
             )
             conn.commit()
 
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             status, data = _post_json(f"{web_server}/api/session/start", {
                 "universe_path": str(db_file),
@@ -530,14 +540,16 @@ def test_session_edit_message_ai_patches_active_variant(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_edit_ai_message.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             save_id = _start_lifecycle_session(web_server, db_file, "Edit AI Universe")
 
@@ -566,14 +578,16 @@ def test_session_edit_message_user_input_rewinds_and_resubmits(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_edit_user_message.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             save_id = _start_lifecycle_session(web_server, db_file, "Edit User Universe")
 
@@ -600,14 +614,16 @@ def test_session_regenerate_appends_variant_and_switches_active(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_regenerate.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             save_id = _start_lifecycle_session(web_server, db_file, "Regenerate Universe")
 
@@ -631,14 +647,16 @@ def test_session_variant_switch(web_server):
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_variant_switch.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             save_id = _start_lifecycle_session(web_server, db_file, "Variant Switch Universe")
 
@@ -710,7 +728,7 @@ def test_audio_track_picks_and_serves_bundled_file(web_server, tmp_path, monkeyp
     """When ambiance tracks ARE present under assets/audio/<tag>/, the endpoint
     picks one and it's servable from /audio/<tag>/<file>.
     """
-    import main_web
+    from mods.axiom.ui.web import server as main_web
 
     audio_root = tmp_path / "assets" / "audio"
     (audio_root / "combat").mkdir(parents=True)
@@ -730,20 +748,22 @@ def test_audio_track_picks_and_serves_bundled_file(web_server, tmp_path, monkeyp
 
 
 def test_session_turn_includes_game_state_tag(web_server):
-    """POST /api/session/turn surfaces ArbitratorResult.game_state_tag so the
+    """POST /api/session/turn surfaces TurnResult.game_state_tag so the
     client can drive ambiance crossfading (mirrors
     ui/tabletop_view.py:754-755's update_audio_ambiance(game_state_tag) call).
     """
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_game_state_tag.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             save_id = _start_lifecycle_session(web_server, db_file, "Ambiance Universe")
 
@@ -769,8 +789,9 @@ def test_saves_delete_removes_only_the_targeted_save(web_server):
     from axiom.db_helpers import provision_blank_universe, create_new_save
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_saves_delete.db"
     if db_file.exists():
         db_file.unlink()
@@ -803,7 +824,7 @@ def test_is_player_death_triggered():
     ui/tabletop_hardcore.py::HardcoreMixin._check_for_player_death's detection
     (case-insensitive match on a trigger_event action's 'event' field).
     """
-    from main_web import is_player_death_triggered
+    from mods.axiom.ui.web.server import is_player_death_triggered
 
     class _FakeResult:
         def __init__(self, triggered_rules):
@@ -832,14 +853,16 @@ def test_hardcore_delete_removes_save_and_blocks_non_hardcore(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_hardcore_delete.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             create_universe_db(str(db_file))
             provision_blank_universe(str(db_file), "Hardcore Universe")
@@ -888,14 +911,16 @@ def test_session_multiplayer_turn_intents(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_multiplayer.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             create_universe_db(str(db_file))
             provision_blank_universe(str(db_file), "Multiplayer Universe")
@@ -956,8 +981,10 @@ def test_creator_data_map_connections_round_trip(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir
+
+    tmp_dir = get_universes_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_creator_map.db"
     if db_file.exists():
         db_file.unlink()
@@ -1007,14 +1034,16 @@ def test_settings_update_reloads_active_session_llm(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_settings_llm.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             create_universe_db(str(db_file))
             provision_blank_universe(str(db_file), "Settings LLM Universe")
@@ -1036,13 +1065,15 @@ def test_settings_update_reloads_active_session_llm(web_server):
 
             # Update settings via POST
             current_settings["llm_backend"] = "Universal"
-            status, data = _post_json(f"{web_server}/api/settings", current_settings)
+            rebuilt = _NarrativeStub()
+            with patch("axiom.session.resolve_llm_backend", return_value=rebuilt):
+                status, data = _post_json(f"{web_server}/api/settings", current_settings)
             assert status == 200
             
             # Verify that the server rebuilt the LLM backend on the active session
-            import main_web
+            from mods.axiom.ui.web import server as main_web
             assert main_web.ACTIVE_SESSION is not None
-            assert main_web.ACTIVE_SESSION._llm is not None
+            assert main_web.ACTIVE_SESSION._llm is rebuilt
     finally:
         if db_file.exists():
             db_file.unlink()
@@ -1054,14 +1085,16 @@ def test_session_lore_search(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_lore.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             create_universe_db(str(db_file))
             provision_blank_universe(str(db_file), "Lore Test Universe")
@@ -1130,8 +1163,9 @@ def test_session_snapshot_uses_named_player_entity(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db, get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_named_player.db"
     if db_file.exists():
         db_file.unlink()
@@ -1147,6 +1181,7 @@ def test_session_snapshot_uses_named_player_entity(web_server):
             conn.commit()
 
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             status, data = _post_json(f"{web_server}/api/saves/create", {
                 "universe_path": str(db_file),
@@ -1176,14 +1211,16 @@ def test_session_turn_stream_emits_done(web_server):
     """POST /api/session/turn/stream is SSE: a mocked turn must end with done."""
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_turn_stream.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             _start_lifecycle_session(web_server, db_file, "Stream Universe")
             req = urllib.request.Request(
@@ -1215,14 +1252,16 @@ def test_session_verbosity_and_timeline(web_server):
     """Verbosity persists on Universe_Meta; timeline is a JSON list."""
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_verbosity.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             _start_lifecycle_session(web_server, db_file, "Verbosity Universe")
             status, data = _post_json(f"{web_server}/api/session/verbosity", {"level": "short"})
@@ -1247,14 +1286,16 @@ def test_canonize_requires_folder_universe(web_server):
     """Canonize on a flat .db (no Universe-as-Code folder) is 422."""
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_canonize_flat.db"
     if db_file.exists():
         db_file.unlink()
 
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             _start_lifecycle_session(web_server, db_file, "Flat Canon Universe")
             status, data = _post_json(
@@ -1273,8 +1314,9 @@ def test_saves_duplicate_and_rename(web_server):
     from axiom.db_helpers import provision_blank_universe
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_dup_rename.db"
     if db_file.exists():
         db_file.unlink()
@@ -1318,8 +1360,9 @@ def test_saves_pack_and_unpack_roundtrip(web_server):
     from axiom.schema import create_universe_db
     from axiom.savestore import list_saves
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_pack_unpack.db"
     if db_file.exists():
         db_file.unlink()
@@ -1367,10 +1410,11 @@ def test_saves_pack_and_unpack_roundtrip(web_server):
 def test_universe_export_download(web_server):
     """GET /api/universes/export returns a .axiom archive for a flat db."""
     from axiom.db_helpers import provision_blank_universe
+    from axiom.paths import get_universes_dir
     from axiom.schema import create_universe_db
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    tmp_dir = get_universes_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_uni_export.db"
     if db_file.exists():
         db_file.unlink()
@@ -1391,13 +1435,15 @@ def test_session_integrity_endpoint(web_server):
     """GET /api/session/integrity reports EventSourcer.validate_integrity."""
     from unittest.mock import patch
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_integrity.db"
     if db_file.exists():
         db_file.unlink()
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             _start_lifecycle_session(web_server, db_file, "Integrity Universe")
             req = urllib.request.urlopen(f"{web_server}/api/session/integrity")
@@ -1415,13 +1461,15 @@ def test_canonize_apply_save_scope_writes_lore_to_save(web_server):
     from unittest.mock import patch
     from axiom.schema import get_connection
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_canon_save.db"
     if db_file.exists():
         db_file.unlink()
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             _start_lifecycle_session(web_server, db_file, "Canon Save Universe")
             status, data = _post_json(f"{web_server}/api/session/canonize/apply", {
@@ -1436,7 +1484,7 @@ def test_canonize_apply_save_scope_writes_lore_to_save(web_server):
             })
             assert status == 200, data
             assert data.get("scope") == "save"
-            from main_web import ACTIVE_SESSION
+            from mods.axiom.ui.web.server import ACTIVE_SESSION
             with get_connection(ACTIVE_SESSION._db_path) as conn:
                 row = conn.execute(
                     "SELECT name, keywords FROM Session_Lore "
@@ -1465,13 +1513,15 @@ def test_canonize_apply_ignores_client_paths(web_server, tmp_path):
     empty = tmp_path / "empty" / "staged"
     empty.mkdir(parents=True)
 
-    tmp_dir = PROJECT_ROOT / "scratch"
-    tmp_dir.mkdir(exist_ok=True)
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     db_file = tmp_dir / "test_web_canon_paths.db"
     if db_file.exists():
         db_file.unlink()
     try:
         with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
              patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
             _start_lifecycle_session(web_server, db_file, "Canon Paths Universe")
             with patch("axiom.canonize.apply_canonize_preview") as apply_mock:
@@ -1600,10 +1650,14 @@ def test_creator_file_traversal_sibling_prefix_rejected(web_server, tmp_path):
     that merely shares a name prefix (MyWorld vs MyWorld2) used to pass the
     old `str(target).startswith(str(base))` check because it has no trailing
     separator. `Path.is_relative_to` must correctly reject it."""
-    my_world = tmp_path / "MyWorld"
-    my_world.mkdir()
-    my_world2 = tmp_path / "MyWorld2"
-    my_world2.mkdir()
+    from axiom.paths import get_universes_dir
+
+    uni_root = get_universes_dir()
+    uni_root.mkdir(parents=True, exist_ok=True)
+    my_world = uni_root / "MyWorld"
+    my_world.mkdir(exist_ok=True)
+    my_world2 = uni_root / "MyWorld2"
+    my_world2.mkdir(exist_ok=True)
     (my_world2 / "secret.txt").write_text("do not leak", encoding="utf-8")
 
     url = (
@@ -1618,3 +1672,205 @@ def test_creator_file_traversal_sibling_prefix_rejected(web_server, tmp_path):
         assert exc.code == 404
 
 
+
+
+def test_settings_save_keeps_the_server_mod_settings(web_server):
+    """The browser posts its whole (possibly stale) config: the mods' settings, owned
+    by the server (mods page, mod settings tabs, Canon auto), must not be overwritten."""
+    from axiom.config import load_config, save_config
+
+    cfg = load_config()
+    cfg.mod_settings.setdefault("axiom.turn", {})["auto_canonize"] = True
+    save_config(cfg)
+
+    with urllib.request.urlopen(f"{web_server}/api/settings") as res:
+        browser_copy = json.loads(res.read().decode("utf-8"))
+    browser_copy["mod_settings"] = {}          # stale copy taken before the toggle
+    status, _ = _post_json(f"{web_server}/api/settings", browser_copy)
+    assert status == 200
+    assert load_config().mod_settings["axiom.turn"]["auto_canonize"] is True
+
+
+def test_mod_web_extensions_endpoints(web_server):
+    from axiom.kernel.loader import get_kernel_registry
+
+    reg = get_kernel_registry()
+    reg.add_to_slot("axiom.ui.web:settings_tab", "probe.web", {
+        "id": "probe_tab", "title": "Probe",
+        "fields": [{"key": "level", "label": "Level", "type": "number", "default": 1}],
+    })
+    try:
+        with urllib.request.urlopen(f"{web_server}/api/mods/web-extensions") as res:
+            data = json.loads(res.read().decode("utf-8"))
+        tab = next(t for t in data["settings_tabs"] if t["id"] == "probe_tab")
+        assert tab["fields"][0]["value"] == 1
+
+        status, _ = _post_json(f"{web_server}/api/mods/web-settings", {"id": "probe_tab", "values": {"level": "3"}})
+        assert status == 200
+        from axiom.config import load_config
+        assert load_config().mod_settings["probe.web"]["level"] == 3
+
+        status, _ = _post_json(f"{web_server}/api/mods/web-settings", {"id": "nope", "values": {}})
+        assert status == 404
+    finally:
+        reg.remove_slot_contribution("axiom.ui.web:settings_tab", "probe.web")
+
+
+def test_mods_toggle_endpoint(web_server):
+    """POST /api/mods/toggle toggles or sets enabled state of an installed mod."""
+    status, data = _post_json(f"{web_server}/api/mods/toggle", {"mod_id": "community.survival", "enabled": True})
+    assert status == 200, data
+    assert data["status"] == "success"
+    assert data["enabled"] is True
+
+    status, data = _post_json(f"{web_server}/api/mods/toggle", {"mod_id": "community.survival", "enabled": False})
+    assert status == 200, data
+    assert data["enabled"] is False
+
+    # Without 'enabled' parameter, toggles the state
+    status, data = _post_json(f"{web_server}/api/mods/toggle", {"mod_id": "community.survival"})
+    assert status == 200, data
+    assert data["enabled"] is True
+
+    # Restore to false
+    status, data = _post_json(f"{web_server}/api/mods/toggle", {"mod_id": "community.survival", "enabled": False})
+    assert status == 200, data
+
+
+def test_web_memory_mutations_and_inventory_move(web_server):
+    """Verify TICKET-121 (memory mutations actually execute) and TICKET-122 (inventory move parameter compatibility)."""
+    from unittest.mock import patch
+    from axiom.db_helpers import provision_blank_universe
+    from axiom.schema import create_universe_db, get_connection
+
+    from axiom.paths import get_universes_dir as _get_uni_dir
+    tmp_dir = _get_uni_dir()
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    db_file = tmp_dir / "test_web_mutations.db"
+    if db_file.exists():
+        db_file.unlink()
+
+    try:
+        with patch("axiom.config.build_llm_from_config", return_value=_NarrativeStub()), \
+             patch("axiom.session.resolve_llm_backend", return_value=_NarrativeStub()), \
+             patch("axiom.session.Session._resolve_time_llm", return_value=_TimeStub()):
+            create_universe_db(str(db_file))
+            provision_blank_universe(str(db_file), "Mutations Universe")
+
+            status, data = _post_json(f"{web_server}/api/saves/create", {
+                "universe_path": str(db_file), "player_name": "Hero",
+                "player_persona": "", "difficulty": "Normal", "setup_answers": {},
+            })
+            save_id = data["save_id"]
+            save_db = data["db_path"]
+            status, data = _post_json(f"{web_server}/api/session/start", {
+                "universe_path": str(db_file), "save_id": save_id, "difficulty": "Normal",
+            })
+            assert status == 200, data
+
+            # 1. Fact mutation: create, update, delete (TICKET-121)
+            status, data = _post_json(f"{web_server}/api/session/memory/fact", {
+                "action": "create", "statement": "The forest is guarded by wolves.", "fact_type": "world",
+            })
+            assert status == 200, data
+            assert data["status"] == "success"
+            fact_id = data["fact_id"]
+            assert fact_id is not None
+
+            status, data = _post_json(f"{web_server}/api/session/memory/fact", {
+                "action": "update", "fact_id": fact_id, "statement": "The forest is guarded by dire wolves.",
+            })
+            assert status == 200, data
+            assert data["status"] == "success"
+
+            status, data = _post_json(f"{web_server}/api/session/memory/fact", {
+                "action": "delete", "fact_id": fact_id,
+            })
+            assert status == 200, data
+            assert data["status"] == "success"
+
+            # 2. Inventory move with dest_holder_kind / dest_holder_id from web/app.js (TICKET-122)
+            from mods.axiom.inventory.inventory import add_item
+            with get_connection(str(save_db)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO Entities (entity_id, entity_type, entity_role, name) VALUES (?, ?, ?, ?);",
+                    ("hero", "player", "player", "Hero"),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO Entities (entity_id, entity_type, entity_role, name) VALUES (?, ?, ?, ?);",
+                    ("chest", "npc", "npc", "Chest"),
+                )
+                conn.commit()
+                add_item(conn, save_id, "iron_sword", quantity=1, holder_kind="entity", holder_id="hero")
+                rows = conn.execute("SELECT instance_id FROM Item_Instances WHERE save_id = ?;", (save_id,)).fetchall()
+                instance_id = rows[0][0]
+
+            status, data = _post_json(f"{web_server}/api/session/inventory/move", {
+                "instance_id": instance_id,
+                "dest_holder_kind": "entity",
+                "dest_holder_id": "chest",
+                "quantity": 1,
+            })
+            assert status == 200, data
+            assert data.get("status") in ("success", "ok")
+    finally:
+        if db_file.exists():
+            db_file.unlink()
+        if "save_db" in locals() and Path(save_db).exists():
+            Path(save_db).unlink()
+
+
+def test_first_choice_of_mods_is_asked_once(web_server):
+    """TICKET-153: asked while no settings exist, applied at once, then refused."""
+    from axiom import paths
+    from axiom.kernel.loader import get_kernel_registry, is_mod_active
+
+    get_kernel_registry(AppConfig())
+    settings = paths.get_settings_file()
+    if settings.exists():
+        settings.unlink()
+
+    def first_choice():
+        with urllib.request.urlopen(f"{web_server}/api/mods/overview") as res:
+            return json.loads(res.read())["first_choice"]
+
+    def choose(choice):
+        req = urllib.request.Request(
+            f"{web_server}/api/mods/first-choice", data=json.dumps({"choice": choice}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req) as res:
+                return res.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
+
+    assert first_choice() and choose("nonsense") == 400 and first_choice()
+    assert choose("minimal") == 200
+    assert is_mod_active("axiom.minimal_chat") and not is_mod_active("axiom.turn")
+    assert not first_choice() and choose("all") == 409
+
+
+@pytest.mark.parametrize("route, payload", [
+    ("/api/session/start", {"universe_path": "x", "save_id": "x"}),
+    ("/api/session/inventory/move", {}),
+    ("/api/session/changes", {}),
+    ("/api/session/canonize", {}),
+    ("/api/session/canonize/apply", {}),
+    ("/api/session/memory/fact", {}),
+    ("/api/session/memory/belief", {}),
+    ("/api/session/memory/model", {}),
+    ("/api/session/memory/extract", {}),
+    ("/api/mods/action", {}),
+    ("/api/mods/toggle", {"mod_id": "axiom.time"}),
+])
+def test_nothing_is_changed_while_a_turn_runs(web_server, monkeypatch, route, payload):
+    from mods.axiom.ui.web import server as main_web
+
+    monkeypatch.setattr(main_web, "ACTIVE_SESSION", object())
+    monkeypatch.setattr(main_web, "TURN_BUSY", True)
+    request = urllib.request.Request(
+        web_server + route, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(request)
+    assert refused.value.code == 409

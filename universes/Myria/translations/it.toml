@@ -1,0 +1,82 @@
+description = "Vapore, polvere da sparo e magia proibita nella città portuale di Highport. Gli dèi sono morti, nessuno lo ricorda, e una capitana dal cappotto sporco di gesso ha bisogno di un paio di mani in più. Avventura, intrighi, esplorazione."
+first_message = '''
+Il vapore sibila dalle valvole di ottone delle gru del porto mentre un altro mercantile punta verso Highport, le sue ruote a pale che sbiancano l'acqua grigia. Sopra i tetti, un dirigibile corriere della Coalizione deriva verso le Terrazze Superiori, indifferente alle bandiere doganali che sbattono più in basso.
+
+Ti trovi nella Bussola Dorata, una taverna sul molo incastrata tra una bottega di forniture navali e un banco dei pegni, dove il gin costa poco e nessuno chiede due volte il nome. La folla mattutina è scarsa: due scaricatori che litigano per una ricevuta di paga, un impiegato del Consiglio che stringe una tazza di tè fredda da un'ora, e una brizzolata cacciatrice di bunker vicino alla finestra, il cappotto ancora impolverato di gesso delle gallerie, un contratto sigillato sul tavolo davanti a lei.
+
+Dietro il bancone, Maela lucida un bicchiere e osserva la strada. La voce in porto è la stessa di ovunque in questi giorni: i grandi cannoni dell'Impero sono quasi pronti, il Consiglio dei Capitani è nervoso, e la conoscenza compra più dell'oro.
+
+Lo stivale della cacciatrice aggancia una sedia vuota e la spinge verso di te.
+
+"Tu. Stai fissando quella porta come qualcuno che non ha niente di meglio da fare. Domani salpo per un buco nel terreno, mi manca un paio di mani, e l'ultimo che ha accettato non ha dormito nel suo letto stanotte." Tocca il sigillo di cera. "Siediti e chiedimi perché. O non farlo, e dimmi chi ti sta seguendo."
+
+Al tavolo accanto, l'impiegato ha smesso di respirare per ascoltare.
+
+Cosa fai?
+
+---VARIANT---
+
+La pioggia tamburella sui vetri della Bussola Dorata, e il porto è scomparso dietro di essa. Sei entrato per asciugarti e per pensare.
+
+Hai passato le prime ore della giornata alla casa di lettura pubblica, cercando un libro in particolare: le memorie di un mendicante che giurava di aver giocato a dadi con un dio. Il catalogo lo elenca. Lo scaffale è vuoto. "Venduto, forse," ha detto l'assistente bibliotecario, senza incrociare il tuo sguardo. "C'è un traduttore in Via degli Ingranaggi che compra lotti vari. Veyran. Calder Veyran."
+
+È stato solo mentre venivi qui che hai trovato il foglietto infilato nella tasca del cappotto, in una grafia frettolosa: *Sei il terzo a chiedere quel libro questo mese. I primi due sono stati invitati a ripassare. Non andare in Via degli Ingranaggi dall'ingresso principale.*
+
+Dietro il bancone, Maela posa un bicchiere di qualcosa di caldo che non hai ordinato. "Offre la casa," dice, molto piano. "Il signore sotto la tenda dall'altra parte della strada sta contando le mie finestre da quando sei entrato. Amico tuo?"
+
+Fuori, uno strillone grida dell'usurpatore sul Trono di Cenere e dei grandi cannoni nelle fucine. Sotto la tenda, un uomo in un buon cappotto grigio gira la pagina di un giornale che la pioggia ha già rovinato.
+
+Cosa fai?
+'''
+
+[questions.hook]
+question = "Cosa ti ha portato a Highport e cosa vuoi qui?"
+
+[questions.origin]
+question = "Da dove vieni?"
+options = ["La Repubblica degli Alti-Porti — sei nato sotto lampade di cristallo", "L'Impero delle Ceneri — sei cresciuto tra campane di templi e fischi di fabbrica", "La Federazione Aicamed — tutti quelli che conoscevi sapevano fare magia", "I Khanati della Steppa — sei cresciuto in sella", "I Regni delle Paludi — il sud è sbagliato, ed è casa", "Le Vette del Nord — il freddo ha fatto te, come tutti quelli che hai amato"]
+
+[questions.trade]
+question = "Di cosa ti occupi?"
+options = ["Cacciatore di bunker — scendi nell'oscurità antica per denaro", "Studioso o traduttore — la carta è potere, e tu la leggi", "Marinaio o scaricatore — il porto ti nutre, quando ne ha voglia", "Mago marginale — il tuo nucleo arcano è addestrato, la licenza meno", "Corriere mercantile — trasporti cose, e non le apri", "Medico — rattoppi chi paga, e qualcuno che non può"]
+
+# Shown to the player; the narrator and the game keep the original names.
+[names]
+"The Aicamed Plains" = "Le pianure di Aicamed"
+"Cinderhold" = "Cinderhold"
+"Cog Street" = "Via degli Ingranaggi"
+"The Continental Heart" = "Il cuore del continente"
+"The Eastern Steppe" = "La steppa orientale"
+"Foundry Row" = "Il vicolo delle Fonderie"
+"The Gilded Compass" = "La Bussola Dorata"
+"The Bunker-Hunters' Guild Hall" = "La sede della gilda dei Cacciatori di bunker"
+"Highport" = "Highport"
+"Lowtown" = "Lowtown"
+"The Northern Peaks" = "I Picchi del Nord"
+"The Public Reading-House" = "La casa di lettura pubblica"
+"The Scholars' Quarter" = "Il quartiere degli Studiosi"
+"The Southern Marshes" = "Le paludi del Sud"
+"The Docks" = "I moli"
+"The Upper Terraces" = "Le Terrazze Alte"
+"The Lowtown Clinic" = "La clinica di Lowtown"
+"The Western Coasts" = "Le coste dell'Ovest"
+"Saltcombe" = "Saltcombe"
+"The Saltcombe Vault" = "Il caveau di Saltcombe"
+"The Council Hall" = "La sala del Consiglio"
+"Rook's Works" = "Le officine Rook"
+"Arcane Focus" = "Focus arcano"
+"Coin" = "Denaro"
+"Health" = "Salute"
+"Notoriety" = "Notorietà"
+"Demeanor" = "Atteggiamento"
+"Influence" = "Influenza"
+"Stance" = "Posizione"
+"Brass Spyglass" = "Cannocchiale d'ottone"
+"Folded Council Minutes" = "Verbale del Consiglio piegato"
+"Crystal Lantern" = "Lanterna a cristallo"
+"The Diceplayer's Memoir" = "Le memorie del Giocatore di dadi"
+"Bunker-Hunter's Licence" = "Licenza di cacciatore di bunker"
+"Crystal Shard" = "Scheggia di cristallo"
+"Marsh Tonic" = "Tonico delle paludi"
+"Percussion Pistol" = "Pistola a percussione"
+"Tunnel Chart Fragment" = "Frammento di mappa dei tunnel"

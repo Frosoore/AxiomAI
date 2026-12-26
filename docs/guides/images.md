@@ -38,6 +38,11 @@ is set by `image_gemini_model`, and the aspect ratio is derived from
 `image_width`/`image_height`. Note that image models are typically **not** in
 the Gemini free tier.
 
+### `venice` — Venice (cloud)
+
+Uses the Venice API key of the text AI. The model is set by `image_venice_model`
+(default `venice-sd35`, about $0.01 an image).
+
 ### `stable_diffusion` — Stable Diffusion WebUI (local)
 
 Any AUTOMATIC1111-compatible server (A1111, reForge, Forge…) reachable at
@@ -56,7 +61,7 @@ JSON itself) exported from ComfyUI. Polling is bounded by `image_timeout`.
 
 ## From Python
 
-{py:class}`axiom.image_generator.ImageGenerator` exposes the two steps —
+`mods.axiom.illustrations.image_generator.ImageGenerator` exposes the two steps —
 `generate_prompt(...)` (LLM → visual prompt) and
 `generate_image(prompt, assets_dir, filename)` (backend → PNG file, or `None`
 on failure). {py:class}`axiom.session.Session` calls it automatically at the

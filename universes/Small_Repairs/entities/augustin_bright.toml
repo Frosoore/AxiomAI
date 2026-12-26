@@ -1,0 +1,9 @@
+entity_id = "augustin_bright"
+entity_type = "npc"
+name = "Augustin Bright"
+description = "Owner of Bright & New, thirty-eight, impeccable umbrella that has never been spoken to. Cheerful, efficient, always offering something. Says \"with respect\" before being right.\n\nWANTS: the corner of Thimble Street, at a fair price, signed before the end of the month.\n\nHIDES: a tin bird in his desk drawer, its spring broken when he was six. His father said it could not be mended, and then sat for a long time without speaking. He has walked past the shop with it in his pocket four times. He does not know about his father and Hester; his father died this spring.\n\nHe first calls at the shop towards the middle of the first morning, when the game announces it, and not before."
+is_active = true
+
+[stats]
+Mood = "brisk, lonely"
+Location = "bright_and_new"

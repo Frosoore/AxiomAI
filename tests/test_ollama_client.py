@@ -146,7 +146,7 @@ class TestComplete:
         """complete raises LLMConnectionError when the connection is refused."""
         with patch("httpx.post", side_effect=httpx.ConnectError("refused")):
             client = OllamaClient("llama3.2")
-            with pytest.raises(LLMConnectionError, match="Cannot connect"):
+            with pytest.raises(LLMConnectionError, match="No AI answers at"):
                 client.complete([])
 
     def test_raises_connection_error_on_timeout(self) -> None:
@@ -161,7 +161,7 @@ class TestComplete:
         mock_resp = _make_chat_response("err", status=500)
         with patch("httpx.post", return_value=mock_resp):
             client = OllamaClient("llama3.2")
-            with pytest.raises(LLMConnectionError, match="server error"):
+            with pytest.raises(LLMConnectionError, match="HTTP 500"):
                 client.complete([])
 
     def test_raises_parse_error_on_invalid_json_response(self) -> None:
@@ -252,5 +252,5 @@ class TestStreamTokens:
         """stream_tokens raises LLMConnectionError when streaming returns a 500."""
         with patch("httpx.stream", return_value=self._mock_stream_context([], status=500)):
             client = OllamaClient("llama3.2")
-            with pytest.raises(LLMConnectionError, match="server error"):
+            with pytest.raises(LLMConnectionError, match="HTTP 500"):
                 list(client.stream_tokens([]))

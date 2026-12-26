@@ -17,10 +17,15 @@ executed on this thread — never on the main thread.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import partial
+
 from PySide6.QtCore import QThread, Signal
 
 from axiom.backends.base import LLMConnectionError
 from axiom.session import Session
+from axiom.world_map import TravelError
+from core.localization import tr
 
 
 class NarrativeWorker(QThread):
@@ -32,7 +37,7 @@ class NarrativeWorker(QThread):
     Signals:
         token_received(str):         Streamed narrative tokens (on_token).
         hero_decision_received(str): Companion Hero's decided action (on_hero_decision).
-        turn_complete(object):       The ArbitratorResult dataclass instance.
+        turn_complete(object):       The TurnResult dataclass instance.
         error_occurred(str):         Human-readable error string.
         status_update(str):          Short message for QStatusBar (on_status).
     """
@@ -45,20 +50,29 @@ class NarrativeWorker(QThread):
 
     def __init__(
         self,
-        session: Session,
+        make_session: Callable[[], Session],  # called on this thread: it may contact the AI
         action: object,  # PlayerAction (.text, .player_id) — solo/Companion
         *,
         intents: dict[str, str] | None = None,  # Multiplayer: {player_id: text}
-        temperature: float = 0.7,
-        top_p: float = 1.0,
+        replace_turn: int | None = None,  # the action replaces the message of that turn
+        travel_to: str = "",  # id of the place chosen on the map
+        temperature: float | None = None,
+        top_p: float | None = None,
+        min_p: float | None = None,
+        dry_multiplier: float | None = None,
         verbosity: str = "balanced",
     ) -> None:
         super().__init__()
-        self._session = session
+        self._make_session = make_session
+        self._replace_turn = replace_turn
+        self._travel_to = travel_to
+        self.travel_refused = False
         self._action = action
         self._intents = intents
         self._temperature = temperature
         self._top_p = top_p
+        self._min_p = min_p
+        self._dry_multiplier = dry_multiplier
         self._verbosity = verbosity
 
     def run(self) -> None:
@@ -71,17 +85,25 @@ class NarrativeWorker(QThread):
         single simultaneous tick. We forward callbacks to Qt signals either way.
         """
         try:
+            session = self._make_session()
             if self._intents is not None:
-                result = self._session.take_turn_multiplayer(
+                result = session.take_turn_multiplayer(
                     self._intents,
                     on_token=self.token_received.emit,
                     on_status=self.status_update.emit,
                     temperature=self._temperature,
                     top_p=self._top_p,
+                    min_p=self._min_p,
+                    dry_multiplier=self._dry_multiplier,
                     verbosity_level=self._verbosity,
                 )
             else:
-                result = self._session.take_turn(
+                play = (
+                    partial(session.take_turn, **({"travel_to": self._travel_to} if self._travel_to else {}))
+                    if self._replace_turn is None
+                    else partial(session.replace_player_message, self._replace_turn)
+                )
+                result = play(
                     self._action.text,
                     player_id=self._action.player_id,
                     on_token=self.token_received.emit,
@@ -89,15 +111,19 @@ class NarrativeWorker(QThread):
                     on_hero_decision=self.hero_decision_received.emit,
                     temperature=self._temperature,
                     top_p=self._top_p,
+                    min_p=self._min_p,
+                    dry_multiplier=self._dry_multiplier,
                     verbosity_level=self._verbosity,
                 )
             self.turn_complete.emit(result)
 
         except LLMConnectionError as exc:
-            self.error_occurred.emit(
-                f"LLM unreachable — check your Ollama server or API key.\n\n{exc}"
-            )
+            self.error_occurred.emit(str(exc))  # says what happened and what to do
             self.status_update.emit("LLM connection error.")
-        except Exception as exc:
+        except TravelError as exc:
+            self.travel_refused = True
+            self.error_occurred.emit(tr(f"travel_{exc.code}"))
+            self.status_update.emit("Ready.")
+        except (Exception, SystemExit) as exc:
             self.error_occurred.emit(f"Unexpected error during turn: {exc}")
             self.status_update.emit("Error.")

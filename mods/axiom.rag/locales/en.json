@@ -1,0 +1,6 @@
+{
+  "title": "Search in the past",
+  "description": "Finds the passages of the story that matter now, even from a hundred turns ago.",
+  "option_axiom_rag_semantic": "Search memories by meaning",
+  "option_axiom_rag_semantic_loses": "Past turns are found by their words only; about 150 MB of memory less. Changes at the next start."
+}

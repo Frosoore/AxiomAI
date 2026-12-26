@@ -1,0 +1,21 @@
+rule_id = "awake_again"
+priority = 5
+target_entity = "player"
+
+[conditions]
+operator = "AND"
+
+[[conditions.clauses]]
+stat = "Energy"
+comparator = ">="
+value = 30
+
+[[conditions.clauses]]
+stat = "State"
+comparator = "=="
+value = "Asleep on your feet"
+
+[[actions]]
+type = "set_status"
+stat = "State"
+value = "Rested"

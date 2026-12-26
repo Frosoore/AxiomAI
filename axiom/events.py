@@ -45,6 +45,10 @@ def resolve_stat_key(
     for key in keys:
         if str(key).lower() == lower:
             return str(key)
+    plain = " ".join(lower.replace("_", " ").split())
+    for key in keys:  # "arcane_focus" for "Arcane Focus"
+        if " ".join(str(key).lower().replace("_", " ").split()) == plain:
+            return str(key)
     if aliases:
         canon = aliases.get(lower)
         if canon:
@@ -133,7 +137,8 @@ class EventSourcer:
         new_payload: dict[str, Any],
     ) -> bool:
         """Update the payload of an event identified by save_id, turn_id, and event_type.
-        """
+
+        A narration changed this way is announced to the mods (`axiom.edits`)."""
         payload_json = json.dumps(new_payload)
         with get_connection(self._db_path) as conn:
             cursor = conn.execute(
@@ -146,6 +151,9 @@ class EventSourcer:
             )
             updated = cursor.rowcount > 0
             conn.commit()
+        if updated and event_type == "narrative_text":
+            from axiom.edits import notify_narrative_edited
+            notify_narrative_edited(self._db_path, save_id, turn_id, new_payload)
         return updated
 
     def append_events_batch(
@@ -191,13 +199,17 @@ class EventSourcer:
                 query += " AND turn_id <= ?"
                 params.append(up_to_turn_id)
 
-            query += " ORDER BY event_id ASC;"
+            # A correction of an earlier turn is written last but belongs to that turn.
+            query += " ORDER BY turn_id ASC, event_id ASC;"
             rows = conn.execute(query, params).fetchall()
 
         events: list[dict[str, Any]] = []
         for row in rows:
             event = _row_to_dict(row)
-            event["payload"] = json.loads(event["payload"])
+            try:
+                event["payload"] = json.loads(event["payload"])
+            except ValueError:
+                pass  # plain text written by a mod, before Axiom refused it
             events.append(event)
         return events
 
@@ -230,6 +242,9 @@ class EventSourcer:
         }
         start_turn = -1 # Start from turn 0 if no snapshot
         
+        with get_connection(self._db_path) as conn:
+            aliases = stat_key_aliases_from_definitions(conn)
+
         if not force_full:
             with get_connection(self._db_path) as conn:
                 row = conn.execute(
@@ -245,12 +260,16 @@ class EventSourcer:
                     start_turn = row["turn_id"]
                     snap = json.loads(row["state_json"]) or {}
                     for eid, stats in snap.items():
-                        cache.setdefault(eid, {}).update(stats)
+                        ent_cache = cache.setdefault(eid, {})
+                        for raw_k, raw_v in (stats or {}).items():
+                            canon_k = resolve_stat_key(str(raw_k), ent_cache, aliases)
+                            ent_cache[canon_k] = str(raw_v)
 
         # 2. Replay events from after the snapshot (or turn 0 if force_full)
         events = self.get_events(save_id, start_turn_id=start_turn, up_to_turn_id=up_to_turn_id)
         for event in events:
-            cache = self._apply_event(event, cache)
+            cache = self._apply_event(event, cache, aliases=aliases)
+        self._hide_gauges_of_absent_mods(cache)
 
         # 3. Atomic bulk update of State_Cache
         with get_connection(self._db_path) as conn:
@@ -316,18 +335,31 @@ class EventSourcer:
         # stats, then replay the batch on top (handles intra-batch chained
         # deltas, e.g. rule-engine cascades touching the same stat twice).
         cache: dict[str, dict[str, str]] = {}
-        placeholders = ",".join("?" * len(entity_ids))
+        lower_ids = {str(eid).lower() for eid in entity_ids}
+        placeholders = ",".join("?" * len(lower_ids))
+        aliases: dict[str, str] = {}
         with get_connection(self._db_path) as conn:
+            aliases = stat_key_aliases_from_definitions(conn)
             rows = conn.execute(
                 f"SELECT entity_id, stat_key, stat_value FROM State_Cache "
-                f"WHERE save_id = ? AND entity_id IN ({placeholders});",
-                (save_id, *entity_ids),
+                f"WHERE save_id = ? AND LOWER(entity_id) IN ({placeholders});",
+                (save_id, *lower_ids),
             ).fetchall()
             for r in rows:
-                cache.setdefault(r["entity_id"], {})[r["stat_key"]] = r["stat_value"]
+                cache.setdefault(r[0], {})[r[1]] = r[2]
+
+            lower_to_eid: dict[str, str] = {k.lower(): k for k in cache}
+            from axiom.db_helpers import definition_stats
+            for eid_raw, base in definition_stats(conn, lower_ids).items():
+                eid = lower_to_eid.setdefault(str(eid_raw).lower(), eid_raw)
+                ent_stats = cache.setdefault(eid, {})
+                for sk, sv in base.items():
+                    canon_key = resolve_stat_key(sk, ent_stats.keys())
+                    if canon_key not in ent_stats:
+                        ent_stats[canon_key] = str(sv)
 
         for event in relevant:
-            cache = self._apply_event(event, cache)
+            cache = self._apply_event(event, cache, aliases=aliases)
 
         upsert_data = [
             (save_id, eid, sk, sv)
@@ -369,11 +401,18 @@ class EventSourcer:
         for r in rows:
             db_cache.setdefault(r["entity_id"], {})[r["stat_key"]] = r["stat_value"]
 
-        # 2. Freshly replay all events
-        events = self.get_events(save_id)
+        from axiom.db_helpers import definition_stats
+
+        # 2. Freshly replay all events (including turn 0 genesis) on top of universe base stats
+        events = self.get_events(save_id, start_turn_id=-1)
         replayed_cache: dict[str, dict[str, str]] = {}
+        aliases: dict[str, str] = {}
+        with get_connection(self._db_path) as conn:
+            aliases = stat_key_aliases_from_definitions(conn)
+            replayed_cache = definition_stats(conn)
         for event in events:
-            replayed_cache = self._apply_event(event, replayed_cache)
+            replayed_cache = self._apply_event(event, replayed_cache, aliases=aliases)
+        self._hide_gauges_of_absent_mods(replayed_cache)
 
         # 3. Compare
         mismatches: dict[str, Any] = {}
@@ -399,17 +438,32 @@ class EventSourcer:
     ) -> dict[str, dict[str, str]]:
         """Compute the materialised state by replaying events, without touching the DB.
 
-        Pure read: replays Event_Log (optionally up to a turn) and returns the
-        resulting `entity_id -> {stat_key: stat_value}` map. Used by snapshotting
-        and by the save editor (`axiom.saves`) to materialise state at any point.
+        Pure read: seeds from authored Entity_Stats, replays Event_Log (optionally
+        up to a turn) with canonical stat aliases, and returns the resulting
+        `entity_id -> {stat_key: stat_value}` map. Used by snapshotting and by
+        the save editor (`axiom.saves`) to materialise state at any point.
         """
+        from axiom.db_helpers import load_definition_stats
+
         # start_turn_id=-1 : rejoue depuis le tout début, **tour 0 inclus** (le
         # défaut start_turn_id=0 de get_events exclut le tour 0, réservé aux events
         # « genesis » d'une save importée — cf. axiom.saves).
-        cache: dict[str, dict[str, str]] = {}
+        cache: dict[str, dict[str, str]] = {
+            eid: dict(stats) for eid, stats in load_definition_stats(self._db_path).items()
+        }
+        with get_connection(self._db_path) as conn:
+            stat_aliases = stat_key_aliases_from_definitions(conn)
         for event in self.get_events(save_id, start_turn_id=-1, up_to_turn_id=up_to_turn_id):
-            cache = self._apply_event(event, cache)
+            cache = self._apply_event(event, cache, aliases=stat_aliases)
+        self._hide_gauges_of_absent_mods(cache)
         return cache
+
+    def _hide_gauges_of_absent_mods(self, stats: dict[str, dict[str, str]]) -> None:
+        from axiom.db_helpers import definition_stats
+        from axiom.mod_data import hide_gauges_of_absent_mods
+
+        with get_connection(self._db_path) as conn:
+            hide_gauges_of_absent_mods(conn, stats, definition_stats(conn))
 
     def take_snapshot(self, save_id: str, turn_id: int) -> None:
         """Capture the current materialised state and store it in Snapshots.
@@ -454,6 +508,27 @@ class EventSourcer:
             ).fetchall()
         return {row[0]: row[1] for row in rows}
 
+    def read_all_stats(self, save_id: str) -> dict[str, dict[str, str]]:
+        """Materialised stats of every entity, read from State_Cache.
+
+        An empty cache (freshly seeded save) is first rebuilt from the Event_Log."""
+        def _read() -> dict[str, dict[str, str]]:
+            with get_connection(self._db_path) as conn:
+                rows = conn.execute(
+                    "SELECT entity_id, stat_key, stat_value FROM State_Cache WHERE save_id = ?;",
+                    (save_id,),
+                ).fetchall()
+            out: dict[str, dict[str, str]] = {}
+            for entity_id, key, value in rows:
+                out.setdefault(entity_id, {})[key] = value
+            return out
+
+        stats = _read()
+        if not stats:
+            self.rebuild_state_cache(save_id)
+            stats = _read()
+        return stats
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
@@ -462,6 +537,7 @@ class EventSourcer:
     def _apply_event(
         event: dict[str, Any],
         cache: dict[str, dict[str, str]],
+        aliases: dict[str, str] | None = None,
     ) -> dict[str, dict[str, str]]:
         """Apply a single event to an in-memory stats cache and return the result.
 
@@ -492,6 +568,9 @@ class EventSourcer:
         event_type: str = event["event_type"]
         payload: dict[str, Any] = event["payload"]
 
+        if isinstance(payload, dict) and payload.get("undone"):
+            return cache  # the player no longer counts it (axiom.turn_changes)
+
         if event_type == "entity_create":
             entity_id: str = payload["entity_id"]
             if entity_id not in cache:
@@ -510,7 +589,7 @@ class EventSourcer:
                 else:
                     cache[entity_id] = {}
 
-            stat_key = resolve_stat_key(stat_key, cache.get(entity_id, {}))
+            stat_key = resolve_stat_key(stat_key, cache.get(entity_id, {}), aliases=aliases)
 
             if event_type == "stat_set" or "value" in payload:
                 # Unconditional string assignment

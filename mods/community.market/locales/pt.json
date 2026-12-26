@@ -1,0 +1,14 @@
+{
+  "title": "Mercado",
+  "description": "Preços que mudam a cada turno. Compre e venda com o dinheiro do seu personagem, no painel do mod.",
+  "market_title": "Mercado",
+  "market_iron": "Ferro",
+  "market_silk": "Seda",
+  "market_spice": "Especiarias",
+  "market_buy": "Comprar: {good}",
+  "market_sell": "Vender: {good}",
+  "market_none": "nada: falta dinheiro ou mercadoria",
+  "market_no_money": "nada: sua personagem não tem dinheiro neste mundo",
+  "market_last": "Últimas ordens: {told}",
+  "market_noted": "Ordem para o próximo turno: {order}"
+}

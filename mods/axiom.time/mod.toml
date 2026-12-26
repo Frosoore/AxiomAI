@@ -1,0 +1,32 @@
+[mod]
+id = "axiom.time"
+version = "1.0.0"
+axiom_api = 1
+name = "Temps et calendrier"
+description = "Les heures et les jours passent, les événements prévus arrivent, et le monde vit loin de vous."
+author = "Vanilla"
+
+[dependencies]
+"axiom.world" = ">=1.0.0"
+"axiom.turn" = ">=1.0.0"
+
+[ordering]
+after = ["axiom.world"]
+before = []
+provides = ["time_system"]
+
+[contributes]
+hooks = [
+    "axiom.step:gather_context",
+    "axiom.step:response_parsed",
+    "axiom.step:after_step"
+]
+slots = [
+    "axiom.options:entries",
+    "axiom.turn:output_fields",
+    "axiom.ui.qt:sidebar_widget"
+]
+
+[storage]
+timeline = { policy = "step_keyed_table", table = "Timeline", create = "tables:ensure_timeline_table", step_column = "turn_id", columns = ["event_id", "save_id", "turn_id", "in_game_time", "description"], id_column = "event_id", id_autoincrement = true, time_provider = "storage:TimelineStorage" }
+fired_events = { policy = "step_keyed_table", table = "Fired_Scheduled_Events", create = "tables:ensure_fired_events_table", step_column = "fired_turn_id", columns = ["save_id", "event_id", "fired_turn_id"] }

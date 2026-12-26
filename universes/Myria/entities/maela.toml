@@ -1,7 +1,7 @@
 entity_id = "maela"
 entity_type = "npc"
 name = "Maela"
-description = "Keeper of the Gilded Compass tavern on the Highport docks. Broad-shouldered, even-tempered, and impossible to surprise. Maela hears everything the harbour says and sells none of it cheaply: a meal buys gossip, a favour buys truth. She keeps the peace in her taproom with a look, and with the boarding axe under the bar when looks fail. Half the bunker crews in Highport recruit at her tables, and she takes a quiet finder's fee from all of them."
+description = "Keeper of the Gilded Compass tavern on the Highport docks. Broad-shouldered, even-tempered, and impossible to surprise. Maela hears everything the harbour says and sells none of it cheaply: a meal buys gossip, a favour buys truth. She keeps the peace in her taproom with a look, and with the boarding axe under the bar when looks fail. Half the bunker crews in Highport recruit at her tables, and she takes a quiet finder's fee from all of them.\n\nWANTS: to buy the Compass outright before midsummer from the shipping house that owns its walls (she is 300 marks short), and to keep her taproom out of the hands of any one power.\n\nSECRET (told only to someone who has earned it): her brother Joss was on the crew Captain Brask lost two years ago. She has never told Brask they were family. She pours the captain's gin, watches her, and has not decided whether she wants the truth or an axe-blow. She has kept Joss's last letter, which names the buyer of that contract: a charity clinic in Lowtown."
 is_active = true
 
 [stats]
