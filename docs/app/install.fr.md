@@ -11,7 +11,8 @@ La 1.0 bêta n'a pas encore été essayée sous Windows. Si quelque chose vous b
 
 ### 1. Python
 
-Axiom a besoin de Python 3.11 ou plus récent.
+Axiom a besoin de Python 3.11, 3.12, 3.13 ou 3.14. Il ne marche pas encore avec la 3.15 : sur python.org, choisissez la 3.14 dans
+la liste. Plusieurs versions peuvent être installées côte à côte.
 
 - __Windows__ : téléchargez-le sur [python.org](https://www.python.org/downloads/) et, au premier écran de l'installation,
   cochez « Add python.exe to PATH ».

@@ -4,7 +4,7 @@ This page takes you from `pip install` to your first narrated game turn.
 
 ## Requirements
 
-- **Python 3.11 or newer.**
+- **Python 3.11, 3.12, 3.13 or 3.14** (not 3.15 yet).
 - An LLM you can call: either a **Google Gemini API key** (free tier works) or
   any **OpenAI-compatible endpoint** — a local [Ollama](https://ollama.com)
   server, LM Studio, llama.cpp, vLLM…

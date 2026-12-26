@@ -22,7 +22,7 @@ ligne. Pas de compte, pas de télémétrie. C'est la **1.0 bêta** : elle est co
 
 ## Commencer
 
-Il faut [Python 3.11 ou plus récent](https://www.python.org/downloads/) (sous Linux, aussi `python3-venv` et `libxcb-cursor0`).
+Il faut [Python](https://www.python.org/downloads/) 3.11, 3.12, 3.13 ou 3.14, pas encore 3.15 (sous Linux, aussi `python3-venv` et `libxcb-cursor0`).
 
 ```bash
 git clone https://github.com/Frosoore/AxiomAI.git

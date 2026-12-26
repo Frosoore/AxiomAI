@@ -15,15 +15,17 @@ REM Check for python
 where python >nul 2>nul
 if %ERRORLEVEL% neq 0 (
     echo ERROR: python not found.
-    echo Please install Python 3.11+ from python.org
+    echo Please install Python 3.14 from python.org
     pause
     exit /b 1
 )
 
 REM Check python version
-python -c "import sys; exit(0 if sys.version_info >= (3, 11) else 1)"
+python -c "import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 14))"
 if %ERRORLEVEL% neq 0 (
-    echo ERROR: Python 3.11+ required.
+    echo ERROR: Axiom needs Python 3.11, 3.12, 3.13 or 3.14. This one is:
+    python --version
+    echo Please install Python 3.14 from python.org
     pause
     exit /b 1
 )
@@ -36,7 +38,7 @@ REM Virtual environment
 set VENV_DIR=.venv
 
 REM It cannot be used any more once the folder was moved or Python removed.
-if exist "%VENV_DIR%\Scripts\python.exe" "%VENV_DIR%\Scripts\python.exe" -c "" >nul 2>nul || del "%VENV_DIR%\Scripts\activate.bat" >nul 2>nul
+if exist "%VENV_DIR%\Scripts\python.exe" "%VENV_DIR%\Scripts\python.exe" -c "import sys, pip; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 14))" >nul 2>nul || del "%VENV_DIR%\Scripts\activate.bat" >nul 2>nul
 
 if not exist "%VENV_DIR%\Scripts\activate.bat" (
     echo Creating virtual environment in %VENV_DIR%...

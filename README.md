@@ -22,7 +22,7 @@ online service. No account, no telemetry. This is **1.0 beta**: it is complete a
 
 ## Start
 
-You need [Python 3.11 or newer](https://www.python.org/downloads/) (on Linux also `python3-venv` and `libxcb-cursor0`).
+You need [Python](https://www.python.org/downloads/) 3.11, 3.12, 3.13 or 3.14, not 3.15 yet (on Linux also `python3-venv` and `libxcb-cursor0`).
 
 ```bash
 git clone https://github.com/Frosoore/AxiomAI.git
