@@ -9,6 +9,7 @@
 |---|---|---|
 | TICKET-062 | Sortie de la 1.0 bêta : essais sur de vraies machines, puis annonce | **haute** |
 | TICKET-069 | Windows sur une vraie machine (reprend le 070) | **haute** |
+| TICKET-176 | Installateurs : `.exe` Windows, paquets Linux | moyenne |
 | TICKET-173 | Consignes assez courtes pour une petite IA locale | moyenne |
 | TICKET-169 | Restes de la relecture hostile : récit, comptes, mods | moyenne |
 | TICKET-171 | Fonctions à enrichir : monde hors champ, compagnon, sons | moyenne |
@@ -39,11 +40,18 @@ Après les fêtes : retirer le chapeau du logo, c'est le groupe `christmas-hat` 
 
 ## TICKET-069 — Windows sur une vraie machine
 
-Essayé en juin (lancement et corrections de fichiers bloqués), pas depuis la refonte. Dans l'ordre :
+Essayé en juin (lancement et corrections de fichiers bloqués), pas depuis la refonte. Reporté après la sortie de la bêta (utilisateur, 2026-12-26).
+Dans l'ordre :
 1. `run.bat` sur un ordinateur neuf, Python 3.11 à 3.13 (fins de ligne du script, faux Python du Store Windows) ;
 2. premier téléchargement du modèle de recherche ; s'il manque « Visual C++ Redistributable », le message doit le dire ;
 3. un tour complet, l'atelier, Aide puis Diagnostic, un mod installé depuis un fichier et depuis un magasin ;
 4. éditions Windows « N », sans lecteur multimédia : la fenêtre doit s'ouvrir quand même.
+
+## TICKET-176 — Installateurs (demandé le 2026-12-26, après la sortie de la bêta)
+
+`.exe` pour Windows (menu Démarrer, désinstallation), `.deb`, `.rpm`, paquet Arch et AppImage, fabriqués par GitHub Actions et joints à
+chaque version. Inclure un Python complet et non un seul programme fondu : les essais des mods lancent `sys.executable`. Les parties sont
+déjà rangées hors du programme. Sans signature payante, Windows affichera « éditeur inconnu ». Pas de mise à jour automatique au début.
 
 ## TICKET-173 — Consignes assez courtes pour une petite IA locale
 

@@ -2,7 +2,7 @@
 
 ## L'ordre des étapes
 
-1. **Essayer sur Windows** (TICKET-069), et jouer une heure avec une copie de sa propre sauvegarde.
+1. **Jouer une heure** avec une copie de sa propre sauvegarde. (L'essai sur Windows, TICKET-069, est reporté après la sortie.)
 2. **Relire** les quatre articles (`landing/content/blog/2026-12-25-*.md`), signés Pinpanicaille. Si la sortie est décalée, changer
    `date` en haut de chacun, puis `python landing/build_site.py`.
 3. **Fusionner** la demande de fusion n° 10 dans `main`. Le site, le blog et les deux documentations se publient tout seuls ;

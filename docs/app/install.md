@@ -3,6 +3,10 @@
 Axiom runs on your own computer: Windows, macOS or Linux. Two things are needed: Axiom itself, and an AI that tells the
 story. Allow about twenty minutes, most of it spent waiting.
 
+:::{note}
+The 1.0 beta has not been tried on Windows yet. If something blocks you, [tell us](https://github.com/Frosoore/AxiomAI/issues): it will be fixed first.
+:::
+
 ## Install
 
 ### 1. Python
