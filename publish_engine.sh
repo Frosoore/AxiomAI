@@ -10,6 +10,8 @@
 #   ./publish_engine.sh minor          # 0.1.6 -> 0.2.0
 #   ./publish_engine.sh major          # 0.1.6 -> 1.0.0
 #   ./publish_engine.sh --set 1.2.3    # fixe la version exacte
+#   ./publish_engine.sh beta           # 1.0.0b1 -> 1.0.0b2
+#   ./publish_engine.sh current        # publie la version déjà écrite dans axiom/__init__.py
 #   ./publish_engine.sh patch --test   # publie sur TestPyPI (répétition sans risque)
 #   ./publish_engine.sh patch --dry    # build + check SEULEMENT, n'upload PAS
 #
@@ -23,7 +25,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-PY=".venv/bin/python"
+PY="${AXIOM_PYTHON:-.venv/bin/python}"
 EXPORT_DIR="dist/axiomai-engine"
 
 # ── 0. Garde-fous d'environnement ───────────────────────────
@@ -42,17 +44,19 @@ fi
 
 # ── 1. Parse des arguments ──────────────────────────────────
 VERSION_ARG=()
+CHOSEN=false
 REPO_FLAG=()         # --repository testpypi le cas échéant
 DRY=false
 TARGET="PyPI"
 
-usage() { sed -n '2,28p' "$0"; exit 1; }
+usage() { sed -n '2,22p' "$0"; exit 1; }
 
 [ $# -ge 1 ] || usage
 while [ $# -gt 0 ]; do
     case "$1" in
-        patch|minor|major) VERSION_ARG=(--bump "$1") ;;
-        --set)             shift; VERSION_ARG=(--set-version "$1") ;;
+        patch|minor|major|beta) VERSION_ARG=(--bump "$1"); CHOSEN=true ;;
+        current)           CHOSEN=true ;;
+        --set)             shift; VERSION_ARG=(--set-version "$1"); CHOSEN=true ;;
         --test)            REPO_FLAG=(--repository testpypi); TARGET="TestPyPI" ;;
         --dry)             DRY=true ;;
         -h|--help)         usage ;;
@@ -60,11 +64,11 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ ${#VERSION_ARG[@]} -gt 0 ] || { echo "ERREUR : précise patch|minor|major ou --set X.Y.Z" >&2; usage; }
+[ "$CHOSEN" = true ] || { echo "ERREUR : précise current|patch|minor|major|beta ou --set X.Y.Z" >&2; usage; }
 
 # ── 2. Export + bump + build (export_engine.py fait le gros) ─
 echo "=== Export + bump + build du moteur ==="
-"$PY" export_engine.py "${VERSION_ARG[@]}" --build --force
+"$PY" export_engine.py ${VERSION_ARG[@]+"${VERSION_ARG[@]}"} --build --force
 
 NEW_VERSION="$("$PY" -c 'import axiom; print(axiom.__version__)')"
 echo "Version du paquet : $NEW_VERSION"
@@ -91,7 +95,7 @@ esac
 
 echo "=== twine upload → $TARGET ==="
 echo "(username = __token__  ;  password = ton token pypi-...)"
-"$PY" -m twine upload "${REPO_FLAG[@]}" "$EXPORT_DIR"/dist/*
+"$PY" -m twine upload ${REPO_FLAG[@]+"${REPO_FLAG[@]}"} "$EXPORT_DIR"/dist/*
 
 echo
 echo "✅ Publié : axiomai-engine $NEW_VERSION sur $TARGET"

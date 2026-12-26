@@ -17,6 +17,89 @@
 # =============================================================================
 
 [[update]]
+id = "2026-12"
+label = "December 2026: the Christmas Update"
+summary = "<b>Axiom 1.0 beta.</b> By far the biggest update so far: the mod system is merged and nearly everything runs on it, the AI keeps much better accounts, characters remember you, both interfaces were redone, and anybody can open a mod store. We call it a beta because it is complete but few people have tried it. Longer read on the <a href=\"blog/the-christmas-update.html\">blog</a>."
+
+[[update.section]]
+title = "Mods"
+kind = "added"
+items = [
+    "The turn, the inventory, the time, the memory, the AI connections and the interfaces are now mods: 19 official ones, each with a switch. Most react at once, without a restart.",
+    "Mods without code: a tone, characters, places, objects, secrets, dated events, gauges and rules, all in text files.",
+    "Ask the AI for a mod: it writes it, tests it, corrects its own mistakes, and shows you everything before anything is installed.",
+    "<b>Mod stores</b>: any web site or GitHub project can be one. Add it by its address, browse, install. <code>axiom mods store build</code> writes the list for those who open one.",
+    "Five examples, off by default: survival, market, dice duels, film noir narrator, three-legged dog.",
+    "A mod that crashes is turned off with its reason, and the game goes on. A game opens even when one of its mods is missing.",
+]
+
+[[update.section]]
+title = "Playing"
+kind = "added"
+items = [
+    "Under each answer, what the turn counted (money, objects, time, places), and one click to undo a line.",
+    "Characters keep an opinion of you, with its reasons. Friends and enemies act behind your back while you are elsewhere.",
+    "A map that shows only what your character knows, with travel times, and journeys in one click.",
+    "Risky actions can fail: Easy, Normal or Hard, decided by the engine and not by the AI.",
+    "“Go on”, “Until this evening”, “Until the next morning” and “End the story” when you do not know what to write.",
+    "Three new worlds next to a richer Myria: <i>Eleven Minutes in the Dark</i>, <i>Kettle Station</i> and <i>Small Repairs</i>.",
+    "Seven short tutorials in the application, and everything on screen in ten languages.",
+]
+
+[[update.section]]
+title = "Memory and reliability"
+kind = "changed"
+items = [
+    "The AI is reminded of its accounts and the story is read a second time: a turn whose accounts are forgotten went from one out of two to about one out of ten in long games.",
+    "Long memory, on by default with an online AI: a running summary, notes on people and facts, and a search through the whole story. On a 200-turn game, 20 right answers out of 24 and none wrong (9 right and 10 wrong before).",
+    "The search by meaning no longer needs PyTorch: about 140 MB of memory instead of 800.",
+    "Performance profiles (Automatic, Light, Balanced, Full). Light sends about half as many requests to the AI.",
+    "The narrator writes in the language of the player, and errors from the AI services are explained in plain words.",
+]
+
+[[update.section]]
+title = "Creating"
+kind = "changed"
+items = [
+    "Create a world from five questions, and play it right away.",
+    "The workshop has one page per subject, and “Check my world” lists what is unfinished or contradictory.",
+    "Worlds filled by the AI are now really playable: characters are placed, the player has stats, rules can be applied.",
+]
+
+[[update.section]]
+title = "Interfaces and documentation"
+kind = "changed"
+items = [
+    "The desktop application and the web page were redone, with the same words and the same features. The web page works on a phone.",
+    "The documentation is split in two: <a href=\"https://frosoore.github.io/AxiomAI/app/en/\">the application</a> (play, create, make mods) and <a href=\"https://frosoore.github.io/AxiomAI/en/\">the engine</a> (Python, commands, reference). Both in English and French.",
+    "The Python engine jumps from 0.2 to <b>1.0 beta</b>. It carries three basic mods and the four worlds, and plays on its own in a terminal.",
+]
+
+[[update.section]]
+title = "Fixed"
+kind = "fixed"
+items = [
+    "Going back in time puts everything back: objects, temporary effects, memories, the data of the mods.",
+    "The long memory works again on a new install (a library released in December had broken it).",
+    "Many ways to lose something are gone: a failed edit, a second tab, an interrupted rewrite, a damaged archive.",
+    "The window opens on a Linux without sound libraries.",
+    "Companion mode: the second hero remembers the story. Hardcore: death works on the desktop.",
+    "The shared test keys, expired since June, are gone: connect your own AI, on your computer or online.",
+]
+
+[[update.section]]
+title = "Known rough edges"
+kind = "known"
+items = [
+    "Not tried yet since these changes: <b>Windows</b>, macOS, Safari, Firefox, and Claude, OpenAI or Gemini keys. Tell us how it goes.",
+    "Myria is still too big for a local AI limited to 8,192 tokens. The smaller worlds suit them better.",
+    "An old memory is hard to find when you use none of the words of the story.",
+    "A move told in the text, without the map, still depends on the AI noticing it.",
+    "No sound comes with the application yet, and multiplayer is on hold.",
+    "Mods are shared under the AGPL for now, like Axiom. Nobody checks what stores offer: install from people you trust.",
+]
+
+[[update]]
 id = "2026-09"
 label = "September 2026"
 summary = "Two things this month: a bug-fixing pass on everything that landed over the summer, and the start of the biggest change Axiom has seen so far, a mod system. The mods work lives on a separate <code>mods</code> branch and is not merged yet: it is an early alpha that we are still reviewing and fixing."

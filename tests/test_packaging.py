@@ -15,6 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+import pytest
+
 import axiom
 import export_engine
 
@@ -22,7 +24,13 @@ import export_engine
 # ---------------------------------------------------------------- axiom.help
 
 def test_version_is_semver_literal():
-    assert re.fullmatch(r"\d+\.\d+\.\d+", axiom.__version__)
+    assert re.fullmatch(r"\d+\.\d+\.\d+((a|b|rc)\d+)?", axiom.__version__)
+
+
+def test_the_version_as_people_say_it(monkeypatch):
+    for version, said in (("1.0.0b1", "1.0 beta"), ("1.0.0b2", "1.0 beta 2"), ("1.2.3", "1.2.3")):
+        monkeypatch.setattr(axiom, "__version__", version)
+        assert axiom.version_name() == said
 
 
 def test_help_repr_is_the_guide():
@@ -65,13 +73,20 @@ def test_pyproject_version_is_dynamic_from_init():
 # ------------------------------------------------------------ export_engine
 
 def test_bump_version_parts():
-    assert export_engine.bump_version((1, 2, 3), "patch") == (1, 2, 4)
-    assert export_engine.bump_version((1, 2, 3), "minor") == (1, 3, 0)
-    assert export_engine.bump_version((1, 2, 3), "major") == (2, 0, 0)
+    assert export_engine.bump_version("1.2.3", "patch") == "1.2.4"
+    assert export_engine.bump_version("1.2.3", "minor") == "1.3.0"
+    assert export_engine.bump_version("1.2.3", "major") == "2.0.0"
+
+
+def test_bump_version_of_a_beta():
+    assert export_engine.bump_version("1.0.0b1", "beta") == "1.0.0b2"
+    assert export_engine.bump_version("1.0.0b2", "major") == "1.0.0"
+    with pytest.raises(SystemExit):
+        export_engine.bump_version("1.0.0", "beta")
 
 
 def test_read_version_matches_package():
-    assert ".".join(map(str, export_engine.read_version())) == axiom.__version__
+    assert export_engine.read_version() == axiom.__version__
 
 
 def test_write_version_preserves_surrounding_lines(tmp_path, monkeypatch):
@@ -80,7 +95,7 @@ def test_write_version_preserves_surrounding_lines(tmp_path, monkeypatch):
     fake_init.write_text(original, encoding="utf-8")
     monkeypatch.setattr(export_engine, "INIT_FILE", fake_init)
 
-    assert export_engine.write_version((1, 0, 1)) == "1.0.1"
+    assert export_engine.write_version("1.0.1") == "1.0.1"
     # Seule la version change — la ligne vide et le commentaire restent intacts.
     assert fake_init.read_text(encoding="utf-8") == original.replace("1.0.0", "1.0.1")
 

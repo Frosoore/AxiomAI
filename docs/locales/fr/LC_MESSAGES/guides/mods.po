@@ -446,8 +446,8 @@ msgid "**Golden Step Harness:** 10 deterministic turns with `ScriptedLLMBackend`
 msgstr "**Harnais Golden Step :** 10 tours déterministes via `ScriptedLLMBackend`, suivis d'un Fork en cours de partie, d'un Rewind au tour 8 et d'un Export/Import `.axiomsave` — vérifiés avec un **diff strictement nul** sur toutes les tables runtime enregistrées (`Event_Log`, `State_Cache`, `Snapshots`, `Timeline`, `Fired_Scheduled_Events`, `Active_Modifiers`, `Item_Instances`, `Facts`, `Observations`, `Mental_Models`, `Mod_KV`)."
 
 #: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:233
-msgid "**Headless Engine Packaging (`export_engine.py`):** the exported `axiomai-engine` package carries three basic mods and plays a simple game on its own; version 1.0.0 is not published on PyPI yet."
-msgstr "**Empaquetage Headless (`export_engine.py`) :** le paquet `axiomai-engine` exporté embarque trois mods de base et joue une partie simple tout seul ; la version 1.0.0 n'est pas encore publiée sur PyPI."
+msgid "**Headless Engine Packaging (`export_engine.py`):** the exported `axiomai-engine` package carries three basic mods and plays a simple game on its own."
+msgstr "**Empaquetage Headless (`export_engine.py`) :** le paquet `axiomai-engine` exporté embarque trois mods de base et joue une partie simple tout seul."
 
 #: ../../../../../../home/user/AxiomAI/docs/guides/mods.md:234
 msgid "**Safe Mode:** Emergency startup via `axiom --safe-mode <command>` (or `--safe-mode` on `main.py` / `main_web.py`) is active across CLI, Qt, and Web, while preserving your persisted mod choices in `settings.json` for the next normal launch."

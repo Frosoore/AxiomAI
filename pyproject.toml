@@ -22,7 +22,7 @@ requires-python = ">=3.11"
 authors = [{ name = "Axiom AI" }]
 keywords = ["llm", "game-engine", "narrative", "interactive-fiction", "headless"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",

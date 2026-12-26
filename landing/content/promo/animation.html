@@ -1,0 +1,56 @@
+<!doctype html><meta charset=utf8>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=block" rel=stylesheet>
+<style>
+*{box-sizing:border-box;margin:0}body{width:800px;height:480px;overflow:hidden;background:#181825;color:#cdd6f4;font:500 17px/1.5 'Hanken Grotesk'}
+.sc{position:absolute;inset:0;opacity:0}.c{position:absolute;left:0;right:0;text-align:center}
+h1{font:600 52px/1.1 Fraunces}h2{font:600 33px/1.2 Fraunces}.sub{color:#a6adc8;font-size:20px}
+.p{position:absolute;background:#11111b;border:1px solid #313244;border-radius:14px}
+.lab{font:500 12px 'JetBrains Mono';letter-spacing:.12em;color:#89b4fa;text-transform:uppercase}
+.row{display:flex;justify-content:space-between;padding:7px 10px;border-radius:8px;margin:0 -10px}.row span{color:#a6adc8}.row b{font-weight:700}
+.chip{display:inline-block;padding:5px 12px;border-radius:99px;background:#1e1e2e;border:1px solid #45475a;margin-right:8px;font-size:15px;font-weight:600}
+.dot{position:absolute;top:-8px;width:16px;height:16px;border-radius:50%;background:#45475a}
+.tg{position:absolute;left:0;right:0;height:52px;background:#11111b;border:1px solid #313244;border-radius:12px;padding:12px 18px;font-weight:600;font-size:18px}
+.sw{position:absolute;right:16px;top:13px;width:46px;height:24px;border-radius:12px}.kn{position:absolute;top:3px;width:18px;height:18px;border-radius:9px;background:#11111b}
+.fl{position:absolute;border-radius:50%;background:#cdd6f4}
+</style><body><div id=snow></div>
+<div class=sc id=s1><div class=c style="top:88px"><svg width=150 height=150 viewBox="0 0 256 256" fill=none><g id=box><rect x=64 y=120 width=128 height=96 rx=8 fill="#89B4FA"/><path d="M96 160H160M128 120V216" stroke="#181825" stroke-width=8 /></g><path id=tri d="M128 40L160 100H96Z" fill="#F5E0DC"/><g id=hat><g transform="translate(128 74) rotate(-7) scale(.74) translate(-128 -94)"><path d="M88 84C92 46 112 22 142 20C170 19 190 36 196 62C184 54 174 54 164 60C168 68 169 76 168 84Z" fill="#E64553"/><path d="M164 60C152 50 138 48 124 54" stroke="#B4303F" stroke-width=5 stroke-linecap=round /><rect x=76 y=78 width=104 height=24 rx=12 fill="#fff"/><circle cx=197 cy=68 r=14 fill="#fff"/></g></g></svg></div>
+<div class=c id=t1 style="top:252px"><h1>Axiom AI</h1></div><div class="c sub" id=t2 style="top:326px">You play. An AI tells the story.</div><div class="c sub" id=t3 style="top:356px;color:#cdd6f4">Axiom keeps the accounts.</div></div>
+<div class=sc id=s2>
+ <div class=p style="left:24px;top:24px;width:494px;height:432px;padding:20px 22px"><div class=lab style="color:#a6e3a1">You</div><div id=you style="min-height:64px;font-weight:600;font-size:21px"></div><div class=lab style="margin-top:16px">Narrator</div><div id=nar style="color:#bac2de;font-size:20px"></div>
+ <div id=cnt style="position:absolute;left:22px;bottom:22px"><div class=lab style="color:#fab387;margin-bottom:9px">Counted this turn</div><span class=chip style="color:#f9e2af">5 coin spent</span><span class=chip style="color:#a6e3a1">+1 lantern</span><span class=chip style="color:#89dceb">25 min</span></div></div>
+ <div class=p style="left:534px;top:24px;width:242px;height:432px;padding:20px 24px"><div class=lab style="margin-bottom:12px">Ysa</div>
+ <div class=row id=r0><span>Health</span><b>84</b></div><div style="height:6px;background:#313244;border-radius:3px;margin:2px 0 8px"><div style="width:84%;height:6px;border-radius:3px;background:#a6e3a1"></div></div>
+ <div class=row id=r1><span>Coin</span><b id=v1></b></div><div class=row id=r2><span>Time</span><b id=v2></b></div><div class=row id=r3><span>Place</span><b id=v3></b></div>
+ <div class=lab style="margin:16px 0 6px">Carrying</div><div class=row><b>Rope</b></div><div class=row id=r4><b>Lantern</b></div></div></div>
+<div class=sc id=s3><div class=c style="top:70px"><h2>Went wrong? Go back.</h2><div class=sub>Any turn, exactly as it was.</div></div>
+ <div style="position:absolute;left:100px;width:600px;top:235px;height:3px;background:#45475a" id=line></div>
+ <div class=p id=card style="top:285px;width:220px;height:118px;padding:14px 18px"><div class=lab id=ct></div><div class=row style="padding:3px 10px"><span>Health</span><b id=ch></b></div><div class=row style="padding:3px 10px"><span>Coin</span><b id=cc></b></div></div></div>
+<div class=sc id=s4><div class=c style="top:44px"><h2>Nearly everything is a mod.</h2><div class=sub>Turn it off, swap it, write yours, or ask the AI for one.</div></div><div id=mods style="position:absolute;left:170px;width:460px;top:158px"></div></div>
+<div class=sc id=s5><div class=c id=lg style="top:56px"></div><div class=c id=e1 style="top:200px"><h1>Axiom 1.0 beta</h1></div><div class=c id=e2 style="top:268px;font:500 25px Fraunces;color:#f38ba8">The Christmas Update</div><div class="c sub" id=e3 style="top:328px">Free, open source, on your own computer.</div><div class=c id=e4 style="top:372px;font:500 16px 'JetBrains Mono';color:#89b4fa">github.com/Frosoore/AxiomAI</div></div>
+<script>
+const $=i=>document.getElementById(i),cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),p=(t,a,d)=>cl((t-a)/d),eo=x=>1-(1-x)**3,io=x=>x<.5?4*x**3:1-(-2*x+2)**3/2,bk=x=>1+2.2*(x-1)**3+1.2*(x-1)**2,mix=(a,b,x)=>a+(b-a)*x;
+const DUR=25;window.DUR=DUR;
+const sc=(i,t,a,b)=>{const o=Math.min(p(t,a,.35),i=='s5'?1:1-p(t,b-.3,.3));$(i).style.opacity=o;$(i).style.visibility=o?'visible':'hidden'};
+const up=(e,x,d=18)=>{e.style.opacity=x;e.style.transform=`translateY(${(1-eo(x))*d}px)`};
+const Y='I buy the old lantern and climb up to the lighthouse.',N='The merchant counts your coins twice, then lets the lantern go. Up on the cliff the wind nearly puts it out. Someone has left the lighthouse door open, and the stairs are wet.';
+const R=i=>{const x=Math.sin(i*127.1+7.3)*43758.5453;return x-Math.floor(x)};const F=[...Array(30)].map((_,i)=>({x:R(i)*800,s:1.5+R(i+50)*2.6,v:22+R(i+90)*26,o:R(i+140)*500}));
+$('snow').innerHTML=F.map(()=>'<div class=fl></div>').join('');
+$('line').innerHTML=[...Array(9)].map((_,i)=>`<div class=dot style="left:${i*75-8}px"></div>`).join('')+'<div id=cur style="position:absolute;top:-14px;width:28px;height:28px;border-radius:50%;border:4px solid #89b4fa;background:#181825"></div>';
+const M=[['Survival','hunger, thirst, sleep'],['Market','prices that move'],['Dice duels','fights decided by dice'],['Three-legged dog','no code at all']];
+$('mods').innerHTML=M.map((m,i)=>`<div class=tg id=m${i} style="top:${i*62}px">${m[0]} <span style="color:#7f849c;font-size:15px;font-weight:500;margin-left:8px">${m[1]}</span><div class=sw><div class=kn></div></div></div>`).join('');
+$('lg').innerHTML=document.querySelector('#s1 svg').outerHTML.replace(/id="?\w+"?/g,'').replace('width="150" height="150"','width="130" height="130"');
+const hot=(id,x)=>$(id).style.background=x>0?`rgba(137,180,250,${.28*x})`:'';
+window.draw=t=>{
+ const sn=Math.max(1-p(t,2.9,.4),p(t,20.7,.5));[...$('snow').children].forEach((e,i)=>{const f=F[i];e.style.cssText=`left:${f.x+8*Math.sin(t*.9+i)}px;top:${(f.o+t*f.v)%500-10}px;width:${f.s*2}px;height:${f.s*2}px;opacity:${sn*.35}`});
+ sc('s1',t,-1,3.4);const T=(id,x,y,s)=>$(id).setAttribute('transform',`translate(${x} ${y})`);
+ T('box',0,mix(-260,0,bk(p(t,.05,.5))));T('tri',0,mix(-260,0,bk(p(t,.35,.5))));T('hat',0,mix(-260,0,bk(p(t,.85,.55))));
+ up($('t1'),p(t,.6,.4));up($('t2'),p(t,1.2,.4));up($('t3'),p(t,1.75,.4));
+ sc('s2',t,3.4,13.2);const y=Math.round(Y.length*p(t,3.9,2));$('you').innerHTML=Y.slice(0,y)+(t<6.2&&Math.floor(t*3)%2==0?'<span style="color:#89b4fa">▍</span>':'');
+ $('nar').textContent=N.slice(0,Math.round(N.length*p(t,6.5,2.9)));up($('cnt'),p(t,9.7,.4));
+ const k=[p(t,10.2,.5),p(t,10.55,.5),p(t,10.9,.5),p(t,11.25,.4)];$('v1').textContent=Math.round(mix(12,7,k[0]));const mn=Math.round(mix(0,25,k[1]));$('v2').textContent='21:'+String(30+mn).padStart(2,'0');$('v3').textContent=k[2]>.3?'Lighthouse':'Harbour';
+ $('r4').style.opacity=k[3];$('r4').style.transform=`translateX(${(1-eo(k[3]))*24}px)`;['r1','r2','r3','r4'].forEach((r,i)=>hot(r,k[i]>0?1-p(t,10.9+i*.35,1.2):0));
+ sc('s3',t,13.2,17.2);const pos=8-6*io(p(t,14.5,1.3)),cx=100+pos*75;$('cur').style.left=(pos*75-14)+'px';[...$('line').querySelectorAll('.dot')].forEach((d,i)=>d.style.background=i<=pos+.1?'#89b4fa':'#45475a');
+ $('card').style.left=cl(cx-110,24,556)+'px';$('ct').textContent='Turn '+Math.round(40+pos);const h=[84,84,84,71,71,52,30,12,0],q=Math.round(pos);$('ch').textContent=h[q];$('ch').style.color=h[q]<20?'#f38ba8':h[q]<60?'#fab387':'#a6e3a1';$('cc').textContent=[7,7,7,7,3,3,3,0,0][q];
+ sc('s4',t,17.2,21);M.forEach((m,i)=>{const e=$('m'+i);up(e,p(t,17.4+i*.13,.35));const on=io(p(t,18.5+i*.4,.25));const s=e.querySelector('.sw');s.style.background=on>.5?'#a6e3a1':'#585b70';s.firstChild.style.left=mix(4,24,on)+'px'});
+ sc('s5',t,21,99);['lg','e1','e2','e3','e4'].forEach((e,i)=>up($(e),p(t,21.15+i*.22,.4)));
+};draw(0)</script>

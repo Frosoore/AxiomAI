@@ -18,7 +18,8 @@ Usage :
     python export_engine.py --bump patch        # 0.1.0 -> 0.1.1 (réécrit axiom/__init__.py) puis export
     python export_engine.py --bump minor        # 0.1.0 -> 0.2.0
     python export_engine.py --bump major        # 0.1.0 -> 1.0.0
-    python export_engine.py --set-version 1.2.3 # version explicite
+    python export_engine.py --set-version 1.2.3 # version explicite (1.2.3b1 : bêta, rc1 : candidate)
+    python export_engine.py --bump beta         # 1.0.0b1 -> 1.0.0b2 ; pour en sortir : --bump major (1.0.0)
     python export_engine.py --build             # + construit sdist et wheel dans l'export
     python export_engine.py mon/dossier --force # destination custom, écrase l'export précédent
 
@@ -48,7 +49,7 @@ BUNDLED_MODS = ("axiom.minimal_chat", "axiom.providers", "axiom.cli")
 BUNDLED_UNIVERSES = ("Myria", "Eleven_Minutes", "Kettle_Station", "Small_Repairs")
 DEFAULT_DEST = REPO_ROOT / "dist" / "axiomai-engine"
 
-_VERSION_RE = re.compile(r'^__version__\s*=\s*"(\d+)\.(\d+)\.(\d+)"[ \t]*$', re.MULTILINE)
+_VERSION_RE = re.compile(r'^__version__\s*=\s*"(\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?)"[ \t]*$', re.MULTILINE)
 
 # Imports interdits dans le moteur (= dépendances vers l'app Qt, l'interface web ou les mods de jeu).
 _FORBIDDEN_IMPORT_RE = re.compile(
@@ -73,7 +74,7 @@ Modular, headless LLM-driven narrative game engine (zero GUI dependency).
 
 
 ```bash
-pip install axiomai-engine
+pip install "axiomai-engine>={version}"
 ```
 
 ## Quick start
@@ -123,28 +124,35 @@ mono-repo, whose GUI application showcases the engine. Version {version}.*
 """
 
 
-def read_version() -> tuple[int, int, int]:
+def read_version() -> str:
     """Lit la version actuelle dans axiom/__init__.py. Échoue si introuvable."""
     match = _VERSION_RE.search(INIT_FILE.read_text(encoding="utf-8"))
     if not match:
         sys.exit(f"ERREUR : __version__ = \"X.Y.Z\" introuvable dans {INIT_FILE}")
-    return tuple(int(p) for p in match.groups())  # type: ignore[return-value]
+    return match.group(1)
 
 
-def bump_version(current: tuple[int, int, int], part: str) -> tuple[int, int, int]:
-    """Incrémente la partie demandée (les parties plus fines repartent à 0)."""
-    major, minor, patch = current
+def bump_version(current: str, part: str) -> str:
+    """Incrémente la partie demandée (les parties plus fines repartent à 0).
+
+    D'une préversion (1.0.0b1), `beta` donne la suivante, le reste la version finale (1.0.0)."""
+    major, minor, patch, stage, number = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?", current).groups()
+    if part == "beta":
+        if stage != "b":
+            sys.exit(f"ERREUR : {current} n'est pas une bêta. Donne la version voulue : --set-version X.Y.Zb1")
+        return f"{major}.{minor}.{patch}b{int(number) + 1}"
+    if stage:
+        return f"{major}.{minor}.{patch}"
     if part == "major":
-        return (major + 1, 0, 0)
+        return f"{int(major) + 1}.0.0"
     if part == "minor":
-        return (major, minor + 1, 0)
-    return (major, minor, patch + 1)
+        return f"{major}.{int(minor) + 1}.0"
+    return f"{major}.{minor}.{int(patch) + 1}"
 
 
-def write_version(version: tuple[int, int, int]) -> str:
+def write_version(version_str: str) -> str:
     """Réécrit __version__ dans axiom/__init__.py (repo = source de vérité)."""
     text = INIT_FILE.read_text(encoding="utf-8")
-    version_str = ".".join(str(p) for p in version)
     new_text = _VERSION_RE.sub(f'__version__ = "{version_str}"', text, count=1)
     INIT_FILE.write_text(new_text, encoding="utf-8")
     return version_str
@@ -238,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--bump",
-        choices=("patch", "minor", "major"),
+        choices=("patch", "minor", "major", "beta"),
         help="Incrémente la version dans axiom/__init__.py avant l'export.",
     )
     group.add_argument(
@@ -269,15 +277,15 @@ def main(argv: list[str] | None = None) -> int:
     # 2. Versionnement (source de vérité : axiom/__init__.py, dans le repo).
     current = read_version()
     if args.set_version:
-        if not re.fullmatch(r"\d+\.\d+\.\d+", args.set_version):
-            sys.exit(f"ERREUR : version invalide {args.set_version!r} (attendu X.Y.Z)")
-        version_str = write_version(tuple(int(p) for p in args.set_version.split(".")))
+        if not re.fullmatch(r"\d+\.\d+\.\d+((a|b|rc)\d+)?", args.set_version):
+            sys.exit(f"ERREUR : version invalide {args.set_version!r} (attendu X.Y.Z ou X.Y.Zb1)")
+        version_str = write_version(args.set_version)
     elif args.bump:
         version_str = write_version(bump_version(current, args.bump))
     else:
-        version_str = ".".join(str(p) for p in current)
+        version_str = current
     if args.bump or args.set_version:
-        print(f"Version : {'.'.join(str(p) for p in current)} -> {version_str} "
+        print(f"Version : {current} -> {version_str} "
               f"(écrit dans {INIT_FILE.relative_to(REPO_ROOT)})")
 
     # 3. Export.

@@ -1,7 +1,7 @@
 # Axiom AI
 
 [![Website](https://img.shields.io/badge/website-axiom%20ai-89b4fa.svg)](https://frosoore.github.io/AxiomAI/)
-[![Documentation](https://img.shields.io/badge/docs-EN%20%7C%20FR-blue.svg)](https://frosoore.github.io/AxiomAI/en/)
+[![Documentation](https://img.shields.io/badge/docs-EN%20%7C%20FR-blue.svg)](https://frosoore.github.io/AxiomAI/app/en/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2.svg)](https://discord.gg/ttyjqvX3tp)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
@@ -9,12 +9,16 @@
 **A role-playing game told by an AI, in a world that does not forget.** You say what your character does; the AI tells
 what happens; Axiom keeps the accounts: health, money, objects, time, places, and what people think of you.
 
-*[En français](docs/index.fr.md)*
+*[En français](docs/app/index.fr.md)*
+
+**New: [the Christmas Update, Axiom 1.0 beta](https://frosoore.github.io/AxiomAI/blog/the-christmas-update.html).**
+
+![Axiom in 25 seconds: a turn is told and counted, the player goes back in time, mods are switched on](assets/axiom.gif)
 
 ![A game in progress: the story, the character sheet, the people present, the map](assets/in_game.png)
 
 It runs on your computer, with an AI of your choice: one installed on your machine (free, and nothing leaves it) or an
-online service. No account, no telemetry. It is an **early alpha**: it works, and it still changes a lot.
+online service. No account, no telemetry. This is **1.0 beta**: it is complete and it works, but few people have tried it yet.
 
 ## Start
 

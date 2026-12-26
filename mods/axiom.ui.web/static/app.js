@@ -4590,7 +4590,7 @@ function setupUIEventListeners() {
   document.getElementById('btn-menu-diag').onclick = () => openModal('modal-diagnostics');
   document.getElementById('first-language').onchange = (e) => changeLanguage(e.target.value);
   document.getElementById('btn-menu-about').onclick = () => {
-    document.getElementById('about-content').innerHTML = tr('about_text');
+    document.getElementById('about-content').innerHTML = `${tr('about_text')}<br><br><b>Axiom ${escapeHtml(STATE.tr.axiom_version || '')}</b>`;
     openModal('modal-about');
   };
   document.getElementById('btn-menu-explain').onclick = explainCurrentPage;

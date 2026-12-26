@@ -12,7 +12,7 @@ This page takes you from `pip install` to your first narrated game turn.
 ## Install
 
 ```console
-$ pip install axiomai-engine
+$ pip install "axiomai-engine>=1.0.0b1"
 ```
 
 This installs the `axiom` Python package and the `axiom` command-line tool.

@@ -243,9 +243,8 @@ def test_engine_headless_purity() -> None:
 def test_export_engine_script(tmp_path: Path) -> None:
     """Verify export_engine copies only axiom/ and excludes mods/, ui/, web/, universes/."""
     export_dest = tmp_path / "axiomai_engine_export"
-    version_tuple = read_version()
-    version_str = ".".join(str(p) for p in version_tuple)
-    assert version_str == "1.0.0"
+    version_str = read_version()
+    assert version_str == __import__("axiom").__version__
 
     export(export_dest, version_str, force=True)
 

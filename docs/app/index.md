@@ -3,7 +3,8 @@
 You say what your character does. An AI tells what happens. Meanwhile Axiom keeps the accounts, health, money, objects,
 time, places, so that the world stays the same world from the first turn to the hundredth.
 
-It runs on your computer, it is free software, and it is an **early alpha**: it works, and it still changes a lot.
+It runs on your computer, it is free software, and this is **1.0 beta**: it is complete and it works, but few
+people have tried it yet. If something goes wrong, [tell us](https://github.com/Frosoore/AxiomAI/issues).
 
 ## I want to…
 

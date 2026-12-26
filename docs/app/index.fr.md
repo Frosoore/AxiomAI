@@ -3,8 +3,8 @@
 Vous dites ce que fait votre personnage. Une IA raconte ce qui arrive. Pendant ce temps, Axiom tient les comptes, santé,
 argent, objets, heure, lieux, pour que le monde reste le même du premier au centième tour.
 
-Il tourne sur votre ordinateur, c'est un logiciel libre, et c'est une **toute première version** (alpha) : il marche, et
-il change encore beaucoup.
+Il tourne sur votre ordinateur, c'est un logiciel libre, et voici la **1.0 bêta** : il est complet et il marche, mais
+peu de gens l'ont encore essayé. Si quelque chose ne va pas, [dites-le-nous](https://github.com/Frosoore/AxiomAI/issues).
 
 ## Je veux…
 

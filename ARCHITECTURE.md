@@ -216,7 +216,7 @@ Les anciens modules monolithiques ont été déplacés dans `axiom/` ou extraits
 Le moteur `axiom/` est conçu comme un **package pip-installable** publié sur PyPI : **`axiomai-engine`**
 (les noms `axiom`, `axiom-engine` et `axiomai` étaient pris/refusés). Le nom d'**import** reste
 `axiom`. L'app Qt n'est **pas** distribuée — elle vit ici comme vitrine du moteur.
-*(L'export embarque trois mods de base dans `axiom/bundled_mods/` : `axiom.minimal_chat`, `axiom.providers`, `axiom.cli`, sans écran Qt. La version 1.0.0 n'est pas encore publiée.)*
+*(L'export embarque trois mods de base dans `axiom/bundled_mods/` : `axiom.minimal_chat`, `axiom.providers`, `axiom.cli`, sans écran Qt.)*
 
 | Quoi | Où |
 |------|-----|

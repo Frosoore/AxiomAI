@@ -12,7 +12,15 @@ from typing import TYPE_CHECKING
 
 # Source de vérité unique de la version du package `axiom-engine`
 # (lue par pyproject.toml et par export_engine.py — littéral obligatoire).
-__version__ = "1.0.0"
+__version__ = "1.0.0b1"
+
+
+def version_name() -> str:
+    """The version as people say it: "1.0 beta" for 1.0.0b1, "1.0 beta 2" for 1.0.0b2, "1.2.3"."""
+    number, beta, rank = __version__.partition("b")
+    if not beta:
+        return number
+    return number.removesuffix(".0") + " beta" + (f" {rank}" if rank != "1" else "")
 
 
 # `help` est volontairement hors de __all__ : un `from axiom import *`

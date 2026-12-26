@@ -6,7 +6,35 @@
     <atom:link href="https://frosoore.github.io/AxiomAI/feed.xml" rel="self" type="application/rss+xml" />
     <description>News, deep dives and the life of the Axiom AI project.</description>
     <language>en</language>
-    <lastBuildDate>Sat, 03 Oct 2026 00:00:00 +0000</lastBuildDate>
+    <lastBuildDate>Fri, 25 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <item>
+      <title>The Christmas Update: Axiom 1.0 beta is here</title>
+      <link>https://frosoore.github.io/AxiomAI/blog/the-christmas-update.html</link>
+      <guid isPermaLink="true">https://frosoore.github.io/AxiomAI/blog/the-christmas-update.html</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 +0000</pubDate>
+      <description>Axiom 1.0 beta is out, and it is by far the biggest update we have ever made. / Nearly everything is now a mod, the AI keeps much better accounts, characters remember what you did to them, and anybody can open a mod store. / It is a beta: complete, tested to death by us, but barely tried by anyone else. That's where you come in.</description>
+    </item>
+    <item>
+      <title>Make a mod in five minutes, without writing code</title>
+      <link>https://frosoore.github.io/AxiomAI/blog/make-a-mod-without-code.html</link>
+      <guid isPermaLink="true">https://frosoore.github.io/AxiomAI/blog/make-a-mod-without-code.html</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 +0000</pubDate>
+      <description>A mod can be two small text files in a folder. No Python, no tools, nothing to compile. / If even that is too much, describe what you want and the AI writes the mod, then shows it to you before anything is installed. / To share your mods, put them in a folder online: that's a store, and Axiom knows how to browse it.</description>
+    </item>
+    <item>
+      <title>Four worlds for the holidays (no spoilers)</title>
+      <link>https://frosoore.github.io/AxiomAI/blog/four-worlds-for-the-holidays.html</link>
+      <guid isPermaLink="true">https://frosoore.github.io/AxiomAI/blog/four-worlds-for-the-holidays.html</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 +0000</pubDate>
+      <description>Axiom 1.0 beta comes with four worlds, ready to play: an adventure, a murder mystery, a survival story and a gentle tale. / Each one counts different things, so each one plays differently. / They are plain text files, so you can open them, change them, or steal ideas for your own.</description>
+    </item>
+    <item>
+      <title>We played forty turns with a real AI. It cheated.</title>
+      <link>https://frosoore.github.io/AxiomAI/blog/forty-turns-with-a-real-ai.html</link>
+      <guid isPermaLink="true">https://frosoore.github.io/AxiomAI/blog/forty-turns-with-a-real-ai.html</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 +0000</pubDate>
+      <description>Tests with a fake AI all passed. Then we played long games with real ones, and found everything the tests could not see. / The AI forgot to report what it had done, handed out free friendship, and copied the summary instead of summarising. / The numbers are much better now, not perfect, and we'd rather show them to you than pretend.</description>
+    </item>
     <item>
       <title>Axiom is getting mods</title>
       <link>https://frosoore.github.io/AxiomAI/blog/axiom-is-getting-mods.html</link>

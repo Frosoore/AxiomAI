@@ -563,10 +563,11 @@ class MainWindow(QMainWindow):
 
     def _show_about(self) -> None:
         """Display the About dialog."""
+        from axiom import version_name
         QMessageBox.about(
             self,
             tr("menu_about").replace("&", ""),
-            tr("about_text"),
+            f"{tr('about_text')}<br><br><b>Axiom {version_name()}</b>",
         )
 
     # ------------------------------------------------------------------

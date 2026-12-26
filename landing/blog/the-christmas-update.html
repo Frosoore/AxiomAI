@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Christmas Update: Axiom 1.0 beta is here · Axiom AI blog</title>
+<meta name="description" content="Axiom 1.0 beta is out, and it is by far the biggest update we have ever made." />
+<meta name="theme-color" content="#1e1e2e" />
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml" />
+<link rel="alternate" type="application/rss+xml" title="Axiom AI blog" href="../feed.xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+        <header class="nav">
+            <div class="wrap nav-inner">
+                <a class="brand" href="../index.html#top"><img src="../assets/icon.svg" alt="Axiom AI logo" /><b>Axiom&nbsp;AI</b></a>
+                <nav class="nav-links">
+                    <a href="../index.html#how">How it works</a>
+                    <a href="../index.html#features">Features</a>
+                    <a href="../dev-updates.html">Roadmap</a>
+                    <a href="../blog/index.html">Blog</a>
+                    <a class="nav-cta" href="https://github.com/Frosoore/AxiomAI" target="_blank" rel="noopener">GitHub ↗</a>
+                </nav>
+            </div>
+        </header>
+        <section class="post-section"><div class="wrap">
+        <article class="post">
+            <p class="post-back"><a href="index.html">← All posts</a></p>
+            <h1 class="post-title">The Christmas Update: Axiom 1.0 beta is here</h1>
+            <p class="post-meta">December 25, 2026 · Pinpanicaille</p>
+            <div class="tldr"><span class="tldr-label">TL;DR</span>
+            <ul>
+                <li>Axiom 1.0 beta is out, and it is by far the biggest update we have ever made.</li>
+                <li>Nearly everything is now a mod, the AI keeps much better accounts, characters remember what you did to them, and anybody can open a mod store.</li>
+                <li>It is a beta: complete, tested to death by us, but barely tried by anyone else. That&#x27;s where you come in.</li>
+            </ul></div>
+            <div class="post-body">
+<p>Back in September I wrote that Axiom would be quiet for a while. &quot;Not a lot of activity&quot;, I said. &quot;Small batches&quot;, I said.</p>
+<p>So anyway, here is an update that touches more than a thousand files.</p>
+<p><img src="../assets/axiom.gif" alt="Axiom in 25 seconds: a turn, going back in time, mods" /></p>
+<h2>If you're new here</h2>
+<p>Axiom is a role-playing game where you write what your character does and an AI tells what happens. The catch with that kind of game is that the AI forgets. Your wounds heal by themselves, your gold comes back, the innkeeper you insulted greets you like an old friend.</p>
+<p>Axiom sits next to the AI and keeps the accounts: health, money, objects, time, places, people. The AI tells the story, Axiom remembers it. It runs on your computer, with an AI on your machine or an online one, and it's free software.</p>
+<h2>Nearly everything is a mod</h2>
+<p>This is the big one. The inventory, the clock, the memory, the way characters judge you, even the interfaces: they are all mods now, with an on/off switch. Frosoore built the first version of that system, and then we spent weeks making it solid.</p>
+<p>You can add your own, too. Three ways, from laziest to bravest:</p>
+<ul>
+<li><strong>ask the AI</strong>: describe what you want in plain words, read what it proposes, accept or refuse;</li>
+<li><strong>write a few lines of text</strong>: a tone, a character, a place, a gauge that goes down in the cold. No programming at all;</li>
+<li><strong>write Python</strong>: dice, buttons, panels, whatever you like.</li>
+</ul>
+<p>Five come with the game to play with, turned off by default: survival (hunger, thirst, sleep), a market with prices that move, dice duels, a film noir narrator, and a three-legged dog with no manners.</p>
+<p>There is a whole article on how to <a href="make-a-mod-without-code.html">make a mod without code</a>.</p>
+<h2>Mod stores, and you don't need us</h2>
+<p>I had planned to host a mod store one day. Then I realised you shouldn't have to wait for me.</p>
+<p>A store is just a folder on a web site, with a small list in it. A free GitHub project does the job. Give the address to Axiom, and you can browse and install from it. No approval, no account, no middleman.</p>
+<p>The flip side: we don't check what's in there. A mod can contain a program, so only install from people you trust.</p>
+<h2>People remember</h2>
+<p>Characters now have an opinion of you, and a reason for it. Help somebody and they may go out of their way for you. Rob them, and don't be surprised if something happens to you a few days later while you were looking elsewhere. They act behind your back, with their own means, and you find out through the first sign: a letter, a price that went up, a few dockers waiting for you.</p>
+<h2>What was counted is written down</h2>
+<p>Under each answer, you can see what the turn counted: 5 coin spent, one lantern gained, 25 minutes passed. The AI got it wrong? Untick the line. That's it.</p>
+<p>And you can still go back to any turn, with everything exactly as it was. Now that really means everything, objects and memory included.</p>
+<h2>The rest of the sleigh</h2>
+<ul>
+<li>The desktop application and the web page have been redone, and they work the same way.</li>
+<li>A new world takes five questions. The workshop goes as deep as you like after that.</li>
+<li><a href="four-worlds-for-the-holidays.html">Four worlds</a> are included, from cosy to nerve-racking.</li>
+<li>A map that only shows what your character knows, with real travel times.</li>
+<li>A Light profile that sends the AI roughly half as many requests. Your wallet says thanks.</li>
+<li>Seven short tutorials inside the application, and a <a href="https://frosoore.github.io/AxiomAI/app/en/">real manual</a> (also <a href="https://frosoore.github.io/AxiomAI/app/fr/">in French</a>).</li>
+<li>Everything in ten languages.</li>
+</ul>
+<p>The full list is on the <a href="../dev-updates.html">Dev updates page</a>. Bring a snack.</p>
+<h2>Why &quot;beta&quot;?</h2>
+<p>Because it's honest. It's complete, more than two thousand automatic tests pass, and we played real games of forty turns to find what breaks (<a href="forty-turns-with-a-real-ai.html">that was fun</a>). But almost nobody outside of our little circle has tried it. In particular, we need people on <strong>Windows</strong>, and people with small AIs running <strong>on their own machine</strong>.</p>
+<p>Your existing games should open just fine. Copy your <code>AxiomAI</code> folder somewhere safe first anyway. You never regret a backup.</p>
+<h2>Get it</h2>
+<p>Everything is on <a href="https://github.com/Frosoore/AxiomAI">GitHub</a>, and the <a href="https://frosoore.github.io/AxiomAI/app/en/install.html">installation page</a> walks you through it. If you only want the Python engine:</p>
+<pre><code class="language-bash">pip install &quot;axiomai-engine&gt;=1.0.0b1&quot;
+</code></pre>
+<p>Then come tell us what broke on <a href="https://discord.gg/ttyjqvX3tp">Discord</a> or in the <a href="https://github.com/Frosoore/AxiomAI/issues">issues</a>. What you report in the coming weeks is what stands between this beta and the real 1.0.</p>
+<p>Yes, the logo has a hat. No, it's not staying. Probably.</p>
+<p>Merry Christmas!</p>
+
+            </div>
+            <p class="post-foot"><a href="index.html">← Back to the blog</a> · <a href="../index.html#top">Home</a></p>
+        </article>
+        </div></section>
+        <footer>
+            <div class="wrap">
+                <div class="foot-bottom">
+                    <span>AGPL-3.0-or-later · built by Pinpanicaille &amp; Frosoore</span>
+                    <span><a href="../feed.xml">RSS feed</a> · <a href="../blog/index.html">Blog</a> · <a href="../dev-updates.html">Dev updates</a></span>
+                </div>
+            </div>
+        </footer>
+    </body>
+</html>

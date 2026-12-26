@@ -399,5 +399,5 @@ ni sauvegarde, ni IA, ni autre mod.
 
 * **Suite de tests automatisés :** Exécuter `bash test.sh` (qui isole les tests d'interface Qt incompatibles en processus partagé). Inclut le harnais Golden Step et les suites de non-régression d'audit.
 * **Harnais Golden Step :** 10 tours déterministes via `ScriptedLLMBackend`, suivis d'un Fork en cours de partie, d'un Rewind au tour 8 et d'un Export/Import `.axiomsave` — vérifiés avec un **diff strictement nul** sur toutes les tables runtime enregistrées (`Event_Log`, `State_Cache`, `Snapshots`, `Timeline`, `Fired_Scheduled_Events`, `Active_Modifiers`, `Item_Instances`, `Facts`, `Observations`, `Mental_Models`, `Mod_KV`).
-* **Empaquetage Headless (`export_engine.py`) :** le paquet `axiomai-engine` exporté embarque trois mods de base et joue une partie simple tout seul ; la version 1.0.0 n'est pas encore publiée sur PyPI.
+* **Empaquetage Headless (`export_engine.py`) :** le paquet `axiomai-engine` exporté embarque trois mods de base et joue une partie simple tout seul.
 * **Mode sans échec :** Le démarrage d'urgence via `axiom --safe-mode <commande>` (ou `--safe-mode` sur `main.py` / `main_web.py`) est opérationnel sur CLI, Qt et Web, tout en préservant vos préférences de mods dans `settings.json` pour le prochain démarrage normal.

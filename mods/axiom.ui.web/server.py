@@ -898,7 +898,8 @@ class AxiomWebHandler(BaseHTTPRequestHandler):
                 lang = query_params.get("lang", [""])[0] or getattr(cfg, "language", "en")
                 dicts = get_translations_dict()
                 lang_dict = dicts.get(lang, dicts.get("en", {}))
-                self.send_json(lang_dict)
+                from axiom import version_name
+                self.send_json({**lang_dict, "axiom_version": version_name()})
             except Exception as exc:
                 self.send_error_json(500, str(exc))
 

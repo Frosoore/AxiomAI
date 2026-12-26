@@ -13,6 +13,16 @@ Récapitulatifs des tickets traités. Les tickets restent numérotés dans
 
 ---
 
+- **Tickets fermés au nettoyage du 2026-12-25** (vérifiés dans le code et dans `collab/compte2/rapports/`) :
+  - **057** : aide intégrée réécrite pour les nouveaux écrans, sept tutoriels, manuel ;
+  - **061** : plus d'infobulle en anglais dans l'atelier ;
+  - **067** : les tests de son sont lancés à part (reste noté dans 059) ; **070** : repris dans 069 ;
+  - **157** : interfaces du bureau et du site refaites (`bureau.md`, `studio.md`) ;
+  - **159** : guides français complets ;
+  - **166** : essais restants repris dans 062, défauts dans 169 et 174 ;
+  - **167** et **170** : mods bizarres et modpacks éprouvés (`mods.md`, `modpacks.md`) ;
+  - **171**, points 1, 2, 3, 5, 6, 9 et 10 : carte, atelier, règles en phrases, relations, comptes du tour, mémoire, mode court.
+- **La mémoire marche sur une installation neuve** (2026-12-25) : `tokenizers` 1.0 est incompatible avec `chromadb`, borné à `<1`.
 - **Magasins de mods** (2026-12-25) — chacun peut ouvrir le sien : un dossier en ligne avec `axiom-store.json`, écrit par
   `axiom mods store build`. On l'ajoute par l'adresse du site, d'un dossier ou d'un projet GitHub/GitLab (`axiom/kernel/stores.py`),
   puis on le parcourt et on installe, dans la fenêtre, le navigateur ou le terminal. Empreinte vérifiée, mods officiels jamais
