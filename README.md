@@ -1,15 +1,15 @@
 # Axiom AI
 
 [![Website](https://img.shields.io/badge/website-axiom%20ai-89b4fa.svg)](https://frosoore.github.io/AxiomAI/)
-[![Documentation](https://img.shields.io/badge/docs-EN%20%7C%20FR-blue.svg)](https://frosoore.github.io/AxiomAI/app/en/)
+[![Documentation](https://img.shields.io/badge/docs-online-blue.svg)](https://frosoore.github.io/AxiomAI/app/en/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2.svg)](https://discord.gg/ttyjqvX3tp)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
+**English** · [Français](README.fr.md)
+
 **A role-playing game told by an AI, in a world that does not forget.** You say what your character does; the AI tells
 what happens; Axiom keeps the accounts: health, money, objects, time, places, and what people think of you.
-
-*[En français](docs/app/index.fr.md)*
 
 **New: [the Christmas Update, Axiom 1.0 beta](https://frosoore.github.io/AxiomAI/blog/the-christmas-update.html).**
 
@@ -44,19 +44,19 @@ mystery), *Kettle Station* (survival in space) and *Small Repairs* (a gentle, fu
 
 ## Documentation
 
-On the web: [the application](https://frosoore.github.io/AxiomAI/app/en/) ([français](https://frosoore.github.io/AxiomAI/app/fr/)) and [the engine](https://frosoore.github.io/AxiomAI/en/) ([français](https://frosoore.github.io/AxiomAI/fr/)).
+On the web: [the application](https://frosoore.github.io/AxiomAI/app/en/) and [the engine](https://frosoore.github.io/AxiomAI/en/).
 
-| I want to… | English | Français |
-| --- | --- | --- |
-| Install, connect an AI | [Install](docs/app/install.md) | [Installer](docs/app/install.fr.md) |
-| Play | [Play](docs/app/play.md) | [Jouer](docs/app/play.fr.md) |
-| Create a world | [Create a world](docs/app/create-world.md) | [Créer un monde](docs/app/create-world.fr.md) |
-| Create a mod, without programming | [Create your mods](docs/app/create-mods.md) | [Créer ses mods](docs/app/create-mods.fr.md) |
-| Find mods, open a mod store | [Mod stores](docs/app/stores.md) | [Magasins de mods](docs/app/stores.fr.md) |
-| Adjust it | [Settings and mods](docs/app/settings.md) | [Paramètres et mods](docs/app/settings.fr.md) |
-| Fix a problem | [When something is wrong](docs/app/troubleshooting.md) | [Quand ça ne va pas](docs/app/troubleshooting.fr.md) |
-| Program a mod | [Guide for mod developers](docs/guides/mods.md) | [Guide du développeur](docs/guides/mods.fr.md) |
-| Use the Python library | [Quickstart](docs/quickstart.md) | [Démarrage rapide](https://frosoore.github.io/AxiomAI/fr/quickstart.html) |
+| I want to… | |
+| --- | --- |
+| Install, connect an AI | [Install](docs/app/install.md) |
+| Play | [Play](docs/app/play.md) |
+| Create a world | [Create a world](docs/app/create-world.md) |
+| Create a mod, without programming | [Create your mods](docs/app/create-mods.md) |
+| Find mods, open a mod store | [Mod stores](docs/app/stores.md) |
+| Adjust it | [Settings and mods](docs/app/settings.md) |
+| Fix a problem | [When something is wrong](docs/app/troubleshooting.md) |
+| Program a mod | [Guide for mod developers](docs/guides/mods.md) |
+| Use the Python library | [Quickstart](docs/quickstart.md) |
 
 ## What it does
 

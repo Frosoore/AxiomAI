@@ -34,6 +34,7 @@ Prepend a new bullet at the very top of the **Log** section, newest first, in th
 
 <!-- Newest first. Add your line directly under this comment on every commit. -->
 
+- **2026-12-26** · `docs` · change: one language per page: README in English and `README.fr.md` in French; `ARCHITECTURE.md` is now in English like the rest of the developer pages.
 - **2026-12-26** · `docs` · change: the installation page says that the beta has not been tried on Windows yet; installers planned for after the release (`TICKET-176`).
 - **2026-12-25** · `release`/`site`/`docs` · add: Axiom 1.0 beta (`1.0.0b1`), the Christmas Update: four blog posts, December dev log, new roadmap, an animated GIF, a hat on the logo, a ready PyPI package and announcement texts; open tickets cleaned up.
 - **2026-12-25** · `install`/`ui`/`ci` · fix: the long memory works again on a new install (`tokenizers` 1.0 broke it); the window opens on a Linux without sound libraries; the checks on GitHub can pass again.
